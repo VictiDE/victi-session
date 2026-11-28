@@ -257,6 +257,5 @@ Not tested: a real wgpu session with DRM on NVIDIA, `pleamar-wm` live, and wheth
 - The scene file extension (`.scn` is the default taken).
 - The name `limen` is taken on crates.io; a published crate will get another name. File conflicts in packages for `limen`, `metator` and `scaena` were not checked.
 - A second test machine with AMD or Intel.
-- The format and contents of the first settings schema.
-- The set of material parameters in `limen_materials_v1`.
+- The contents of `limen.toml` and `shell.toml` (`victi.toml` and `metator.toml` are defined in `victi-config`).
 - Which display manager is used until the own `greetd` screen exists.
