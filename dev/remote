@@ -1,0 +1,27 @@
+#!/bin/sh
+# dev/remote REPO COMMAND...
+# Copies the VictiDE repositories that sit side by side on this machine to the
+# Linux build host, then runs COMMAND inside REPO there. For machines that
+# cannot build a Wayland compositor themselves (macOS).
+#
+#   VICTI_BUILD_HOST   user@host of the build machine (required)
+#   VICTI_BUILD_SSH    extra ssh options, e.g. "-i ~/.ssh/key -o IdentitiesOnly=yes"
+#   VICTI_BUILD_DIR    directory on the host (default: victi)
+#
+# Only REPO and the two small shared repositories are copied, so several
+# people can work on different repositories at once.
+set -eu
+[ $# -ge 2 ] || { echo "usage: dev/remote REPO COMMAND..." >&2; exit 2; }
+: "${VICTI_BUILD_HOST:?set VICTI_BUILD_HOST to user@host}"
+ssh_opts="${VICTI_BUILD_SSH:-}"
+dir="${VICTI_BUILD_DIR:-victi}"
+root=$(cd "$(dirname "$0")/../.." && pwd)
+repo=$1; shift
+[ -d "$root/$repo" ] || { echo "no repository $repo in $root" >&2; exit 2; }
+for r in limen-protocols victi-config "$repo"; do
+    [ -d "$root/$r" ] || continue
+    rsync -az --delete --exclude target --exclude .git --exclude repos \
+        -e "ssh $ssh_opts" "$root/$r/" "$VICTI_BUILD_HOST:$dir/$r/"
+done
+# shellcheck disable=SC2029
+ssh $ssh_opts "$VICTI_BUILD_HOST" "cd $dir/$repo && $*"

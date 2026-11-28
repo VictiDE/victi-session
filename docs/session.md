@@ -21,7 +21,7 @@ victi-session/
     victi.desktop      the entry display managers list
     systemd/           user units, for those who start parts through systemd
   dev/
-    cargo-patch.toml   points git dependencies at sibling checkouts
+    remote             copies repositories to a Linux build host and runs a command there
     setup.sh           clones every repository side by side
   build/
     justfile           build, test, install, for all parts
@@ -59,7 +59,9 @@ VictiDE/
   victi-shell/  victi-portal/  victi-config/  victi-session/
 ```
 
-Each repository depends on the others by git with an exact revision. `dev/cargo-patch.toml`, linked as `VictiDE/.cargo/config.toml`, overrides those with the sibling paths, so a protocol change is built and tested in every part before anything is committed.
+Each repository depends on the others by path (`../limen-protocols`). The same relative paths hold inside `repos/`, so a checkout of this repository with its submodules builds the recorded set, and the side-by-side layout builds whatever is being worked on. A protocol change is built and tested in every part before anything is committed.
+
+On a machine that cannot build a compositor (macOS), `dev/remote REPO COMMAND...` copies the repositories to a Linux host and runs the command there.
 
 A change that crosses repositories lands in order: protocols or config first, then the parts that use them, then the submodule revisions here. The submodule update is the statement that the set works; the end-to-end tests run against it.
 
@@ -69,7 +71,7 @@ A change that crosses repositories lands in order: protocols or config first, th
 
 ## First milestone
 
-`dev/setup.sh`, `dev/cargo-patch.toml`, a `justfile` that builds the four parts in the slice, a launcher that starts `limen`, `metator` and the bar, and the slice scenario as a test.
+`dev/setup.sh`, `dev/remote`, a `justfile` that builds the four parts in the slice, a launcher that starts `limen`, `metator` and the bar, and the slice scenario as a test.
 
 ## Open
 

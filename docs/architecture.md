@@ -216,9 +216,8 @@ Optional roles and labels for elements go into the scene language. The bridge to
 
 Each part has its own repository in the `VictiDE` organization (table in section 2).
 
-- Dependencies between repositories are by git with an exact revision.
-- On a development machine the repositories sit side by side, and a shared override file points the dependencies at the neighbouring directories: a protocol change is checked in every part at once.
-- `victi-session` holds the other repositories as submodules at specific revisions. It is the only record of which revisions work together.
+- Repositories depend on each other by relative path. On a development machine they sit side by side, so a protocol change is checked in every part at once.
+- `victi-session` holds the other repositories as submodules at specific revisions, laid out with the same relative paths. It is the only record of which revisions work together.
 
 ### 11.2. Order
 
