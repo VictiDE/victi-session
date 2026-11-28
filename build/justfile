@@ -1,0 +1,115 @@
+# Build, test and install every part of VictiDE.
+#
+#   just build                       release build of all parts
+#   just parts="launcher" test       only some parts (limen metator scaena shell config launcher)
+#   just layout=repos build          use the submodules in repos/ instead of the
+#                                    repositories next to this one
+#   just install /usr                copy everything below the prefix
+#
+# Variables can be set on the command line: `just layout=repos build`.
+
+# "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
+# "repos": the submodules in repos/, at the recorded revisions.
+layout := "side"
+parts := "limen metator scaena shell config launcher"
+
+here := justfile_directory()
+root := if layout == "repos" { here / "repos" } else { parent_directory(here) }
+
+# Shell helpers for the recipes below (they read $root and $here): where a part's
+# crate is and what its binary is called.
+lib := '''
+crate_dir() { case "$1" in
+    limen) echo "$root/limen" ;;
+    metator) echo "$root/metator" ;;
+    scaena) echo "$root/scaena" ;;
+    shell) echo "$root/victi-shell/supervisor" ;;
+    config) echo "$root/victi-config" ;;
+    launcher) echo "$here/launcher" ;;
+    *) echo "unknown part: $1" >&2; exit 2 ;;
+esac; }
+bin_name() { case "$1" in
+    shell) echo victi-shell ;;
+    config) echo victi-config ;;
+    launcher) echo victi-session ;;
+    *) echo "$1" ;;
+esac; }
+'''
+
+default:
+    @just --list
+
+# cargo build --release in every part
+build:
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    for p in {{parts}}; do
+        echo "== build $p"
+        (cd "$(crate_dir "$p")" && cargo build --release)
+    done
+
+# cargo test in every part
+test:
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    for p in {{parts}}; do
+        echo "== test $p"
+        (cd "$(crate_dir "$p")" && cargo test)
+    done
+
+# cargo clippy, warnings are errors
+clippy:
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    for p in {{parts}}; do
+        echo "== clippy $p"
+        (cd "$(crate_dir "$p")" && cargo clippy --all-targets -- -D warnings)
+    done
+
+# scaena --check on every scene of victi-shell (needs `just build` for scaena first)
+check-scenes:
+    SCAENA="{{root}}/scaena/target/release/scaena" sh "{{root}}/victi-shell/tests/check.sh"
+
+# copy the binaries, the scenes and the session entry below PREFIX
+install prefix:
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    prefix="{{prefix}}"
+    for p in {{parts}}; do
+        bin=$(bin_name "$p")
+        src="$(crate_dir "$p")/target/release/$bin"
+        [ -x "$src" ] || { echo "$src is missing; run 'just build' first" >&2; exit 1; }
+        install -D -m 755 "$src" "$prefix/bin/$bin"
+        echo "installed $prefix/bin/$bin"
+    done
+    scenes="$prefix/share/victi/scenes"
+    for d in lib bar wm; do
+        mkdir -p "$scenes/$d"
+        cp -R "{{root}}/victi-shell/$d/." "$scenes/$d/"
+    done
+    echo "installed $scenes"
+    install -D -m 644 "{{here}}/data/victi.desktop" "$prefix/share/wayland-sessions/victi.desktop"
+    echo "installed $prefix/share/wayland-sessions/victi.desktop"
+
+# run the session with limen's headless backend on a private socket (development)
+run-headless *args:
+    #!/bin/sh
+    set -eu
+    : "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set}"
+    r="{{root}}"
+    exec "{{here}}/launcher/target/release/victi-session" \
+        --backend headless --socket victi-dev --no-env-import \
+        --limen "$r/limen/target/release/limen" \
+        --metator "$r/metator/target/release/metator" \
+        --shell "$r/victi-shell/supervisor/target/release/victi-shell" \
+        --scaena "$r/scaena/target/release/scaena" \
+        --scenes "$r/victi-shell" \
+        {{args}}
