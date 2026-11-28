@@ -1,0 +1,21 @@
+[submodule "repos/limen"]
+	path = repos/limen
+	url = ../limen.git
+[submodule "repos/limen-protocols"]
+	path = repos/limen-protocols
+	url = ../limen-protocols.git
+[submodule "repos/metator"]
+	path = repos/metator
+	url = ../metator.git
+[submodule "repos/scaena"]
+	path = repos/scaena
+	url = ../scaena.git
+[submodule "repos/victi-shell"]
+	path = repos/victi-shell
+	url = ../victi-shell.git
+[submodule "repos/victi-portal"]
+	path = repos/victi-portal
+	url = ../victi-portal.git
+[submodule "repos/victi-config"]
+	path = repos/victi-config
+	url = ../victi-config.git
