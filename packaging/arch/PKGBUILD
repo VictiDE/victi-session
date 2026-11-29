@@ -39,7 +39,7 @@ arch=(x86_64)
 url=https://github.com/VictiDE/victi-session
 license=(GPL-3.0-only)
 # Build tools and the libraries the parts link against or generate bindings for.
-makedepends=(cargo just clang pkgconf
+makedepends=(git cargo just clang pkgconf python
              wayland libxkbcommon libinput libdrm seatd
              systemd-libs mesa pipewire pam)
 # Tests that need no GPU, compositor or session bus (the others are the end-to-end
@@ -97,6 +97,9 @@ _rust_env() {
     # No host paths in the binaries (panic locations, build.rs): the sources are /build,
     # the registry /cargo. Added to what makepkg.conf sets.
     export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    # The same for C and C++ built by crates (the Luau interpreter's __FILE__).
+    export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$srcdir=/build -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$srcdir=/build -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
     # The lock files say what is built; nothing is fetched after prepare().
     export VICTI_CARGO_FLAGS=--frozen
 }
@@ -108,13 +111,13 @@ prepare() {
     # is a program without one) or stale for the path dependencies of the working set, the lock in
     # packaging/arch/locks/ (update-locks.sh) replaces it. Everything is then fetched with --locked.
     local c n locks=$_root/victi-session/packaging/arch/locks
-    for c in "${_crates[@]}"; do
+    for c in "${_crates[@]}" limen-protocols; do
         n=${c//\//-}
         [[ $_flavour != git && -f $locks/$n.lock ]] && cp "$locks/$n.lock" "$c/Cargo.lock"
         if ! (cd "$c" && cargo fetch --locked --target "$CARCH-unknown-linux-gnu"); then
             # Only the git flavour (tips of main) may build with a lock that needs updating.
             [[ $_flavour == git ]] || { echo "$c: Cargo.lock does not hold; run packaging/arch/update-locks.sh" >&2; return 1; }
-            warning "$c: Cargo.lock needs updating, building with the newest crates it lacks"
+            echo "==> WARNING: $c: Cargo.lock needs updating, building with the newest crates it lacks" >&2
             (cd "$c" && cargo fetch --target "$CARCH-unknown-linux-gnu")
         fi
     done
@@ -143,17 +146,21 @@ build() {
 check() {
     _root=$(_root)
     _rust_env
-    export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+    export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
     # A private runtime directory: tests start sockets.
     export XDG_RUNTIME_DIR=$srcdir/runtime
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
     cd "$_root"
-    local c
+    local c failed=()
     for c in "${_check_crates[@]}"; do
-        (cd "$c" && cargo test --release --frozen)
+        (cd "$c" && cargo test --release --frozen) || failed+=("$c")
     done
+    (( ${#failed[@]} == 0 )) || { echo "tests failed in: ${failed[*]}" >&2; return 1; }
 }
-_check_crates=(limen-protocols victi-config metator victi-shell/supervisor victi-shell/lock victi-session/launcher)
+# Unit and integration tests of every program that need neither a GPU nor a compositor
+# nor a session bus (limen and scaena render with lavapipe, in process). The end-to-end
+# scenarios of victi-session need all of them: `just scenario`, not here.
+_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-portal victi-session/launcher)
 
 # Take files out of the staging tree (paths relative to it) into $pkgdir.
 _take() {
@@ -182,8 +189,10 @@ _docs() { # _docs PKG REPO
 package_limen() {
     _root=$(_root)
     pkgdesc='VictiDE compositor: Wayland, wgpu renderer, glass materials'
-    depends=(glibc gcc-libs libxkbcommon libinput libdrm seatd systemd-libs mesa
-             vulkan-icd-loader vulkan-driver wayland)
+    # libgbm (mesa), libseat (seatd), libudev, libinput, libwayland-client, libxkbcommon are linked;
+    # Vulkan is loaded at run time.
+    depends=(glibc gcc-libs mesa seatd systemd-libs libinput wayland libxkbcommon
+             vulkan-icd-loader vulkan-driver)
     optdepends=('xwayland-satellite: X11 programs (limen --xwayland)')
     _take usr/bin/limen
     _legal limen limen LICENSE limen
@@ -206,7 +215,7 @@ package_metator() {
     _root=$(_root)
     pkgdesc='VictiDE window manager: scrolling columns, workspaces, frames'
     # Its frames, switcher and overview are scenes of victi-shell (share/victi/scenes/wm).
-    depends=(glibc gcc-libs wayland libxkbcommon vulkan-icd-loader limen victi-shell victi-config)
+    depends=(glibc gcc-libs pam vulkan-icd-loader limen victi-shell victi-config)
     _take usr/bin/metator
     _legal metator metator LICENSE metator
     _docs metator metator
@@ -216,7 +225,7 @@ package_scaena() {
     _root=$(_root)
     pkgdesc='Scene runtime of VictiDE (fork of pleamar): shell surfaces from scenes'
     license=(BSD-3-Clause)
-    depends=(glibc gcc-libs wayland libxkbcommon vulkan-icd-loader vulkan-driver fontconfig
+    depends=(glibc gcc-libs pam libxkbcommon wayland vulkan-icd-loader vulkan-driver fontconfig
              libglvnd polkit)
     optdepends=('wireplumber: volume in the bar (wpctl)'
                 'libpulse: volume in the bar (pactl)'
@@ -231,7 +240,7 @@ package_scaena() {
 package_victi-shell() {
     _root=$(_root)
     pkgdesc='VictiDE shell: supervisor, bar, notifications, launcher, window-manager scenes, screen lock'
-    depends=(glibc gcc-libs pam util-linux wayland scaena victi-config systemd inter-font
+    depends=(glibc gcc-libs pam libxkbcommon util-linux scaena victi-config systemd inter-font
              limen metator)
     optdepends=('networkmanager: network module of the bar'
                 'wireplumber: volume module of the bar'
@@ -246,7 +255,7 @@ package_victi-shell() {
 package_victi-portal() {
     _root=$(_root)
     pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
-    depends=(glibc gcc-libs pipewire dbus xdg-desktop-portal limen victi-config
+    depends=(glibc gcc-libs pipewire mesa dbus xdg-desktop-portal limen victi-config
              xdg-desktop-portal-gtk)
     optdepends=('wireplumber: PipeWire session manager (screen sharing)')
     _take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
@@ -276,7 +285,7 @@ package_victi-session() {
 
 package_victide() {
     _root=$(_root)
-    pkgdesc='VictiDE desktop environment (meta package: every part and what a session needs)'
+    pkgdesc='Wayland desktop environment: compositor, window manager, shell and session (meta package)'
     arch=(any)
     license=(GPL-3.0-only)
     depends=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session

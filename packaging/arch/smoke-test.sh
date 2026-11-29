@@ -65,7 +65,7 @@ import json,sys
 s=json.load(open(sys.argv[1]))
 bars=[l for l in s["layers"] if str(l.get("namespace","")).startswith("victi-bar-") and l.get("mapped")]
 print("bar:", bars[0]["namespace"], "rect", bars[0]["rect"], "layer", bars[0].get("layer"), "exclusive_zone", bars[0].get("exclusive_zone"))
-print("usable area:", s["outputs"][0].get("usable"))
+print("usable area:", s["outputs"][0].get("usable_area"))
 sys.exit(0 if bars else 1)
 PY
 
@@ -92,7 +92,7 @@ if not ws: print("FAIL: no foot window"); sys.exit(1)
 w=ws[0]
 print("foot window: rect", w["rect"], "visible", w.get("visible"), "focused", w.get("focused"), "decorations", len(w.get("decorations") or []))
 if not w.get("decorations"): print("FAIL: no frame (decoration) on the window"); bad=1
-u=s["outputs"][0].get("usable")
+u=s["outputs"][0].get("usable_area")
 if u:
     x,y,ww,hh=w["rect"]
     if y < u[1]-1 or x < u[0]-1 or x+ww > u[0]+u[2]+1 or y+hh > u[1]+u[3]+1: print("FAIL: window outside the usable area", u); bad=1

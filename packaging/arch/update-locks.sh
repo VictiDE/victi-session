@@ -15,16 +15,19 @@ here=$(cd "$(dirname "$0")" && pwd)
 tree=$(cd "$1" && pwd)
 target=x86_64-unknown-linux-gnu
 mkdir -p "$here/locks"
-# victi-config last: it is a program without a lock of its own and is seeded from metator's.
-for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-portal victi-session/launcher victi-config; do
+# limen-protocols (a library, tested by the packages' check()) and victi-config (a program) have no
+# lock of their own: they are seeded from limen's and metator's, last so those are final.
+for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-portal victi-session/launcher limen-protocols victi-config; do
     n=$(echo "$c" | tr / -)
     lock=$tree/$c/Cargo.lock
-    if [ "$c" = victi-config ] && [ ! -f "$lock" ]; then
+    if { [ "$c" = victi-config ] || [ "$c" = limen-protocols ]; } && [ ! -f "$lock" ]; then
         # The same crates as the other parts, at the versions their locks pin.
-        if [ -f "$here/locks/metator.lock" ]; then cp "$here/locks/metator.lock" "$lock"; else cp "$tree/metator/Cargo.lock" "$lock"; fi
+        from=metator; [ "$c" = limen-protocols ] && from=limen
+        if [ -f "$here/locks/$from.lock" ]; then cp "$here/locks/$from.lock" "$lock"; else cp "$tree/$from/Cargo.lock" "$lock"; fi
         (cd "$tree/$c" && cargo fetch --target "$target")
         cp "$lock" "$here/locks/$n.lock"
-        echo "$n: seeded from metator"
+        rm "$lock"
+        echo "$n: seeded from $from"
         continue
     fi
     rm -f "$here/locks/$n.lock"
