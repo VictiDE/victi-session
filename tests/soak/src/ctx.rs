@@ -119,6 +119,10 @@ pub struct Ctx {
     pub notes_written: u64,
     /// In a loop of one class (bursts at full size).
     pub looping: bool,
+    /// Parts the soak killed on purpose, by the launcher's name for them;
+    /// any other restart is the part's own doing.
+    pub kills: std::collections::BTreeMap<String, usize>,
+    pub unexpected_seen: std::collections::BTreeMap<String, usize>,
 }
 
 const DEBUG_LIMIT: Duration = Duration::from_secs(30);
@@ -196,6 +200,8 @@ impl Ctx {
             lock_password_typos: 0,
             notes_written: 0,
             looping: false,
+            kills: Default::default(),
+            unexpected_seen: Default::default(),
         };
         ctx.connect()?;
         // Every part up: the launcher's lines.
@@ -470,26 +476,44 @@ impl Ctx {
         let metator = self.bin.metator.clone();
         let mut full = vec!["msg"];
         full.extend_from_slice(args);
-        let mut last = String::new();
-        for attempt in 0..2 {
+        // A metator that went away is started again by the launcher (with
+        // back-off); its socket comes a moment after. Wait for it, 40 s.
+        let deadline = std::time::Instant::now() + Duration::from_secs(40);
+        let mut waited = false;
+        loop {
             let ran = self.run(&metator, &full, Duration::from_secs(10));
             if ran.ok {
+                if waited {
+                    self.note("metator-socket-back", json!({"after": args}));
+                }
                 return serde_json::from_str(ran.stdout.trim()).map_err(|e| {
                     Fail::Violation(format!("metator's reply is not JSON: {e}: {}", ran.text()))
                 });
             }
-            if ran.timed_out {
-                last = format!("metator msg {args:?} did not answer in 10 s");
+            let last = if ran.timed_out {
+                format!("metator msg {args:?} did not answer in 10 s")
             } else if ran.stderr.contains("connect") || ran.stderr.contains("No such file") {
-                // A metator coming up again: its socket is there a moment later.
-                last = format!("metator msg {args:?}: {}", ran.text());
-                std::thread::sleep(Duration::from_millis(500 * (attempt + 1)));
-                continue;
+                format!("metator msg {args:?}: {}", ran.text())
             } else {
                 return violation(format!("metator msg {args:?}: {}", ran.text()));
+            };
+            self.log.scan(self.step);
+            if self
+                .log
+                .launcher_events
+                .iter()
+                .rev()
+                .take(3)
+                .any(|(_, _, l)| l.contains("metator") && l.contains("given up"))
+            {
+                return Err(Fail::Crash(format!("{last}; the launcher gave metator up")));
             }
+            if std::time::Instant::now() > deadline {
+                return Err(Fail::Hang(format!("{last} (for 40 s)")));
+            }
+            waited = true;
+            std::thread::sleep(Duration::from_millis(250));
         }
-        Err(Fail::Hang(last))
     }
 
     pub fn metator_state(&mut self) -> R<Value> {
@@ -645,6 +669,38 @@ impl Ctx {
         let line = json!({"t": self.secs(), "step": self.step, "event": what, "data": data});
         let _ = writeln!(self.events, "{line}");
         self.notes_written += 1;
+    }
+
+    /// A part killed on purpose (its restart is expected).
+    pub fn killed(&mut self, what: &str) {
+        *self.kills.entry(what.to_string()).or_default() += 1;
+    }
+
+    /// Restarts nobody asked for: (part, the launcher's last line about it).
+    pub fn unexpected_restarts(&mut self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for part in ["metator", "victi-shell", "victi-portal"] {
+            let starts = self.log.start_count(part);
+            let expected = 1 + self.kills.get(part).copied().unwrap_or(0);
+            let extra = starts.saturating_sub(expected);
+            let seen = self.unexpected_seen.get(part).copied().unwrap_or(0);
+            if extra > seen {
+                self.unexpected_seen.insert(part.to_string(), extra);
+                let line = self
+                    .log
+                    .launcher_events
+                    .iter()
+                    .rev()
+                    .find(|(_, _, l)| {
+                        l.starts_with(&format!("{part} exited"))
+                            || l.starts_with(&format!("{part} "))
+                    })
+                    .map(|(_, _, l)| l.clone())
+                    .unwrap_or_default();
+                out.push((part.to_string(), line));
+            }
+        }
+        out
     }
 
     pub fn latency(&mut self, name: &str, ms: f64) {

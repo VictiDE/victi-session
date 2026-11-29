@@ -229,6 +229,12 @@ pub const CLASSES: &[Class] = &[
         what: "nothing at all for 15 to 60 s: frames drawn and wake-ups counted",
     },
     Class {
+        name: "close-button",
+        weight: 0,
+        run: close_button_loop,
+        what: "a stub in stacking mode closed by its frame's close button, the press 0 to 200 ms after the pointer came (loop)",
+    },
+    Class {
         name: "output-lock",
         weight: 0,
         run: output_lock,
@@ -241,6 +247,48 @@ pub const CLASSES: &[Class] = &[
         what: "the soak's own test of its watchdog: limen stopped (SIGSTOP), the debug socket times out, stacks are dumped",
     },
 ];
+
+fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+        return violation(format!("{app} has no title bar in stacking mode"));
+    };
+    let (x, y) = title_button(&st, &app, d, 0);
+    let delay = *rng.pick(&[0u64, 16, 60, 200]);
+    // Come from elsewhere, as a hand does.
+    ctx.pointer(x - 120.0, y + 200.0)?;
+    sleep(50);
+    ctx.pointer(x, y)?;
+    sleep(delay);
+    ctx.button(BTN_LEFT, true)?;
+    sleep(30);
+    ctx.button(BTN_LEFT, false)?;
+    ctx.did(format!(
+        "close button of {app} at {x:.0},{y:.0}, pressed {delay} ms after the pointer came"
+    ));
+    let closed = ctx.wait(
+        &format!("{app} closed by its close button {delay} ms after the pointer came"),
+        S(5),
+        |s| window(s, &app).is_none(),
+    );
+    ctx.latency(
+        &format!(
+            "close-button-{delay}ms-{}",
+            if closed.is_ok() { "closed" } else { "missed" }
+        ),
+        delay as f64,
+    );
+    if let Some(i) = ctx.client_of(&app) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    closed.map(|_| ())
+}
 
 fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     output(ctx, rng)?;
@@ -2809,6 +2857,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 .map(|l| l["id"].to_string())
                 .collect();
             let starts = ctx.log.start_count("victi-shell");
+            ctx.killed("victi-shell");
             crate::env::kill_pid(
                 pid,
                 if rng.chance(0.7) {
@@ -2884,6 +2933,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 return skip("the portal started less than 12 s ago");
             }
             let starts = ctx.log.start_count("victi-portal");
+            ctx.killed("victi-portal");
             crate::env::kill_pid(
                 pid,
                 if rng.chance(0.7) {
@@ -2997,6 +3047,7 @@ fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         libc::SIGTERM
     };
     crate::env::kill_pid(pid, sig);
+    ctx.killed("metator");
     ctx.did(format!(
         "metator {pid} killed ({})",
         if sig == libc::SIGKILL { "KILL" } else { "TERM" }

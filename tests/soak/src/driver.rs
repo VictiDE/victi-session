@@ -161,6 +161,12 @@ pub fn run(cfg: Config) -> i32 {
         }
         let dur = started.elapsed().as_secs_f64() * 1000.0;
         let new_kinds = ctx.log.scan(ctx.step);
+        for (part, line) in ctx.unexpected_restarts() {
+            ctx.violations += 1;
+            let message = format!("{part} exited by itself and was started again ({line})");
+            eprintln!("[{:>6.0} s] step {:>5} {message}", ctx.secs(), ctx.step);
+            ctx.note("violation", json!({"class": "restart", "after": class.name, "message": message, "did": ctx.detail}));
+        }
         let (outcome, message) = match &result {
             Ok(()) => ("ok", String::new()),
             Err(Fail::Skip(m)) => ("skip", m.clone()),
