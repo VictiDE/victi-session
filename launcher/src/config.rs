@@ -7,7 +7,8 @@ pub const USAGE: &str = "\
 usage: victi-session [options]
 
 Starts the VictiDE session: limen, then metator, victi-shell, victi-lock --daemon
-and victi-portal, keeps them running, and starts victi-session.target in the
+and victi-portal (screen casts, screenshots and the Settings portal), keeps them
+running, and starts victi-session.target in the
 systemd user manager. The session ends when limen exits or when victi-session
 gets SIGTERM, SIGINT or SIGHUP.
 
@@ -37,20 +38,21 @@ Session:
   --size WxH                     output size, passed to limen when given
   --limen-arg ARG                one more argument for limen (repeatable), for
                                  example --limen-arg --drm-connector --limen-arg DP-1
-  --scenes DIR                   the shell's scenes: bar/, lib/, wm/, lock/, ... for the
-                                 shell, metator (--scenes, when DIR/wm is there) and the
-                                 lock; the parts get it as VICTI_SCENES (default:
-                                 PREFIX/share/victi/scenes, else /usr/share/victi/scenes,
-                                 else with --dev the victi-shell checkout) [VICTI_SCENES]
-  --config-dir DIR               passed to limen, metator, the shell and the lock
-                                                                       [VICTI_CONFIG_DIR]
-  --lock-idle-after SECONDS      idle time before the lock engages (default: [lock]
-                                 idle_after of shell.toml, else 300; there 0 means the
-                                 lock daemon is not started)   [VICTI_LOCK_IDLE_AFTER]
+  --scenes DIR                   the shell's scenes: bar/, lib/, wm/, lock/, ...: passed to
+                                 the shell, and every part gets it as VICTI_SCENES
+                                 (metator draws its frames with DIR/wm, the lock shows
+                                 DIR/lock) (default: PREFIX/share/victi/scenes, else
+                                 /usr/share/victi/scenes, else with --dev the
+                                 victi-shell checkout)                 [VICTI_SCENES]
+  --config-dir DIR               passed to limen, metator, the shell, the lock and the
+                                 portal                              [VICTI_CONFIG_DIR]
+  --lock-idle-after SECONDS      passed to the lock daemon as --idle-after (default:
+                                 the lock's own, [lock] idle_after of shell.toml, else
+                                 300)                          [VICTI_LOCK_IDLE_AFTER]
   --lock-arg ARG                 one more argument for victi-lock (repeatable), for
-                                 example --lock-arg --pam-service --lock-arg login
-                                 (default: --pam-service from [lock] pam_service of
-                                 shell.toml, when the file sets it)
+                                 example --lock-arg --pam-service --lock-arg login (the
+                                 lock reads [lock] of shell.toml itself: pam_service,
+                                 idle_after, lock_before_sleep; its options win)
   --only a,b,c                   start only these parts: limen, metator, shell, lock,
                                  portal
   --no-xwayland                  do not ask limen to serve X11 programs (by default limen
@@ -203,8 +205,8 @@ pub struct Config {
     pub limen_args: Vec<String>,
     pub scenes: Option<PathBuf>,
     pub config_dir: Option<PathBuf>,
-    /// `--lock-idle-after`/`VICTI_LOCK_IDLE_AFTER`; else `[lock] idle_after` of
-    /// shell.toml, else 300.
+    /// `--lock-idle-after`/`VICTI_LOCK_IDLE_AFTER`, passed on as the daemon's
+    /// `--idle-after`; else the lock's own setting (`[lock] idle_after`).
     pub lock_idle_after: Option<u64>,
     /// Extra arguments for victi-lock, after the ones the launcher sets.
     pub lock_args: Vec<String>,

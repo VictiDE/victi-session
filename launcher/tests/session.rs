@@ -404,12 +404,16 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
         shell.contains("LWD=unset") && shell.contains(&metator_sock),
         "{shell}"
     );
+    // The lock reads its own settings ([lock] of shell.toml): only the
+    // directory is passed, no idle time of the launcher's.
     let lock = line("start victi-lock");
     assert!(
-        lock.contains("ARGS=--daemon --idle-after 300 --config-dir /cfg"),
+        lock.contains("ARGS=--daemon --config-dir /cfg WD="),
         "{lock}"
     );
+    // The portal answers the Settings interface from the same directory.
     let portal = line("start victi-portal");
+    assert!(portal.contains("ARGS=--config-dir /cfg WD="), "{portal}");
     assert!(shell.contains("WS=unset CD=unset"), "{shell}");
     for l in [&lock, &portal] {
         assert!(l.contains("WS=unset"), "{l}");
@@ -704,10 +708,13 @@ while :; do sleep 0.05; done"#,
         .map(|l| l.split("ARGS=").nth(1).unwrap_or("").to_string())
         .collect();
     assert!(
-        starts[0].starts_with("--daemon --idle-after 300"),
+        starts[0].starts_with("--daemon --config-dir /cfg"),
         "{starts:?}"
     );
-    assert!(starts[1].starts_with("--lock-now"), "{starts:?}");
+    assert!(
+        starts[1].starts_with("--lock-now --config-dir /cfg"),
+        "{starts:?}"
+    );
     assert!(starts[2].starts_with("--daemon"), "{starts:?}");
     assert_eq!(h.lines_with("unlocked by").len(), 1);
     let stderr = h.stderr();
@@ -760,7 +767,7 @@ while :; do sleep 0.05; done"#,
 }
 
 #[test]
-fn the_lock_gets_the_scene_of_the_shell_and_its_arguments() {
+fn the_lock_finds_the_shells_scene_through_the_environment_and_gets_its_arguments() {
     let mut h = Harness::new();
     h.services(&["limen", "victi-lock"]);
     let scenes = h.dir.join("scenes");
@@ -780,12 +787,12 @@ fn the_lock_gets_the_scene_of_the_shell_and_its_arguments() {
     ]);
     h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
     let line = &h.lines_with("start victi-lock")[0];
+    // victi-lock looks for $VICTI_SCENES/lock/lock.scn itself.
     assert!(
-        line.contains(&format!(
-            "--scene {scenes_arg}/lock/lock.scn --config-dir /cfg --pam-service login"
-        )),
+        line.contains("ARGS=--daemon --config-dir /cfg --pam-service login WD="),
         "{line}"
     );
+    assert!(line.contains(&format!("SC={scenes_arg} ")), "{line}");
     h.terminate();
 }
 
@@ -1108,11 +1115,10 @@ fn metator_draws_with_the_shells_scenes_and_every_part_knows_them() {
     h.wait_for("the shell", |h| {
         !h.lines_with("start victi-shell").is_empty()
     });
+    // metator looks in VICTI_SCENES itself (and where scenes are installed):
+    // it is not given --scenes.
     let m = &h.lines_with("start metator")[0];
-    assert!(
-        m.contains(&format!("ARGS=--config-dir /cfg --scenes {scenes_arg} ")),
-        "{m}"
-    );
+    assert!(m.contains("ARGS=--config-dir /cfg WD="), "{m}");
     for part in ["metator", "victi-shell"] {
         let l = &h.lines_with(&format!("start {part} "))[0];
         assert!(l.contains(&format!("SC={scenes_arg} ")), "{l}");
@@ -1181,7 +1187,7 @@ fn programs_next_to_the_launcher_come_first_and_the_parts_path_leads_to_them() {
 }
 
 #[test]
-fn the_lock_follows_the_lock_table_of_shell_toml_under_the_options() {
+fn the_lock_reads_its_own_settings_and_the_options_override_them() {
     let cfg = |text: &str| {
         let h = Harness::new();
         let dir = h.dir.join("cfg");
@@ -1191,16 +1197,18 @@ fn the_lock_follows_the_lock_table_of_shell_toml_under_the_options() {
         (h, dir.display().to_string())
     };
     let table = "version = 1\n[lock]\nidle_after = 42\npam_service = \"login\"\n";
-    // From the file.
+    // The file is victi-lock's to read: the launcher passes the directory only.
     let (mut h, dir) = cfg(table);
     h.serve_sockets();
     h.start(&["--only", "limen,lock", "--config-dir", &dir]);
     h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
     let l = &h.lines_with("start victi-lock")[0];
-    assert!(l.contains("ARGS=--daemon --idle-after 42 "), "{l}");
-    assert!(l.contains(" --pam-service login "), "{l}");
+    assert!(
+        l.contains(&format!("ARGS=--daemon --config-dir {dir} WD=")),
+        "{l}"
+    );
     h.terminate();
-    // The options win.
+    // The options are passed on and win in the lock.
     let (mut h, dir) = cfg(table);
     h.serve_sockets();
     h.start(&[
@@ -1217,19 +1225,20 @@ fn the_lock_follows_the_lock_table_of_shell_toml_under_the_options() {
     ]);
     h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
     let l = &h.lines_with("start victi-lock")[0];
-    assert!(l.contains("ARGS=--daemon --idle-after 7 "), "{l}");
     assert!(
-        l.contains(" --pam-service other ") && !l.contains("login"),
+        l.contains(&format!(
+            "ARGS=--daemon --idle-after 7 --config-dir {dir} --pam-service other WD="
+        )),
         "{l}"
     );
     h.terminate();
-    // 0: no lock on idle, so no daemon.
+    // idle_after = 0 turns off the lock on idle only: the daemon still locks
+    // on request (a plain victi-lock) and before sleep, so it is started.
     let (mut h, dir) = cfg("version = 1\n[lock]\nidle_after = 0\n");
     h.serve_sockets();
     h.start(&["--only", "limen,lock", "--config-dir", &dir]);
-    h.wait_for("the launcher's word", |h| {
-        h.stderr().contains("lock on idle is off")
-    });
-    assert!(h.lines_with("start victi-lock").is_empty());
+    h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
+    let l = &h.lines_with("start victi-lock")[0];
+    assert!(l.contains("ARGS=--daemon --config-dir "), "{l}");
     h.terminate();
 }

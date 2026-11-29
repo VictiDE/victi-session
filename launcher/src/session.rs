@@ -14,7 +14,7 @@ use std::{
 use crate::{
     config::{Config, LAUNCHER_VARS, PartId},
     find::Finder,
-    settings, sys,
+    sys,
 };
 
 const TICK: Duration = Duration::from_millis(20);
@@ -59,13 +59,6 @@ enum LockMode {
     Daemon,
     /// `victi-lock --lock-now`: takes over a lock whose program died.
     TakeOver,
-}
-
-/// How the lock daemon is started.
-struct LockSettings {
-    /// Seconds; 0: the daemon is not started.
-    idle_after: u64,
-    pam_service: Option<String>,
 }
 
 /// What a part said on its standard output.
@@ -310,17 +303,6 @@ impl Session<'_> {
         self.programs_dir = Some(dir);
     }
 
-    /// The lock's settings: `[lock]` of shell.toml in the configuration
-    /// directory, read at each start of the lock, under the launcher's own
-    /// option for the idle time.
-    fn lock_settings(&self) -> LockSettings {
-        let file = settings::lock(&settings::config_dir(self.cfg.config_dir.as_deref()));
-        LockSettings {
-            idle_after: self.cfg.lock_idle_after.or(file.idle_after).unwrap_or(300),
-            pam_service: file.pam_service,
-        }
-    }
-
     // ---- start-up -------------------------------------------------------
 
     fn start(&mut self) -> Result<(), u8> {
@@ -411,13 +393,6 @@ impl Session<'_> {
                 ),
                 None => log!("{} is not installed; skipping it", id.name()),
             }
-            self.part(id).state = State::Skipped;
-            return false;
-        }
-        if id == PartId::Lock && self.lock_settings().idle_after == 0 {
-            log!(
-                "the lock on idle is off ([lock] idle_after = 0); not starting victi-lock --daemon"
-            );
             self.part(id).state = State::Skipped;
             return false;
         }
@@ -679,11 +654,10 @@ impl Session<'_> {
                 };
             }
             PartId::Metator => {
+                // Frames, the switcher and the overview are the shell's
+                // scenes (wm/): metator finds them through VICTI_SCENES, as
+                // every part does, or where they are installed.
                 config_dir(&mut cmd);
-                // Frames, the switcher and the overview are the shell's scenes (wm/).
-                if self.scenes.join("wm/frame/frame.scn").is_file() {
-                    cmd.arg("--scenes").arg(&self.scenes);
-                }
                 // The window manager is a Wayland client of limen's privileged
                 // socket; the programs its key bindings start get the
                 // ordinary one, which it is told rather than left to guess.
@@ -700,26 +674,27 @@ impl Session<'_> {
                 cmd.env("METATOR_SOCKET", &self.metator_socket);
             }
             PartId::Lock => {
-                let lock = self.lock_settings();
+                // victi-lock reads [lock] of shell.toml itself (idle_after,
+                // pam_service, lock_before_sleep) and finds its scene through
+                // VICTI_SCENES; the launcher's options only override.
                 match part.lock_mode {
-                    LockMode::Daemon => cmd
-                        .arg("--daemon")
-                        .args(["--idle-after", &lock.idle_after.to_string()]),
-                    LockMode::TakeOver => cmd.arg("--lock-now"),
-                };
-                let scene = self.scenes.join("lock/lock.scn");
-                if scene.is_file() {
-                    cmd.arg("--scene").arg(scene);
+                    LockMode::Daemon => {
+                        cmd.arg("--daemon");
+                        if let Some(seconds) = cfg.lock_idle_after {
+                            cmd.args(["--idle-after", &seconds.to_string()]);
+                        }
+                    }
+                    LockMode::TakeOver => {
+                        cmd.arg("--lock-now");
+                    }
                 }
                 config_dir(&mut cmd);
-                if let Some(service) = &lock.pam_service
-                    && !cfg.lock_args.iter().any(|a| a == "--pam-service")
-                {
-                    cmd.args(["--pam-service", service]);
-                }
                 cmd.args(&cfg.lock_args);
             }
-            PartId::Portal => {}
+            PartId::Portal => {
+                // The Settings portal answers from victi.toml and limen.toml there.
+                config_dir(&mut cmd);
+            }
         }
         cmd
     }
