@@ -1,20 +1,23 @@
 #!/bin/sh
-# try.sh [--dev-root DIR] [--software] [--size WxH] [--audio] [--keep]
-#        [victi-session options...]
+# try.sh [--dev-root DIR] [--software] [--size WxH] [--outputs N] [--audio]
+#        [--keep] [victi-session options...]
 #
 # Shows the whole VictiDE session as one window of the Wayland session this
 # runs in (niri, KWin, GNOME, ...): limen nested, metator with its window
 # frames, switcher and overview, the shell's bar, notifications and
-# launcher, the lock daemon, X11 through xwayland-satellite, and real
-# programs: foot and a GTK program if installed (limen's test windows
+# launcher, the lock daemon, the Settings portal (GTK and Qt programs follow
+# victi.toml's dark or light scheme), X11 through xwayland-satellite, and
+# real programs: foot and a GTK program if installed (limen's test windows
 # otherwise).
 #
 # Nothing of the desktop you are in is touched. The session gets a runtime
 # directory, settings, data and state of its own under one temporary
 # directory, and a D-Bus session bus of its own (a private dbus-daemon, for
-# the notifications and the tray), all removed when it ends. Nothing is
-# imported into your systemd user manager or your D-Bus, the portal is not
-# started, and your sound server is left alone unless --audio is given.
+# the notifications, the tray and the portal), all removed when it ends. On
+# that bus run xdg-desktop-portal and victi-portal, with a PipeWire of the
+# session's own: your desktop's portal and sound server are not used.
+# Nothing is imported into your systemd user manager or your D-Bus, and the
+# session's programs use your sound server only if --audio is given.
 #
 # Run it from a terminal inside the graphical session, not over ssh: the
 # window has to open on that session's display.
@@ -24,8 +27,11 @@
 #                     to this script (the staged tree of `just stage-try`)
 #   --software        render with software Vulkan (lavapipe) instead of the GPU
 #   --size WxH        the size of the window (and of VictiDE's screen) to ask for
+#   --outputs N       N windows, each one output of VictiDE (1 to 8): a bar on each,
+#                     Super+Ctrl+Left/Right between them
 #   --audio           let the session's programs and the bar's volume use the sound
-#                     server of the desktop you are in (PipeWire / PulseAudio)
+#                     server of the desktop you are in (PipeWire / PulseAudio); the
+#                     portal's screen casts then go there too
 #   --keep            keep the temporary directory (settings, logs) afterwards
 #
 # Anything else goes to victi-session (victi-session --help), for example
@@ -40,6 +46,7 @@ keep=0
 software=0
 audio=0
 size=""
+outputs=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --dev-root) dev_root=$2; shift 2 ;;
@@ -48,7 +55,9 @@ while [ $# -gt 0 ]; do
         --audio) audio=1; shift ;;
         --size) size=$2; shift 2 ;;
         --size=*) size=${1#--size=}; shift ;;
-        -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --outputs) outputs=$2; shift 2 ;;
+        --outputs=*) outputs=${1#--outputs=}; shift ;;
+        -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) break ;;
     esac
 done
@@ -69,6 +78,10 @@ case "$size" in
     ""|[0-9]*x[0-9]*) ;;
     *) echo "--size takes WIDTHxHEIGHT, for example 1600x900" >&2; exit 2 ;;
 esac
+case "$outputs" in
+    [1-8]) ;;
+    *) echo "--outputs takes a number from 1 to 8" >&2; exit 2 ;;
+esac
 
 # The programs: a source tree, or the staged tree this script is part of.
 if [ -n "$dev_root" ]; then
@@ -78,10 +91,12 @@ if [ -n "$dev_root" ]; then
     stub=$r/limen/target/release/stub-client
     scenes=$r/victi-shell
     defaults=$r/victi-config/defaults
-    desktop=$here/../data/defaults
+    portals=$r/victi-portal/data
+    portals_conf=$r/victi-portal/data/victi-portals.conf
     programs="--limen $r/limen/target/release/limen --metator $r/metator/target/release/metator
         --shell $r/victi-shell/supervisor/target/release/victi-shell
         --lock $r/victi-shell/lock/target/release/victi-lock
+        --portal $r/victi-portal/target/release/victi-portal
         --scaena $r/scaena/target/release/scaena --scenes $scenes"
     for p in $programs; do
         case "$p" in --*) ;; *) [ -e "$p" ] || { echo "missing: $p (run 'just build')" >&2; exit 1; } ;; esac
@@ -93,7 +108,8 @@ else
     stub=$here/bin/stub-client
     scenes=$here/share/victi/scenes
     defaults=$here/config
-    desktop=""
+    portals=$here/share/xdg-desktop-portal/portals
+    portals_conf=$here/share/xdg-desktop-portal/victi-portals.conf
     programs=""
 fi
 [ -x "$session" ] || { echo "missing: $session (run 'just build', or 'just stage-try')" >&2; exit 1; }
@@ -115,27 +131,15 @@ config=$top/config
 mkdir -p "$run" "$config" "$top/data" "$top/state"
 chmod 700 "$run"
 
-# Settings: victi-config's defaults with the session's own on top (the
-# whole bar, the launcher and lock keys).
+# Settings: a copy of victi-config's defaults (the parts' built-in ones,
+# written out so they can be edited while the session runs). The lock checks
+# passwords with PAM's victi-lock service, or with login where that is not
+# installed (victi-lock falls back by itself).
 for f in "$defaults"/*.toml; do cp "$f" "$config/"; done
-if [ -n "$desktop" ]; then
-    for f in "$desktop"/*.toml; do cp "$f" "$config/"; done
-fi
-# The lock checks passwords with PAM. Its own service file is installed by
-# `just install /usr`; until then the standard login service does the same.
-# victi-session passes [lock] pam_service of shell.toml on to the lock daemon;
-# the lock of Super+L is told in metator.toml.
-if [ ! -f /etc/pam.d/victi-lock ]; then
-    sed 's|^pam_service = "victi-lock"$|pam_service = "login"|' \
-        "$config/shell.toml" > "$config/shell.toml.new"
-    mv "$config/shell.toml.new" "$config/shell.toml"
-    sed 's|^command = \["victi-lock"\]$|command = ["victi-lock", "--pam-service", "login"]|' \
-        "$config/metator.toml" > "$config/metator.toml.new"
-    mv "$config/metator.toml.new" "$config/metator.toml"
-fi
 
 session_pid=""
 bus_pid=""
+services=""
 clients=""
 status=0
 
@@ -158,6 +162,8 @@ cleanup() {
         i=0
         while kill -0 "$session_pid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
     fi
+    # shellcheck disable=SC2086
+    [ -z "$services" ] || kill -TERM $services 2>/dev/null || true
     [ -z "$bus_pid" ] || kill -TERM "$bus_pid" 2>/dev/null || true
     left=$(ours)
     # shellcheck disable=SC2086
@@ -185,8 +191,9 @@ export XDG_RUNTIME_DIR="$run"
 export XDG_DATA_HOME="$top/data" XDG_STATE_HOME="$top/state"
 # The applications you have are still listed by the launcher.
 export XDG_DATA_DIRS="${HOME:-/nonexistent}/.local/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-# GTK programs keep their settings in memory and look for no gvfs, portal
-# or accessibility bus (there are none on the private bus).
+# GTK programs keep their settings in memory and look for no gvfs or
+# accessibility bus (there are none on the private bus); the colour scheme
+# comes from the portal.
 export GSETTINGS_BACKEND=memory GIO_USE_VFS=local GVFS_DISABLE_FUSE=1 NO_AT_BRIDGE=1
 export PLEAMAR_NO_PORTAL=1
 unset DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
@@ -197,6 +204,7 @@ if [ "$audio" -eq 1 ]; then
 fi
 # The nested limen is a client of the desktop's display.
 export WAYLAND_DISPLAY="$host"
+socket=wayland-victi
 
 # A session bus of the session's own: no services are activated on it.
 if command -v dbus-daemon >/dev/null 2>&1; then
@@ -222,39 +230,90 @@ fi
 if [ -S "$run/bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$run/bus"
 else
-    echo "no dbus-daemon: the session runs without notifications and tray" >&2
+    echo "no dbus-daemon: the session runs without notifications, tray and portal" >&2
 fi
 
-socket=wayland-victi
-[ -f /etc/pam.d/victi-lock ] && lock_key="Super+L" || lock_key="Super+L (your password, PAM service login)"
+# The portal: victi-portal (started by the launcher) serves Settings,
+# ScreenCast and Screenshot to xdg-desktop-portal, both on the session's bus.
+# victi-portal does not start without a PipeWire (its screen casts), so the
+# session gets one of its own in its runtime directory (with --audio, yours).
+frontend=""
+for f in /usr/lib/xdg-desktop-portal /usr/libexec/xdg-desktop-portal; do
+    if [ -x "$f" ]; then frontend=$f; break; fi
+done
+portal_off=""
+if [ ! -S "$run/bus" ]; then
+    portal_off="no private bus"
+elif [ -z "$frontend" ]; then
+    portal_off="xdg-desktop-portal is not installed"
+elif [ ! -f "$portals/victi.portal" ]; then
+    portal_off="no victi.portal in $portals"
+elif [ "$audio" -eq 0 ] && ! command -v pipewire >/dev/null 2>&1; then
+    portal_off="pipewire is not installed"
+fi
+parts=limen,metator,shell,lock
+if [ -z "$portal_off" ]; then
+    parts=$parts,portal
+    # Qt programs take the colour scheme from the portal too (whatever Qt
+    # theme your desktop sets for its own programs).
+    export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+    if [ "$audio" -eq 0 ]; then
+        export PIPEWIRE_RUNTIME_DIR="$run"
+        # The system's configuration of PipeWire, none of yours.
+        mkdir -p "$top/portal-config"
+        XDG_CONFIG_HOME="$top/portal-config" WAYLAND_DISPLAY=$socket pipewire > "$top/pipewire.log" 2>&1 < /dev/null &
+        services="$services $!"
+        i=0
+        while [ ! -S "$run/pipewire-0" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+    fi
+fi
+
+if [ -f /etc/pam.d/victi-lock ]; then pam=""; else pam=" (PAM service login)"; fi
+several=""
+more_keys=""
+if [ "$outputs" -gt 1 ]; then
+    several=" ($outputs windows, one per output)"
+    more_keys="
+  Super+Ctrl+Left/Right        focus the output on the left / right
+  Super+Ctrl+Shift+Left/Right  the window to the output on the left / right"
+fi
 
 cat <<EOF
-VictiDE opens as a window of this desktop.
+VictiDE opens as a window of this desktop$several.
 
-  Ctrl+Alt+G           grab keyboard and pointer for VictiDE (Super keys reach it); again to release
-  Super+Return         terminal (foot)             Super+D            launcher (type, Enter)
-  Super+Q              close the window            ${lock_key}
-  Super+Left/Right/Up/Down  focus                  Super+Shift+Left/Right  move the column
-  Super+1 .. 9         workspace 1 .. 9            Super+Page_Up/Down  workspace above / below
-  Super+Shift+Page_Up/Down  window to the workspace above / below
-  Super+Space          tiling <-> stacking         Super+F            float the window
-  Super+M              maximize                    Super+Shift+F      fullscreen
-  Super+Tab            overview                    Alt+Tab            switch windows
-  Super+N              notification centre         Super+B            the bar from the keyboard
-  Super+drag           move (left button) / resize (right button)
+  Ctrl+Alt+G             grab keyboard and pointer for VictiDE (Super keys reach it); again to release
+  Super+Return           terminal (foot)          Super+D             launcher (type, Up/Down, Enter)
+  Super+L                lock: your password unlocks$pam
+  Super+Q                close the window         Super+N             notification centre
+  Super+B                the bar from the keyboard (arrows, Enter, Escape)
+  Super+Left/Right/Up/Down     focus              Super+Shift+Left/Right  move the column
+  Super+[ / Super+] / Super+.  into the column on the left / right, out of the column
+  Super+= / Super+-      wider / narrower column
+  Super+1 .. 9           workspace 1 .. 9         Super+Page_Up/Down  workspace above / below
+  Super+Shift+Page_Up/Down     the window to the workspace above / below
+  Super+Space            tiling <-> stacking      Super+F             float the window
+  Super+M                maximize                 Super+Shift+F       fullscreen
+  Super+Tab              overview (arrows and Enter or a click; Escape leaves)
+  Alt+Tab, Alt+Shift+Tab switch windows (let Alt go to pick)
+  Super+left drag        move a window            Super+right drag    resize it$more_keys
   Leave: close the window, or Ctrl+C here.
 
   settings: $config (edits apply live; metator.toml has every key)
 EOF
+[ -z "$portal_off" ] || echo "  the portal is off: $portal_off (GTK and Qt programs keep their own light scheme)"
 
 # The launcher's standard output carries limen's start-up lines (and the
-# lock's); its log goes to a file, shown if the session fails.
+# lock's); its log goes to a file, shown if the session fails. The lock does
+# not lock before the machine sleeps (your desktop does that; it would take a
+# sleep inhibitor from the system's logind).
 size_arg=""
 [ -z "$size" ] || size_arg="--size $size"
+outputs_arg=""
+[ "$outputs" -eq 1 ] || outputs_arg="--limen-arg --nested-outputs --limen-arg $outputs"
 # shellcheck disable=SC2086
 "$session" --backend nested --socket "$socket" --no-env-import \
-    --only limen,metator,shell,lock --config-dir "$config" \
-    $programs $size_arg "$@" > "$top/session.out" 2> "$top/session.log" &
+    --only "$parts" --config-dir "$config" --lock-arg --no-lock-before-sleep \
+    $programs $size_arg $outputs_arg "$@" > "$top/session.out" 2> "$top/session.log" &
 session_pid=$!
 echo "  log: $top/session.log"
 
@@ -280,8 +339,44 @@ fi
 # The programs started here see the session's own (metator msg, victi-shell msg).
 links=$run/victi-session-$socket/bin
 [ -d "$links" ] && export PATH="$links:$PATH"
+
+# The portal's frontend, once victi-portal has its name on the bus. It reads
+# only the session's victi-portals.conf (from a configuration directory of
+# its own, so none of yours applies) and the victi.portal next to it.
+if [ -z "$portal_off" ]; then
+    i=0
+    until dbus-send --session --print-reply --dest=org.freedesktop.DBus / \
+            org.freedesktop.DBus.NameHasOwner string:org.freedesktop.impl.portal.desktop.victi \
+            2>/dev/null | grep -q "boolean true"; do
+        i=$((i + 1))
+        if [ "$i" -ge 100 ]; then
+            echo "  victi-portal did not take its name on the bus (see the log)" >&2
+            break
+        fi
+        sleep 0.1
+    done
+    # With XDG_DESKTOP_PORTAL_DIR set, xdg-desktop-portal reads its
+    # configuration next to the portal files: both go to one directory.
+    mkdir -p "$top/portals" "$top/portal-config/xdg-desktop-portal"
+    cp "$portals/victi.portal" "$portals_conf" "$top/portals/"
+    cp "$portals_conf" "$top/portal-config/xdg-desktop-portal/"
+    XDG_CONFIG_HOME="$top/portal-config" XDG_DESKTOP_PORTAL_DIR="$top/portals" \
+        XDG_CURRENT_DESKTOP=victi WAYLAND_DISPLAY=$socket \
+        DBUS_SYSTEM_BUS_ADDRESS="unix:path=$run/no-system-bus" \
+        "$frontend" > "$top/xdg-desktop-portal.log" 2>&1 < /dev/null &
+    services="$services $!"
+    i=0
+    until dbus-send --session --print-reply --dest=org.freedesktop.DBus / \
+            org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop \
+            2>/dev/null | grep -q "boolean true"; do
+        i=$((i + 1))
+        [ "$i" -lt 100 ] || break
+        sleep 0.1
+    done
+fi
+
 client() {
-    (cd "${HOME:-/}" && WAYLAND_DISPLAY=$socket exec "$@" > /dev/null 2>&1) &
+    (cd "${HOME:-/}" && WAYLAND_DISPLAY=$socket XDG_CURRENT_DESKTOP=victi exec "$@" > /dev/null 2>&1) &
     clients="$clients $!"
 }
 # Real programs: a terminal and a GTK program, whichever are installed;
