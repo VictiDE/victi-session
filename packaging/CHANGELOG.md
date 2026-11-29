@@ -4,7 +4,7 @@ What changed for people using the desktop, by part. The revisions of each releas
 
 ## 0.2.3 (2026-11-30)
 
-Revisions: limen 32da904, metator 4dcf12d, scaena 6407c2e, victi-shell 6a3b652; unchanged from 0.2.2: limen-protocols 12a442d, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.3.md](UPGRADE-0.2.3.md) (from 0.1.0 or from 0.2.2). As before, install every package together and restart the session.
+Revisions: limen 32da904, metator 4dcf12d, scaena 6407c2e, victi-shell f81c0e6; unchanged from 0.2.2: limen-protocols 12a442d, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.3.md](UPGRADE-0.2.3.md) (from 0.1.0 or from 0.2.2). As before, install every package together and restart the session.
 
 A fix release for two bugs of 0.2.2, and a lighter lock screen.
 
@@ -12,6 +12,7 @@ A fix release for two bugs of 0.2.2, and a lighter lock screen.
 
 - **The lock screen lets go of the graphics card between locks** (on a GPU about 172 MB less while unlocked); it asks for the lock before its scene starts, so the screen is black for about 0.3 s before the lock picture appears.
 - The lock and the login screen take the keyboard's state and focus from scaena; neither contains the build path any more.
+- Two lock daemons can no longer both think they own the control socket after one died (an exclusive lock file decides, not check-then-bind).
 - Fewer wake-ups: scenes run no timer while nothing they keep up to date shows; the supervisor asks each host once for all its scenes.
 
 ### limen
