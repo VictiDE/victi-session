@@ -1,0 +1,241 @@
+//! The launcher's own socket, `$XDG_RUNTIME_DIR/victi-session-<socket>.sock`
+//! (the parts get its path as `VICTI_SESSION_SOCKET`): how a program of the
+//! session asks the launcher for what only the launcher can do.
+//!
+//! One request, `lock`: with the launcher channel, only a lock program the
+//! launcher started may lock the session (limen hides the lock manager from
+//! everybody else). A plain `victi-lock` (Super+L) asks the lock daemon
+//! first; when no daemon answers it asks here, and the launcher starts a
+//! trusted `victi-lock --lock-now`. The answer is one line: `locked` once
+//! the lock program says so, or `error: ...`.
+//!
+//! The socket is mode 0600 in the runtime directory (0700), and a
+//! connection from another user is closed unread. A request is one line of
+//! at most 64 bytes, within 2 s of connecting; nothing else is read.
+
+use std::{
+    io::{self, Read, Write},
+    os::unix::{
+        fs::{FileTypeExt, PermissionsExt},
+        net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use crate::sys;
+
+/// How long a client may take to send its line.
+const PATIENCE: Duration = Duration::from_secs(2);
+/// Connections waiting for their line at once; more are closed.
+const MAX_PENDING: usize = 16;
+/// The longest request line.
+const MAX_LINE: usize = 64;
+
+struct Pending {
+    stream: UnixStream,
+    line: Vec<u8>,
+    since: Instant,
+}
+
+pub struct Requests {
+    listener: UnixListener,
+    path: PathBuf,
+    pending: Vec<Pending>,
+}
+
+impl Requests {
+    /// Listens at `path`. A socket left by a launcher that died is
+    /// replaced; one that answers, or anything that is not a socket, is an
+    /// error.
+    pub fn bind(path: &Path) -> io::Result<Requests> {
+        if let Ok(meta) = path.symlink_metadata() {
+            if !meta.file_type().is_socket() {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} exists and is not a socket", path.display()),
+                ));
+            }
+            if sys::socket_accepts(path) {
+                return Err(io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    format!("another launcher listens at {}", path.display()),
+                ));
+            }
+            std::fs::remove_file(path)?;
+        }
+        let listener = UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        Ok(Requests {
+            listener,
+            path: path.to_path_buf(),
+            pending: Vec::new(),
+        })
+    }
+
+    /// Takes the connections and lines that came in; returns the clients
+    /// that asked for the lock (to be answered with [`answer`]). Never
+    /// blocks.
+    pub fn poll(&mut self) -> Vec<UnixStream> {
+        let me = sys::uid();
+        while let Ok((stream, _)) = self.listener.accept() {
+            match sys::peer_uid(&stream) {
+                Ok(uid) if uid == me => {}
+                Ok(uid) => {
+                    log(&format!("a connection from user {uid} closed unread"));
+                    continue;
+                }
+                Err(e) => {
+                    log(&format!("a connection whose user is unknown ({e}) closed"));
+                    continue;
+                }
+            }
+            if stream.set_nonblocking(true).is_err() {
+                continue;
+            }
+            if self.pending.len() >= MAX_PENDING {
+                self.pending.remove(0);
+            }
+            self.pending.push(Pending {
+                stream,
+                line: Vec::new(),
+                since: Instant::now(),
+            });
+        }
+        let mut locks = Vec::new();
+        let now = Instant::now();
+        let mut kept = Vec::new();
+        for mut p in std::mem::take(&mut self.pending) {
+            let mut buf = [0u8; MAX_LINE];
+            let ended = match p.stream.read(&mut buf) {
+                Ok(0) => true,
+                Ok(n) => {
+                    p.line.extend_from_slice(&buf[..n]);
+                    false
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => false,
+                Err(_) => true,
+            };
+            if let Some(end) = p.line.iter().position(|b| *b == b'\n') {
+                match std::str::from_utf8(&p.line[..end]).map(str::trim) {
+                    Ok("lock") => locks.push(p.stream),
+                    _ => answer(&p.stream, "error: unknown request (the only one is `lock`)"),
+                }
+            } else if p.line.len() >= MAX_LINE {
+                answer(&p.stream, "error: request too long");
+            } else if !ended && now.duration_since(p.since) < PATIENCE {
+                kept.push(p);
+            }
+        }
+        self.pending = kept;
+        locks
+    }
+}
+
+impl Drop for Requests {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Says one line to a client; a client that went away does not matter.
+pub fn answer(stream: &UnixStream, line: &str) {
+    let _ = (&*stream).write_all(format!("{line}\n").as_bytes());
+}
+
+fn log(message: &str) {
+    eprintln!("victi-session: request socket: {message}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+
+    fn dir() -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "victi-request-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Polls until `want` requests came, or (expecting none) the patience
+    /// of a client has passed.
+    fn poll_until(r: &mut Requests, want: usize) -> Vec<UnixStream> {
+        let mut got = Vec::new();
+        let wait = if want == 0 {
+            PATIENCE
+        } else {
+            Duration::from_secs(5)
+        };
+        let end = Instant::now() + wait + Duration::from_millis(100);
+        while (want == 0 || got.len() < want) && Instant::now() < end {
+            got.extend(r.poll());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        got
+    }
+
+    #[test]
+    fn a_lock_request_is_taken_and_others_are_answered() {
+        let d = dir();
+        let path = d.join("s.sock");
+        let mut r = Requests::bind(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let mut c = UnixStream::connect(&path).unwrap();
+        c.write_all(b"lock\n").unwrap();
+        let got = poll_until(&mut r, 1);
+        assert_eq!(got.len(), 1);
+        answer(&got[0], "locked");
+        let mut line = String::new();
+        BufReader::new(&c).read_line(&mut line).unwrap();
+        assert_eq!(line, "locked\n");
+
+        let mut c = UnixStream::connect(&path).unwrap();
+        c.write_all(b"unlock\n").unwrap();
+        assert!(poll_until(&mut r, 0).is_empty());
+        let mut line = String::new();
+        BufReader::new(&c).read_line(&mut line).unwrap();
+        assert!(line.starts_with("error:"), "{line}");
+
+        // A line that never ends is not waited for forever.
+        let mut c = UnixStream::connect(&path).unwrap();
+        c.write_all(&[b'x'; 80]).unwrap();
+        assert!(poll_until(&mut r, 0).is_empty());
+        let mut line = String::new();
+        BufReader::new(&c).read_line(&mut line).unwrap();
+        assert!(line.contains("too long"), "{line}");
+
+        // A client that says nothing is let go after its patience.
+        let c = UnixStream::connect(&path).unwrap();
+        assert!(poll_until(&mut r, 0).is_empty());
+        let mut line = String::new();
+        assert_eq!(BufReader::new(&c).read_line(&mut line).unwrap(), 0);
+        drop(r);
+        assert!(!path.exists(), "the socket goes with the launcher");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_live_socket_or_a_file_is_not_replaced() {
+        let d = dir();
+        let path = d.join("s.sock");
+        let first = Requests::bind(&path).unwrap();
+        assert!(Requests::bind(&path).is_err());
+        drop(first);
+        // Left behind by a launcher that died: replaced.
+        drop(UnixListener::bind(&path).unwrap());
+        assert!(Requests::bind(&path).is_ok());
+        let file = d.join("file");
+        std::fs::write(&file, "").unwrap();
+        assert!(Requests::bind(&file).is_err());
+        assert!(file.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
