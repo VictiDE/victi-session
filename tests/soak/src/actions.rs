@@ -241,6 +241,12 @@ pub const CLASSES: &[Class] = &[
         what: "an X11 window (glxgears, xterm) through the layouts, maximize and fullscreen; its size watched for runaway growth (loop)",
     },
     Class {
+        name: "settle",
+        weight: 0,
+        run: settle_loop,
+        what: "a stub maximized, fullscreen, in monocle or a column, then limen must settle within 15 s (loop; with --outputs at a fractional scale)",
+    },
+    Class {
         name: "output-lock",
         weight: 0,
         run: output_lock,
@@ -371,6 +377,50 @@ fn x11_grow(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         ctx.end_client(i, libc::SIGTERM);
     }
     result
+}
+
+fn settle_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if stubs_alive(ctx) > 3 {
+        close_some(ctx, rng)?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    let a = *rng.pick(&[
+        "toggle-maximize",
+        "toggle-fullscreen",
+        "set-layout monocle",
+        "set-layout columns",
+        "toggle-mode",
+        "cycle-column-width",
+    ]);
+    let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+    ctx.metator(&args)?;
+    ctx.did(format!("{app}: {a}"));
+    let st0 = ctx.state()?;
+    match ctx.wait(&format!("settled after {a}"), S(15), |s| {
+        s["settled"] == true
+    }) {
+        Ok((_, ms)) => {
+            ctx.latency("settle", ms);
+            Ok(())
+        }
+        Err(Fail::Violation(m)) => {
+            let st = ctx.state()?;
+            let frames = st["frames"]
+                .as_u64()
+                .unwrap_or(0)
+                .saturating_sub(st0["frames"].as_u64().unwrap_or(0));
+            let moving: Vec<Value> = arr(&st["windows"])
+                .iter()
+                .filter(|w| w["moving"] == true)
+                .map(|w| json!([w["app_id"], w["rect"], w["content"], w["proposed"]]))
+                .collect();
+            violation(format!(
+                "{m}: {frames} frames drawn meanwhile, wm {}, moving {moving:?}",
+                st["wm"]
+            ))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
