@@ -366,6 +366,21 @@ fn x11_grow(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         seen.push(sz);
         ctx.did(format!("{a}: {}x{}", sz[0], sz[1]));
         if sz[0] > 4 * largest as i64 || sz[1] > 4 * largest as i64 {
+            let path = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-x11-limen.json", ctx.step));
+            let _ = fs::write(&path, serde_json::to_string_pretty(&st).unwrap_or_default());
+            if let Ok(met) = ctx.metator_state() {
+                let path = ctx
+                    .out
+                    .join("violations")
+                    .join(format!("step-{}-x11-metator.json", ctx.step));
+                let _ = fs::write(
+                    &path,
+                    serde_json::to_string_pretty(&met).unwrap_or_default(),
+                );
+            }
             result = violation(format!(
                 "{prog}'s X11 window ({ident}) grew to {}x{} after {a} (largest output {largest} logical px; sizes {seen:?})",
                 sz[0], sz[1]
