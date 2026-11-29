@@ -34,7 +34,10 @@ struct Harness {
 impl Harness {
     fn new() -> Harness {
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = PathBuf::from(format!("/tmp/victi-test-session-{}-{n}", std::process::id()));
+        let dir = PathBuf::from(format!(
+            "/tmp/victi-test-session-{}-{n}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::create_dir_all(dir.join("run")).unwrap();
@@ -91,7 +94,10 @@ impl Harness {
 
     /// Log lines that start with `prefix`.
     fn lines_with(&self, prefix: &str) -> Vec<String> {
-        self.lines().into_iter().filter(|l| l.starts_with(prefix)).collect()
+        self.lines()
+            .into_iter()
+            .filter(|l| l.starts_with(prefix))
+            .collect()
     }
 
     fn stderr(&self) -> String {
@@ -105,7 +111,11 @@ impl Harness {
         let log = self.log_path();
         let run = self.dir.join("run");
         let handle = thread::spawn(move || {
-            let started = || fs::read_to_string(&log).unwrap_or_default().contains("start limen");
+            let started = || {
+                fs::read_to_string(&log)
+                    .unwrap_or_default()
+                    .contains("start limen")
+            };
             while !started() {
                 if flag.load(Ordering::SeqCst) {
                     return;
@@ -171,7 +181,12 @@ impl Harness {
     }
 
     fn running(&mut self) -> bool {
-        self.launcher.as_mut().unwrap().try_wait().unwrap().is_none()
+        self.launcher
+            .as_mut()
+            .unwrap()
+            .try_wait()
+            .unwrap()
+            .is_none()
     }
 
     /// Waits for the launcher to end by itself.
@@ -181,7 +196,11 @@ impl Harness {
             if let Some(status) = self.launcher.as_mut().unwrap().try_wait().unwrap() {
                 return status;
             }
-            assert!(Instant::now() < deadline, "the launcher did not exit\n{}", self.stderr());
+            assert!(
+                Instant::now() < deadline,
+                "the launcher did not exit\n{}",
+                self.stderr()
+            );
             sleep(Duration::from_millis(20));
         }
     }
@@ -241,7 +260,13 @@ while :; do sleep 0.05; done"#
     )
 }
 
-const ALL: [&str; 5] = ["limen", "metator", "xwayland-satellite", "victi-shell", "victi-portal"];
+const ALL: [&str; 5] = [
+    "limen",
+    "metator",
+    "xwayland-satellite",
+    "victi-shell",
+    "victi-portal",
+];
 
 fn index_of(lines: &[String], prefix: &str) -> usize {
     lines
@@ -256,26 +281,56 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     h.services(&ALL);
     // Never to be called with --no-env-import.
     h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
-    h.fake("dbus-update-activation-environment", r#"echo "dbus $*" >> "$LOG""#);
+    h.fake(
+        "dbus-update-activation-environment",
+        r#"echo "dbus $*" >> "$LOG""#,
+    );
     h.serve_sockets();
     h.start(&[]);
     h.wait_for("all five parts", |h| h.lines_with("start ").len() == 5);
 
     let lines = h.lines();
-    let order = [
-        index_of(&lines, "start limen"),
-        index_of(&lines, "SOCKETS-BOUND"),
-        index_of(&lines, "start metator"),
-        index_of(&lines, "start xwayland-satellite"),
-        index_of(&lines, "start victi-shell"),
-        index_of(&lines, "start victi-portal"),
+    // limen first, and nothing else until its sockets are bound.
+    let bound = index_of(&lines, "SOCKETS-BOUND");
+    assert!(
+        index_of(&lines, "start limen") < bound,
+        "wrong order: {lines:#?}"
+    );
+    // The rest in start-up order. Each fake logs its own start, so two parts
+    // started a moment apart may log in either order; the process ids show
+    // the order they were started in.
+    let pid = |part: &str| -> u32 {
+        let line = &lines[index_of(&lines, &format!("start {part} "))];
+        line.split_whitespace()
+            .nth(2)
+            .and_then(|p| p.parse().ok())
+            .expect("a pid")
+    };
+    let rest = [
+        "metator",
+        "xwayland-satellite",
+        "victi-shell",
+        "victi-portal",
     ];
-    assert!(order.windows(2).all(|w| w[0] < w[1]), "wrong order: {lines:#?}");
+    assert!(
+        rest.iter()
+            .all(|p| index_of(&lines, &format!("start {p} ")) > bound),
+        "a part started before limen was ready: {lines:#?}"
+    );
+    assert!(
+        rest.windows(2).all(|w| pid(w[0]) < pid(w[1])),
+        "wrong order: {lines:#?}"
+    );
     assert!(h.lines_with("systemctl").is_empty() && h.lines_with("dbus").is_empty());
 
     let line = |p: &str| lines[index_of(&lines, p)].clone();
     let limen = line("start limen");
-    assert!(limen.contains(&format!("ARGS=--backend headless --socket {SOCK} --wm-socket {WM_SOCK}")), "{limen}");
+    assert!(
+        limen.contains(&format!(
+            "ARGS=--backend headless --socket {SOCK} --wm-socket {WM_SOCK}"
+        )),
+        "{limen}"
+    );
     let metator = line("start metator");
     assert!(metator.contains("ARGS=--config-dir /cfg"), "{metator}");
     assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
@@ -284,11 +339,17 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     let satellite = line("start xwayland-satellite");
     assert!(satellite.contains("ARGS=:77"), "{satellite}");
     let shell = line("start victi-shell");
-    assert!(shell.contains("ARGS=--scenes /scenes --scaena scaena --config-dir /cfg"), "{shell}");
+    assert!(
+        shell.contains("ARGS=--scenes /scenes --scaena scaena --config-dir /cfg"),
+        "{shell}"
+    );
     assert!(shell.contains(&format!("WD={SOCK} ")), "{shell}");
     assert!(shell.contains("DISPLAY=:77"), "{shell}");
     for l in [&metator, &shell, &line("start victi-portal")] {
-        assert!(l.contains("DESK=VictiDE") && l.contains("TYPE=wayland"), "{l}");
+        assert!(
+            l.contains("DESK=VictiDE") && l.contains("TYPE=wayland"),
+            "{l}"
+        );
     }
 
     let status = h.terminate();
@@ -312,7 +373,10 @@ fn imports_the_environment_after_limen_is_ready_unless_told_not_to() {
     let mut h = Harness::new();
     h.services(&["limen", "metator"]);
     h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
-    h.fake("dbus-update-activation-environment", r#"echo "dbus $*" >> "$LOG""#);
+    h.fake(
+        "dbus-update-activation-environment",
+        r#"echo "dbus $*" >> "$LOG""#,
+    );
     h.serve_sockets();
     h.start_with(&["--only", "limen,metator"], false);
     h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
@@ -321,7 +385,10 @@ fn imports_the_environment_after_limen_is_ready_unless_told_not_to() {
     let systemctl = index_of(&lines, "systemctl");
     let dbus = index_of(&lines, "dbus");
     assert!(bound < systemctl && systemctl < index_of(&lines, "start metator"));
-    assert!(lines[systemctl].starts_with("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"));
+    assert!(
+        lines[systemctl]
+            .starts_with("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    );
     assert!(lines[dbus].starts_with("dbus WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"));
     h.terminate();
 }
@@ -333,9 +400,14 @@ fn only_starts_a_subset_and_missing_optional_parts_are_skipped() {
     h.services(&["limen", "metator", "victi-shell"]);
     h.serve_sockets();
     h.start(&[]);
-    h.wait_for("the shell", |h| !h.lines_with("start victi-shell").is_empty());
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
     let stderr = h.stderr();
-    assert!(stderr.contains("xwayland-satellite is not installed"), "{stderr}");
+    assert!(
+        stderr.contains("xwayland-satellite is not installed"),
+        "{stderr}"
+    );
     assert!(!stderr.contains("giving up"), "{stderr}");
     assert!(h.running());
     let status = h.terminate();
@@ -367,7 +439,11 @@ echo "ts $(date +%s%N)" >> "$LOG"
     );
     h.serve_sockets();
     h.start(&["--restart-delay-ms", "200"]);
-    h.wait_for("the third start of metator", |h| h.lines_with("start metator").len() == 3);
+    // The fake logs its start, then its time stamp: wait for the third
+    // time stamp, not only the third start.
+    h.wait_for("the third start of metator", |h| {
+        h.lines_with("start metator").len() == 3 && h.lines_with("ts ").len() == 3
+    });
     let ts: Vec<u128> = h
         .lines_with("ts ")
         .iter()
@@ -377,7 +453,11 @@ echo "ts $(date +%s%N)" >> "$LOG"
     assert!(ts[1] - ts[0] >= 200, "first gap too short: {ts:?}");
     assert!(ts[2] - ts[1] >= 400, "second gap too short: {ts:?}");
     sleep(Duration::from_millis(300));
-    assert_eq!(h.lines_with("start metator").len(), 3, "it kept running, so no more starts");
+    assert_eq!(
+        h.lines_with("start metator").len(),
+        3,
+        "it kept running, so no more starts"
+    );
     assert!(h.stderr().contains("restarting metator in 200ms"));
     h.terminate();
     h.assert_nothing_left();
@@ -387,7 +467,10 @@ echo "ts $(date +%s%N)" >> "$LOG"
 fn gives_up_on_a_part_that_keeps_failing_but_the_session_goes_on() {
     let mut h = Harness::new();
     h.services(&["limen", "victi-shell"]);
-    h.fake("metator", &format!("{}\nexit 1", r#"echo "start metator $$" >> "$LOG""#));
+    h.fake(
+        "metator",
+        &format!("{}\nexit 1", r#"echo "start metator $$" >> "$LOG""#),
+    );
     h.serve_sockets();
     h.start(&["--max-quick-failures", "3", "--restart-delay-ms", "50"]);
     h.wait_for("giving up", |h| h.stderr().contains("giving up on metator"));
@@ -404,9 +487,22 @@ fn gives_up_on_a_part_that_keeps_failing_but_the_session_goes_on() {
 fn a_long_enough_run_resets_the_failure_count() {
     let mut h = Harness::new();
     h.services(&["limen"]);
-    h.fake("metator", &format!("{}\nsleep 0.4\nexit 1", r#"echo "start metator $$" >> "$LOG""#));
+    h.fake(
+        "metator",
+        &format!(
+            "{}\nsleep 0.4\nexit 1",
+            r#"echo "start metator $$" >> "$LOG""#
+        ),
+    );
     h.serve_sockets();
-    h.start(&["--only", "limen,metator", "--max-quick-failures", "2", "--stable-ms", "200"]);
+    h.start(&[
+        "--only",
+        "limen,metator",
+        "--max-quick-failures",
+        "2",
+        "--stable-ms",
+        "200",
+    ]);
     h.wait_for("four runs", |h| h.lines_with("start metator").len() >= 4);
     assert!(!h.stderr().contains("giving up"));
     h.terminate();
@@ -417,7 +513,14 @@ fn a_program_that_cannot_be_started_is_retried_then_given_up() {
     let mut h = Harness::new();
     h.services(&["limen"]);
     h.serve_sockets();
-    h.start(&["--only", "limen,metator", "--max-quick-failures", "3", "--restart-delay-ms", "20"]);
+    h.start(&[
+        "--only",
+        "limen,metator",
+        "--max-quick-failures",
+        "3",
+        "--restart-delay-ms",
+        "20",
+    ]);
     h.wait_for("giving up", |h| h.stderr().contains("giving up on metator"));
     assert!(h.stderr().contains("cannot start metator"));
     h.terminate();
@@ -426,7 +529,12 @@ fn a_program_that_cannot_be_started_is_retried_then_given_up() {
 #[test]
 fn the_session_ends_and_everything_stops_when_limen_exits() {
     let mut h = Harness::new();
-    h.services(&["metator", "xwayland-satellite", "victi-shell", "victi-portal"]);
+    h.services(&[
+        "metator",
+        "xwayland-satellite",
+        "victi-shell",
+        "victi-portal",
+    ]);
     h.fake(
         "limen",
         &format!(
@@ -442,14 +550,25 @@ fn the_session_ends_and_everything_stops_when_limen_exits() {
     assert!(h.stderr().contains("limen exited"));
     assert_eq!(
         h.lines_with("stop "),
-        ["stop victi-portal", "stop victi-shell", "stop xwayland-satellite", "stop metator"]
+        [
+            "stop victi-portal",
+            "stop victi-shell",
+            "stop xwayland-satellite",
+            "stop metator"
+        ]
     );
     h.assert_nothing_left();
 
     // A limen that fails makes the launcher fail.
     let mut h = Harness::new();
     h.services(&["metator"]);
-    h.fake("limen", &format!("{}\nsleep 0.8\nexit 7", r#"echo "start limen $$" >> "$LOG""#));
+    h.fake(
+        "limen",
+        &format!(
+            "{}\nsleep 0.8\nexit 7",
+            r#"echo "start limen $$" >> "$LOG""#
+        ),
+    );
     h.serve_sockets();
     h.start(&["--only", "limen,metator"]);
     assert_eq!(h.wait_exit().code(), Some(1));
@@ -459,11 +578,20 @@ fn the_session_ends_and_everything_stops_when_limen_exits() {
 fn nothing_else_starts_if_limen_dies_before_it_is_ready() {
     let mut h = Harness::new();
     h.services(&["metator", "victi-shell"]);
-    h.fake("limen", &format!("{}\nexit 3", r#"echo "start limen $$" >> "$LOG""#));
+    h.fake(
+        "limen",
+        &format!("{}\nexit 3", r#"echo "start limen $$" >> "$LOG""#),
+    );
     h.start(&[]);
     assert_eq!(h.wait_exit().code(), Some(1));
-    assert!(h.stderr().contains("limen exited before it was ready"), "{}", h.stderr());
-    assert!(h.lines_with("start metator").is_empty() && h.lines_with("start victi-shell").is_empty());
+    assert!(
+        h.stderr().contains("limen exited before it was ready"),
+        "{}",
+        h.stderr()
+    );
+    assert!(
+        h.lines_with("start metator").is_empty() && h.lines_with("start victi-shell").is_empty()
+    );
 }
 
 #[test]
@@ -472,7 +600,11 @@ fn limen_that_never_opens_its_sockets_times_out_and_is_stopped() {
     h.services(&["limen", "metator"]);
     h.start(&["--ready-timeout-ms", "400"]);
     assert_eq!(h.wait_exit().code(), Some(1));
-    assert!(h.stderr().contains("did not open its sockets"), "{}", h.stderr());
+    assert!(
+        h.stderr().contains("did not open its sockets"),
+        "{}",
+        h.stderr()
+    );
     assert!(h.lines_with("start metator").is_empty());
     assert_eq!(h.lines_with("stop "), ["stop limen"]);
     h.assert_nothing_left();
