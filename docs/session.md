@@ -24,7 +24,7 @@ victi-session/
     systemd/
       victi-session.target   the session for the systemd user manager
     defaults/          the settings a usable session needs on top of victi-config's:
-                       shell.toml, metator.toml, metator-extra.toml (see "Settings")
+                       shell.toml, metator.toml (see "Settings")
   dev/
     remote             copies repositories to a Linux build host and runs a command there
     setup.sh           clones every repository side by side
@@ -48,8 +48,8 @@ victi-session/
 
 | Part | Program | Started as | Ready when | Environment (besides the session's) | If it exits |
 |---|---|---|---|---|---|
-| compositor | `limen` | `limen --backend B --socket S --wm-socket S-wm [--size WxH] --xwayland [--config-dir D] [--limen-arg ...]` | both sockets accept a connection, then its start-up lines are read (below) | `WAYLAND_DISPLAY` of the host when nested, none otherwise | the session ends |
-| window manager | `metator` | `metator [--config-dir D] [--scenes DIR]` (the scenes when `DIR/wm/frame/frame.scn` exists: frames, switcher, overview) | `METATOR_SOCKET` accepts a connection (5 s at most, then the start goes on) | `WAYLAND_SOCKET` = a connection to limen's WM socket the launcher opened, `WAYLAND_DISPLAY` = limen's client socket (for the programs metator's key bindings start), `LIMEN_WM_DISPLAY` = the WM socket's name; `METATOR_SOCKET` | restarted; the windows stay |
+| compositor | `limen` | `limen --backend B --socket S --wm-socket S-wm [--size WxH] --xwayland [--config-dir D] [--limen-arg ...]` | its client socket accepts a connection and its WM socket exists, then its start-up lines are read (below) | `WAYLAND_DISPLAY` of the host when nested, none otherwise | the session ends |
+| window manager | `metator` | `metator [--config-dir D] [--scenes DIR]` (the scenes when `DIR/wm/frame/frame.scn` exists: frames, switcher, overview) | `METATOR_SOCKET` accepts a connection (5 s at most, then the start goes on) | `WAYLAND_DISPLAY` = `LIMEN_WM_DISPLAY` = limen's WM socket; `METATOR_CLIENT_DISPLAY` = limen's client socket (the programs metator's key bindings start get it as their `WAYLAND_DISPLAY`); `METATOR_SOCKET` | restarted; the windows stay |
 | shell | `victi-shell` (supervisor) | `victi-shell --scenes DIR --scaena PATH [--config-dir D]` | started (it runs the bar itself, as `scaena` processes) | `WAYLAND_DISPLAY`; `METATOR_SOCKET` | restarted with back-off; a new bar |
 | lock | `victi-lock` | `victi-lock --daemon --idle-after N [--scene DIR/lock/lock.scn] [--config-dir D] [--lock-arg ...]` | started | `WAYLAND_DISPLAY` | see "The lock" |
 | portal | `victi-portal` | `victi-portal`, only when a session bus answers | started (it takes its bus name itself) | `WAYLAND_DISPLAY`, the session bus | restarted with back-off |
@@ -61,13 +61,13 @@ The session's environment, given to every part and imported into the user manage
 - `VICTI_SCENES`: the scene directory the session uses (below), so a `victi-lock` started by a key binding draws the same lock scene as the daemon.
 - `PATH`, with `$XDG_RUNTIME_DIR/victi-session-<socket>/bin` first: links to the programs the session runs (limen, metator, victi-shell, victi-lock, victi-portal, scaena, victi-config and victi-session, each where it was found). Key bindings in `metator.toml` name programs (`victi-shell msg launcher toggle`, `victi-lock`), and metator starts them with its `PATH`; this way they are the session's own whether it runs from an installed prefix, a staged tree, a source tree or options. The directory is removed when the session ends.
 
-metator gets its connection to limen's privileged socket as `WAYLAND_SOCKET` and the ordinary socket as `WAYLAND_DISPLAY`: the programs its key bindings start inherit its environment, and with the privileged socket there they would connect to it . If the WM socket does not answer when metator is started, it gets the socket's name in `WAYLAND_DISPLAY` as before.
+Nothing but metator connects to limen's WM socket: limen serves one process at a time there, and any other process's connection waits until the window manager has gone. The launcher only checks that the socket exists.
 
 `METATOR_SOCKET` is `$XDG_RUNTIME_DIR/metator-<socket>.sock`, the name metator and its clients work out by themselves (metator's `docs/ipc.md`); the launcher sets it so that both sides agree whatever the socket is called.
 
 ## Start-up order
 
-1. limen. The launcher refuses to start if something already accepts connections on either socket, and fails if limen is not installed. It waits until both sockets accept a connection (30 s at most; if limen exits first, or the time runs out, the session fails and nothing else starts), then for limen's start-up lines on its standard output (`WAYLAND_DISPLAY=`, `LIMEN_WM_DISPLAY=`, and `DISPLAY=:N` when limen serves X11; 2 s at most).
+1. limen. The launcher refuses to start if something already accepts connections on either socket, and fails if limen is not installed. It waits until the client socket accepts a connection and the WM socket exists, without connecting to that one (30 s at most; if limen exits first, or the time runs out, the session fails and nothing else starts), then for limen's start-up lines on its standard output (`WAYLAND_DISPLAY=`, `LIMEN_WM_DISPLAY=`, and `DISPLAY=:N` when limen serves X11; 2 s at most).
 2. The session's variables into the systemd user manager (`systemctl --user import-environment`) and the D-Bus activation environment (`dbus-update-activation-environment`). A missing tool is skipped with a line.
 3. metator, and its socket answering.
 4. victi-shell, then victi-lock, then victi-portal.
@@ -83,7 +83,7 @@ X11 is limen's: the launcher passes `--xwayland`, limen starts `xwayland-satelli
 
 metator, victi-shell and victi-portal are restarted whenever they exit, with exponential back-off: 0.5 s after the first quick failure, doubled each time up to 30 s. A run of 10 s or more is not a quick failure and resets the count. After 5 quick failures in a row the part is given up, with a clear message, and stays down; the session goes on without it. A program that is installed but cannot be started counts as a quick failure. All numbers can be set by arguments (`victi-session --help`).
 
-A restarted metator takes the windows over where limen has them, in their frames: the focused window keeps the focus and its place. It does not learn the previous arrangement (metator's `docs/architecture.md`): the tiled windows go into columns in stacking order and the windows of other workspaces come to the shown one, so other windows can move . A restarted victi-shell starts a new bar; the old one went with its process group.
+A restarted metator takes the windows over where limen has them, in their frames, with the focus: metator keeps each window's workspace with the window in limen and reads it back, so every window stays on its workspace and in its column (checked by the full-session scenario). A restarted victi-shell starts a new bar; the old one went with its process group.
 
 If limen exits, the session ends: the other parts are stopped and the launcher exits (0 if limen exited cleanly, else 1).
 
@@ -95,7 +95,7 @@ victi-lock is not restarted blindly. Its output says whether it holds the lock: 
 - A take-over that ends in an unlock: the daemon is started again at once.
 - Any other exit (the daemon failing while nothing is locked, or limen lacking `ext-session-lock-v1` or `ext-idle-notify-v1`): the ordinary back-off and give-up rules.
 
-The idle time is `--lock-idle-after SECONDS` (default 300). The settings schema has no key for it yet; when `shell.toml` gets one (`[lock] idle_after`), the launcher should read it from there and keep the option as the override.
+The idle time is `--lock-idle-after SECONDS` (or `VICTI_LOCK_IDLE_AFTER`), else `[lock] idle_after` of `shell.toml` in the configuration directory, else 300 seconds; `idle_after = 0` there means no lock on idle, and the daemon is not started. `[lock] pam_service`, when the file sets it, is passed on as `--pam-service`, unless a `--lock-arg --pam-service` is given. The file is read at each start of the lock program. (`lock_before_sleep` is victi-lock's.)
 
 PAM: victi-lock checks passwords through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`). Where that file is missing, PAM falls back to `other`, which refuses everything on most systems; `--lock-arg --pam-service --lock-arg login` uses the standard login service instead (`dev/try.sh` does that).
 
@@ -129,11 +129,10 @@ Backend: `--backend headless|nested|drm`, else `VICTI_BACKEND`, else like limen:
 
 The parts read their settings from `~/.config/victi/` (or `--config-dir`), and each has built-in defaults, which are victi-config's `defaults/*.toml`. Those make a thin session: a bar with the clock alone, no key for the launcher or the lock. `data/defaults/` holds what a usable session needs on top of them, and is what `try.sh` runs with and what `just install` puts in `PREFIX/share/victi/defaults` (over victi-config's files):
 
-- `shell.toml`: the whole bar (`workspaces`, `title` left; `clock` with the date in the middle; `tray`, `network`, `volume`, `battery` right), notifications and the launcher on.
-- `metator.toml`: victi-config's bindings plus Super+D (`victi-shell msg launcher toggle`), Super+L (`victi-lock`), Super+N (the notification centre) and Super+B (the bar from the keyboard).
-- `metator-extra.toml`: frames on (tiled windows a border, free ones a title bar), Alt+Tab, Alt+Shift+Tab and Super+Tab written out; metator's built-in values, in the file metator reads until victi-config has a schema for them.
+- `shell.toml`: the whole bar (`workspaces`, `title` left; `clock` with the date in the middle; `tray`, `network`, `volume`, `battery` right), notifications, the launcher and the lock (`[lock]` as victi-config's defaults).
+- `metator.toml`: victi-config's defaults (bindings with the switcher and the overview, `[frames]`) plus Super+D (`victi-shell msg launcher toggle`), Super+L (`victi-lock`), Super+N (the notification centre) and Super+B (the bar from the keyboard).
 
-These are proposed as the defaults of victi-config (the bar and the bindings) and of metator (the frames); once they are, `data/defaults` shrinks to nothing.
+These are proposed as the defaults of victi-config (the bar and the four bindings); once they are, `data/defaults` shrinks to nothing.
 
 ## Working across repositories
 
@@ -153,7 +152,7 @@ A change that crosses repositories lands in order: protocols or config first, th
 
 ## Tests
 
-`launcher/tests/` runs the launcher against fake programs (shell scripts standing in for limen and the rest): start order, environment (metator's connection as `WAYLAND_SOCKET`, `VICTI_SCENES`, the links on `PATH`), readiness, the lock rule, program discovery (next to the launcher first), metator's scenes, backends, `DISPLAY` from limen, the target and the environment import, restarts, giving up, session end, clean shutdown.
+`launcher/tests/` runs the launcher against fake programs (shell scripts standing in for limen and the rest): start order, environment (metator's `METATOR_CLIENT_DISPLAY`, `VICTI_SCENES`, the links on `PATH`), the lock's settings from `[lock]` of shell.toml under the options, readiness, the lock rule, program discovery (next to the launcher first), metator's scenes, backends, `DISPLAY` from limen, the target and the environment import, restarts, giving up, session end, clean shutdown.
 
 `tests/scenarios/` runs the real parts headless through limen's debug socket (see its README): the first-milestone slice (in frames), the full session (parts, tiling in frames, workspaces through `metator msg`, the bar's glass, lock and unlock, the launcher by its key binding starting an application, a frame's close button, a notification, Alt+Tab, the overview, metator and shell restarts, the portal's screenshot on a private bus, an X11 window, shutdown) and the lock take-over.
 

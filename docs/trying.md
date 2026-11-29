@@ -41,7 +41,7 @@ just try
 - A window titled `limen`. Inside, along the top, the glass bar: on the left the workspaces (the one shown is lit; a click switches, the wheel cycles), the tiling/stacking switch and the focused window's title; the clock with the date in the middle (a click opens a month calendar); on the right the tray, network, volume and battery where there is something to show, and the notification bell.
 - A foot terminal and a GTK program (zenity's info dialog) in scrolling columns. Tiled windows have a thin frame that is lit in the accent colour for the focused one; in stacking mode (Super+Space) every window has a glass title bar with minimize, maximize and close buttons (a double click on it maximizes, a right click opens the window menu, a drag moves the window, the edges resize).
 - The terminal is inside the session: `notify-send hello` shows a notification card at the top right, `metator msg state` and `victi-shell msg status` talk to the session's parts, X11 programs (`xterm`, `glxgears`) open as windows of VictiDE (`DISPLAY` is limen's xwayland-satellite, printed by try.sh).
-- Settings are a temporary copy (path printed at start): `victi.toml`, `metator.toml`, `metator-extra.toml`, `limen.toml`, `shell.toml`. Edits apply live: try `mode = "stacking"` in `metator.toml`, `accent` or `scheme` in `victi.toml`, the bar's modules in `shell.toml`.
+- Settings are a temporary copy (path printed at start): `victi.toml`, `metator.toml`, `limen.toml`, `shell.toml`. Edits apply live: try `mode = "stacking"` in `metator.toml`, `accent` or `scheme` in `victi.toml`, the bar's modules in `shell.toml`.
 
 ### Keys
 
@@ -72,9 +72,9 @@ Your desktop keeps its own shortcuts until you grab the input:
 | Super+Ctrl+Left / Right | focus the output on the left / right |
 | Super + left drag, right drag | move, resize the window under the pointer |
 
-The full list is the `[[bindings]]` of `metator.toml` and the `[[key-bindings]]` of `metator-extra.toml`.
+The full list is the `[[bindings]]` of `metator.toml`; its `[frames]` set what the frames look like (`tiled = "title"` gives tiled windows title bars too).
 
-The lock also engages after 5 minutes without input (`--lock-idle-after SECONDS` to change it: `try.sh --lock-idle-after 30`).
+The lock also engages after 5 minutes without input (`[lock] idle_after` in `shell.toml`, or `try.sh --lock-idle-after 30`).
 
 ### Leaving
 
@@ -93,7 +93,7 @@ A display manager then lists "VictiDE"; it runs `victi-session`, which starts li
 
 ## 3. On the console (the first DRM run)
 
-limen's DRM backend has been proven on the RTX 4060 without a display, but its first run on a real monitor needs a person at the machine. Follow limen's [`docs/drm.md`](../../limen/docs/drm.md) ("First run": the probe inside your desktop, then `drm-first-run.sh` from a free VT) before trying the session there.
+limen's DRM backend has been proven on the RTX 4060 without a display, but its first run on a real monitor needs a person at the machine. Follow limen's [`docs/drm.md`](../../limen/docs/drm.md) ("First run": the probe inside your desktop, then `drm-first-run.sh` from a free VT) before trying the session there. On the test machine the binaries that page uses are staged in `/tmp/limen-drm/` (`limen`, `stub-client`, `drm-first-run.sh`, from limen's current main).
 
 After that, from a text console login (Ctrl+Alt+F3, log in):
 
