@@ -506,7 +506,7 @@ fn write_fd_kinds(ctx: &Ctx) {
             *kinds.entry(kind).or_default() += 1;
         }
         let mut v: Vec<(String, u64)> = kinds.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|a| std::cmp::Reverse(a.1));
         text.push_str(&format!("== {} {}\n", p.role, p.pid));
         for (k, n) in v {
             text.push_str(&format!("{n:>6} {k}\n"));
