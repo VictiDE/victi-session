@@ -6,6 +6,7 @@ What turns the parts of VictiDE into one desktop: the session launcher, the buil
 - Whole-DE design: [docs/architecture.md](docs/architecture.md)
 - This repository: [docs/session.md](docs/session.md)
 - Seeing the desktop: [docs/trying.md](docs/trying.md)
+- User manual (installing, using and configuring VictiDE): [docs/manual/index.md](docs/manual/index.md)
 - The recorded set of revisions: [docs/working-set.md](docs/working-set.md)
 
 ## Try it
