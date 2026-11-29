@@ -5,11 +5,11 @@ VictiDE is configured with four TOML files in `~/.config/victi/` (`$XDG_CONFIG_H
 | File | Read by | What is in it |
 |---|---|---|
 | `victi.toml` | every part | Appearance shared by all: light or dark, accent colour, font, font size, reduced motion, high contrast. |
-| `metator.toml` | metator | Key bindings, pointer bindings, window rules, window frames, focus, the columns' sizes, the starting mode. |
+| `metator.toml` | metator | Key bindings, pointer bindings, window rules, window frames, focus, the starting mode, the layouts and their sizes, snapping and remembered window places, named workspaces. |
 | `limen.toml` | limen | Keyboard layouts, mouse and touchpad, monitors (mode, scale, position, rotation, VRR), cursor, motion, GPU, X11. |
-| `shell.toml` | victi-shell, victi-lock | The bar, notifications, the launcher, the lock, extra scenes. |
+| `shell.toml` | victi-shell, victi-lock | The bar, notifications, the launcher, the lock, the wallpaper, the on-screen display, the session menu, screenshots, the clipboard history, how the scenes run, extra scenes. |
 
-A fifth file, `portal.toml`, belongs to victi-portal and is not part of this schema (section 6.10).
+A fifth file, `portal.toml`, belongs to victi-portal and is not part of this schema (section 6.10). The Settings app (chapter 6.12) writes the four files of the schema for you.
 
 The key tables in sections 6.6 to 6.9 are **generated** from victi-config's source and default files (section 6.11). The text around them is written by hand.
 
@@ -17,7 +17,7 @@ The key tables in sections 6.6 to 6.9 are **generated** from victi-config's sour
 
 - **A missing file means defaults.** So does a missing key: a file only needs the keys you change.
 - **Start the file with `version = 1`.** It is optional, but a file with another number is an error.
-- **Lists of tables replace, they do not merge.** If you write one `[[bindings]]` entry, the whole default list of bindings is gone, and only yours exist (the built-in chords of chapter 5 stay). The same for `[[pointer_bindings]]`. In `shell.toml`, each of the three `modules_` lists replaces its own default.
+- **Lists of tables replace, they do not merge.** If you write one `[[bindings]]` entry, the whole default list of bindings is gone, and only yours exist. Every default key, including the ones for layouts, snapping, the volume keys and the screenshot keys, is in that list. The same for `[[pointer_bindings]]`. In `shell.toml`, each of the three `modules_` lists replaces its own default, and so does `actions` in `[session]`, `cycle` in `[layout]` and `presets` in `[columns]`.
 - **An unknown key, a misspelt value or an out-of-range number is an error** that names the file, line and column. The **whole file** is then refused: nothing in it applies.
   - At start, a refused file means the defaults for that file.
   - While running, the last good settings stay in force, and the error goes to the part's log (the session's standard error; chapter 9). **No message appears on screen.**
@@ -71,30 +71,46 @@ Other xkb key names are not accepted. For a key that is not in the list, ask for
 
 ## 6.3 Actions
 
-`action` in `[[bindings]]` is one of these 29 names. Two take an argument as further keys of the same entry; an argument on any other action is an error.
+`action` in `[[bindings]]` is one of these 58 names (`victi-config` and metator know the same list). Three take an argument as further keys of the same entry; an argument on any other action is an error. The same names, with the arguments as words, are what `metator msg action NAME ...` takes (chapter 8). What each does in each mode is in chapter 5.
 
 | Action | Argument | What it does |
 |---|---|---|
 | `close-window` | | Close the focused window. |
 | `focus-left`, `focus-right`, `focus-up`, `focus-down` | | Move focus. |
+| `focus-output-left`, `focus-output-right` | | Focus the monitor on that side. |
 | `move-column-left`, `move-column-right` | | Move the focused column (list layouts: the window). |
-| `toggle-mode` | | Tiling or stacking. |
-| `toggle-floating` | | Float or tile the focused window. |
-| `switch-workspace-up`, `switch-workspace-down` | | Show the workspace above or below. |
+| `swap-left`, `swap-right`, `swap-up`, `swap-down` | | Swap the focused window with its neighbour in that direction. |
 | `consume-into-column-left`, `consume-into-column-right` | | Columns: put the window into the neighbouring column. |
 | `expel-from-column` | | Columns: take the window out into its own column. |
 | `grow-column`, `shrink-column` | | Make the column (or master area, or split) bigger or smaller by 0.1. |
-| `move-window-to-workspace-up`, `move-window-to-workspace-down` | | Send the window to the workspace above or below. |
-| `focus-output-left`, `focus-output-right` | | Focus the monitor on that side. |
+| `cycle-column-width`, `cycle-column-width-back` | | Columns: the next or previous width of `[columns] presets`. |
+| `toggle-tabbed-column` | | Columns: show the column's windows as tabs, or stacked again. |
+| `centre-column` | | Columns: scroll so that the focused column is in the middle. |
+| `increase-masters`, `decrease-masters` | | Master and stack: one more or one fewer window in the master area. |
+| `rotate-layout` | | Master and stack: turn the master area a quarter turn. Spiral and dwindle: turn the first split. |
+| `toggle-mode` | | Tiling or stacking. |
+| `toggle-floating` | | Float or tile the focused window. |
 | `toggle-maximize` | | Maximize or restore. |
 | `toggle-fullscreen` | | Fullscreen or restore. |
+| `toggle-always-on-top` | | Keep the focused window above the others, or stop. |
+| `toggle-on-all-workspaces` | | Show the focused window on every workspace of its monitor, or stop. |
+| `snap-left`, `snap-right`, `snap-up`, `snap-down` | | Free window: snap to a half, a quarter or maximized, or back (chapter 4). |
+| `move-to-scratchpad`, `toggle-scratchpad` | | Hide the focused window in the scratchpad; show the scratchpad's last window, or hide it again. |
+| `switch-workspace-up`, `switch-workspace-down` | | Show the workspace above or below. |
+| `focus-workspace-previous` | | Show the workspace the monitor showed before. |
+| `move-window-to-workspace-up`, `move-window-to-workspace-down` | | Send the window to the workspace above or below. |
+| `move-column-to-workspace-up`, `move-column-to-workspace-down` | | Send the column (list layouts: the window) to the workspace above or below. |
 | `move-window-to-output-left`, `move-window-to-output-right` | | Send the window to the monitor on that side. |
+| `move-column-to-output-left`, `move-column-to-output-right` | | Send the column to the monitor on that side. |
+| `move-workspace-to-output-left`, `move-workspace-to-output-right` | | Move the shown workspace, with its windows, to the monitor on that side. |
+| `next-layout`, `previous-layout` | | The next or previous layout of `[layout] cycle` on the focused workspace. |
+| `set-layout` | `layout = "NAME"` (required) | The focused workspace takes that layout: `columns`, `master-stack`, `monocle`, `grid`, `spiral` or `dwindle`. |
 | `switcher-next`, `switcher-previous` | | The window switcher; the chord's modifiers held keep it open. |
 | `toggle-overview` | | The overview. |
-| `focus-workspace` | `workspace = N` (required, from 1) | Show workspace N of the focused monitor. |
+| `focus-workspace` | `workspace = N` (required): a number from 1, or the name of a `[[workspaces]]` entry | Show that workspace of the focused monitor. |
 | `spawn` | `command = ["program", "arg", ...]` (required) | Run a program. It is started directly, not through a shell, with `WAYLAND_DISPLAY` set to the normal client socket; the `PATH` is the session's, with `victi-shell` and `victi-lock` first. |
 
-metator has more actions (layouts, snapping, the scratchpad, ...). They cannot be bound in a file yet; chapter 5 lists their built-in keys and chapter 8 shows how to run them from a script.
+Scripts (chapter 8) can add key bindings and actions of their own.
 
 ## 6.4 Patterns and rules
 
@@ -132,7 +148,7 @@ metator msg state | jq '.state.windows[] | {app_id, title}'
 - Rules apply **once**, at open. A rule you add does not move windows that are already open; a window whose title changes later (a browser tab) is not matched again.
 - A dialog (a window with a parent) opens on its parent's workspace, whatever a rule says.
 
-The rule keys are in section 6.7. `layout`, `always_on_top`, `all_workspaces` and `snap` exist in metator but are not read from the file yet.
+The rule keys are in section 6.7.
 
 ### Frame rules
 
@@ -143,13 +159,14 @@ The rule keys are in section 6.7. `layout`, `always_on_top`, `all_workspaces` an
 `[[output]]` entries in `limen.toml` configure monitors. There are none by default: each monitor takes its preferred mode, scale 1, and a place to the right of the others.
 
 - **Selecting.** An entry names `name` (the connector: `DP-1`, `HDMI-A-1`, `eDP-1`), or `make`, `model` and `serial` (the monitor's EDID), or a mix. **Every key you give must match.** The first entry in the file that matches a monitor is used. At least one selector is required, and two entries may not select the same way.
-- **Finding the names.** With the session running: `metator msg state | jq '.state.outputs[] | {name, rect}'`. Or `wlr-randr`, if you have it.
-- **What you can set:** `mode`, `scale`, `position`, `transform`, `vrr`, `enabled`. All apply live. A command-line flag wins over the file: `--drm-mode` pins every monitor's mode, `--scale` pins the scale of headless outputs.
+- **Finding the names.** With the session running: `metator msg state | jq '.state.outputs[] | {name, rect}'`. Or `wlr-randr`, if you have it. The Settings app's Displays page lists them too (section 6.12).
+- **What you can set:** `mode`, `scale`, `position`, `transform`, `vrr`, `enabled`, `primary`. All apply live. A command-line flag wins over the file: `--drm-mode` pins every monitor's mode, `--scale` pins the scale of headless outputs.
 - **`mode`**: `"2560x1440@144"`, or `"2560x1440"` to let limen take the best rate of that size. With a rate, limen takes the mode whose true rate (from its timings) is closest, so `@240` finds a 239.757 Hz mode. If the monitor has no mode of that size, limen uses its default mode (the preferred one, at its highest rate) and logs a warning, `no mode WxH on this connector`. Interlaced modes are avoided when there is a progressive one.
 - **`scale`**: 0.5 to 4.0. Fractions are allowed (`1.25`, `1.5`). Programs get the fractional scale through `wp-fractional-scale`, so text stays sharp in programs that support it.
 - **`position`**: `{ x = 1920, y = 0 }`, in logical pixels, of the monitor's top-left corner in the shared space. Without it, the monitor goes after the others, left to right. An unpositioned monitor goes after positioned ones even if that leaves a gap at the left; give positions to all of them when you give any (recipe 5).
 - **`transform`**: `"normal"`, `"90"`, `"180"`, `"270"`, `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"`. It is a string: `transform = 90` is an error.
-- **`vrr`**: `"off"`, `"on"`, `"fullscreen"`. On a console only; `"fullscreen"` is treated as `"off"` for now. Never run on real hardware by the project.
+- **`vrr`**: `"off"`, `"on"`, `"fullscreen"`. On a console only; `"fullscreen"` is treated as `"off"` for now. limen sets the connector's `VRR_ENABLED` where the monitor says it can, but its frame clock does not schedule for variable refresh yet. Not tried by the project on a real monitor.
+- **`primary = true`** names the main monitor: where a window goes before the window manager has placed it, and where a bar goes that names no monitor. At most one entry may say it. Without it, the monitor at the origin (0, 0) of the layout is the main one, so swapping the positions of two monitors swaps the main one too. Choosing another one moves nothing that is already placed.
 - **`enabled = false`** turns the monitor off.
 
 ## 6.6 `victi.toml`: appearance
@@ -167,7 +184,7 @@ font_size = 14.0
 
 <!-- BEGIN GENERATED: settings victi.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/victi.toml` and `src/schema/` (victi-config 9a3ef9a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/victi.toml` and `src/schema/` (victi-config ac2d797). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -225,11 +242,11 @@ size = [360, 520]
 position = "centre"
 ```
 
-(That is an example, not the default: the default has no `[[rules]]` and many `[[bindings]]`. A file with that one `[[bindings]]` entry would leave you with only one binding of your own, plus the built-in chords.)
+(That is an example, not the default: the default has no `[[rules]]` and many `[[bindings]]`. A file with that one `[[bindings]]` entry would leave you with that one key binding and no other: the default list is gone, including `Super+Q` and the keys for the launcher.)
 
 <!-- BEGIN GENERATED: settings metator.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/metator.toml` and `src/schema/` (victi-config 9a3ef9a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/metator.toml` and `src/schema/` (victi-config ac2d797). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -245,15 +262,58 @@ position = "centre"
 | `default_width` | number | `0.5` | 0.1 to 1.0 | yes | Width of a new column, as a fraction of the usable width. A column you resized keeps its width. |
 | `gap` | number | `8.0` | 0 to 512, logical pixels | yes | Space between columns and between windows in a column. All layouts use it, not only columns. |
 | `outer_gap` | number | `8.0` | 0 to 512, logical pixels | yes | Space between the layout and the edge of the usable area. |
+| `centre` | string | `"never"` | "never", "always" or "on-overflow" | yes | Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it only when it would not be shown whole otherwise. |
+| `presets` | list of numbers | `[0.3333333333333333, 0.5, 0.6666666666666666, 1.0]` | 1 to 8 widths, each 0.1 to 1.0, each larger than the one before | yes | The widths `cycle-column-width` goes through, as fractions of the usable width. |
+
+#### `[layout]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `default` | string | `"columns"` | "columns", "master-stack", "monocle", "grid", "spiral" or "dwindle" | yes, for new workspaces | The layout a new workspace gets. Workspaces that exist keep theirs. |
+| `cycle` | list of strings | `["columns", "master-stack", "monocle", "grid", "spiral", "dwindle"]` | at least one layout name, each at most once | yes | The layouts `next-layout` and `previous-layout` go through, in this order. |
+
+#### `[layout.master_stack]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `ratio` | number | `0.55` | 0.1 to 0.9 | yes | The master area's share of the usable area. `grow-column` and `shrink-column` change it by 0.1 while the workspace runs. |
+| `masters` | integer | `1` | 0 to 64 | yes | How many windows the master area holds. |
+| `orientation` | string | `"left"` | "left", "top", "right" or "bottom" | yes | The side the master area is on. |
+
+#### `[layout.spiral]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `ratio` | number | `0.5` | 0.1 to 0.9 | yes | Each split's share for the window it gives, in `spiral` and `dwindle`. |
+
+#### `[stacking]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `snap` | boolean | `true` | true or false | yes, from the next drag | Snap a free window by dragging it against an edge of its monitor: the left and right edges give a half (a quarter near the top and bottom), the top edge maximizes. |
+| `snap_edge` | integer | `8` | 0 to 256, logical pixels | yes, from the next drag | How near the edge the pointer must be to snap. |
+| `snap_corner` | number | `0.25` | 0.0 to 0.5 | yes, from the next drag | The part of a side edge's height, at its top and at its bottom, that gives a quarter instead of a half. |
+| `magnet` | integer | `12` | 0 to 256, logical pixels | yes, from the next drag | How near an edge must come to another window's edge, or to the monitor's, to stick to it while a window moves or resizes. 0 turns magnetic edges off. |
+| `remember` | boolean | `true` | true or false | yes | Keep the size and place of a free window by app id, and open the next window of that app there. |
+| `state_file` | string | `""` | a path, a leading `~/` is the home directory; empty keeps them in memory only | yes | Where the remembered sizes and places are kept between runs, for example `~/.local/state/victi/metator-windows.json`. If empty, the environment variable `METATOR_STATE_FILE` is used when it is set. |
+
+#### `[[workspaces]]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `name` | string | - | a word that is not a number, not empty, used once. Required | yes | The workspace's name, which `focus-workspace` takes. It is made at the top of its monitor and stays when empty. |
+| `output` | string | - | a connector name, not empty | yes | The monitor it is made on. Without it, the first monitor that has none of the named workspaces yet. |
+| `layout` | string | - | "columns", "master-stack", "monocle", "grid", "spiral" or "dwindle" | yes | The workspace's layout, instead of `[layout] default`. |
 
 #### `[[bindings]]`
 
 | Key | Type | Default | Allowed | Applies | What it does |
 |---|---|---|---|---|---|
 | `chord` | string | the list in chapter 5 | modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter | yes | The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2. |
-| `action` | string | - | one of the 29 names in section 6.3 | yes | What the chord does. Required. |
+| `action` | string | - | one of the 58 names in section 6.3 | yes | What the chord does. Required. |
 | `command` | list of strings | - | non-empty; the first word is not empty. Only with `action = "spawn"` | yes | The program and its arguments. Not run through a shell. |
-| `workspace` | integer | - | 1 or more. Only with `action = "focus-workspace"`, and then required | yes | The workspace to show, counting from 1. |
+| `workspace` | integer or string | - | a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = "focus-workspace"`, and then required | yes | The workspace to show: its number, counting from 1, or its name. |
+| `layout` | string | - | "columns", "master-stack", "monocle", "grid", "spiral" or "dwindle". Only with `action = "set-layout"`, and then required | yes | The layout the focused workspace takes. |
 
 #### `[focus]`
 
@@ -285,6 +345,10 @@ position = "centre"
 | `maximized` | boolean | unset | true or false | yes, for windows that open afterwards | Open maximized. |
 | `focus` | boolean | unset | true or false | yes, for windows that open afterwards | `false`: the window does not take focus when it opens. |
 | `opacity` | number | unset | 0.0 to 1.0 | yes, for windows that open afterwards | How opaque the window is. |
+| `layout` | string | unset | "columns", "master-stack", "monocle", "grid", "spiral" or "dwindle" | yes, for windows that open afterwards | The layout of the workspace the window opens on, when it is the first window there. |
+| `always_on_top` | boolean | unset | true or false | yes, for windows that open afterwards | Keep the window above the others. |
+| `all_workspaces` | boolean | unset | true or false | yes, for windows that open afterwards | Show the window on every workspace of its monitor. |
+| `snap` | string | unset | "left", "right", "top-left", "top-right", "bottom-left", "bottom-right" or "maximize" | yes, for windows that open afterwards | Open the window snapped to that part of the usable area (this becomes its free geometry). |
 
 #### `[frames]`
 
@@ -307,7 +371,32 @@ position = "centre"
 
 The default bindings are the table in chapter 5; `victi-config defaults metator` prints them as `[[bindings]]` entries. The default pointer bindings are `Super+MouseLeft` = `move-window` and `Super+MouseRight` = `resize-window`.
 
-**Settings metator has but the file cannot reach yet.** victi-config refuses keys it does not know, so these cannot be written in `metator.toml` on `main`: the default and cycle of layouts (`[layout]`), the master area's ratio and count, the spiral's ratio, column centring and preset widths, snapping and magnetic edges, remembering window places, named workspaces (`[[workspaces]]`), the rule keys `layout`, `always_on_top`, `all_workspaces` and `snap`, and bindings for metator's own actions. Their values are built into metator (chapter 4). victi-config has a branch that adds them; it is not merged.
+**Layouts, snapping and named workspaces** (`[layout]`, `[stacking]`, `[[workspaces]]`, and the `layout`, `always_on_top`, `all_workspaces` and `snap` keys of a rule) are read from the file and apply live. A change to `[layout] default` is taken by the empty workspace at the end of each monitor; a workspace that already has a layout keeps it. `[stacking]` changes apply from the next drag.
+
+A sample, with the three kinds of table:
+
+```toml metator.toml
+version = 1
+
+[layout]
+default = "columns"
+cycle = ["columns", "master-stack", "monocle"]
+
+[layout.master_stack]
+ratio = 0.6
+orientation = "right"
+
+[stacking]
+magnet = 0
+
+[[workspaces]]
+name = "web"
+layout = "monocle"
+```
+
+A named workspace is made at the top of its monitor and stays when it is empty. `focus-workspace` with `workspace = "web"` shows it. If you write a `[[bindings]]` entry for `set-layout` or `focus-workspace`, remember that your list replaces the default one.
+
+Scripts in `~/.config/victi/metator/*.luau` are not part of `metator.toml` (chapter 8).
 
 ## 6.8 `limen.toml`: the compositor
 
@@ -329,7 +418,7 @@ scale = 1.0
 
 <!-- BEGIN GENERATED: settings limen.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/limen.toml` and `src/schema/` (victi-config 9a3ef9a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/limen.toml` and `src/schema/` (victi-config ac2d797). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -388,6 +477,7 @@ scale = 1.0
 | `transform` | string | `"normal"` | "normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270". Always a string: `transform = 90` is an error | yes | Rotation and mirroring. |
 | `vrr` | string | `"off"` | "off", "on" or "fullscreen" | yes, on a console (DRM) session | Variable refresh rate, where the monitor says it can. `fullscreen` counts as `off` for now. Not checked on real hardware (chapter 1). |
 | `enabled` | boolean | `true` | true or false | yes | `false` turns the output off. |
+| `primary` | boolean | `false` | true or false; at most one entry | yes | The main monitor: where things go that belong to no monitor yet (a window before the window manager places it, a bar that names no monitor, the first workspace). Without one, the monitor at the layout's origin (0, 0) is the main one. |
 
 #### `[[output.position]] (inline table)`
 
@@ -432,7 +522,7 @@ Notes:
 - **Command-line flags win over the file**, also after a reload: `--scale`, `--drm-mode`, `--high-contrast`, `--no-tap`, `--natural-scroll`, and the `XCURSOR_THEME` and `XCURSOR_SIZE` environment variables. `victi-session` passes none of these on its own.
 - **limen reads `victi.toml` too**: `reduced_motion` and `high_contrast`, live.
 - **libinput settings** (`[input.pointer]`, `[input.touchpad]`) are applied on a console session. Inside another desktop, that desktop does the input. There is no setting per device: one `[input.pointer]` for all mice, one `[input.touchpad]` for all touchpads.
-- **A touch screen** is mapped onto the primary monitor. limen cannot tell yet which monitor it belongs to.
+- **A touch screen** is mapped onto the primary monitor (the `primary` entry above). limen cannot tell yet which monitor it belongs to.
 - **The command-line flags of limen** that matter on a console (`--drm-connector`, `--drm-format`, `--drm-vrr`, ...) are in chapter 2; `limen --help` lists them all.
 
 ## 6.9 `shell.toml`: the shell
@@ -461,7 +551,7 @@ terminal = ["foot"]
 
 <!-- BEGIN GENERATED: settings shell.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/shell.toml` and `src/schema/` (victi-config 9a3ef9a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/shell.toml` and `src/schema/` (victi-config ac2d797). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -513,6 +603,71 @@ terminal = ["foot"]
 | `pam_service` | string | `"victi-lock"` | a file name in `/etc/pam.d`: letters, digits, `-`, `_`, `.`, not starting with a dot, at most 255 bytes | at start of victi-lock (restart it) | The PAM service that checks your password. If the file is missing, victi-lock uses `login`. |
 | `lock_before_sleep` | boolean | `true` | true or false | at start of victi-lock (restart it) | Lock before the system suspends or hibernates. |
 
+#### `[wallpaper]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `enabled` | boolean | `true` | true or false | yes | Draw a wallpaper. Off: limen's plain background shows. |
+| `mode` | string | `"generated"` | "generated", "picture" or "color" | yes | `generated`: the shell's own soft gradient in the accent's family (dark or light with the scheme, flat in high contrast). `picture`: the file at `path`. `color`: the plain colour `color`. |
+| `path` | string | `""` | a file name; a leading `~` is the home directory | yes | The picture for `mode = "picture"`. A picture that is missing or unreadable is reported by the shell when it shows it, not when the file is read. |
+| `fit` | string | `"cover"` | "cover", "contain", "center" or "tile" | yes | How a picture fills a monitor. `cover`: the whole monitor, the picture cut to its shape. `contain`: the whole picture. `center`: its own pixels in the middle. `tile`: its own pixels, repeated. |
+| `color` | string | `"#1e2127"` | "#rrggbb" | yes | The colour of `mode = "color"`. |
+| `background` | string | `""` | "#rrggbb", or empty | yes | What lies round a `contain`ed or `center`ed picture. Empty: the picture's own mean colour, a little darker. |
+| `span` | boolean | `false` | true or false | yes | Lay one picture across every monitor that has no choice of its own, each showing its part. |
+
+#### `[wallpaper.outputs.NAME]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `mode` | string | `"generated"` | "generated", "picture" or "color" | yes | One monitor's own choice, by connector name (`[wallpaper.outputs.DP-1]`). It has the keys `mode`, `path`, `fit`, `color` and `background`; a key it leaves out takes the default, not the value of `[wallpaper]`. |
+| `path` | string | `""` | as `wallpaper.path` | yes | As `wallpaper.path`, for this monitor. |
+| `fit` | string | `"cover"` | as `wallpaper.fit` | yes | As `wallpaper.fit`, for this monitor. |
+| `color` | string | `"#1e2127"` | "#rrggbb" | yes | As `wallpaper.color`, for this monitor. |
+| `background` | string | `""` | "#rrggbb", or empty | yes | As `wallpaper.background`, for this monitor. |
+
+#### `[osd]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `enabled` | boolean | `true` | true or false | yes | The small card that shows the volume, the microphone, the backlight and the keyboard's layout and locks. |
+| `timeout_ms` | integer | `1600` | 100 to 60000 | yes | How long the card stays after the last change, in milliseconds. |
+| `step` | integer | `5` | 1 to 25 | yes | How many per cent a volume or brightness key moves. |
+
+#### `[session]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `enabled` | boolean | `true` | true or false | yes | The session menu (lock, log out, suspend, hibernate, restart, power off). |
+| `countdown` | integer | `10` | 1 to 300, seconds | yes | Seconds before log out, restart and power off go ahead on their own. |
+| `lock_command` | list of strings | `["victi-lock"]` | non-empty; the first word is not empty | yes | The program and its arguments that lock the screen. |
+| `actions` | list of strings | `["lock", "logout", "suspend", "hibernate", "reboot", "poweroff"]` | any of `lock`, `logout`, `suspend`, `hibernate`, `reboot`, `poweroff` | yes | The actions the menu offers. The others are dimmed (hibernate is not shown) and refused by `victi-shell msg session ACTION`. |
+
+#### `[screenshot]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `enabled` | boolean | `true` | true or false | yes | The screenshot tool. |
+| `folder` | string | `""` | a path; a leading `~` is the home directory, a relative name lies under it | yes | Where pictures are saved. Empty: `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of `user-dirs.dirs`, else `~/Pictures/Screenshots`. Created when needed. |
+| `file_name` | string | `"Screenshot_%Y-%m-%d_%H-%M-%S.png"` | a strftime pattern in local time, ending in `.png`, with no `/` | yes | The file's name. `-2`, `-3` and so on are added when the name is taken. |
+| `copy` | boolean | `true` | true or false | yes | Put the picture on the clipboard. |
+| `notify` | boolean | `true` | true or false | yes | Say with a notification that it is saved (a failure is always said). |
+
+#### `[clipboard]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `enabled` | boolean | `true` | true or false | yes | The clipboard history. It is kept in memory only, and never holds what a password manager marks secret. |
+| `max_entries` | integer | `50` | 1 to 1000 | yes | Entries kept; the oldest go first. |
+| `max_bytes` | integer | `67108864` | 1048576 to 1073741824, bytes | yes | All entries together. |
+| `clear_on_lock` | boolean | `true` | true or false | yes | Forget the history when the session locks. |
+| `keep_pictures` | boolean | `true` | true or false | yes | Keep pictures too. Off keeps text only. |
+
+#### `[shell]`
+
+| Key | Type | Default | Allowed | Applies | What it does |
+|---|---|---|---|---|---|
+| `host` | boolean | `true` | true or false | yes | Run the scenes in two shared `scaena host` processes. Off: a process for each scene (slower to start; a crash takes down one scene only). The environment variable `VICTI_SHELL_HOST=on\|off` overrides it. |
+
 #### `[components.NAME]`
 
 | Key | Type | Default | Allowed | Applies | What it does |
@@ -525,6 +680,9 @@ terminal = ["foot"]
 Notes:
 
 - **Modules** are `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`. The notification bell and the capture mark always sit at the far end of the right side. A module whose data source is missing takes no room.
+- **The built-in features** (`[wallpaper]`, `[osd]`, `[session]`, `[screenshot]`, `[clipboard]`) are on by default, each with its own `enabled`. They are not `[components]`: turn one off with its own `enabled = false`. The keys that open them are in chapter 5 (`Print`, `Super+Shift+S`, `Super+Escape`, `Super+V`, the volume and backlight keys).
+- **The wallpaper** can also be set from a terminal, over the file, until the next edit of `[wallpaper]`: `victi-shell msg wallpaper set PATH`, and `victi-shell msg wallpaper reset` to go back to the file.
+- **`[shell] host`**: with `true` (the default) the shell runs its scenes in two shared `scaena host` processes. A crash in one takes its scenes down until the supervisor starts them again, a second or so later.
 - **Extra scenes** (`[components]`): `name = { enabled = true, scene = "/path/to/file.scn" }`. The supervisor starts and restarts each as another scaena process. They need a scene file you write; the scene language is scaena's (`scaena --docs`).
 
 ```toml shell.toml
@@ -555,6 +713,38 @@ Every part takes `--config-dir DIR`. Without it, the directory is `$XDG_CONFIG_H
 ### System-wide
 
 Only the login screen reads `/etc/victi/victi.toml` and `/etc/victi/limen.toml` (chapter 3). The session's parts read your own `~/.config/victi/`, and nothing under `/etc`.
+
+## 6.12 The Settings app
+
+`victi-settings` is a window in which you change these files without writing TOML. It is its own repository (`victi-settings`), and the session does not start it. Where things stand on `main`:
+
+- `just build` and `just install` of victi-session do not build or install it, and `dev/setup.sh` does not clone it. Build it from its own checkout, next to victi-shell (it uses the shell's `lib/` scenes), with `cargo build --release`, and install it with `./install.sh --prefix /usr`. Its README lists what it needs at run time (a Vulkan driver, `xkeyboard-config`, `fc-list`, `xdg-open`, a session bus and victi-portal for the Privacy page).
+- The bar has no entry for it yet (the session menu neither). Once its desktop entry is installed (`victi-settings.desktop`, shown to VictiDE only) the launcher lists it. To open it with a key, add a binding (writing a `[[bindings]]` list replaces the default list, section 6.1; the Settings app's Shortcuts page, "Add a shortcut for a command", does this for you):
+
+```toml
+[[bindings]]
+chord = "Super+comma"
+action = "spawn"
+command = ["victi-settings"]
+```
+
+```
+victi-settings                       # open, or show the window already open
+victi-settings --page displays       # open on a page
+victi-settings --list-pages
+```
+
+The pages are Appearance (scheme, accent, wallpaper, font, text size, high contrast, reduced motion, cursor, window animations), Displays, Keyboard (layouts, repeat, Num Lock), Mouse and touchpad, Windows (mode, layouts, columns, snapping, named workspaces, frames, focus), Shortcuts, Window rules, Bar and notifications, Screenshots and clipboard, Lock and power, Privacy, Advanced and About. Each page edits keys of the files in this chapter, and the Advanced page lists every key victi-config knows, with its value in effect, so a key the other pages do not cover can still be edited there.
+
+How it behaves:
+
+- **It writes valid files only.** Every change is checked with victi-config before it is written, and the message of a refusal appears under the control you changed. Comments, key order and blank lines in your files are kept; a key set back to its default is removed. A file with an error made elsewhere is not written to until you fix it (a banner shows victi-config's message and line). The change is written at once and the parts apply it live, as for a file you edit yourself. Undo (`Ctrl+Z`) puts the file back as it was before the last change.
+- **Displays** change the monitors live first, then ask whether to keep them. Without an answer in 15 seconds (or on Escape or Revert) the previous settings come back. Keeping writes `[[output]]` entries (chosen by make, model and serial where the monitor has one).
+- **Shortcuts** shows every binding by purpose, and you press the new keys to change one. Because a `[[bindings]]` list replaces the defaults, the first change writes the whole list, and the page says so.
+- **Privacy** shows which programs are sharing the screen now and the sharing choices the portal remembers, from victi-portal. It needs a session bus and a running portal.
+- Search (type anywhere, or `Ctrl+F`), reset to default (`Ctrl+R`), open the file (`Ctrl+E`).
+
+Its own tests run it under a headless limen and metator. It is not part of this repository's end-to-end scenarios, and the project has not tried it on the test machine's console session.
 
 ## 6.11 Keeping this chapter true
 

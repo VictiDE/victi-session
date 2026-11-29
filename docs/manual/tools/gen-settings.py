@@ -44,6 +44,11 @@ STRUCTS = {
     "Appearance": ("victi.toml", "appearance"),
     "MetatorConfig": ("metator.toml", ""),
     "ColumnsConfig": ("metator.toml", "columns"),
+    "LayoutConfig": ("metator.toml", "layout"),
+    "MasterStackConfig": ("metator.toml", "layout.master_stack"),
+    "SpiralConfig": ("metator.toml", "layout.spiral"),
+    "StackingConfig": ("metator.toml", "stacking"),
+    "WorkspaceConfig": ("metator.toml", "workspaces[]"),
     "RawBinding": ("metator.toml", "bindings[]"),
     "FocusConfig": ("metator.toml", "focus"),
     "PointerBinding": ("metator.toml", "pointer_bindings[]"),
@@ -66,6 +71,13 @@ STRUCTS = {
     "NotificationsConfig": ("shell.toml", "notifications"),
     "LauncherConfig": ("shell.toml", "launcher"),
     "LockConfig": ("shell.toml", "lock"),
+    "WallpaperConfig": ("shell.toml", "wallpaper"),
+    "WallpaperOutput": ("shell.toml", "wallpaper.outputs.NAME"),
+    "OsdConfig": ("shell.toml", "osd"),
+    "SessionConfig": ("shell.toml", "session"),
+    "ScreenshotConfig": ("shell.toml", "screenshot"),
+    "ClipboardConfig": ("shell.toml", "clipboard"),
+    "HostConfig": ("shell.toml", "shell"),
     "ComponentConfig": ("shell.toml", "components.NAME"),
 }
 # Fields that are tables or lists of tables, documented through their own
@@ -74,12 +86,17 @@ TABLE_FIELDS = {
     ("SharedConfig", "appearance"),
     ("MetatorConfig", "columns"), ("MetatorConfig", "bindings"), ("MetatorConfig", "focus"),
     ("MetatorConfig", "pointer_bindings"), ("MetatorConfig", "rules"), ("MetatorConfig", "frames"),
+    ("MetatorConfig", "layout"), ("MetatorConfig", "stacking"), ("MetatorConfig", "workspaces"),
+    ("LayoutConfig", "master_stack"), ("LayoutConfig", "spiral"),
     ("FramesConfig", "rules"),
     ("LimenConfig", "input"), ("LimenConfig", "outputs"), ("LimenConfig", "cursor"),
     ("LimenConfig", "motion"), ("LimenConfig", "render"), ("LimenConfig", "xwayland"),
     ("InputConfig", "keyboard"), ("InputConfig", "pointer"), ("InputConfig", "touchpad"),
     ("ShellConfig", "bar"), ("ShellConfig", "notifications"), ("ShellConfig", "launcher"),
     ("ShellConfig", "lock"), ("ShellConfig", "components"),
+    ("ShellConfig", "wallpaper"), ("ShellConfig", "osd"), ("ShellConfig", "session"),
+    ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "shell"),
+    ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),
 }
 # Struct field name in Rust -> name in the file.
@@ -89,7 +106,7 @@ EXTRA_TABLES = {
     "output[].position": "position",
 }
 
-SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "limen.rs", "shell.rs"]
+SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs"]
 
 
 def die(msg):
@@ -225,10 +242,10 @@ def render(root):
     schema = schema_keys(root)
     entries = meta(HERE / "settings-meta.toml")
     have = set(entries)
-    for f, p in sorted(schema - have):
-        die("the schema has %s: %s but settings-meta.toml does not" % (f, p))
-    for f, p in sorted(have - schema):
-        die("settings-meta.toml has %s: %s but the schema does not" % (f, p))
+    problems = ["the schema has %s: %s but settings-meta.toml does not" % fp for fp in sorted(schema - have)]
+    problems += ["settings-meta.toml has %s: %s but the schema does not" % fp for fp in sorted(have - schema)]
+    if problems:
+        die("\n  ".join(problems))
     out = {}
     for f in FILES:
         defaults = tomllib.loads((root / "victi-config/defaults" / f).read_text())

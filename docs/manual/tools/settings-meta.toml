@@ -119,6 +119,145 @@ note = "Space between the layout and the edge of the usable area."
 
 [[key]]
 file = "metator.toml"
+path = "columns.centre"
+type = "string"
+allowed = "\"never\", \"always\" or \"on-overflow\""
+live = "yes"
+note = "Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it only when it would not be shown whole otherwise."
+
+[[key]]
+file = "metator.toml"
+path = "columns.presets"
+type = "list of numbers"
+allowed = "1 to 8 widths, each 0.1 to 1.0, each larger than the one before"
+live = "yes"
+note = "The widths `cycle-column-width` goes through, as fractions of the usable width."
+
+[[key]]
+file = "metator.toml"
+path = "layout.default"
+type = "string"
+allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+live = "yes, for new workspaces"
+note = "The layout a new workspace gets. Workspaces that exist keep theirs."
+
+[[key]]
+file = "metator.toml"
+path = "layout.cycle"
+type = "list of strings"
+allowed = "at least one layout name, each at most once"
+live = "yes"
+note = "The layouts `next-layout` and `previous-layout` go through, in this order."
+
+[[key]]
+file = "metator.toml"
+path = "layout.master_stack.ratio"
+type = "number"
+allowed = "0.1 to 0.9"
+live = "yes"
+note = "The master area's share of the usable area. `grow-column` and `shrink-column` change it by 0.1 while the workspace runs."
+
+[[key]]
+file = "metator.toml"
+path = "layout.master_stack.masters"
+type = "integer"
+allowed = "0 to 64"
+live = "yes"
+note = "How many windows the master area holds."
+
+[[key]]
+file = "metator.toml"
+path = "layout.master_stack.orientation"
+type = "string"
+allowed = "\"left\", \"top\", \"right\" or \"bottom\""
+live = "yes"
+note = "The side the master area is on."
+
+[[key]]
+file = "metator.toml"
+path = "layout.spiral.ratio"
+type = "number"
+allowed = "0.1 to 0.9"
+live = "yes"
+note = "Each split's share for the window it gives, in `spiral` and `dwindle`."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.snap"
+type = "boolean"
+allowed = "true or false"
+live = "yes, from the next drag"
+note = "Snap a free window by dragging it against an edge of its monitor: the left and right edges give a half (a quarter near the top and bottom), the top edge maximizes."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.snap_edge"
+type = "integer"
+allowed = "0 to 256, logical pixels"
+live = "yes, from the next drag"
+note = "How near the edge the pointer must be to snap."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.snap_corner"
+type = "number"
+allowed = "0.0 to 0.5"
+live = "yes, from the next drag"
+note = "The part of a side edge's height, at its top and at its bottom, that gives a quarter instead of a half."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.magnet"
+type = "integer"
+allowed = "0 to 256, logical pixels"
+live = "yes, from the next drag"
+note = "How near an edge must come to another window's edge, or to the monitor's, to stick to it while a window moves or resizes. 0 turns magnetic edges off."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.remember"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Keep the size and place of a free window by app id, and open the next window of that app there."
+
+[[key]]
+file = "metator.toml"
+path = "stacking.state_file"
+type = "string"
+allowed = "a path, a leading `~/` is the home directory; empty keeps them in memory only"
+live = "yes"
+note = "Where the remembered sizes and places are kept between runs, for example `~/.local/state/victi/metator-windows.json`. If empty, the environment variable `METATOR_STATE_FILE` is used when it is set."
+
+[[key]]
+file = "metator.toml"
+path = "workspaces[].name"
+type = "string"
+allowed = "a word that is not a number, not empty, used once. Required"
+live = "yes"
+default = "-"
+note = "The workspace's name, which `focus-workspace` takes. It is made at the top of its monitor and stays when empty."
+
+[[key]]
+file = "metator.toml"
+path = "workspaces[].output"
+type = "string"
+allowed = "a connector name, not empty"
+live = "yes"
+default = "-"
+note = "The monitor it is made on. Without it, the first monitor that has none of the named workspaces yet."
+
+[[key]]
+file = "metator.toml"
+path = "workspaces[].layout"
+type = "string"
+allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+live = "yes"
+default = "-"
+note = "The workspace's layout, instead of `[layout] default`."
+
+[[key]]
+file = "metator.toml"
 path = "bindings[].chord"
 type = "string"
 allowed = "modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter"
@@ -130,7 +269,7 @@ note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` 
 file = "metator.toml"
 path = "bindings[].action"
 type = "string"
-allowed = "one of the 29 names in section 6.3"
+allowed = "one of the 58 names in section 6.3"
 live = "yes"
 default = "-"
 note = "What the chord does. Required."
@@ -147,11 +286,20 @@ note = "The program and its arguments. Not run through a shell."
 [[key]]
 file = "metator.toml"
 path = "bindings[].workspace"
-type = "integer"
-allowed = "1 or more. Only with `action = \"focus-workspace\"`, and then required"
+type = "integer or string"
+allowed = "a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = \"focus-workspace\"`, and then required"
 live = "yes"
 default = "-"
-note = "The workspace to show, counting from 1."
+note = "The workspace to show: its number, counting from 1, or its name."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].layout"
+type = "string"
+allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\". Only with `action = \"set-layout\"`, and then required"
+live = "yes"
+default = "-"
+note = "The layout the focused workspace takes."
 
 [[key]]
 file = "metator.toml"
@@ -294,6 +442,42 @@ allowed = "0.0 to 1.0"
 live = "yes, for windows that open afterwards"
 default = "unset"
 note = "How opaque the window is."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].layout"
+type = "string"
+allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "The layout of the workspace the window opens on, when it is the first window there."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].always_on_top"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Keep the window above the others."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].all_workspaces"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Show the window on every workspace of its monitor."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].snap"
+type = "string"
+allowed = "\"left\", \"right\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\" or \"maximize\""
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Open the window snapped to that part of the usable area (this becomes its free geometry)."
 
 [[key]]
 file = "metator.toml"
@@ -650,6 +834,15 @@ note = "`false` turns the output off."
 
 [[key]]
 file = "limen.toml"
+path = "output[].primary"
+type = "boolean"
+allowed = "true or false; at most one entry"
+live = "yes"
+default = "false"
+note = "The main monitor: where things go that belong to no monitor yet (a window before the window manager places it, a bar that names no monitor, the first workspace). Without one, the monitor at the layout's origin (0, 0) is the main one."
+
+[[key]]
+file = "limen.toml"
 path = "cursor.theme"
 type = "string"
 allowed = "not empty; an xcursor theme name"
@@ -883,6 +1076,251 @@ type = "boolean"
 allowed = "true or false"
 live = "at start of victi-lock (restart it)"
 note = "Lock before the system suspends or hibernates."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Draw a wallpaper. Off: limen's plain background shows."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.mode"
+type = "string"
+allowed = "\"generated\", \"picture\" or \"color\""
+live = "yes"
+note = "`generated`: the shell's own soft gradient in the accent's family (dark or light with the scheme, flat in high contrast). `picture`: the file at `path`. `color`: the plain colour `color`."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.path"
+type = "string"
+allowed = "a file name; a leading `~` is the home directory"
+live = "yes"
+note = "The picture for `mode = \"picture\"`. A picture that is missing or unreadable is reported by the shell when it shows it, not when the file is read."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.fit"
+type = "string"
+allowed = "\"cover\", \"contain\", \"center\" or \"tile\""
+live = "yes"
+note = "How a picture fills a monitor. `cover`: the whole monitor, the picture cut to its shape. `contain`: the whole picture. `center`: its own pixels in the middle. `tile`: its own pixels, repeated."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes"
+note = "The colour of `mode = \"color\"`."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.background"
+type = "string"
+allowed = "\"#rrggbb\", or empty"
+live = "yes"
+note = "What lies round a `contain`ed or `center`ed picture. Empty: the picture's own mean colour, a little darker."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.span"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Lay one picture across every monitor that has no choice of its own, each showing its part."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.outputs.NAME.mode"
+type = "string"
+allowed = "\"generated\", \"picture\" or \"color\""
+live = "yes"
+default = "\"generated\""
+note = "One monitor's own choice, by connector name (`[wallpaper.outputs.DP-1]`). It has the keys `mode`, `path`, `fit`, `color` and `background`; a key it leaves out takes the default, not the value of `[wallpaper]`."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.outputs.NAME.path"
+type = "string"
+allowed = "as `wallpaper.path`"
+live = "yes"
+default = "\"\""
+note = "As `wallpaper.path`, for this monitor."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.outputs.NAME.fit"
+type = "string"
+allowed = "as `wallpaper.fit`"
+live = "yes"
+default = "\"cover\""
+note = "As `wallpaper.fit`, for this monitor."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.outputs.NAME.color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes"
+default = "\"#1e2127\""
+note = "As `wallpaper.color`, for this monitor."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.outputs.NAME.background"
+type = "string"
+allowed = "\"#rrggbb\", or empty"
+live = "yes"
+default = "\"\""
+note = "As `wallpaper.background`, for this monitor."
+
+[[key]]
+file = "shell.toml"
+path = "osd.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The small card that shows the volume, the microphone, the backlight and the keyboard's layout and locks."
+
+[[key]]
+file = "shell.toml"
+path = "osd.timeout_ms"
+type = "integer"
+allowed = "100 to 60000"
+live = "yes"
+note = "How long the card stays after the last change, in milliseconds."
+
+[[key]]
+file = "shell.toml"
+path = "osd.step"
+type = "integer"
+allowed = "1 to 25"
+live = "yes"
+note = "How many per cent a volume or brightness key moves."
+
+[[key]]
+file = "shell.toml"
+path = "session.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The session menu (lock, log out, suspend, hibernate, restart, power off)."
+
+[[key]]
+file = "shell.toml"
+path = "session.countdown"
+type = "integer"
+allowed = "1 to 300, seconds"
+live = "yes"
+note = "Seconds before log out, restart and power off go ahead on their own."
+
+[[key]]
+file = "shell.toml"
+path = "session.lock_command"
+type = "list of strings"
+allowed = "non-empty; the first word is not empty"
+live = "yes"
+note = "The program and its arguments that lock the screen."
+
+[[key]]
+file = "shell.toml"
+path = "session.actions"
+type = "list of strings"
+allowed = "any of `lock`, `logout`, `suspend`, `hibernate`, `reboot`, `poweroff`"
+live = "yes"
+note = "The actions the menu offers. The others are dimmed (hibernate is not shown) and refused by `victi-shell msg session ACTION`."
+
+[[key]]
+file = "shell.toml"
+path = "screenshot.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The screenshot tool."
+
+[[key]]
+file = "shell.toml"
+path = "screenshot.folder"
+type = "string"
+allowed = "a path; a leading `~` is the home directory, a relative name lies under it"
+live = "yes"
+note = "Where pictures are saved. Empty: `$XDG_PICTURES_DIR/Screenshots`, else the pictures folder of `user-dirs.dirs`, else `~/Pictures/Screenshots`. Created when needed."
+
+[[key]]
+file = "shell.toml"
+path = "screenshot.file_name"
+type = "string"
+allowed = "a strftime pattern in local time, ending in `.png`, with no `/`"
+live = "yes"
+note = "The file's name. `-2`, `-3` and so on are added when the name is taken."
+
+[[key]]
+file = "shell.toml"
+path = "screenshot.copy"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Put the picture on the clipboard."
+
+[[key]]
+file = "shell.toml"
+path = "screenshot.notify"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Say with a notification that it is saved (a failure is always said)."
+
+[[key]]
+file = "shell.toml"
+path = "clipboard.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The clipboard history. It is kept in memory only, and never holds what a password manager marks secret."
+
+[[key]]
+file = "shell.toml"
+path = "clipboard.max_entries"
+type = "integer"
+allowed = "1 to 1000"
+live = "yes"
+note = "Entries kept; the oldest go first."
+
+[[key]]
+file = "shell.toml"
+path = "clipboard.max_bytes"
+type = "integer"
+allowed = "1048576 to 1073741824, bytes"
+live = "yes"
+note = "All entries together."
+
+[[key]]
+file = "shell.toml"
+path = "clipboard.clear_on_lock"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Forget the history when the session locks."
+
+[[key]]
+file = "shell.toml"
+path = "clipboard.keep_pictures"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Keep pictures too. Off keeps text only."
+
+[[key]]
+file = "shell.toml"
+path = "shell.host"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Run the scenes in two shared `scaena host` processes. Off: a process for each scene (slower to start; a crash takes down one scene only). The environment variable `VICTI_SHELL_HOST=on|off` overrides it."
 
 [[key]]
 file = "shell.toml"
