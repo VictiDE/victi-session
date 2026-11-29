@@ -83,8 +83,10 @@ The project has not tried any display manager yet, and has not chosen a referenc
 Log in on a text console, then:
 
 ```
-victi-session
+exec victi-session
 ```
+
+`exec` replaces your login shell with the session, so that no logged-in shell is waiting on that console behind a locked screen (chapter 2).
 
 With no Wayland display in the environment, the launcher uses the DRM backend. Chapter 2 explains the options and how to get out.
 

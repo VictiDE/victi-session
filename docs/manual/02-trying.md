@@ -154,8 +154,10 @@ What to look for and what each failure means is in limen's `docs/drm.md`, sectio
 From a console login:
 
 ```
-victi-session --backend drm
+exec victi-session --backend drm
 ```
+
+Use `exec`: the session then takes your login shell's place, and when it ends the console asks for a login again. Without it, the shell you typed into would come back, logged in as you, if the compositor stopped while the screen was locked; VictiDE ends your login session in that case (`loginctl terminate-session`), and `exec` covers the rest.
 
 On a console, with no `WAYLAND_DISPLAY` set, `--backend drm` is the default, so `victi-session` alone does the same. From a source tree that is not installed:
 
