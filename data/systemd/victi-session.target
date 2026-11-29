@@ -1,0 +1,20 @@
+# A running VictiDE session, for the systemd user manager.
+#
+# victi-session starts this target once limen, metator and the shell are up
+# and the session's environment (WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP=victi,
+# ...) is imported, and stops it before it stops the parts. It pulls in
+# graphical-session.target, so user services that are part of a graphical
+# session (portals, polkit agents, notification daemons, PipeWire's session
+# helpers) start with it, and xdg-desktop-autostart.target, so the units
+# systemd-xdg-autostart-generator makes from ~/.config/autostart and
+# /etc/xdg/autostart start too (their OnlyShowIn=/NotShowIn= are checked
+# against XDG_CURRENT_DESKTOP).
+[Unit]
+Description=VictiDE session
+Documentation=https://github.com/VictiDE/victi-session/blob/main/docs/session.md
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+Before=graphical-session.target
+Wants=xdg-desktop-autostart.target
+Before=xdg-desktop-autostart.target

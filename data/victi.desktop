@@ -4,4 +4,4 @@ Comment=The VictiDE Wayland desktop
 Exec=victi-session
 TryExec=victi-session
 Type=Application
-DesktopNames=VictiDE
+DesktopNames=victi
