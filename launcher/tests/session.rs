@@ -89,15 +89,19 @@ impl Harness {
 
     /// Installs an executable fake named `name` whose body is shell. Every
     /// fake answers `--help` (the launcher asks limen's whether it takes
-    /// `--launcher-fd`: it does if the file `DIR/limen-channel` exists)
-    /// without logging a start. `HELPER` runs this test binary as one of
+    /// `--launcher-fd`: it does if the file `DIR/limen-channel` exists) and
+    /// `--features` (the lines of `DIR/limen-features`, or an error as an
+    /// older limen gives) without logging a start. `HELPER` runs this test binary as one of
     /// the helpers (see [`helper`]).
     fn fake(&self, name: &str, body: &str) {
         let script = format!(
             "#!/bin/sh\nLOG={}\nDIR={}\nHELPER={}\n\
              if [ \"${{1-}}\" = --help ]; then\n\
              [ -e \"$DIR/limen-channel\" ] && echo '  --launcher-fd N  the launcher channel' >&2\n\
-             exit 2\nfi\n{body}\n",
+             exit 2\nfi\n\
+             if [ \"${{1-}}\" = --features ]; then\n\
+             [ -e \"$DIR/limen-features\" ] && {{ while read -r l; do echo \"$l\"; done < \"$DIR/limen-features\"; exit 0; }}\n\
+             echo 'unknown option --features' >&2; exit 2\nfi\n{body}\n",
             self.log_path().display(),
             self.dir.display(),
             std::env::current_exe().unwrap().display()
@@ -1474,6 +1478,21 @@ fn helper_limen(log: &Path) {
     let close_after: Option<usize> = std::env::var("CHANNEL_CLOSE_AFTER")
         .ok()
         .and_then(|n| n.parse().ok());
+    // limen's replies: the role byte of a client taken, `?` for one refused
+    // (`CHANNEL_REFUSE=ROLE`), `L` after a lock client (`CHANNEL_LOCK_REPLY`).
+    let replies = std::env::var_os("CHANNEL_REPLIES").is_some();
+    let refuse = std::env::var("CHANNEL_REFUSE").ok();
+    let lock_reply = std::env::var_os("CHANNEL_LOCK_REPLY").is_some();
+    let reply = |fd: RawFd, byte: u8| {
+        unsafe {
+            libc::send(
+                fd,
+                (&byte as *const u8).cast(),
+                1,
+                libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL,
+            )
+        };
+    };
     let mut kept: Vec<OwnedFd> = Vec::new();
     let mut messages = 0;
     loop {
@@ -1503,9 +1522,22 @@ fn helper_limen(log: &Path) {
                 messages += 1;
                 let role = role as char;
                 match client {
+                    Some(client) if refuse.as_deref() == Some(role.to_string().as_str()) => {
+                        drop(unsafe { OwnedFd::from_raw_fd(client) });
+                        note(log, &format!("channel {role} refused"));
+                        if replies {
+                            reply(fd, b'?');
+                        }
+                    }
                     Some(client) => {
                         let client = unsafe { OwnedFd::from_raw_fd(client) };
                         note(log, &format!("channel {role}"));
+                        if replies {
+                            reply(fd, role as u8);
+                        }
+                        if lock_reply && role == 'l' {
+                            reply(fd, b'L');
+                        }
                         let mut stream = UnixStream::from(client.try_clone().unwrap());
                         use std::io::Write;
                         let _ = writeln!(stream, "hello {role}");
@@ -1764,6 +1796,153 @@ fn without_the_channel_the_window_manager_has_its_socket() {
     h.terminate();
 }
 
+/// limen's `--features` decides whether the channel is used; a limen
+/// without it (an error) is asked for its `--help` as before.
+#[test]
+fn the_channel_is_probed_with_features_and_help_for_older_limens() {
+    // `--features` lists launcher-fd; `--help` does not name the option.
+    let mut h = Harness::new();
+    channel_limen(&h, "");
+    fs::remove_file(h.dir.join("limen-channel")).unwrap();
+    fs::write(
+        h.dir.join("limen-features"),
+        "launcher-fd\nlauncher-replies\n",
+    )
+    .unwrap();
+    channel_client(&h, "metator", "");
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("metator's connection", |h| {
+        !h.lines_with("channel w").is_empty()
+    });
+    let limen = &h.lines_with("start limen")[0];
+    assert!(limen.contains("--launcher-fd"), "{limen}");
+    h.terminate();
+
+    // `--features` without launcher-fd: no channel, whatever `--help` says.
+    let mut h = Harness::new();
+    channel_limen(&h, "");
+    fs::write(h.dir.join("limen-features"), "xwayland\n").unwrap();
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let limen = &h.lines_with("start limen")[0];
+    assert!(!limen.contains("--launcher-fd"), "{limen}");
+    assert!(
+        h.stderr().contains("does not take --launcher-fd"),
+        "{}",
+        h.stderr()
+    );
+    h.terminate();
+}
+
+/// limen's replies on the channel: a refused connection is said in the log;
+/// `L` (a lock began) counts as the lock being held, so a lock program that
+/// dies before saying anything itself is still taken over.
+#[test]
+fn limens_replies_are_read() {
+    let mut h = Harness::new();
+    channel_limen(&h, "CHANNEL_REPLIES=1 CHANNEL_REFUSE=w");
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("the refusal said", |h| {
+        h.stderr()
+            .contains("limen refused the connection handed to it for metator")
+    });
+    h.terminate();
+
+    let mut h = Harness::new();
+    channel_limen(&h, "CHANNEL_REPLIES=1 CHANNEL_LOCK_REPLY=1");
+    h.services(&["metator"]);
+    // The daemon dies without a word of its own; the take-over unlocks.
+    h.fake(
+        "victi-lock",
+        r#"echo "start victi-lock $$ ARGS=$*" >> "$LOG"
+case " $* " in
+*" --lock-now "*)
+    echo locking; echo locked; sleep 0.3; echo unlocked
+    echo "unlocked by $$" >> "$LOG"; exit 0 ;;
+esac
+n=0; [ -f "$DIR/daemons" ] && read n < "$DIR/daemons"; n=$((n+1)); echo $n > "$DIR/daemons"
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+if [ $n -eq 1 ]; then sleep 0.5; kill -9 $$; fi
+while :; do sleep 0.05; done"#,
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator,lock"]);
+    h.wait_for("the take-over and the daemon again", |h| {
+        h.lines_with("start victi-lock").len() == 3
+    });
+    let second = &h.lines_with("start victi-lock")[1];
+    assert!(second.contains("--lock-now"), "{second}");
+    assert!(
+        h.stderr().contains("victi-lock died holding the lock"),
+        "{}",
+        h.stderr()
+    );
+    h.terminate();
+    h.assert_nothing_left();
+}
+
+/// A limen that ended abnormally while its state file says `locked` ends
+/// the login session even when nothing else said the session was locked;
+/// one that says `unlocked` does not. Status 4 (the channel closed) is said.
+#[test]
+fn limens_state_file_decides_a_locked_end() {
+    let limen = |h: &Harness, state: &str, end: &str| {
+        h.fake(
+            "limen",
+            &format!(
+                r#"{}
+echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=sock-test-wm
+echo LIMEN_STATE_FILE=$DIR/limen.state
+echo {state} > "$DIR/limen.state"
+trap 'echo "stop limen" >> "$LOG"; exit 0' TERM
+while [ ! -e "$DIR/limen-exit" ]; do sleep 0.05; done
+{end}"#,
+                start_line("limen")
+            ),
+        );
+        h.fake("loginctl", r#"echo "loginctl $*" >> "$LOG""#);
+    };
+    let args = [
+        "--backend",
+        "headless",
+        "--no-env-import",
+        "--only",
+        "limen,metator",
+        "--on-locked-exit",
+        "end-login-session",
+    ];
+    let mut h = Harness::new();
+    limen(&h, "locked", "kill -9 $$");
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.launch(&args, &[("XDG_SESSION_ID", "c9")]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert_eq!(h.lines_with("loginctl"), ["loginctl terminate-session c9"]);
+    assert!(h.stderr().contains("state file says"), "{}", h.stderr());
+
+    let mut h = Harness::new();
+    limen(&h, "unlocked", "exit 4");
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.launch(&args, &[("XDG_SESSION_ID", "c10")]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert!(h.lines_with("loginctl").is_empty(), "{:?}", h.lines());
+    assert!(
+        h.stderr().contains("found the launcher channel closed"),
+        "{}",
+        h.stderr()
+    );
+}
+
 #[test]
 fn a_broken_channel_ends_the_session() {
     let mut h = Harness::new();
@@ -1835,7 +2014,11 @@ while :; do sleep 0.05; done"#,
     );
     h.serve_sockets();
     h.start(&["--only", "limen,metator,lock"]);
-    h.wait_for("the daemon", |h| h.lines_with("channel l").len() == 1);
+    // Its connection handed in and its own start logged (a stop before
+    // that would leave no line of it).
+    h.wait_for("the daemon", |h| {
+        h.lines_with("channel l").len() == 1 && h.lines_with("start victi-lock").len() == 1
+    });
     let path = h.dir.join(format!("run/victi-session-{SOCK}.sock"));
     let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);

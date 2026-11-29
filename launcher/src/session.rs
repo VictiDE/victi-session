@@ -9,6 +9,7 @@
 //! connections may be the window manager or lock the session.
 
 use std::{
+    collections::VecDeque,
     io::{BufRead, BufReader, Read, Write},
     os::{
         fd::{AsRawFd, RawFd},
@@ -37,6 +38,8 @@ const ROLE_LOCK: u8 = b'l';
 
 /// limen's exit status when it stopped while the session was locked.
 const LIMEN_EXIT_WHILE_LOCKED: i32 = 3;
+/// limen's exit status when it found the launcher channel closed.
+const LIMEN_EXIT_LAUNCHER_GONE: i32 = 4;
 
 /// The variable that tells the parts where the launcher's request socket is.
 pub const SESSION_SOCKET_VAR: &str = "VICTI_SESSION_SOCKET";
@@ -92,13 +95,15 @@ enum LockMode {
     TakeOver,
 }
 
-/// What the lock programs said, over every start of them: whether the
-/// session is locked as far as the launcher knows. A lock program that dies
-/// holding the lock leaves the session locked (limen keeps it so), so this
-/// outlives the program that said it.
+/// What the lock programs said, over every start of them, and what limen
+/// replied on the launcher channel (`L` a lock began, `U` unlocked):
+/// whether the session is locked as far as the launcher knows. A lock
+/// program that dies holding the lock leaves the session locked (limen
+/// keeps it so), so this outlives the program that said it.
 #[derive(Default, Clone, Copy)]
 struct LockNote {
-    /// `locking` or `locked` came after the last `unlocked`.
+    /// `locking` or `locked` (or limen's `L`) came after the last
+    /// `unlocked` (or limen's `U`).
     held: bool,
     /// `locked` came after the last `unlocked`: the compositor confirmed it.
     locked: bool,
@@ -112,6 +117,8 @@ struct Heard {
     /// limen: it has said where its sockets are (`LIMEN_WM_DISPLAY=`),
     /// the last of its start-up lines but `DISPLAY=`.
     announced: bool,
+    /// limen: where it writes the lock state (`LIMEN_STATE_FILE=`).
+    state_file: Option<PathBuf>,
 }
 
 /// The reader of a part's standard output.
@@ -166,6 +173,11 @@ struct Session<'a> {
     limen_end: Option<UnixStream>,
     /// Set when sending over the channel found it broken.
     channel_lost: bool,
+    /// The parts whose connections were handed to limen and not answered
+    /// yet, oldest first: limen replies in order (`w`/`l` taken, `?` refused).
+    handed: VecDeque<PartId>,
+    /// limen closed its end of the channel (it is exiting): not read any more.
+    channel_ended: bool,
     /// The launcher's request socket (`lock`), see `request.rs`.
     requests: Option<Requests>,
     /// Clients that asked for the lock, waiting for `locked`.
@@ -219,6 +231,8 @@ pub fn run(cfg: &Config) -> u8 {
         channel: None,
         limen_end: None,
         channel_lost: false,
+        handed: VecDeque::new(),
+        channel_ended: false,
         requests: None,
         lock_waiters: Vec::new(),
         lock_note: Arc::new(Mutex::new(LockNote::default())),
@@ -239,7 +253,14 @@ pub fn run(cfg: &Config) -> u8 {
                     0
                 }
                 End::LimenExited(how, status) => {
-                    log!("limen exited ({how}); the session ends");
+                    if status.code() == Some(LIMEN_EXIT_LAUNCHER_GONE) {
+                        log!(
+                            "limen exited ({how}): it found the launcher channel closed; \
+                             the session ends"
+                        );
+                    } else {
+                        log!("limen exited ({how}); the session ends");
+                    }
                     u8::from(!status.success())
                 }
                 End::ChannelLost => {
@@ -257,12 +278,23 @@ pub fn run(cfg: &Config) -> u8 {
             (code, Some(end))
         }
     };
-    let held = s.note().held;
+    s.read_replies();
+    let state_file = s.limen_state_file();
+    let noted = s.note().held;
     s.shutdown();
+    // What limen wrote down last (`locked` at a lock, `unlocked` at the
+    // unlock), whichever way it ended: a crash or a signal says nothing
+    // itself. The launcher's own note (the lock program's word, limen's
+    // `L`/`U`) counts too: either saying locked is enough.
+    let written = state_file.as_deref().and_then(state_file_says_locked);
+    if written == Some(true) && !noted {
+        log!("limen's state file says the session was locked");
+    }
+    let held = noted || written == Some(true);
     let locked_end = match &end {
         Some(End::LimenExited(_, status)) => stopped_while_locked(*status, held),
         // Stopped by the launcher (a signal, the channel lost): limen says
-        // with its status whether it was locked; the launcher's note too.
+        // with its status whether it was locked; the notes too.
         Some(End::Signal | End::ChannelLost) => {
             held || s
                 .limen_stopped
@@ -285,8 +317,9 @@ pub fn run(cfg: &Config) -> u8 {
 
 /// Whether limen, ended with `status`, stopped while the session was
 /// locked: it says so itself (exit status 3), or it crashed (a signal, any
-/// failure) while the lock program had said the session was locked. A
-/// clean exit is limen's word that it was not locked.
+/// failure) while the session was known to be locked (`held`: the lock
+/// program's word, limen's `L` on the channel, or its state file). A clean
+/// exit is limen's word that it was not locked.
 fn stopped_while_locked(status: ExitStatus, held: bool) -> bool {
     status.code() == Some(LIMEN_EXIT_WHILE_LOCKED) || (held && !status.success())
 }
@@ -329,11 +362,11 @@ fn metator_socket(socket: &str, runtime_dir: Option<&Path>) -> PathBuf {
     dir.join(format!("metator-{name}.sock"))
 }
 
-/// Whether the limen at `program` takes the launcher channel
-/// (`--launcher-fd`): its `--help` names the option. Older limens do not.
-fn limen_takes_channel(program: &Path) -> bool {
+/// Runs `program ARG` (limen's capability probes) for at most 5 s; its exit
+/// status, standard output and standard error. `None` if it could not run.
+fn probe(program: &Path, arg: &str) -> Option<(ExitStatus, String, String)> {
     let spawned = Command::new(program)
-        .arg("--help")
+        .arg(arg)
         .env_remove("WAYLAND_SOCKET")
         .env_remove("WAYLAND_DISPLAY")
         .stdin(Stdio::null())
@@ -344,36 +377,82 @@ fn limen_takes_channel(program: &Path) -> bool {
     let mut child = match spawned {
         Ok(c) => c,
         Err(e) => {
-            log!("cannot run {} --help: {e}", program.display());
-            return false;
+            log!("cannot run {} {arg}: {e}", program.display());
+            return None;
         }
     };
     let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
             _ => {
-                log!("{} --help did not end within 5 s", program.display());
+                log!("{} {arg} did not end within 5 s", program.display());
                 let _ = child.kill();
                 let _ = child.wait();
-                break;
+                return None;
             }
         }
+    };
+    let (mut out, mut err) = (String::new(), String::new());
+    if let Some(mut o) = child.stdout.take() {
+        let _ = o.read_to_string(&mut out);
     }
-    let mut text = String::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_string(&mut text);
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
     }
-    if let Some(mut err) = child.stderr.take() {
-        let _ = err.read_to_string(&mut text);
+    Some((status, out, err))
+}
+
+/// The optional features the limen at `program` lists (`limen --features`:
+/// status 0, one name per line), or `None` for a limen that has no such
+/// probe (older ones).
+fn limen_features(program: &Path) -> Option<Vec<String>> {
+    match probe(program, "--features")? {
+        (status, out, _) if status.success() => Some(
+            out.lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect(),
+        ),
+        _ => None,
     }
-    text.contains("--launcher-fd")
+}
+
+/// Whether the limen at `program` takes the launcher channel
+/// (`--launcher-fd`): `--features` lists `launcher-fd`; a limen without
+/// `--features` is asked for its `--help`, which names the option if it has
+/// it. Older limens do not.
+fn limen_takes_channel(program: &Path) -> bool {
+    if let Some(features) = limen_features(program) {
+        return features.iter().any(|f| f == "launcher-fd");
+    }
+    probe(program, "--help")
+        .is_some_and(|(_, out, err)| out.contains("--launcher-fd") || err.contains("--launcher-fd"))
+}
+
+/// What limen's state file says (`LIMEN_STATE_FILE=`, `locked` or
+/// `unlocked`): `Some(true)` for `locked`, `None` if it cannot be read or
+/// says something else.
+fn state_file_says_locked(path: &Path) -> Option<bool> {
+    match std::fs::read_to_string(path).ok()?.trim() {
+        "locked" => Some(true),
+        "unlocked" => Some(false),
+        _ => None,
+    }
 }
 
 impl Session<'_> {
     fn note(&self) -> LockNote {
         self.lock_note.lock().map(|n| *n).unwrap_or_default()
+    }
+
+    /// Where limen said it writes the lock state (`LIMEN_STATE_FILE=`).
+    fn limen_state_file(&self) -> Option<PathBuf> {
+        self.parts[self.index(PartId::Limen)]
+            .watch
+            .as_ref()
+            .and_then(|w| w.heard.lock().ok()?.state_file.clone())
     }
 
     fn socket_path(&self, name: &str) -> PathBuf {
@@ -979,7 +1058,10 @@ impl Session<'_> {
         };
         match sys::send_with_fd(channel, role, limens.as_raw_fd()) {
             // limen has its own copy now; this one closes here.
-            Ok(()) => Ok(Some(theirs)),
+            Ok(()) => {
+                self.handed.push_back(id);
+                Ok(Some(theirs))
+            }
             Err(e) => {
                 use std::io::ErrorKind::{BrokenPipe, ConnectionReset, NotConnected};
                 if matches!(e.kind(), BrokenPipe | ConnectionReset | NotConnected) {
@@ -1408,6 +1490,7 @@ impl Session<'_> {
                 return End::Signal;
             }
             let now = Instant::now();
+            self.read_replies();
             if limen_runs && let Some((how, status)) = self.poll_limen_exit() {
                 self.part(PartId::Limen).state = State::Stopped;
                 return End::LimenExited(how, status);
@@ -1451,6 +1534,85 @@ impl Session<'_> {
         }
     }
 
+    /// Reads what limen replied on the launcher channel, without waiting:
+    /// for each handed-in connection its role byte (taken) or `?` (refused),
+    /// and `L` / `U` when a lock begins and at the unlock, which go into the
+    /// lock note as the lock program's own `locking` / `unlocked` do. An
+    /// older limen never replies; nothing is lost then.
+    fn read_replies(&mut self) {
+        let Some(channel) = self.channel.as_ref().filter(|_| !self.channel_ended) else {
+            return;
+        };
+        let mut replies = Vec::new();
+        let mut ended = false;
+        loop {
+            let mut buf = [0u8; 64];
+            // SAFETY: recv into a local buffer, never blocking.
+            let n = unsafe {
+                libc::recv(
+                    channel.as_raw_fd(),
+                    buf.as_mut_ptr().cast(),
+                    buf.len(),
+                    libc::MSG_DONTWAIT,
+                )
+            };
+            match n {
+                0 => {
+                    ended = true;
+                    break;
+                }
+                n if n > 0 => replies.extend_from_slice(&buf[..n as usize]),
+                _ => {
+                    let e = std::io::Error::last_os_error();
+                    match e.kind() {
+                        std::io::ErrorKind::Interrupted => continue,
+                        std::io::ErrorKind::WouldBlock => {}
+                        _ => ended = true,
+                    }
+                    break;
+                }
+            }
+        }
+        if ended {
+            // limen is on its way out (its exit says how); a closed
+            // channel would be readable for ever.
+            self.channel_ended = true;
+        }
+        for reply in replies {
+            match reply {
+                b'L' | b'U' => {
+                    if let Ok(mut n) = self.lock_note.lock() {
+                        if reply == b'L' {
+                            n.held = true;
+                        } else {
+                            *n = LockNote::default();
+                        }
+                    }
+                }
+                b'?' => match self.handed.pop_front() {
+                    Some(id) => log!(
+                        "limen refused the connection handed to it for {}: {} cannot {}",
+                        id.name(),
+                        id.name(),
+                        if id == PartId::Lock {
+                            "lock the session"
+                        } else {
+                            "be the window manager"
+                        }
+                    ),
+                    None => log!("limen refused a message on the launcher channel"),
+                },
+                ROLE_WM | ROLE_LOCK => {
+                    self.handed.pop_front();
+                }
+                other => log!(
+                    "limen replied {:?} on the launcher channel, which the launcher does not know",
+                    other as char
+                ),
+            }
+        }
+    }
+
     /// Sleeps until something needs the launcher: a signal, a part that
     /// exited (SIGCHLD), a line of limen or the lock that matters (the
     /// watchers wake it), a request on the socket, or the next deadline (a
@@ -1467,11 +1629,14 @@ impl Session<'_> {
             .map(|(_, since)| *since + LOCK_REQUEST_PATIENCE);
         let requests = self.requests.as_ref().and_then(Requests::deadline);
         let deadline = restarts.chain(waiters).chain(requests).min();
-        let fds = self
+        let mut fds = self
             .requests
             .as_ref()
             .map(Requests::fds)
             .unwrap_or_default();
+        if let Some(channel) = self.channel.as_ref().filter(|_| !self.channel_ended) {
+            fds.push(channel.as_raw_fd());
+        }
         sys::wait(
             &fds,
             deadline.map(|d| d.saturating_duration_since(Instant::now())),
@@ -1569,6 +1734,11 @@ fn watch_output(id: PartId, out: ChildStdout, note: Arc<Mutex<LockNote>>) -> Wat
                     h.display = Some(d.to_string());
                 } else if l.starts_with("LIMEN_WM_DISPLAY=") {
                     h.announced = true;
+                } else if let Some(f) = l
+                    .strip_prefix("LIMEN_STATE_FILE=")
+                    .filter(|f| !f.is_empty())
+                {
+                    h.state_file = Some(PathBuf::from(f));
                 }
             }
             drop(h);
