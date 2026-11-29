@@ -150,6 +150,8 @@ impl Ctx {
                     xwayland: true,
                     bus: true,
                     files: &[],
+                    args: &[],
+                    env: &[],
                 },
             )
         }));
