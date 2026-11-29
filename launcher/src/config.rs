@@ -44,9 +44,10 @@ Session:
                                  when limen stops while the session is locked (its exit
                                  status 3, or a crash while the lock was held): end the
                                  login session (loginctl terminate-session
-                                 $XDG_SESSION_ID) so that no logged-in console is left
-                                 behind, or just return; auto ends it with the drm
-                                 backend and returns otherwise (default: auto)
+                                 $XDG_SESSION_ID, or without it the session logind
+                                 says the launcher is in) so that no logged-in console
+                                 is left behind, or just return; auto ends it with the
+                                 drm backend and returns otherwise (default: auto)
   --size WxH                     output size, passed to limen when given
   --limen-arg ARG                one more argument for limen (repeatable), for
                                  example --limen-arg --drm-connector --limen-arg DP-1
