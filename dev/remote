@@ -1,5 +1,5 @@
 #!/bin/sh
-# dev/remote [--with REPO[:NAME]]... [--all] REPO COMMAND...
+# dev/remote [--with REPO[:NAME]]... [--all] REPO[:NAME] COMMAND...
 # Copies the VictiDE repositories that sit side by side on this machine to the
 # Linux build host, then runs COMMAND inside REPO there. For machines that
 # cannot build a Wayland compositor themselves (macOS).
@@ -19,10 +19,15 @@
 #   --all               copy the whole working set: limen, metator, scaena,
 #                       victi-shell, victi-portal (each only if present)
 #
+# REPO itself may be given as REPO:NAME too, so a worktree of this repository
+# (victi-session-try2) builds on the host as the plain-named checkout:
+#
+#   dev/remote --all victi-session-try2:victi-session just build
+#
 # All copies and the command share one ssh connection, so hosts that drop
 # connections opened in quick succession are not bothered.
 set -eu
-usage() { echo "usage: dev/remote [--with REPO[:NAME]]... [--all] REPO COMMAND..." >&2; exit 2; }
+usage() { echo "usage: dev/remote [--with REPO[:NAME]]... [--all] REPO[:NAME] COMMAND..." >&2; exit 2; }
 : "${VICTI_BUILD_HOST:?set VICTI_BUILD_HOST to user@host}"
 dir="${VICTI_BUILD_DIR:-victi}"
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,8 +43,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ $# -ge 2 ] || usage
-repo=$1; shift
-[ -d "$root/$repo" ] || { echo "no repository $repo in $root" >&2; exit 2; }
+main=$1; shift
+[ -d "$root/${main%%:*}" ] || { echo "no repository ${main%%:*} in $root" >&2; exit 2; }
+repo=${main#*:}
 
 control=$(mktemp -d "${TMPDIR:-/tmp}/victi-remote.XXXXXX")
 ssh_opts="${VICTI_BUILD_SSH:-} -o ControlMaster=auto -o ControlPath=$control/c -o ControlPersist=30"
@@ -53,7 +59,7 @@ trap 'exit 130' INT TERM
 
 # shellcheck disable=SC2086,SC2029
 ssh $ssh_opts "$VICTI_BUILD_HOST" "mkdir -p '$dir'"
-for spec in limen-protocols victi-config $extra "$repo"; do
+for spec in limen-protocols victi-config $extra "$main"; do
     src=${spec%%:*}
     name=${spec#*:}
     [ -d "$root/$src" ] || continue
