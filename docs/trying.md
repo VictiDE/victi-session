@@ -1,6 +1,6 @@
 # Trying VictiDE
 
-For a person who wants to see the desktop. Start with a window inside the desktop you already use; the real session on the console comes after the compositor's first DRM run.
+For a person who wants to see the desktop. Start with a window inside the desktop you already use; the real session on a console is described below, with what has been tried on hardware.
 
 ## 1. In a window (recommended first)
 
@@ -89,13 +89,13 @@ just build
 sudo just install /usr          # or DESTDIR=... just install /usr for a package
 ```
 
-This installs the binaries, `/usr/lib/victi-portal`, every scene directory of victi-shell in `/usr/share/victi/scenes`, the session entry `/usr/share/wayland-sessions/victi.desktop`, the portal's files, `victi-session.target` and `victi-portal.service` in `/usr/lib/systemd/user`, `/etc/pam.d/victi-lock`, and victi-config's default settings in `/usr/share/victi/defaults`. Without any file in `~/.config/victi/` the parts use those same defaults (the whole bar, frames, the launcher and lock keys); copy the files there to change them. `just uninstall /usr` removes exactly what was installed.
+This installs the binaries (including the login screen's `victi-greeter` and `victi-greeter-session`, which nothing starts until you set up `greetd`, manual chapter 3), `/usr/lib/victi-portal`, every scene directory of victi-shell in `/usr/share/victi/scenes`, the session entry `/usr/share/wayland-sessions/victi.desktop`, the portal's files, `victi-session.target` and `victi-portal.service` in `/usr/lib/systemd/user`, `/etc/pam.d/victi-lock`, and victi-config's default settings in `/usr/share/victi/defaults`. Without any file in `~/.config/victi/` the parts use those same defaults (the whole bar, frames, the launcher and lock keys); copy the files there to change them. `just uninstall /usr` removes exactly what was installed.
 
-A display manager then lists "VictiDE"; it runs `victi-session`, which starts limen on DRM. Do this only after the first DRM run below has worked on the machine.
+A display manager then lists "VictiDE"; it runs `victi-session`, which starts limen on DRM. Do this only after the console steps below have worked on the machine.
 
-## 3. On the console (the first DRM run)
+## 3. On the console
 
-limen's first run on a real monitor worked on 2026-11-29 on the test machine: limen e394cd4 with `--drm-format xrgb8888` on tty3 for 30 s (RTX 4060, NVIDIA open kernel module 620.73.04, kernel 7.3.6, a Samsung Odyssey G40B on HDMI-A-1 at 1920x1080@60). The modeset was accepted at once, the scan-out images came from Vulkan with in-fences and no flip warnings, the pointer reached a client, the picture was right and the cursor smooth by eye, and niri came back normally. libinput's devices were configured only about 5 s after the start. Not run yet: the default 10-bit path (without `--drm-format xrgb8888`), the whole session on DRM, several monitors, a VT switch away and back while running, direct scan-out.
+limen has run on a real monitor (an NVIDIA RTX 4060 with the open kernel module, one monitor on HDMI) from a text console: 8-bit output at 1920x1080@60, 10-bit output at 60 Hz, and 10-bit at 240 Hz; then a whole session (limen, metator, the shell, X11) on a console, in which the bar reported 240 Hz and one switch to another console and back worked; and a login through SDDM. The record, with what the runs found and fixed, is limen's [`docs/drm.md`](../../limen/docs/drm.md), "What the real runs proved". Not tried: several monitors, several console switches in a row or one during a flip, direct scan-out, the hardware cursor plane, variable refresh rate.
 
 To run it on a machine for the first time, follow limen's [`docs/drm.md`](../../limen/docs/drm.md) ("First run": the probe inside your desktop, then `drm-first-run.sh` from a free VT).
 

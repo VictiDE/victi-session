@@ -172,7 +172,7 @@ Backend: `--backend headless|nested|drm`, else `VICTI_BACKEND`, else like limen:
 
 ## Settings
 
-The parts read their settings from `~/.config/victi/` (or `--config-dir`), and each has built-in defaults, which are victi-config's `defaults/*.toml` (victi-config ba279bc and before). They make a usable session without any file: the whole bar (`workspaces`, `title` left; `clock` with the date in the middle; `tray`, `network`, `volume`, `battery` right), notifications, the launcher, frames, the switcher and overview, and the session's keys Super+D (`victi-shell msg launcher toggle`), Super+L (`victi-lock`), Super+N (the notification centre) and Super+B (the bar from the keyboard); the full-session scenario runs with no settings file at all.
+The parts read their settings from `~/.config/victi/` (or `--config-dir`), and each has built-in defaults, which are victi-config's `defaults/*.toml` (`victi-config defaults NAME` prints them). They make a usable session without any file: the whole bar (`workspaces`, `title` left; `clock` with the date in the middle; `tray`, `network`, `volume`, `battery` right), notifications, the launcher, frames, the switcher and overview, the shell's wallpaper, on-screen display, session menu, screenshot tool and clipboard history, and every key of the session: the window keys, Super+D (`victi-shell msg launcher toggle`), Super+L (`victi-lock`), Super+N (the notification centre), Super+B (the bar from the keyboard), the volume and backlight keys, Print and Super+Shift+S (screenshots), Super+Escape (the session menu) and Super+V (the clipboard history). A `[[bindings]]` list in `metator.toml` replaces all of those keys. The full-session scenario runs with no settings file at all.
 
 This repository has no settings of its own any more (`data/defaults` is gone: everything it added is victi-config's default now). `just install` puts victi-config's `defaults/*.toml` in `PREFIX/share/victi/defaults`, as files to copy to `~/.config/victi/` and edit; `try.sh` starts with a copy of them for the same reason.
 
@@ -184,6 +184,7 @@ On a development machine all repositories sit side by side:
 VictiDE/
   limen/  limen-protocols/  metator/  scaena/
   victi-shell/  victi-portal/  victi-config/  victi-session/
+  victi-settings/   (optional: the settings window; not in the working set, and unknown to `just build` and `dev/setup.sh`)
 ```
 
 Each repository depends on the others by path (`../limen-protocols`). The same relative paths hold inside `repos/`, so a checkout of this repository with its submodules builds the recorded set, and the side-by-side layout builds whatever is being worked on. `dev/setup.sh [--dry-run]` clones the missing repositories side by side. `just layout=repos build` uses the submodules instead; `just parts="launcher lock" test` restricts a recipe to some parts.
@@ -201,5 +202,6 @@ A change that crosses repositories lands in order: protocols or config first, th
 ## Open
 
 - Whether parts should become systemd user units under `victi-session.target` (the lock rule and limen's `DISPLAY` would then need limen or the lock to talk to the user manager).
-- Which display manager is the reference until the own `greetd` screen exists.
-- Packaging (Arch first).
+- Which display manager is the reference: a login through SDDM worked on the test machine, and the own `greetd` screen (`victi-greeter`, installed by `just install`) has not run with a real `greetd`.
+- Packages beyond Arch (`packaging/` has Arch recipes and notes for Fedora, Debian and NixOS).
+- Building, installing and starting `victi-settings` (its own repository) from here: `dev/setup.sh`, `just build` and `just install` do not know it.
