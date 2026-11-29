@@ -4,7 +4,7 @@ What changed for people using the desktop, by part. The revisions of each releas
 
 ## 0.2.1 (2026-11-29)
 
-Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4d8539d, scaena 8f6c7bf, victi-shell a3fb1bd, victi-portal eae8c7a, victi-config 6d7ff30, victi-settings ff5fc18, victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 33f59b7). Upgrading: [UPGRADE-0.2.1.md](UPGRADE-0.2.1.md) (from 0.1.0 or from 0.2.0). As with 0.2.0, install every package together and restart the session.
+Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4fc67b2, scaena 8f6c7bf, victi-shell 215c415, victi-portal 325f563, victi-config ade5ec6, victi-settings e29c4e7, victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 93d49e9). Upgrading: [UPGRADE-0.2.1.md](UPGRADE-0.2.1.md) (from 0.1.0 or from 0.2.0). As with 0.2.0, install every package together and restart the session.
 
 ### victi-shell
 
@@ -12,6 +12,7 @@ Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4d
 - **Settings from the shell**: a Settings tile in the session menu, and `victi-shell msg settings [PAGE]`.
 - One-monitor overlays (launcher, session menu, screenshot tool, clipboard) open on the primary monitor; a bar's button opens them on its own monitor.
 - The volume keys step from what the last key asked, not from the last report.
+- `victi-shell msg wallpaper set` takes the portal's `background`/`both` target, so an application's "set as wallpaper" (Wallpaper portal) works.
 - Security: the lock takes a PAM service from shell.toml only from a fixed list (`victi-lock`, `login`, `system-auth`, `system-local-login`, `common-auth`; anything else falls back to `victi-lock`); sockets and state only in a runtime directory that is the user's alone.
 
 ### metator
