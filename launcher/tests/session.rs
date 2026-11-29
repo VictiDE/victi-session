@@ -93,9 +93,15 @@ impl Harness {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// A fake that logs its start, logs when stopped by SIGTERM, and runs until then.
+    /// A fake that logs its start, logs when stopped by SIGTERM, and runs
+    /// until then. A fake limen also prints limen's start-up lines.
     fn service(&self, name: &str) {
-        self.fake(name, &service_body(name, ""));
+        let lines = if name == "limen" {
+            "echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=sock-test-wm"
+        } else {
+            ""
+        };
+        self.fake(name, &service_body(name, lines));
     }
 
     fn services(&self, names: &[&str]) {
@@ -368,7 +374,8 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     let limen = line("start limen");
     assert!(
         limen.contains(&format!(
-            "ARGS=--backend headless --socket {SOCK} --wm-socket {WM_SOCK}"
+            "ARGS=--backend headless --socket {SOCK} --wm-socket {WM_SOCK} \
+             --xwayland --config-dir /cfg"
         )),
         "{limen}"
     );
@@ -908,13 +915,44 @@ fn an_x_display_announced_by_limen_reaches_the_parts() {
 }
 
 #[test]
+fn an_x_display_printed_after_the_sockets_still_reaches_the_parts() {
+    let mut h = Harness::new();
+    h.services(&["metator"]);
+    // The sockets are bound 200 ms after the start; the lines come later.
+    h.fake(
+        "limen",
+        &service_body(
+            "limen",
+            "sleep 0.5; echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=sock-test-wm; \
+             sleep 0.1; echo DISPLAY=:6",
+        ),
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let l = &h.lines_with("start metator")[0];
+    assert!(l.contains("DISPLAY=:6 "), "{l}");
+    h.terminate();
+
+    // Without X11, limen is not asked for it.
+    let mut h = Harness::new();
+    h.services(&["limen"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen", "--no-xwayland"]);
+    h.wait_for("limen", |h| !h.lines_with("start limen").is_empty());
+    let l = &h.lines_with("start limen")[0];
+    assert!(!l.contains("--xwayland"), "{l}");
+    h.terminate();
+}
+
+#[test]
 fn the_session_ends_and_everything_stops_when_limen_exits() {
     let mut h = Harness::new().with_bus();
     h.services(&["metator", "victi-shell", "victi-lock", "victi-portal"]);
     h.fake(
         "limen",
         &format!(
-            "{}\nsleep 1.2\necho 'limen-gone' >> \"$LOG\"\nexit 0",
+            "{}\necho LIMEN_WM_DISPLAY=x\nsleep 1.2\necho 'limen-gone' >> \"$LOG\"\nexit 0",
             r#"echo "start limen $$" >> "$LOG""#
         ),
     );

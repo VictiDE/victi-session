@@ -37,7 +37,7 @@ Session:
   --scenes DIR                   the shell's scenes (default: PREFIX/share/victi/scenes,
                                  else /usr/share/victi/scenes, else with --dev the
                                  victi-shell checkout)                 [VICTI_SCENES]
-  --config-dir DIR               passed to metator, the shell and the lock
+  --config-dir DIR               passed to limen, metator, the shell and the lock
                                                                        [VICTI_CONFIG_DIR]
   --lock-idle-after SECONDS      idle time before the lock engages (default 300)
                                                                [VICTI_LOCK_IDLE_AFTER]
@@ -45,6 +45,10 @@ Session:
                                  example --lock-arg --pam-service --lock-arg login
   --only a,b,c                   start only these parts: limen, metator, shell, lock,
                                  portal
+  --no-xwayland                  do not ask limen to serve X11 programs (by default limen
+                                 gets --xwayland, starts xwayland-satellite unless its
+                                 limen.toml says [xwayland] enabled = false, and prints
+                                 DISPLAY=:N, which the parts and the user manager get)
   --no-env-import                do not touch the systemd user manager or the D-Bus
                                  activation environment: no environment import and no
                                  victi-session.target
@@ -194,6 +198,8 @@ pub struct Config {
     pub lock_args: Vec<String>,
     pub only: Option<Vec<PartId>>,
     pub env_import: bool,
+    /// Ask limen for X11 (`--xwayland`).
+    pub xwayland: bool,
     pub policy: Policy,
     pub grace: Duration,
     pub ready_timeout: Duration,
@@ -249,6 +255,7 @@ impl Config {
             lock_args: Vec::new(),
             only: None,
             env_import: true,
+            xwayland: true,
             policy: Policy::default(),
             grace: Duration::from_secs(5),
             ready_timeout: Duration::from_secs(30),
@@ -292,6 +299,7 @@ impl Config {
                     c.only = Some(ids);
                 }
                 "--no-env-import" => c.env_import = false,
+                "--no-xwayland" => c.xwayland = false,
                 "--restart-delay-ms" => {
                     c.policy.base_delay = millis(&value("--restart-delay-ms")?)?
                 }
@@ -371,7 +379,8 @@ mod tests {
         assert_eq!(c.program(PartId::Limen), None);
         assert_eq!(c.wm_socket_name(), "wayland-victi-wm");
         assert_eq!(c.lock_idle_after, 300);
-        assert!(c.env_import && !c.dev);
+        assert!(c.env_import && c.xwayland && !c.dev);
+        assert!(!parse(&["--no-xwayland"], &[]).unwrap().xwayland);
         assert!(c.selected(PartId::Portal));
     }
 

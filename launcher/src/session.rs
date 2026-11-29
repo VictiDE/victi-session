@@ -68,6 +68,9 @@ struct Heard {
     lock_held: bool,
     /// limen: the X display it announced (`DISPLAY=:N`).
     display: Option<String>,
+    /// limen: it has said where its sockets are (`LIMEN_WM_DISPLAY=`),
+    /// the last of its start-up lines but `DISPLAY=`.
+    announced: bool,
 }
 
 /// The reader of a part's standard output.
@@ -266,6 +269,7 @@ impl Session<'_> {
                 return Err(1);
             }
             self.wait_ready(&[main_socket, wm_socket])?;
+            self.wait_announced()?;
             self.take_display();
         } else {
             self.part(PartId::Limen).state = State::Skipped;
@@ -358,6 +362,50 @@ impl Session<'_> {
                     self.cfg.ready_timeout
                 );
                 return Err(1);
+            }
+            sleep(TICK);
+        }
+    }
+
+    /// Waits a moment for limen's start-up lines, so that the X display it
+    /// prints is known before the parts that need it start.
+    fn wait_announced(&mut self) -> Result<(), u8> {
+        let heard = |s: &Self| {
+            let part = &s.parts[s.index(PartId::Limen)];
+            part.watch
+                .as_ref()
+                .and_then(|w| {
+                    w.heard
+                        .lock()
+                        .ok()
+                        .map(|h| (h.announced, h.display.is_some()))
+                })
+                .unwrap_or((false, false))
+        };
+        let begun = Instant::now();
+        let mut announced_at = None;
+        loop {
+            let (announced, display) = heard(self);
+            if display || (!self.cfg.xwayland && announced) {
+                return Ok(());
+            }
+            if let Some((how, _)) = self.poll_exit(PartId::Limen) {
+                log!("limen exited while starting ({how})");
+                return Err(1);
+            }
+            let now = Instant::now();
+            if announced {
+                // DISPLAY= follows at once if limen serves X11 at all.
+                let at = *announced_at.get_or_insert(now);
+                if now.duration_since(at) >= Duration::from_millis(300) {
+                    return Ok(());
+                }
+            } else if now.duration_since(begun) >= Duration::from_secs(2) {
+                log!("limen did not print its start-up lines; going on without them");
+                return Ok(());
+            }
+            if sys::stop_requested() {
+                return Err(0);
             }
             sleep(TICK);
         }
@@ -516,6 +564,14 @@ impl Session<'_> {
                     .args(["--wm-socket", &cfg.wm_socket_name()]);
                 if let Some(size) = &cfg.size {
                     cmd.args(["--size", size]);
+                }
+                if cfg.xwayland {
+                    // limen starts xwayland-satellite itself (unless its
+                    // limen.toml turns it off) and prints DISPLAY=:N.
+                    cmd.arg("--xwayland");
+                }
+                if let Some(dir) = &cfg.config_dir {
+                    cmd.arg("--config-dir").arg(dir);
                 }
                 cmd.args(&cfg.limen_args);
                 // A nested limen is a client of the compositor the launcher runs in.
@@ -820,6 +876,8 @@ fn watch_output(id: PartId, out: ChildStdout) -> Watch {
                 (PartId::Limen, l) => {
                     if let Some(d) = l.strip_prefix("DISPLAY=").filter(|d| !d.is_empty()) {
                         h.display = Some(d.to_string());
+                    } else if l.starts_with("LIMEN_WM_DISPLAY=") {
+                        h.announced = true;
                     }
                 }
                 _ => {}
