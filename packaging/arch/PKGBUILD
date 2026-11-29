@@ -347,6 +347,9 @@ package_victi-session() {
           usr/lib/systemd/user/victi-session.target
     _legal victi-session victi-session LICENSE victi-session-launcher
     _docs victi-session victi-session
+    # The audits are review records of the repositories (they name the developers' machines), not
+    # documentation of the installed session.
+    rm -f "$pkgdir"/usr/share/doc/victi-session/*-audit-*.md
 }
 
 package_victi-settings() {
