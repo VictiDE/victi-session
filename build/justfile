@@ -267,6 +267,11 @@ stage-try dir="":
             install -D -m 644 "$r/victi-shell/$d/$f" "$dir/share/victi/scenes/$d/$f"
         done
     done
+    if [ -d "$r/victi-portal/data/scenes/portal" ]; then
+        for f in $(cd "$r/victi-portal/data/scenes/portal" && find . -type f | sed 's|^\./||'); do
+            install -D -m 644 "$r/victi-portal/data/scenes/portal/$f" "$dir/share/victi/scenes/portal/$f"
+        done
+    fi
     # For xdg-desktop-portal on the trial's own bus (try.sh): which backend
     # serves which interface (Settings, ScreenCast, Screenshot: victi).
     install -D -m 644 "$r/victi-portal/data/victi.portal" \
@@ -334,6 +339,13 @@ install prefix:
     pd="$root/victi-portal/data"
     put 644 "$pd/victi.portal" "$dest/share/xdg-desktop-portal/portals/victi.portal"
     put 644 "$pd/victi-portals.conf" "$dest/share/xdg-desktop-portal/victi-portals.conf"
+    # The portal's dialogs (picker, Access): scenes of its own, next to the shell's (they
+    # import its lib/). data/scenes/lib is a link for the checkout, not installed.
+    if [ -d "$pd/scenes/portal" ]; then
+        for f in $(cd "$pd/scenes/portal" && find . -type f | sed 's|^\./||' | sort); do
+            put 644 "$pd/scenes/portal/$f" "$scenes/portal/$f"
+        done
+    fi
     tmp=$(mktemp -d)
     sed "s|/usr/lib/victi-portal|$prefix/lib/victi-portal|" \
         "$pd/org.freedesktop.impl.portal.desktop.victi.service" > "$tmp/dbus.service"
