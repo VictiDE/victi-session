@@ -1,0 +1,903 @@
+# What the settings reference (chapter 6) says about each key, besides its
+# default. gen-settings.py takes the default from victi-config's
+# defaults/*.toml where the file sets the key, and the key list from
+# victi-config's src/schema/*.rs; it fails when a key is missing here or
+# here and gone from the schema.
+#
+# Written by hand from src/schema/*.rs (type, allowed, the validation rule)
+# and from limen's src/config.rs, metator's src/conn.rs and
+# victi-shell's supervisor and lock (live: whether a change applies without
+# restarting). Dated 2026-11-29.
+#
+#   file     the settings file
+#   path     table path and key; [] marks an array of tables
+#   type     as a person writes it
+#   allowed  what is accepted (the validation rule)
+#   live     "yes", "at start", or a note
+#   default  only for keys the default file leaves out or comments out
+#   note     what it means
+
+# ---------------------------------------------------------------- victi.toml
+
+[[key]]
+file = "victi.toml"
+path = "version"
+type = "integer"
+allowed = "1 (any other number is an error)"
+live = "-"
+note = "The schema version. Write `version = 1` at the top of every file."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.scheme"
+type = "string"
+allowed = "\"light\" or \"dark\""
+live = "yes"
+note = "Light or dark for the shell, the frames, the lock and, through the Settings portal, GTK 4 and Qt programs."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.accent"
+type = "string"
+allowed = "\"#rrggbb\": a hash and six hexadecimal digits"
+live = "yes"
+note = "The accent colour: focus rings, the focused window's frame, selections. Also given to programs through the portal."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.font"
+type = "string"
+allowed = "a font family name"
+live = "yes"
+note = "The interface font of the shell, frames and lock, and what programs are told through the portal. VictiDE does not install it."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.font_size"
+type = "number"
+allowed = "6 to 96, in points"
+live = "yes"
+note = "The base text size. Bars, cards, frames and the switcher grow with it."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.reduced_motion"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Animations settle at once: in the shell, the frames, the overview and (since limen ecb75fc) the compositor's own motion."
+
+[[key]]
+file = "victi.toml"
+path = "appearance.high_contrast"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Glass becomes opaque fills, borders and text get full strength. limen follows it too, and so does the portal's `contrast`."
+
+# --------------------------------------------------------------- metator.toml
+
+[[key]]
+file = "metator.toml"
+path = "version"
+type = "integer"
+allowed = "1"
+live = "-"
+note = "The schema version."
+
+[[key]]
+file = "metator.toml"
+path = "mode"
+type = "string"
+allowed = "\"tiling\" or \"stacking\""
+live = "at start"
+note = "The mode the session starts in. A running session keeps its own mode when you edit this; switch with `toggle-mode` (Super+Space)."
+
+[[key]]
+file = "metator.toml"
+path = "columns.default_width"
+type = "number"
+allowed = "0.1 to 1.0"
+live = "yes"
+note = "Width of a new column, as a fraction of the usable width. A column you resized keeps its width."
+
+[[key]]
+file = "metator.toml"
+path = "columns.gap"
+type = "number"
+allowed = "0 to 512, logical pixels"
+live = "yes"
+note = "Space between columns and between windows in a column. All layouts use it, not only columns."
+
+[[key]]
+file = "metator.toml"
+path = "columns.outer_gap"
+type = "number"
+allowed = "0 to 512, logical pixels"
+live = "yes"
+note = "Space between the layout and the edge of the usable area."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].chord"
+type = "string"
+allowed = "modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter"
+live = "yes"
+default = "the list in chapter 5"
+note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].action"
+type = "string"
+allowed = "one of the 29 names in section 6.3"
+live = "yes"
+default = "-"
+note = "What the chord does. Required."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].command"
+type = "list of strings"
+allowed = "non-empty; the first word is not empty. Only with `action = \"spawn\"`"
+live = "yes"
+default = "-"
+note = "The program and its arguments. Not run through a shell."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].workspace"
+type = "integer"
+allowed = "1 or more. Only with `action = \"focus-workspace\"`, and then required"
+live = "yes"
+default = "-"
+note = "The workspace to show, counting from 1."
+
+[[key]]
+file = "metator.toml"
+path = "focus.follows_mouse"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Focus the window under the pointer, without raising it. Known limit: metator does not switch pointer tracking on yet, so focus follows only when something else makes metator update (chapter 9)."
+
+[[key]]
+file = "metator.toml"
+path = "focus.on_activation"
+type = "string"
+allowed = "\"focus\", \"smart\" or \"urgent\""
+live = "yes"
+note = "What a window asking for attention gets. `focus`: always focus it and show its workspace. `smart`: focus it if it is on the shown workspace of the focused output, otherwise mark it urgent. `urgent`: only mark it."
+
+[[key]]
+file = "metator.toml"
+path = "pointer_bindings[].chord"
+type = "string"
+allowed = "modifiers as for keys, then one of `MouseLeft`, `MouseRight`, `MouseMiddle`, `MouseBack`, `MouseForward`. No modifier is allowed"
+live = "yes"
+default = "`Super+MouseLeft`, `Super+MouseRight`"
+note = "Hold the button and drag. A chord may be bound once."
+
+[[key]]
+file = "metator.toml"
+path = "pointer_bindings[].action"
+type = "string"
+allowed = "\"move-window\" or \"resize-window\""
+live = "yes"
+default = "-"
+note = "Required. The defaults are `move-window` on the left button and `resize-window` on the right one."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].app_id"
+type = "pattern"
+allowed = "a glob or `/regex/` (section 6.4). At least one of `app_id` and `title` is required"
+live = "yes, for windows that open afterwards"
+default = "-"
+note = "Matched against the window's app id (`foot`, `org.gnome.Calculator`). `metator msg state` shows app ids."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].title"
+type = "pattern"
+allowed = "a glob or `/regex/`"
+live = "yes, for windows that open afterwards"
+default = "-"
+note = "Matched against the title the window has when it opens."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].floating"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Open as a floating window above the layout."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].size"
+type = "list of two integers"
+allowed = "`[width, height]`, each at least 1, logical pixels"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "The size of the free geometry: used while the window floats or in stacking mode."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].position"
+type = "string or list of two integers"
+allowed = "\"centre\" (or \"center\"), or `[x, y]` from the top-left corner of the usable area"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Where the free geometry sits."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].workspace"
+type = "integer"
+allowed = "1 or more"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "The workspace on the output, counting from 1. Past the last one, the empty workspace at the end."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].output"
+type = "string"
+allowed = "not empty; a connector name such as \"DP-1\""
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "The output, by connector name. If no output has that name the rule's `workspace` (if any) applies on the focused output, and without a `workspace` the window opens where it would have. A dialog opens on its parent's workspace whatever the rules say."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].column_width"
+type = "number"
+allowed = "0.1 to 1.0"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Width of the window's column, as a fraction of the usable width."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].fullscreen"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Open fullscreen."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].maximized"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "Open maximized."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].focus"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "`false`: the window does not take focus when it opens."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].opacity"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes, for windows that open afterwards"
+default = "unset"
+note = "How opaque the window is."
+
+[[key]]
+file = "metator.toml"
+path = "frames.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`false`: no window gets a frame from metator, and `[[frames.rules]]` are not consulted."
+
+[[key]]
+file = "metator.toml"
+path = "frames.tiled"
+type = "string"
+allowed = "\"border\", \"title\" or \"none\""
+live = "yes"
+note = "What the frame of a tiled window shows: the border only, border and title bar, or nothing. Floating windows and every window in stacking mode always get border and title bar."
+
+[[key]]
+file = "metator.toml"
+path = "frames.title_height"
+type = "integer"
+allowed = "16 to 96, logical pixels"
+live = "yes"
+note = "Height of the title bar. It also grows with `font_size`."
+
+[[key]]
+file = "metator.toml"
+path = "frames.buttons"
+type = "string"
+allowed = "`\"LEFT:RIGHT\"`: each side a comma list of `close`, `maximize`, `minimize`, left to right; either side may be empty; each button at most once; spaces round a name are allowed"
+live = "yes"
+note = "Which title bar buttons there are and where. `\"close:\"` puts only a close button on the left; `\":\"` has none."
+
+[[key]]
+file = "metator.toml"
+path = "frames.rules[].app_id"
+type = "pattern"
+allowed = "a glob or `/regex/`. At least one of `app_id` and `title` is required"
+live = "yes"
+default = "-"
+note = "As in `[[rules]]`."
+
+[[key]]
+file = "metator.toml"
+path = "frames.rules[].title"
+type = "pattern"
+allowed = "a glob or `/regex/`"
+live = "yes"
+default = "-"
+note = "As in `[[rules]]`."
+
+[[key]]
+file = "metator.toml"
+path = "frames.rules[].frame"
+type = "boolean"
+allowed = "true or false (required)"
+live = "yes"
+default = "-"
+note = "`true`: a frame even if the window would rather draw its own. `false`: no frame from metator. Every matching rule applies in the order written; the last one decides."
+
+# ----------------------------------------------------------------- limen.toml
+
+[[key]]
+file = "limen.toml"
+path = "version"
+type = "integer"
+allowed = "1"
+live = "-"
+note = "The schema version."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.layout"
+type = "string"
+allowed = "not empty; xkb layout names separated by commas, without spaces or control characters"
+live = "yes (a new keymap goes to the programs)"
+note = "`\"us\"`, or several layouts: `\"us,de\"`. With several, switch with an xkb option (recipe 1)."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.variant"
+type = "string"
+allowed = "xkb variant names, comma-separated, no spaces; empty is the layout's own"
+live = "yes"
+note = "One entry per layout when you list several (`\",dvorak\"` gives the first layout none and the second `dvorak`)."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.options"
+type = "string"
+allowed = "xkb options, comma-separated, no spaces; empty is none"
+live = "yes"
+note = "For example `\"ctrl:nocaps,compose:ralt,grp:alt_shift_toggle\"`."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.model"
+type = "string"
+allowed = "an xkb model name without spaces; empty is the default model"
+live = "yes"
+note = "Rarely needed."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.repeat_delay"
+type = "integer"
+allowed = "100 to 5000, milliseconds"
+live = "yes"
+note = "How long a key is held before it repeats."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.repeat_rate"
+type = "integer"
+allowed = "1 to 200, per second"
+live = "yes"
+note = "How fast it repeats."
+
+[[key]]
+file = "limen.toml"
+path = "input.keyboard.numlock"
+type = "boolean"
+allowed = "true or false"
+live = "at start"
+note = "Num Lock is on when the session starts."
+
+[[key]]
+file = "limen.toml"
+path = "input.pointer.accel_speed"
+type = "number"
+allowed = "-1.0 to 1.0"
+live = "yes, on a console (DRM) session"
+note = "Pointer speed of mice and trackballs; -1 slowest, 1 fastest."
+
+[[key]]
+file = "limen.toml"
+path = "input.pointer.accel_profile"
+type = "string"
+allowed = "\"adaptive\" or \"flat\""
+live = "yes, on a console (DRM) session"
+note = "`adaptive` speeds the pointer up with the hand; `flat` does not."
+
+[[key]]
+file = "limen.toml"
+path = "input.pointer.natural_scroll"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Content follows the finger or wheel instead of the page moving the other way."
+
+[[key]]
+file = "limen.toml"
+path = "input.pointer.left_handed"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Swap the primary and secondary buttons."
+
+[[key]]
+file = "limen.toml"
+path = "input.pointer.scroll_factor"
+type = "number"
+allowed = "0.1 to 10"
+live = "yes, on a console (DRM) session"
+note = "Multiplier on scroll distance."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.accel_speed"
+type = "number"
+allowed = "-1.0 to 1.0"
+live = "yes, on a console (DRM) session"
+note = "As for the pointer."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.accel_profile"
+type = "string"
+allowed = "\"adaptive\" or \"flat\""
+live = "yes, on a console (DRM) session"
+note = "As for the pointer."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.natural_scroll"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "On by default for touchpads, off for mice."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.left_handed"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Swap the buttons."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.scroll_factor"
+type = "number"
+allowed = "0.1 to 10"
+live = "yes, on a console (DRM) session"
+note = "Multiplier on scroll distance."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.tap"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Tapping clicks. The command-line flag `--no-tap` wins over the file."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.tap_drag"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Tap, then tap again and hold to drag."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.disable_while_typing"
+type = "boolean"
+allowed = "true or false"
+live = "yes, on a console (DRM) session"
+note = "Ignore the pad while keys are typed."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.click_method"
+type = "string"
+allowed = "\"button_areas\" or \"clickfinger\" (with an underscore)"
+live = "yes, on a console (DRM) session"
+note = "`button_areas`: the bottom corners of the pad are the buttons. `clickfinger`: the number of fingers down chooses the button."
+
+[[key]]
+file = "limen.toml"
+path = "input.touchpad.scroll_method"
+type = "string"
+allowed = "\"two_finger\" or \"edge\" (with an underscore)"
+live = "yes, on a console (DRM) session"
+note = "Scroll with two fingers, or along the pad's edge."
+
+[[key]]
+file = "limen.toml"
+path = "output[].name"
+type = "string"
+allowed = "not empty; a connector name such as \"DP-1\" or \"eDP-1\""
+live = "yes"
+default = "-"
+note = "Which output the entry is for. At least one of `name`, `make`, `model`, `serial` is required, and every one you give must match. Two entries may not select the same way."
+
+[[key]]
+file = "limen.toml"
+path = "output[].make"
+type = "string"
+allowed = "not empty"
+live = "yes"
+default = "-"
+note = "The monitor's make as its EDID says (the PNP manufacturer id on a console session)."
+
+[[key]]
+file = "limen.toml"
+path = "output[].model"
+type = "string"
+allowed = "not empty"
+live = "yes"
+default = "-"
+note = "The monitor's model, from its EDID."
+
+[[key]]
+file = "limen.toml"
+path = "output[].serial"
+type = "string"
+allowed = "not empty"
+live = "yes"
+default = "-"
+note = "The monitor's serial number, from its EDID."
+
+[[key]]
+file = "limen.toml"
+path = "output[].mode"
+type = "string"
+allowed = "`\"WxH\"` or `\"WxH@HZ\"`: width and height 1 to 65535, rate above 0 and at most 1000, fractions allowed (`@59.94`)"
+live = "yes"
+default = "unset: the preferred mode"
+note = "Without a rate, the best rate of that size. With one, the mode whose real rate is closest."
+
+[[key]]
+file = "limen.toml"
+path = "output[].scale"
+type = "number"
+allowed = "0.5 to 4.0, fractions allowed"
+live = "yes"
+default = "1.0"
+note = "The output's scale (1.0 when the entry does not say)."
+
+[[key]]
+file = "limen.toml"
+path = "output[].position"
+type = "table"
+allowed = "`{ x = 0, y = 0 }`: whole numbers, logical pixels"
+live = "yes"
+default = "unset: placed after the others"
+note = "Where the output's top-left corner sits in the shared space. Logical pixels: a 4K output at scale 2 is 1920 wide."
+
+[[key]]
+file = "limen.toml"
+path = "output[].position.x"
+type = "integer"
+allowed = "any whole number"
+live = "yes"
+default = "0 (when the table is written without it)"
+note = "Horizontal place."
+
+[[key]]
+file = "limen.toml"
+path = "output[].position.y"
+type = "integer"
+allowed = "any whole number"
+live = "yes"
+default = "0 (when the table is written without it)"
+note = "Vertical place."
+
+[[key]]
+file = "limen.toml"
+path = "output[].transform"
+type = "string"
+allowed = "\"normal\", \"90\", \"180\", \"270\", \"flipped\", \"flipped-90\", \"flipped-180\", \"flipped-270\". Always a string: `transform = 90` is an error"
+live = "yes"
+default = "\"normal\""
+note = "Rotation and mirroring."
+
+[[key]]
+file = "limen.toml"
+path = "output[].vrr"
+type = "string"
+allowed = "\"off\", \"on\" or \"fullscreen\""
+live = "yes, on a console (DRM) session"
+default = "\"off\""
+note = "Variable refresh rate, where the monitor says it can. `fullscreen` counts as `off` for now. Not checked on real hardware (chapter 1)."
+
+[[key]]
+file = "limen.toml"
+path = "output[].enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+default = "true"
+note = "`false` turns the output off."
+
+[[key]]
+file = "limen.toml"
+path = "cursor.theme"
+type = "string"
+allowed = "not empty; an xcursor theme name"
+live = "yes"
+note = "The environment variables `XCURSOR_THEME` and `XCURSOR_SIZE`, when set for limen, win over these two keys."
+
+[[key]]
+file = "limen.toml"
+path = "cursor.size"
+type = "integer"
+allowed = "8 to 256, logical pixels"
+live = "yes"
+note = "The cursor size."
+
+[[key]]
+file = "limen.toml"
+path = "motion.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes, for motion that starts afterwards"
+note = "`false` makes every change instant. `reduced_motion` in `victi.toml` turns motion off whatever this says."
+
+[[key]]
+file = "limen.toml"
+path = "motion.spring_stiffness"
+type = "number"
+allowed = "10 to 10000"
+live = "yes, for motion that starts afterwards"
+note = "Stiffness of the springs that move windows. Higher is quicker."
+
+[[key]]
+file = "limen.toml"
+path = "motion.damping_ratio"
+type = "number"
+allowed = "0.1 to 5"
+live = "yes, for motion that starts afterwards"
+note = "1.0 settles without overshoot; less bounces."
+
+[[key]]
+file = "limen.toml"
+path = "render.gpu"
+type = "string"
+allowed = "not empty; part of a GPU's name, or \"software\""
+live = "at start"
+default = "unset: limen picks"
+note = "Which GPU to render with. limen's own table lists `\"software\"` for the headless backend only; on a console session use the GPU name, and check the log to see which adapter was taken."
+
+[[key]]
+file = "limen.toml"
+path = "render.max_blur_radius"
+type = "integer"
+allowed = "1 to 256, logical pixels"
+live = "yes"
+default = "unset: no limit"
+note = "An upper limit for how strongly glass blurs. Lower it if a weak GPU is slow."
+
+[[key]]
+file = "limen.toml"
+path = "xwayland.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "at start"
+note = "`false`: limen does not start the X11 server, and X11 programs do not work."
+
+[[key]]
+file = "limen.toml"
+path = "xwayland.command"
+type = "string"
+allowed = "not empty; a program name or path"
+live = "at start"
+note = "The program that serves X11 clients."
+
+# ------------------------------------------------------------------ shell.toml
+
+[[key]]
+file = "shell.toml"
+path = "version"
+type = "integer"
+allowed = "1"
+live = "-"
+note = "The schema version."
+
+[[key]]
+file = "shell.toml"
+path = "bar.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`false`: no bar."
+
+[[key]]
+file = "shell.toml"
+path = "bar.position"
+type = "string"
+allowed = "\"top\" or \"bottom\""
+live = "yes"
+note = "The edge the bar sits on."
+
+[[key]]
+file = "shell.toml"
+path = "bar.height"
+type = "integer"
+allowed = "16 to 256, logical pixels"
+live = "yes"
+note = "The bar's height."
+
+[[key]]
+file = "shell.toml"
+path = "bar.outputs"
+type = "string or list of strings"
+allowed = "\"all\", or a non-empty list of connector names without empty names"
+live = "yes"
+note = "Which outputs get a bar."
+
+[[key]]
+file = "shell.toml"
+path = "bar.modules_left"
+type = "list of strings"
+allowed = "any of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`; a module may appear once in all three lists together"
+live = "yes"
+note = "Left side, in order. A file that sets one side keeps the defaults of the sides it does not set, so moving a module also means emptying its old side (`[]` is allowed)."
+
+[[key]]
+file = "shell.toml"
+path = "bar.modules_center"
+type = "list of strings"
+allowed = "as `modules_left`"
+live = "yes"
+note = "The middle."
+
+[[key]]
+file = "shell.toml"
+path = "bar.modules_right"
+type = "list of strings"
+allowed = "as `modules_left`"
+live = "yes"
+note = "Right side, in order."
+
+[[key]]
+file = "shell.toml"
+path = "bar.clock.format"
+type = "string"
+allowed = "not empty; a strftime string. Each `%` must start a conversion from `aAbBcCdDeFgGhHIjmMnpPrRStTuUVwWxXyYzZ%`, with an optional flag `-_0^#:`"
+live = "yes"
+note = "How the time is written. `\"%H:%M:%S\"` adds seconds, `\"%I:%M %p\"` is 12-hour."
+
+[[key]]
+file = "shell.toml"
+path = "bar.clock.show_date"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Show the date next to the time."
+
+[[key]]
+file = "shell.toml"
+path = "notifications.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`false`: no notification server."
+
+[[key]]
+file = "shell.toml"
+path = "notifications.position"
+type = "string"
+allowed = "\"top-left\", \"top-right\", \"bottom-left\" or \"bottom-right\""
+live = "yes"
+note = "The corner the popups stack in."
+
+[[key]]
+file = "shell.toml"
+path = "notifications.timeout_ms"
+type = "integer"
+allowed = "0 to 600000, milliseconds"
+live = "yes"
+note = "How long a popup stays; 0 keeps it until you dismiss it. It pauses while the pointer is on it."
+
+[[key]]
+file = "shell.toml"
+path = "notifications.max_visible"
+type = "integer"
+allowed = "1 to 20"
+live = "yes"
+note = "Popups shown at once; the rest wait."
+
+[[key]]
+file = "shell.toml"
+path = "notifications.do_not_disturb"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Start with do not disturb on: popups are held (critical ones are not) and collect in the notification centre. The switch in the centre changes it for the running session only."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`false`: no launcher."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.terminal"
+type = "list of strings"
+allowed = "non-empty; the first word is not empty"
+live = "yes"
+note = "The program and its arguments for launcher entries that run in a terminal (`Terminal=true`). The entry's command is added after them."
+
+[[key]]
+file = "shell.toml"
+path = "lock.idle_after"
+type = "integer"
+allowed = "0 to 86400, seconds"
+live = "yes (read before each wait)"
+note = "Lock after this long without input; 0 never. The lock program's `--idle-after` option wins over it."
+
+[[key]]
+file = "shell.toml"
+path = "lock.pam_service"
+type = "string"
+allowed = "a file name in `/etc/pam.d`: letters, digits, `-`, `_`, `.`, not starting with a dot, at most 255 bytes"
+live = "at start of victi-lock (restart it)"
+note = "The PAM service that checks your password. If the file is missing, victi-lock uses `login`."
+
+[[key]]
+file = "shell.toml"
+path = "lock.lock_before_sleep"
+type = "boolean"
+allowed = "true or false"
+live = "at start of victi-lock (restart it)"
+note = "Lock before the system suspends or hibernates."
+
+[[key]]
+file = "shell.toml"
+path = "components.NAME.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+default = "true"
+note = "Whether this extra scene runs."
+
+[[key]]
+file = "shell.toml"
+path = "components.NAME.scene"
+type = "string"
+allowed = "not empty; the path of a scene file. Required. The name is letters, digits, `-`, `_`"
+live = "yes"
+default = "-"
+note = "An extra scene the shell's supervisor starts and restarts, for example a desktop widget. The path is not checked when the file is read."
