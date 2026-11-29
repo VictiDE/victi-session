@@ -3,11 +3,12 @@
 
 Sources, read as files (nothing is run):
 
-  victi-config/defaults/metator.toml   the bindings victi-config's defaults give,
-                                       and the default pointer bindings
-  metator/src/policy.rs                the built-in chords of metator's own
-                                       actions (Seam::own_bindings)
-  metator/src/bindings/actions.rs      the names of those actions (OWN_ACTIONS)
+  victi-config/defaults/metator.toml   the default [[bindings]] and
+                                       [[pointer_bindings]] (the same text
+                                       `victi-config defaults metator` prints)
+  metator/src/bindings/actions.rs      the names of every action metator runs
+                                       (SIMPLE_ACTIONS, plus focus-workspace,
+                                       spawn and set-layout)
 
 What this script adds by hand (the dictionaries below): the group of each action,
 a one-line description, and the mode(s) in which it does something. An action
@@ -74,7 +75,7 @@ ACTIONS = {
     "shrink-column": ("Arranging tiled windows", "The opposite of grow-column.", "tiling"),
     "cycle-column-width": ("Arranging tiled windows", "Columns: the next preset width (a third, a half, two thirds, full).", "tiling"),
     "cycle-column-width-back": ("Arranging tiled windows", "Columns: the previous preset width.", "tiling"),
-    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again. The shipped frame scene draws no tab labels yet.", "tiling"),
+    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again.", "tiling"),
     "centre-column": ("Arranging tiled windows", "Columns: scroll so that the focused column is in the middle.", "tiling"),
     "increase-masters": ("Arranging tiled windows", "Master and stack: one more window in the master area.", "tiling"),
     "decrease-masters": ("Arranging tiled windows", "Master and stack: one fewer window in the master area.", "tiling"),
@@ -145,33 +146,15 @@ def die(msg):
     sys.exit("gen-shortcuts: " + msg)
 
 
-def own_actions(actions_rs):
-    """OWN_ACTIONS: the Rust expression of each action -> its name."""
-    text = re.sub(r"\s+", " ", actions_rs.read_text())
-    start = text.index("pub const OWN_ACTIONS")
+def action_names(actions_rs):
+    """Every action name metator accepts: SIMPLE_ACTIONS and the three with arguments."""
+    text = actions_rs.read_text()
+    start = text.index("pub const SIMPLE_ACTIONS")
     end = text.index("];", start)
-    table = {}
-    for m in re.finditer(r'\( ?"([a-z-]+)", ?(Own::\w+(?:\([^()]*\))?) ?,? ?\)', text[start:end]):
-        table[m.group(2)] = m.group(1)
-    if not table:
-        die("no OWN_ACTIONS found in " + str(actions_rs))
-    return table
-
-
-def own_chords(policy_rs, names):
-    """Seam::default().own_bindings: [(chord, action name)]."""
-    text = re.sub(r"\s+", " ", policy_rs.read_text())
-    start = text.index("own_bindings: vec![")
-    end = text.index("] ,", start) if "] ," in text[start:] else text.index("],", start)
-    out = []
-    for m in re.finditer(r'\( ?"([^"]+)", ?(Own::\w+(?:\([^()]*\))?) ?,? ?\)', text[start:end]):
-        expr = m.group(2)
-        if expr not in names:
-            die("own binding %s has no name in OWN_ACTIONS" % expr)
-        out.append((m.group(1), names[expr]))
-    if not out:
-        die("no own_bindings found in " + str(policy_rs))
-    return out
+    names = re.findall(r'\(\s*"([a-z-]+)"\s*,\s*Action::\w+\s*\)', text[start:end])
+    if not names:
+        die("no SIMPLE_ACTIONS found in " + str(actions_rs))
+    return names + ["focus-workspace", "spawn", "set-layout"]
 
 
 def rev(repo):
@@ -191,16 +174,16 @@ def describe(action, extra):
 def build(root):
     cfg_path = root / "victi-config/defaults/metator.toml"
     cfg = tomllib.loads(cfg_path.read_text())
-    names = own_actions(root / "metator/src/bindings/actions.rs")
-    own = own_chords(root / "metator/src/policy.rs", names)
+    names = action_names(root / "metator/src/bindings/actions.rs")
+    for name in names:
+        if name not in ACTIONS:
+            die("action %r of metator has no entry in ACTIONS" % name)
 
-    rows = []  # (group, chord, action label, description, mode, origin)
-    used = set()
+    rows = []  # (group, chord, action label, description, mode)
     for b in cfg["bindings"]:
         action = b["action"]
         if action not in ACTIONS:
             die("action %r of the defaults has no entry in ACTIONS" % action)
-        used.add(b["chord"].lower())
         label = action
         if action == "spawn":
             label = "spawn " + " ".join(b["command"])
@@ -209,16 +192,10 @@ def build(root):
         group, desc, mode = describe(action, b)
         if action == "focus-workspace":
             desc = "Show workspace %d of the focused output." % b["workspace"]
-        rows.append((group, b["chord"], label, desc, mode, "defaults"))
-    for chord, action in own:
-        if action not in ACTIONS:
-            die("own action %r has no entry in ACTIONS" % action)
-        if chord.lower() in used:
-            continue  # the configured list uses the chord: the built-in is not registered
-        group, desc, mode = describe(action, {})
-        rows.append((group, chord, action, desc, mode, "built in"))
-    bound = {r[2] for r in rows}
-    unbound = sorted(n for n in set(names.values()) if n not in bound) + ["set-layout NAME", "focus-workspace NAME"]
+        rows.append((group, b["chord"], label, desc, mode))
+    bound = {b["action"] for b in cfg["bindings"]}
+    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace"))
+    unbound += ["set-layout NAME", "focus-workspace NAME"]
     return cfg, rows, unbound
 
 
@@ -233,7 +210,7 @@ def collapse(rows):
     if digits:
         first, last = digits[0], digits[-1]
         merged = (first[0], "%s … %s" % (first[1], last[1]), "focus-workspace N",
-                  "Show workspace 1 to 9 of the focused output.", "any", "defaults")
+                  "Show workspace 1 to 9 of the focused output.", "any")
         # keep the merged row where the first digit was
         idx = next(i for i, r in enumerate(rows) if r is first)
         pos = len([r for r in rows[:idx] if r not in digits])
@@ -252,7 +229,7 @@ def render(root):
     lines = [
         BEGIN,
         "",
-        "*Generated by `docs/manual/tools/gen-shortcuts.py` on %s from `victi-config/defaults/metator.toml` (victi-config %s) and `metator/src/policy.rs` (metator %s). Do not edit by hand; run the script again.*" % (
+        "*Generated by `docs/manual/tools/gen-shortcuts.py` on %s from `victi-config/defaults/metator.toml` (victi-config %s) and `metator/src/bindings/actions.rs` (metator %s). Do not edit by hand; run the script again.*" % (
             today, rev(root / "victi-config"), rev(root / "metator")),
         "",
     ]
@@ -261,9 +238,8 @@ def render(root):
         if not part:
             continue
         lines += ["### " + g, "", "| Keys | Action | What it does | Works in |", "|---|---|---|---|"]
-        for _, chord, label, desc, mode, origin in sorted(part, key=lambda r: 0):
-            mark = "" if origin == "defaults" else " (built in)"
-            lines.append("| `%s` | `%s`%s | %s | %s |" % (chord, esc(label), mark, esc(desc), MODE_TEXT[mode]))
+        for _, chord, label, desc, mode in part:
+            lines.append("| `%s` | `%s` | %s | %s |" % (chord, esc(label), esc(desc), MODE_TEXT[mode]))
         lines.append("")
     pointer = cfg.get("pointer_bindings", [])
     lines += ["### Pointer", "", "| Keys | Action | What it does |", "|---|---|---|"]
@@ -272,9 +248,9 @@ def render(root):
     for p in pointer:
         lines.append("| `%s` drag | `%s` | %s |" % (p["chord"], p["action"], ptxt[p["action"]]))
     lines += ["", "### Actions with no key", "",
-              "These actions exist, but no key runs them by default, and none of them can be given a key in `metator.toml` yet: "
-              "they are metator's own actions and victi-config does not know their names. "
-              "`metator msg action NAME` runs any of them (chapter 8).", ""]
+              "These actions exist, but no key runs them by default. Write a `[[bindings]]` for one to give it a key "
+              "(it replaces the whole default list: copy the list first, chapter 6), "
+              "or run it with `metator msg action NAME` (chapter 8).", ""]
     bindable = [u for u in unbound]
     lines.append(", ".join("`%s`" % u for u in bindable) + ".")
     lines += ["", END]

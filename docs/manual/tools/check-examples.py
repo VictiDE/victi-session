@@ -32,6 +32,7 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[2]  # the victi-session checkout this script is in
 FENCE = re.compile(r"^```(\S*)[ \t]*(\S*)[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
 SETTINGS = {"victi.toml", "metator.toml", "limen.toml", "shell.toml"}
 
@@ -75,14 +76,14 @@ def check_toml(binary, where, name, body):
 class Usage:
     def __init__(self, root):
         self.limen = flags_of(source_text(root, "limen/src/main.rs", "const USAGE", "/// What the command line asks for"))
-        self.session = flags_of(source_text(root, "victi-session-manual/launcher/src/config.rs", "pub const USAGE", "#[derive"))
+        self.session = flags_of(source_text(REPO.parent, REPO.name + "/launcher/src/config.rs", "pub const USAGE", "#[derive"))
         self.lock = flags_of(source_text(root, "victi-shell/lock/src/main.rs", "const HELP", "#[derive"))
-        self.try_sh = flags_of(source_text(root, "victi-session-manual/dev/try.sh", "# try.sh", "set -eu"))
+        self.try_sh = flags_of(source_text(REPO.parent, REPO.name + "/dev/try.sh", "# try.sh", "set -eu"))
         self.shell_help = source_text(root, "victi-shell/supervisor/src/main.rs", "victi-shell msg COMPONENT", "#[derive")
         actions = (root / "metator/src/bindings/actions.rs").read_text()
         simple = re.findall(r'^\s*\("([a-z-]+)", Action::', actions, re.M)
-        own = re.findall(r'\(\s*"([a-z-]+)",\s*Own::', actions)
-        self.actions = set(simple) | set(own) | {"focus-workspace", "spawn", "set-layout", "focus-output"}
+        # The names only the socket has are in ipc/mod.rs (`switch-layout`, `focus-output`).
+        self.actions = set(simple) | {"focus-workspace", "spawn", "set-layout", "focus-output", "switch-layout"}
         self.metator_flags = flags_of((root / "metator/src/main.rs").read_text().split("struct Args")[0])
 
 
