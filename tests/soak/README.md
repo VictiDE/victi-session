@@ -12,7 +12,7 @@ or directly, with the environment `just scenario` sets (`VICTI_SESSION`, `VICTI_
 
 ```
 victi-soak run --minutes 120 --seed 7 [--gpu] [--out DIR] [--steps N] [--outputs SPECS]
-               [--sample-every SECONDS] [--warmup MINUTES] [--no-gdb]
+               [--sample-every SECONDS] [--warmup MINUTES] [--no-gdb] [--stall-dump SECONDS]
 victi-soak loop CLASS COUNT --seed 7 [--minutes M] ...    # one class only, COUNT times
 victi-soak report DIR [--warmup MINUTES]                   # the report again
 victi-soak classes                                          # the classes and their weights
@@ -52,6 +52,10 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `kill-part` | 10 | SIGKILL or SIGTERM to metator (windows, focus and mode must be where they were, frames back), the supervisor (a new bar on every output), a scene (bar, notifications, launcher: started again), the portal (its bus name back). Never limen; never a part younger than 12 s, which the launcher would count as a quick failure |
 | `idle` | 15 | nothing for 15 to 60 s: limen's frames, and CPU time and context switches (wake-ups) of every process; frames while nothing animates are a failure above 6 a minute |
 | `open-close`, `output-cycle`, `metator-restart` | 0 | for loops: one window opened and closed, an output added and removed, metator restarted (waiting out the 12 s) |
+| `output-lock` | 0 | an output change, then a lock and unlock: every output must have a lock surface |
+| `x11-grow` | 0 | an X11 window (glxgears, xterm) through layouts, maximize, fullscreen, the mode; it must not grow past four times the largest output (run it with `--outputs` of mixed scales) |
+| `settle` | 0 | a stub maximized, fullscreen, in monocle or a column; limen must settle within 15 s (run it with `--outputs` at a fractional scale) |
+| `close-button` | 0 | a stub closed by its frame's close button, pressed 0, 16, 60 or 200 ms after the pointer came; the latency names say which closed |
 | `selftest-hang` | 0 | the soak's own test: limen stopped with SIGSTOP, so the watchdog fires |
 
 Window counts are kept between a few and 24: the weights of opening and closing shift with how many stubs run.
@@ -60,7 +64,8 @@ Window counts are kept between a few and 24: the weights of opening and closing 
 
 - After every third step (every step in a loop), limen's debug `state` against `metator msg state`, when limen is settled, unlocked and no overview or switcher is up (retried four times over two seconds before it counts): every mapped window known to metator and no window of metator's unknown to limen, no window listed twice, each on exactly one workspace (or the scratchpad), one shown workspace per output, the empty one at the end and no other empty one left behind, `occupied` true exactly when a workspace has windows, metator's focus the focus limen was told, limen's keyboard on that window, shown or hidden the same on both sides, the same outputs; and every stub that has run 20 s has its window. Both states are kept in `violations/` when this fails.
 - Each action's own expectations (above), with time limits: a failed one is a *violation*; the step is logged, keys and buttons are let go, Escape, an unlock if needed, and the walk goes on.
-- The watchdog: limen's debug socket not answering for 30 s, `metator msg` or `victi-shell msg` not answering, `notify-send`, `Screenshot`, `wl-paste` hanging, or eight failed steps in a row end the run. First `hang.txt` (the reason, the end of the log) and `threads.txt` (each thread's state, wait channel and system call from `/proc`), then stacks: the host's Yama `ptrace_scope` of 1 lets only an ancestor attach, so the soak forks, the child goes on to stop the session and write the report, and the soak itself (the session's ancestor) becomes `gdb`, which attaches to every process in turn (`stacks.txt`). victi-lock is not dumpable and has no stacks. `--no-gdb` leaves this out.
+- Restarts nobody asked for: metator, the supervisor or the portal started again more often than the soak killed them is a violation (`metator exited by itself and was started again`, with the launcher's line).
+- The watchdog: limen's debug socket not answering for 30 s, `metator msg` not answering for 40 s (a metator being started again is waited for), `victi-shell msg` not answering, `notify-send`, `Screenshot`, `wl-paste` hanging, or eight failed steps in a row end the run. First `hang.txt` (the reason, the end of the log) and `threads.txt` (each thread's state, wait channel and system call from `/proc`), then stacks: the host's Yama `ptrace_scope` of 1 lets only an ancestor attach, so the soak forks, the child goes on to stop the session and write the report, and the soak itself (the session's ancestor) becomes `gdb`, which attaches to every process in turn (`stacks.txt`). victi-lock is not dumpable and has no stacks. `--no-gdb` leaves this out. `--stall-dump SECONDS` also counts the window manager staying inside one update (limen's `wm.in_update`) for that long as a hang, so its stacks are taken before limen's own 10 s limit disconnects it.
 
 ## What is sampled
 
@@ -87,7 +92,7 @@ After every step, cheaply: resident memory, open files and threads of every part
 ## Reading the report
 
 1. **Verdicts**: hangs and crashes, then failed checks grouped by their folded message, most frequent first, with the first step. Run the seed again with `--steps N` (N the first step) to stop there, or the class in a loop.
-2. **Processes**: for every part (by role: `limen`, `metator`, `scaena:victi-bar-HEADLESS-1`, ...; `pids` counts restarts) RSS, PSS, open files and threads at the first sample, after the warm-up (`--warmup`, default 10 minutes, at most a quarter of the run) and at the end, and the slope after the warm-up with Kendall's τ. A part is flagged when τ > 0.5 (it grows nearly monotonically) and it grew by more than noise: 4 MB and 5 % of memory, 5 files, 3 threads. A restarted part's longest stretch after the warm-up stands for it.
+2. **Processes**: for every part (by role: `limen`, `metator`, `scaena:victi-bar-HEADLESS-1`, ...; `pids` counts restarts) RSS, PSS, open files and threads at the first sample, after the warm-up (`--warmup`, default 10 minutes, at most a quarter of the run) and at the end, and the slope after the warm-up with Kendall's τ. Memory is resident plus swapped out (`smaps_rollup`'s Swap): a loaded host swaps, and resident memory alone then falls while the process grows. A part is flagged when τ > 0.5 (it grows nearly monotonically) and it grew by more than noise: 4 MB and 5 % of memory, 5 files, 3 threads. A restarted part's longest stretch after the warm-up stands for it.
 3. **What grows with what**: the mean change of each part's resident memory and open files across one step of each class (with a t value), largest first. A class that keeps adding memory is the one to loop: `victi-soak loop CLASS 2000`.
 4. **Steps by class**, with skips and why.
 5. **Latencies**: first frame of a new window, key to metator's state and to limen settled, overview, switcher, launcher, mode and flag toggles, lock, unlock, take-over, restarts, outputs, screencast, paste; median and p95 overall, the medians of the first and last quarter of the run and their ratio (drift; above 1.5 is marked).
