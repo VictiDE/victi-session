@@ -9,7 +9,17 @@
 # bus and system bus (nothing of the desktop it runs on is touched: no X11, no lock
 # inhibitor, no environment import), and ROOT/usr/share in XDG_DATA_DIRS. It then asks
 # limen's debug socket whether the bar is up, starts `foot` through metator and checks
-# that it is tiled with a frame, and saves state.json and screenshot.png in OUTDIR.
+# that it is tiled with a frame, opens and closes the launcher, takes a screenshot of the
+# output with the shell's tool (into a scratch pictures folder), opens victi-settings on
+# its Appearance page, asks metator's socket for its state and a layout, and checks
+# `victi-config check` on the default files and `limen --help`; that the session runs
+# with the launcher channel (no window-manager socket, metator and the lock handed to
+# limen as trusted clients), and last that `victi-lock` locks the session (the lock
+# surface is up; no password is typed: a wrong one would count against the account in
+# pam_faillock). It saves state.json, screenshot.png (foot), launcher.png, settings.png,
+# shell-screenshot.png and lock.png in OUTDIR, and prints the REVISION of every package
+# found in ROOT. With the headless backend and --on-locked-exit return, ending the
+# session while it is locked never ends a login session.
 # Needs: python3, foot, a Vulkan loader and lavapipe (VK_ICD_FILENAMES to override).
 set -u
 root=$(cd "$1" && pwd)
@@ -20,10 +30,13 @@ icd=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 [ -x "$root/usr/bin/victi-session" ] || { echo "no $root/usr/bin/victi-session" >&2; exit 2; }
 rt=$(mktemp -d /tmp/victi-smoke.XXXXXX)
 chmod 700 "$rt"
-mkdir -p "$rt/run" "$rt/home/.config" "$rt/home/.local/share"
+mkdir -p "$rt/run" "$rt/home/.config" "$rt/home/.local/share" "$rt/pictures"
 chmod 700 "$rt/run"
 pid=
+spid=
 cleanup() {
+    # victi-settings, if this script started it and it still runs: by its pid only.
+    if [ -n "$spid" ] && kill -0 "$spid" 2>/dev/null; then kill -TERM "$spid" 2>/dev/null; sleep 1; kill -0 "$spid" 2>/dev/null && kill -KILL "$spid"; fi
     # Only the launcher we started, by pid: it stops its parts (process groups) itself.
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
         kill -TERM "$pid" 2>/dev/null
@@ -37,11 +50,11 @@ trap cleanup EXIT
 
 env -i PATH=/usr/bin:/bin HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$rt/run" XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_HOME="$rt/home/.local/share" \
-    XDG_DATA_DIRS="$root/usr/share:/usr/share" \
+    XDG_DATA_DIRS="$root/usr/share:/usr/share" XDG_PICTURES_DIR="$rt/pictures" \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
     VK_ICD_FILENAMES="$icd" \
     "$root/usr/bin/victi-session" --backend headless --size 1280x720 --socket smoke \
-        --no-env-import --no-xwayland --lock-arg --no-lock-before-sleep \
+        --no-env-import --no-xwayland --lock-arg --no-lock-before-sleep --on-locked-exit return \
         --limen-arg --debug-socket --limen-arg dbg \
     > "$rt/session.log" 2>&1 < /dev/null &
 pid=$!
@@ -102,7 +115,140 @@ print("wm bound:", s.get("wm"))
 sys.exit(bad)
 PY
 rc=$?
-# 3. the greeter, only as far as it can go without greetd: usage, and a clean refusal
+fail() { echo "FAIL: $*"; rc=1; }
+# 2b. the launcher channel: no window-manager socket; metator and the lock are limen's trusted clients
+echo "--- launcher channel"
+plain() { sed 's/\x1b\[[0-9;]*m//g' "$rt/session.log"; }
+[ -e "$rt/run/smoke-wm" ] && fail "a window-manager socket smoke-wm exists: the channel is not used" \
+    || echo "no window-manager socket in the runtime directory: $(cd "$rt/run" && ls | tr '\n' ' ')"
+plain | grep -q "the launcher channel: only the session's metator and lock program are trusted" \
+    && echo "launcher: the launcher channel is used" || fail "the launcher does not say it uses the channel"
+for role in "window manager" lock; do
+    plain | grep "a trusted client from the launcher" | grep -q "role=\"\?$role" \
+        && echo "limen: a trusted client from the launcher, role $role" || fail "limen got no trusted $role client"
+done
+shell_env=(env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke HOME="$rt/home")
+layer_mapped() { # layer_mapped NAMESPACE-PREFIX: 0 when such a layer surface is mapped
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+sys.exit(0 if any(str(l.get("namespace","")).startswith(sys.argv[1]) and l.get("mapped") for l in s["layers"]) else 1)' "$1"
+}
+# 3. the launcher: opens on `msg launcher toggle`, closes on the next
+echo "--- launcher"
+if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle > "$out/launcher-msg.log" 2>&1; then
+    up=0; for _ in $(seq 1 60); do layer_mapped victi-launcher && { up=1; break; }; sleep 0.5; done
+    if [ $up = 1 ]; then
+        echo "launcher: open"
+        sleep 1; dbg screenshot "$out/launcher.png" > /dev/null
+        "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle >> "$out/launcher-msg.log" 2>&1
+        down=0; for _ in $(seq 1 60); do layer_mapped victi-launcher || { down=1; break; }; sleep 0.5; done
+        [ $down = 1 ] && echo "launcher: closed again" || fail "the launcher did not close"
+    else
+        fail "the launcher did not open"; dbg state > "$out/state-launcher.json" 2>/dev/null
+    fi
+else
+    fail "victi-shell msg launcher toggle: $(cat "$out/launcher-msg.log")"
+fi
+# 4. the shell's screenshot tool, the whole output, into the scratch pictures folder
+echo "--- screenshot"
+if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg screenshot output > "$out/screenshot-msg.log" 2>&1; then
+    png=; for _ in $(seq 1 60); do png=$(find "$rt/pictures" -name '*.png' -size +0 2>/dev/null | head -1); [ -n "$png" ] && break; sleep 0.5; done
+    if [ -n "$png" ] && python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1],"rb").read(8)==b"\x89PNG\r\n\x1a\n" else 1)' "$png"; then
+        sleep 0.5; cp "$png" "$out/shell-screenshot.png"; echo "screenshot: ${png#$rt/} ($(stat -c %s "$png") bytes, a PNG)"
+    else
+        fail "no PNG in the pictures folder after msg screenshot output"; cat "$out/screenshot-msg.log"
+    fi
+else
+    fail "victi-shell msg screenshot output: $(cat "$out/screenshot-msg.log")"
+fi
+# 5. victi-settings on its Appearance page maps a window
+echo "--- victi-settings"
+env -i PATH=/usr/bin:/bin HOME="$rt/home" XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke \
+    XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_DIRS="$root/usr/share:/usr/share" LANG=C.UTF-8 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus VK_ICD_FILENAMES="$icd" \
+    "$root/usr/bin/victi-settings" --page appearance --new-window > "$out/settings.log" 2>&1 < /dev/null &
+spid=$!
+ok_s=0
+for _ in $(seq 1 120); do
+    s=$(dbg state 2>/dev/null) && echo "$s" | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+w=[w for w in s["windows"] if w.get("app_id")=="victi-settings" and w.get("visible")]
+sys.exit(0 if w and s.get("settled") else 1)' && { ok_s=1; break; }
+    kill -0 "$spid" 2>/dev/null || break
+    sleep 0.5
+done
+if [ $ok_s = 1 ]; then
+    sleep 2; dbg screenshot "$out/settings.png" > /dev/null
+    echo "victi-settings: window mapped; its log: $(grep -E '^(ready|shown|page)' "$out/settings.log" | tr '\n' ' ')"
+else
+    fail "victi-settings mapped no window"; tail -20 "$out/settings.log"
+fi
+kill -TERM "$spid" 2>/dev/null; for _ in $(seq 1 30); do kill -0 "$spid" 2>/dev/null || break; sleep 0.2; done
+kill -0 "$spid" 2>/dev/null && kill -KILL "$spid"; spid=
+# 6. metator's socket: state with the output (and whether it is the primary one), and set-layout
+echo "--- metator msg"
+mmsg() { "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg "$@"; }
+if mmsg state > "$out/metator-state.json" 2>&1; then
+    python3 -I - "$out/metator-state.json" <<'PY' || rc=1
+import json,sys
+s=json.load(open(sys.argv[1]))
+s=s.get("state", s)  # the socket's replies are {"ok": true, "state": {...}}
+outs=s.get("outputs") or []
+print("metator state: outputs", [(o.get("name"), o.get("primary")) for o in outs], "layout", s.get("layout"), "layouts", s.get("layouts"))
+if not outs: print("FAIL: metator lists no output"); sys.exit(1)
+if not any(o.get("primary") is True for o in outs):
+    print("FAIL: metator's state does not mark the output as primary (no 'primary' key: metator does not read limen's primary output)")
+    sys.exit(1)
+PY
+dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+print("limen state: outputs", [(o.get("name"), o.get("primary")) for o in s.get("outputs", [])])' 
+else
+    fail "metator msg state: $(cat "$out/metator-state.json")"
+fi
+if mmsg action set-layout grid > "$out/set-layout.log" 2>&1; then
+    sleep 1
+    l=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state", r).get("layout"))')
+    [ "$l" = grid ] && echo "metator msg action set-layout grid: layout is now $l" || fail "set-layout grid: layout is $l"
+else
+    fail "metator msg action set-layout grid: $(cat "$out/set-layout.log")"
+fi
+# 7. limen knows the launcher channel; victi-config accepts its own defaults
+echo "--- limen --help, victi-config check"
+"${limen_env[@]}" "$root/usr/bin/limen" --help 2>&1 | grep -q -- '--launcher-fd' && echo "limen --help mentions --launcher-fd" || fail "limen --help does not mention --launcher-fd"
+if "${limen_env[@]}" "$root/usr/bin/victi-config" check "$root"/usr/share/victi/defaults/*.toml > "$out/config-check.log" 2>&1; then
+    echo "victi-config check of the defaults: ok ($(tr '\n' ' ' < "$out/config-check.log"))"
+else
+    fail "victi-config check of the defaults: $(cat "$out/config-check.log")"
+fi
+# 8. the lock: a plain victi-lock (what Super+L runs) asks the lock daemon the launcher started
+echo "--- lock"
+"${shell_env[@]}" VICTI_SESSION_SOCKET="$rt/run/victi-session-smoke.sock" timeout 30 "$root/usr/bin/victi-lock" \
+    > "$out/lock-msg.log" 2>&1 < /dev/null; lr=$?
+echo "victi-lock: exit $lr, says: $(tr '\n' ' ' < "$out/lock-msg.log")"
+locked=0
+for _ in $(seq 1 60); do
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+l=json.load(sys.stdin).get("lock") or {}
+sys.exit(0 if l.get("locked") and l.get("surfaces") else 1)' && { locked=1; break; }
+    sleep 0.5
+done
+if [ $locked = 1 ]; then
+    sleep 1; dbg screenshot "$out/lock.png" > /dev/null
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+l=json.load(sys.stdin)["lock"]
+print("limen: locked", l.get("locked"), "confirmed", l.get("confirmed"), "lock surfaces", l.get("surfaces"))'
+else
+    fail "the session did not lock with a lock surface"; dbg state 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("lock"))'
+fi
+echo "--- revisions"
+for f in "$root"/usr/share/doc/*/REVISION; do echo "  $(basename "$(dirname "$f")"): $(head -1 "$f")"; done
+# 8. the greeter, only as far as it can go without greetd: usage, and a clean refusal
 echo "--- victi-greeter without greetd"
 "${limen_env[@]}" "$root/usr/bin/victi-greeter" --help > "$out/greeter-help.txt" 2>&1 \
     && echo "victi-greeter --help: ok ($(head -1 "$out/greeter-help.txt"))" || { echo "FAIL: victi-greeter --help"; rc=1; }
@@ -118,4 +264,4 @@ fi
     && echo "greeter scene and backdrop.wgsl installed" || { echo "FAIL: greeter scene files"; rc=1; }
 echo "--- the parts the launcher started"
 grep -E "started|starting|ready|not found|skipped|given up" "$rt/session.log" | head -20
-[ $ok = 1 ] && [ $rc = 0 ] && echo "smoke test: passed (screenshot $out/screenshot.png)" || { echo "smoke test: FAILED"; tail -40 "$rt/session.log"; exit 1; }
+[ $ok = 1 ] && [ $rc = 0 ] && echo "smoke test: passed (screenshots in $out)" || { echo "smoke test: FAILED"; tail -40 "$rt/session.log"; exit 1; }

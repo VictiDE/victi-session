@@ -5,7 +5,9 @@
 #
 # DIR holds the *.pkg.tar.zst of one build. Checks: no file in two packages; no build
 # host paths in any file; the desktop file, user units, D-Bus service and PAM file are
-# valid and name files that exist; scenes are where the programs look; namcap on the
+# valid and name files that exist; scenes are where the programs look, each scene
+# directory in the package it belongs to; every dependency between VictiDE packages is
+# on the same version; every package records its revision; namcap on the
 # packages when it is installed (library dependencies are its job). ROOT (default DIR/root) is where the
 # packages are extracted, for the smoke test (smoke-test.sh).
 set -u
@@ -33,9 +35,10 @@ echo "  $(find "$root" -type f | wc -l) files"
 
 echo "== host paths in files"
 leak=0
-# A known leak, reported to its part (victi-shell lock/src/main.rs and greeter/src: CARGO_MANIFEST_DIR as the last
-# candidate for the scene): listed, not failed. KNOWN_LEAKS is an extended regex.
-known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn}
+# Known leaks, reported to their parts (CARGO_MANIFEST_DIR as the last candidate for the scenes:
+# victi-shell lock/src/main.rs and greeter/src/main.rs, victi-settings src/main.rs, victi-portal
+# src/picker/scene.rs): listed, not failed. KNOWN_LEAKS is an extended regex.
+known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn|victi-settings/scenes/settings/settings\.scn|src/victi-portal(/?data/scenes)?}
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
         m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$known" | head -3)
@@ -50,11 +53,31 @@ for p in "${pkgs[@]}"; do
 done | head -2
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
-for s in wm bar lib notifications launcher lock greeter; do
-    [ -d "$root/usr/share/victi/scenes/$s" ] && echo "  scenes/$s: $(find "$root/usr/share/victi/scenes/$s" -type f | wc -l) files" || bad "no scenes/$s"
+# Which package each scene directory must be in.
+owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
+for s in wm bar lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings; do
+    if [ -d "$root/usr/share/victi/scenes/$s" ]; then
+        want=$(owner_of "$s"); has=
+        for p in "${pkgs[@]}"; do
+            bsdtar -tf "$p" | grep -q "^usr/share/victi/scenes/$s/" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+        done
+        echo "  scenes/$s: $(find "$root/usr/share/victi/scenes/$s" -type f | wc -l) files, in:$has"
+        [ "$has" = " $want" ] || bad "scenes/$s should be in $want only, is in:$has"
+    else
+        bad "no scenes/$s"
+    fi
+done
+# Every scene directory in the packages is one of those above (a new one gets a line there).
+for d in "$root"/usr/share/victi/scenes/*/; do
+    case " wm bar lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings " in
+        *" $(basename "$d") "*) ;; *) bad "scenes/$(basename "$d"): a scene directory verify.sh does not know" ;;
+    esac
 done
 [ -f "$root/usr/share/victi/scenes/lock/lock.scn" ] || bad "lock.scn"
-for f in limen metator scaena victi-shell victi-lock victi-greeter victi-greeter-session victi-config victi-session; do [ -x "$root/usr/bin/$f" ] || bad "usr/bin/$f"; done
+for f in portal/picker.scn portal/access.scn settings/settings.scn settings/icons.scn lib/theme.scn; do
+    [ -f "$root/usr/share/victi/scenes/$f" ] || bad "scenes/$f"
+done
+for f in limen metator scaena victi-shell victi-lock victi-greeter victi-greeter-session victi-config victi-session victi-settings; do [ -x "$root/usr/bin/$f" ] || bad "usr/bin/$f"; done
 [ -x "$root/usr/lib/victi-portal" ] || bad "usr/lib/victi-portal"
 for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.conf usr/share/victi/greeter/greetd-config.toml usr/share/victi/scenes/greeter/backdrop.wgsl; do
     [ -f "$root/$f" ] || bad "$f"
@@ -62,7 +85,44 @@ done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
-echo "== desktop file"
+echo "== versions: every dependency between VictiDE packages on the same version"
+ours=" limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings victide "
+vers=
+for p in "${pkgs[@]}"; do
+    info=$(bsdtar -xOf "$p" .PKGINFO)
+    n=$(echo "$info" | sed -n 's/^pkgname = //p'); v=$(echo "$info" | sed -n 's/^pkgver = //p')
+    vers="$vers ${v%-*}"
+    deps=$(echo "$info" | sed -n 's/^depend = //p' | while read -r d; do case "$ours" in *" ${d%%[<>=]*} "*) echo "$d" ;; esac; done | tr '\n' ' ')
+    echo "  $n $v: $deps"
+    for d in $deps; do
+        case "$d" in *=*) [ "${d#*=}" = "${v%-*}" ] || bad "$n: $d is not its own version ${v%-*}" ;; *) bad "$n: $d without a version" ;; esac
+    done
+done
+[ "$(echo $vers | tr ' ' '\n' | sort -u | wc -l)" = 1 ] && echo "  all packages:$(echo $vers | tr ' ' '\n' | sort -u)" || bad "packages of different versions:$vers"
+
+echo "== revisions (usr/share/doc/PKG/REVISION)"
+for p in "${pkgs[@]}"; do
+    n=$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')
+    [ "$n" = victide ] && { echo "  victide: REVISIONS $(bsdtar -xOf "$p" usr/share/doc/victide/REVISIONS 2>/dev/null | tr '\n' ' ')"; continue; }
+    r=$(bsdtar -xOf "$p" "usr/share/doc/$n/REVISION" 2>/dev/null | head -1)
+    [ -n "$r" ] && echo "  $n: $r" || bad "$n: no usr/share/doc/$n/REVISION"
+done
+
+echo "== desktop files"
+a=$root/usr/share/applications/victi-settings.desktop
+if [ -f "$a" ]; then
+    if command -v desktop-file-validate >/dev/null; then
+        # OnlyShowIn=victi is what the session's DesktopNames (XDG_CURRENT_DESKTOP) says; the
+        # specification wants unregistered names as X-...: reported to victi-settings, listed here.
+        v=$(desktop-file-validate "$a" 2>&1 | grep -v 'value "victi;" for key "OnlyShowIn"')
+        [ -z "$v" ] && echo "  victi-settings.desktop: valid (but OnlyShowIn=victi, not X-victi: known)" || { echo "$v"; bad "victi-settings.desktop"; }
+    fi
+    e=$(sed -n 's/^Exec=//p' "$a" | head -1); i=$(sed -n 's/^Icon=//p' "$a")
+    [ -x "$root/usr/bin/${e%% *}" ] && echo "  victi-settings.desktop Exec=$e: in usr/bin" || bad "victi-settings.desktop Exec $e"
+    [ -f "$root/usr/share/icons/hicolor/scalable/apps/$i.svg" ] && echo "  Icon=$i: hicolor/scalable/apps/$i.svg" || bad "icon $i"
+else
+    bad "no usr/share/applications/victi-settings.desktop"
+fi
 d=$root/usr/share/wayland-sessions/victi.desktop
 if command -v desktop-file-validate >/dev/null; then
     # DesktopNames is what display managers read from session files (GNOME's own has it);

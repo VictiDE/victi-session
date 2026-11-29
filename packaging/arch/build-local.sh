@@ -39,6 +39,14 @@ git clone -q --bare "$top" "$workdir/mirrors/victi-session.git"
 
 mkdir -p "$workdir/pkg"
 cp "$here"/PKGBUILD "$here"/PKGBUILD-git "$here"/*.install "$workdir/pkg/"
+# victi-settings has no remote and is no submodule yet: a tarball of the commit PKGBUILD pins,
+# from the checkout next to victi-session (VICTIDE_SETTINGS_DIR to say another).
+settings=${VICTIDE_SETTINGS_DIR:-$(dirname "$top")/victi-settings}
+srev=$(sed -n 's/^_rev_victi_settings=//p' "$here/PKGBUILD")
+git -C "$settings" archive --format=tar --prefix=victi-settings/ "$srev" > "$workdir/pkg/victi-settings-$srev.tar"
+ssum=$(sed -n 's/^_sum_victi_settings=//p' "$here/PKGBUILD")
+got=$( { sha256sum "$workdir/pkg/victi-settings-$srev.tar" 2>/dev/null || shasum -a 256 "$workdir/pkg/victi-settings-$srev.tar"; } | cut -d' ' -f1)
+[ "$got" = "$ssum" ] || echo "note: victi-settings-$srev.tar has sum $got, PKGBUILD says $ssum (another git version?): makepkg will refuse it" >&2
 cd "$workdir/pkg"
 export VICTIDE_GIT_BASE=file://$workdir/mirrors
 export VICTIDE_SESSION_REF=commit=$(git -C "$top" rev-parse HEAD)
