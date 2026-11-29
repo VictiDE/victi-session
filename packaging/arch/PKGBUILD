@@ -1,0 +1,333 @@
+# Maintainer: The VictiDE authors
+#
+# VictiDE, the desktop, as Arch packages. One source tree, eight repositories side
+# by side (they depend on each other by relative path), one build, split into
+# packages. See ../README.md; `just package-arch` from the top of victi-session
+# builds the checked-out working set with build-local.sh.
+#
+# Sources, pick one with VICTIDE_FLAVOUR:
+#   release (default)  the eight repositories at the revisions of the working set
+#                      (git commits below; victi-session at tag v$pkgver, or what
+#                      VICTIDE_SESSION_REF says, e.g. "commit=HASH")
+#   git                PKGBUILD-git: the same at the tip of each repository's main
+#   tarball            victide-$pkgver.tar.zst from packaging/make-source-tarball.sh
+# Where the git repositories are: VICTIDE_GIT_BASE (default
+# https://github.com/VictiDE; a directory of bare repositories NAME.git works as
+# file:///DIR).
+#
+# The revisions below are rewritten by `packaging/arch/update-revisions.sh`
+# from the submodules of victi-session (repos/).
+
+_flavour=${VICTIDE_FLAVOUR:-release}
+
+_parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session)
+_rev_limen=3d84abd20ee9b28fd9e90973f58461b6a8517ec5
+_rev_limen_protocols=e073160ccf3173cef356e2bd1799ba587c7b0787
+_rev_metator=51995a84c09282067997993362b066ba44077760
+_rev_scaena=5401f85e0587c6918e4abf416a92dae02297e027
+_rev_victi_shell=0bc30ef4c7f8a671b6028ee8a3a3059fd7ed3b85
+_rev_victi_portal=dc3f8db92f51265eab8946275281b7ef989413f1
+_rev_victi_config=9a3ef9ae80a1a05f95ca8cd09510edb2de8c0c9e
+
+pkgbase=victide
+[[ $_flavour == git ]] && pkgbase=victide-git
+[[ $_flavour == git ]] || pkgver=0.1.0
+pkgrel=1
+_sfx=; [[ $_flavour == git ]] && _sfx=-git
+# Source repositories (the greeter is a crate of victi-shell, a package of its own).
+_repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)
+pkgname=("${_parts[@]/%/$_sfx}" "victide$_sfx")
+arch=(x86_64)
+url=https://github.com/VictiDE/victi-session
+license=(GPL-3.0-only)
+# Build tools and the libraries the parts link against or generate bindings for.
+makedepends=(git cargo just clang pkgconf python
+             wayland libxkbcommon libinput libdrm seatd
+             systemd-libs mesa pipewire pam)
+# Tests that need no GPU, compositor or session bus (the others are the end-to-end
+# scenarios of victi-session, which need all of that). vulkan-swrast: limen's unit
+# tests render with lavapipe.
+checkdepends=(vulkan-swrast vulkan-icd-loader)
+options=(!lto)
+
+_base=${VICTIDE_GIT_BASE:-https://github.com/VictiDE}
+_session_ref=${VICTIDE_SESSION_REF:-tag=v$pkgver}
+case $_flavour in
+    release)
+        source=()
+        for _p in "${_repos[@]}"; do
+            if [[ $_p == victi-session ]]; then
+                _ref=$_session_ref
+            else
+                _v=_rev_${_p//-/_}; _ref=commit=${!_v}
+            fi
+            source+=("$_p::git+$_base/$_p.git#$_ref")
+        done
+        ;;
+    git)
+        source=()
+        for _p in "${_repos[@]}"; do source+=("$_p::git+$_base/$_p.git#branch=main"); done
+        ;;
+    tarball)
+        source=("victide-$pkgver.tar.zst::${VICTIDE_TARBALL_URL:-$url/releases/download/v$pkgver/victide-$pkgver.tar.zst}")
+        ;;
+    *) echo "VICTIDE_FLAVOUR: release, git or tarball" >&2; exit 1 ;;
+esac
+# Git revisions are their own integrity check; a tarball gets its sum when it is released.
+sha256sums=()
+for _p in "${source[@]}"; do sha256sums+=(SKIP); done
+unset _p _v _ref
+
+if [[ $_flavour == git ]]; then
+    pkgver() {
+        # 0.1.0.rN.gHASH: N counts the commits of all eight repositories, HASH is victi-session's.
+        local n=0 p
+        for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
+        printf '0.1.0.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
+    }
+fi
+
+# Cargo directories of the programs, relative to the root of the side-by-side tree.
+_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher)
+
+# Where the eight trees are, side by side (srcdir is only known once makepkg runs).
+_root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$pkgver" || echo "$srcdir"; }
+
+_rust_env() {
+    # One target directory for all parts: build/justfile's `install` finds the binaries there.
+    export CARGO_TARGET_DIR=$srcdir/target
+    # No host paths in the binaries (panic locations, build.rs): the sources are /build,
+    # the registry /cargo. Added to what makepkg.conf sets.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    # The same for C and C++ built by crates (the Luau interpreter's __FILE__).
+    export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$srcdir=/build -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$srcdir=/build -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    # The lock files say what is built; nothing is fetched after prepare().
+    export VICTI_CARGO_FLAGS=--frozen
+}
+
+prepare() {
+    _root=$(_root)
+    cd "$_root"
+    # Cargo.lock of a part is what it builds with; where the part's own lock is missing (victi-config
+    # is a program without one) or stale for the path dependencies of the working set, the lock in
+    # packaging/arch/locks/ (update-locks.sh) replaces it. Everything is then fetched with --locked.
+    local c n locks=$_root/victi-session/packaging/arch/locks
+    for c in "${_crates[@]}" limen-protocols; do
+        n=${c//\//-}
+        [[ $_flavour != git && -f $locks/$n.lock ]] && cp "$locks/$n.lock" "$c/Cargo.lock"
+        if ! (cd "$c" && cargo fetch --locked --target "$CARCH-unknown-linux-gnu"); then
+            # Only the git flavour (tips of main) may build with a lock that needs updating.
+            [[ $_flavour == git ]] || { echo "$c: Cargo.lock does not hold; run packaging/arch/update-locks.sh" >&2; return 1; }
+            echo "==> WARNING: $c: Cargo.lock needs updating, building with the newest crates it lacks" >&2
+            (cd "$c" && cargo fetch --target "$CARCH-unknown-linux-gnu")
+        fi
+    done
+}
+
+build() {
+    _root=$(_root)
+    _rust_env
+    cd "$_root/victi-session"
+    just layout=side build
+    # The staging tree: what `just install /usr` puts where, the packages below take their files from it.
+    rm -rf "$srcdir/stage"
+    DESTDIR=$srcdir/stage just layout=side install /usr
+    # The manifest lists staging paths (it is for `just uninstall`); pacman keeps the file list.
+    rm "$srcdir/stage/usr/share/victi/install-manifest"
+    # Third-party notices, per program: every crate it links, with its licence text.
+    local c n
+    mkdir -p "$srcdir/notices"
+    for c in "${_crates[@]}"; do
+        n=${c//\//-}
+        python3 "$_root/victi-session/packaging/third-party-notices.py" --crate "$_root/$c" \
+            > "$srcdir/notices/$n.txt"
+    done
+}
+
+check() {
+    _root=$(_root)
+    _rust_env
+    export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
+    # A private runtime directory: tests start sockets.
+    export XDG_RUNTIME_DIR=$srcdir/runtime
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    cd "$_root"
+    local c failed=()
+    local target=$CARGO_TARGET_DIR
+    for c in "${_check_crates[@]}"; do
+        # The launcher's tests put fake programs on PATH, but it prefers the programs next to
+        # itself: in the shared target directory those are the real parts. Its own directory.
+        [[ $c == victi-session/launcher ]] && export CARGO_TARGET_DIR=$srcdir/target-launcher || export CARGO_TARGET_DIR=$target
+        (cd "$c" && cargo test --release --frozen) || failed+=("$c")
+    done
+    # Every scene parses and type-checks (scaena --check, no display needed).
+    SCAENA=$target/release/scaena sh "$_root/victi-shell/tests/check.sh" || failed+=(scenes)
+    (( ${#failed[@]} == 0 )) || { echo "tests failed in: ${failed[*]}" >&2; return 1; }
+}
+# Unit and integration tests of every program that need neither a GPU nor a compositor
+# nor a session bus (limen and scaena render with lavapipe, in process). The end-to-end
+# scenarios of victi-session need all of them: `just scenario`, not here.
+_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher)
+
+# Take files out of the staging tree (paths relative to it) into $pkgdir.
+_take() {
+    local f
+    for f in "$@"; do
+        [[ -e $srcdir/stage/$f ]] || { echo "missing in staging: $f" >&2; return 1; }
+        install -d "$pkgdir/$(dirname "$f")"
+        cp -a "$srcdir/stage/$f" "$pkgdir/$f"
+    done
+}
+# The licence file and the third-party notices of a part, README and docs.
+_legal() { # _legal PKG REPO LICENSE-FILE [NOTICE...]
+    local pkg=$1 repo=$2 lic=$3 n
+    shift 3
+    install -Dm644 "$_root/$repo/$lic" "$pkgdir/usr/share/licenses/$pkg/LICENSE"
+    for n in "$@"; do install -Dm644 "$srcdir/notices/$n.txt" "$pkgdir/usr/share/licenses/$pkg/THIRD-PARTY-$n.txt"; done
+}
+_docs() { # _docs PKG REPO
+    install -Dm644 "$_root/$2/README.md" "$pkgdir/usr/share/doc/$1/README.md"
+    if [[ -d $_root/$2/docs ]]; then
+        find "$_root/$2/docs" -type f \( -name '*.md' -o -name '*.txt' \) -printf '%P\n' |
+            while read -r f; do install -Dm644 "$_root/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"; done
+    fi
+}
+
+package_limen() {
+    _root=$(_root)
+    pkgdesc='VictiDE compositor: Wayland, wgpu renderer, glass materials'
+    # libgbm (mesa), libseat (seatd), libudev, libinput, libwayland-client, libxkbcommon are linked;
+    # Vulkan is loaded at run time.
+    depends=(glibc gcc-libs mesa seatd systemd-libs libinput wayland libxkbcommon
+             vulkan-icd-loader vulkan-driver)
+    optdepends=('xwayland-satellite: X11 programs (limen --xwayland)')
+    _take usr/bin/limen
+    _legal limen limen LICENSE limen
+    _docs limen limen
+}
+
+package_limen-protocols() {
+    _root=$(_root)
+    pkgdesc='The limen_* Wayland protocols of VictiDE (XML)'
+    license=(MIT)
+    arch=(any)
+    depends=()
+    install -d "$pkgdir/usr/share/limen/protocols"
+    install -m644 "$_root"/limen-protocols/xml/*.xml "$pkgdir/usr/share/limen/protocols/"
+    _legal limen-protocols limen-protocols LICENSE
+    _docs limen-protocols limen-protocols
+}
+
+package_metator() {
+    _root=$(_root)
+    pkgdesc='VictiDE window manager: scrolling columns, workspaces, frames'
+    # Its frames, switcher and overview are scenes of victi-shell (share/victi/scenes/wm).
+    depends=(glibc gcc-libs pam vulkan-icd-loader limen victi-shell victi-config)
+    _take usr/bin/metator
+    _legal metator metator LICENSE metator
+    _docs metator metator
+}
+
+package_scaena() {
+    _root=$(_root)
+    pkgdesc='Scene runtime of VictiDE (fork of pleamar): shell surfaces from scenes'
+    license=(BSD-3-Clause)
+    depends=(glibc gcc-libs pam libxkbcommon wayland vulkan-icd-loader vulkan-driver fontconfig
+             libglvnd polkit)
+    optdepends=('wireplumber: volume in the bar (wpctl)'
+                'libpulse: volume in the bar (pactl)'
+                'brightnessctl: brightness'
+                'xdg-utils: links opened from terminals (xdg-open)')
+    _take usr/bin/scaena
+    _legal scaena scaena LICENSE scaena
+    install -Dm644 "$_root/scaena/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/scaena/THIRD-PARTY.md"
+    _docs scaena scaena
+}
+
+package_victi-shell() {
+    _root=$(_root)
+    pkgdesc='VictiDE shell: supervisor, bar, notifications, launcher, window-manager scenes, screen lock'
+    depends=(glibc gcc-libs pam libxkbcommon util-linux scaena victi-config systemd inter-font
+             limen metator)
+    optdepends=('networkmanager: network module of the bar'
+                'wireplumber: volume module of the bar'
+                'brightnessctl: brightness'
+                'foot: the default terminal')
+    backup=(etc/pam.d/victi-lock)
+    # The scene directories but the greeter's, which is victi-greeter's.
+    local d
+    for d in "$srcdir"/stage/usr/share/victi/scenes/*/; do
+        d=$(basename "$d")
+        [[ $d == greeter ]] || _take "usr/share/victi/scenes/$d"
+    done
+    _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock
+    _legal victi-shell victi-shell LICENSE victi-shell-supervisor victi-shell-lock
+    _docs victi-shell victi-shell
+}
+
+package_victi-greeter() {
+    _root=$(_root)
+    pkgdesc='VictiDE login screen: a greetd greeter on limen (needs manual setup, see the install message)'
+    depends=(glibc gcc-libs libxkbcommon greetd limen scaena victi-shell victi-config systemd)
+    install=victi-greeter.install
+    _take usr/bin/victi-greeter usr/bin/victi-greeter-session usr/share/victi/scenes/greeter \
+          usr/share/victi/greeter usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.conf
+    _legal victi-greeter victi-shell LICENSE victi-shell-greeter
+    install -Dm644 "$_root/victi-shell/greeter/README.md" "$pkgdir/usr/share/doc/victi-greeter/README.md"
+}
+
+package_victi-portal() {
+    _root=$(_root)
+    pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
+    depends=(glibc gcc-libs pipewire mesa dbus xdg-desktop-portal limen victi-config
+             xdg-desktop-portal-gtk)
+    optdepends=('wireplumber: PipeWire session manager (screen sharing)')
+    _take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
+          usr/lib/systemd/user/victi-portal.service
+    _legal victi-portal victi-portal LICENSE victi-portal
+    _docs victi-portal victi-portal
+}
+
+package_victi-config() {
+    _root=$(_root)
+    pkgdesc='VictiDE settings: default victi.toml, limen.toml, metator.toml, shell.toml, and a checker'
+    depends=(glibc gcc-libs)
+    _take usr/bin/victi-config usr/share/victi/defaults
+    _legal victi-config victi-config LICENSE victi-config
+    _docs victi-config victi-config
+}
+
+package_victi-session() {
+    _root=$(_root)
+    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal'
+    depends=(glibc limen metator victi-shell victi-portal victi-config scaena systemd dbus)
+    _take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
+          usr/lib/systemd/user/victi-session.target
+    _legal victi-session victi-session LICENSE victi-session-launcher
+    _docs victi-session victi-session
+}
+
+package_victide() {
+    _root=$(_root)
+    pkgdesc='Wayland desktop environment: compositor, window manager, shell and session (meta package)'
+    arch=(any)
+    license=(GPL-3.0-only)
+    depends=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session
+             xwayland-satellite foot inter-font
+             pipewire wireplumber pipewire-pulse
+             xdg-desktop-portal xdg-desktop-portal-gtk polkit dbus
+             vulkan-icd-loader vulkan-driver seatd xdg-utils)
+    optdepends=('victi-greeter: login screen (greetd; set up by hand)'
+                'networkmanager: network module of the bar'
+                'brightnessctl: brightness'
+                'power-profiles-daemon: power profile'
+                'upower: battery module of the bar')
+}
+
+# git flavour: the same packages under their -git names.
+if [[ $_flavour == git ]]; then
+    for _p in "${_parts[@]}" victide; do
+        eval "package_${_p}-git() { package_${_p}; provides=(${_p}); conflicts=(${_p}); }"
+    done
+fi

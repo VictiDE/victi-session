@@ -27,10 +27,11 @@ victi-session/
     remote             copies repositories to a Linux build host and runs a command there
     setup.sh           clones every repository side by side
     try.sh             the whole session as a window of the desktop one is in
+  packaging/           PKGBUILD and scripts (Arch), notes for Fedora/Debian/Nix, source tarball, release.md
   justfile             imports build/justfile, so `just` works at the top
   build/
     justfile           build, test, clippy, fmt-check, check, scenario, try, stage-try,
-                       install, uninstall, run-headless
+                       install, uninstall, package-arch, run-headless
   tests/
     scenarios/         end-to-end runs of the real parts (a test crate; `just scenario`)
   docs/
@@ -97,7 +98,7 @@ Every lock is the daemon's. A key binding (Super+L in victi-config's defaults) r
 
 The lock's settings are victi-lock's own: it reads `[lock]` of `shell.toml` in the configuration directory (`idle_after`, `pam_service`, `lock_before_sleep`). The launcher passes only `--config-dir`, and its options as overrides: `--lock-idle-after SECONDS` (or `VICTI_LOCK_IDLE_AFTER`) as the daemon's `--idle-after`, `--lock-arg ...` as they are (for example `--lock-arg --pam-service --lock-arg login`, or `--lock-arg --no-lock-before-sleep`). The daemon is started even with `idle_after = 0`: it still locks on request and before the system sleeps.
 
-PAM: victi-lock checks passwords through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`). Where that file is missing, victi-lock says so and uses the standard `login` service instead.
+PAM: victi-lock checks passwords through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`; the Arch package `victi-shell` lists it in `backup=`). Where that file is missing, victi-lock says so and uses the standard `login` service instead.
 
 Lock before sleep is the daemon's (a delay inhibitor of logind on the system bus). `dev/try.sh` and the scenarios turn it off (`--no-lock-before-sleep`): a trial or a test must not hold the machine's sleep back.
 
