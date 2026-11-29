@@ -119,6 +119,8 @@ pub struct Ctx {
     pub notes_written: u64,
     /// In a loop of one class (bursts at full size).
     pub looping: bool,
+    /// `--stall-dump SECONDS`.
+    pub stall_limit: Option<f64>,
     /// Parts the soak killed on purpose, by the launcher's name for them;
     /// any other restart is the part's own doing.
     pub kills: std::collections::BTreeMap<String, usize>,
@@ -200,6 +202,7 @@ impl Ctx {
             lock_password_typos: 0,
             notes_written: 0,
             looping: false,
+            stall_limit: None,
             kills: Default::default(),
             unexpected_seen: Default::default(),
         };
@@ -369,10 +372,27 @@ impl Ctx {
         ready: impl Fn(&Value) -> bool,
     ) -> R<(Value, f64)> {
         let start = Instant::now();
+        let mut in_update_since: Option<Instant> = None;
         loop {
             let st = self.state()?;
             if ready(&st) {
                 return Ok((st, start.elapsed().as_secs_f64() * 1000.0));
+            }
+            // With --stall-dump: the window manager inside one update for too
+            // long is a hang, dumped while it is still stuck (limen gives up
+            // on it after 10 s and it is gone).
+            if let Some(limit) = self.stall_limit {
+                if st["wm"]["in_update"] == true {
+                    let since = *in_update_since.get_or_insert_with(Instant::now);
+                    if since.elapsed().as_secs_f64() > limit {
+                        return Err(Fail::Hang(format!(
+                            "the window manager has been inside one update for {limit:.0} s (waiting for {what}; limen held {})",
+                            st["wm"]["held"]
+                        )));
+                    }
+                } else {
+                    in_update_since = None;
+                }
             }
             if start.elapsed() > limit {
                 let path = self

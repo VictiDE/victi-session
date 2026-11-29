@@ -35,6 +35,7 @@ pub struct Config {
     /// Seconds between full samples.
     pub sample_every: f64,
     pub warmup_minutes: f64,
+    pub stall_dump: Option<f64>,
 }
 
 struct Writer {
@@ -105,6 +106,7 @@ pub fn run(cfg: Config) -> i32 {
         }
     };
     ctx.looping = cfg.only.is_some();
+    ctx.stall_limit = cfg.stall_dump;
     ctx.note("caps", ctx.caps_json());
     let mut w = Writer {
         steps: open(cfg.out.join("steps.jsonl")),

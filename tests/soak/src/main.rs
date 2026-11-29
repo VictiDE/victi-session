@@ -5,6 +5,7 @@
 //! ```text
 //! victi-soak run [--minutes M] [--seed S] [--gpu] [--out DIR] [--steps N]
 //!                [--outputs SPECS] [--sample-every SECONDS] [--warmup MINUTES] [--no-gdb]
+//!                [--stall-dump SECONDS]
 //! victi-soak loop CLASS COUNT [--seed S] [--gpu] [--out DIR] [--minutes M] ...
 //! victi-soak report DIR [--warmup MINUTES]
 //! victi-soak classes
@@ -110,6 +111,7 @@ fn main() {
                 gdb: !rest.iter().any(|a| a == "--no-gdb"),
                 sample_every: flag(rest, "--sample-every")
                     .map_or(10.0, |v| v.parse().unwrap_or(10.0)),
+                stall_dump: flag(rest, "--stall-dump").and_then(|v| v.parse().ok()),
                 warmup_minutes: flag(rest, "--warmup").map_or(10.0, |v| v.parse().unwrap_or(10.0)),
             };
             std::process::exit(driver::run(cfg));
