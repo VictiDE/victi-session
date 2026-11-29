@@ -63,10 +63,12 @@ trap cleanup EXIT
 env -i PATH="$root/usr/bin:/usr/bin:/bin" HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$rt/run" XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_HOME="$rt/home/.local/share" \
     XDG_DATA_DIRS="$root/usr/share:/usr/share" XDG_PICTURES_DIR="$rt/pictures" \
+    ${SMOKE_TEST_LOCK:+VICTI_LOCK_TEST_PASSWORD=victi} \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
     VK_ICD_FILENAMES="$icd" \
     "$root/usr/bin/victi-session" --backend headless --size 1280x720 --socket smoke \
         --no-env-import --no-xwayland --lock-arg --no-lock-before-sleep --on-locked-exit return \
+        ${SMOKE_TEST_LOCK:+--lock "$SMOKE_TEST_LOCK"} \
         --limen-arg --debug-socket --limen-arg dbg \
     > "$rt/session.log" 2>&1 < /dev/null &
 pid=$!
@@ -426,6 +428,39 @@ if "${limen_env[@]}" "$root/usr/bin/victi-config" check "$root"/usr/share/victi/
     echo "victi-config check of the defaults: ok ($(tr '\n' ' ' < "$out/config-check.log"))"
 else
     fail "victi-config check of the defaults: $(cat "$out/config-check.log")"
+fi
+# 7b. With SMOKE_TEST_LOCK (victi-lock built with test-auth, which takes the password "victi" instead
+# of PAM): lock and unlock twice, a second output plugged in between; every output must be covered
+# each time, and the lock daemon's memory is reported (it lets go of the card between locks).
+if [ -n "${SMOKE_TEST_LOCK:-}" ]; then
+    echo "--- lock twice (test lock: $SMOKE_TEST_LOCK)"
+    lpid=$(plain | sed -n 's/.*started victi-lock (pid \([0-9]*\)).*/\1/p' | head -1)
+    rss() { awk '/^VmRSS/ { printf "%.0f MB", $2 / 1024 }' "/proc/$lpid/status" 2>/dev/null; }
+    lockstate() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin); l=s.get("lock") or {}
+print(1 if l.get("locked") else 0, len(l.get("surfaces") or []), len(s.get("outputs") or []))'; }
+    typepw() { for k in 47 23 46 20 23 28; do dbg key $k press > /dev/null; dbg key $k release > /dev/null; sleep 0.05; done; }   # v i c t i Enter
+    echo "victi-lock daemon pid $lpid: RSS at rest $(rss)"
+    for n in 1 2; do
+        if [ $n = 2 ]; then
+            dbg output-add "1024x768+1280+0:name=HEADLESS-2" > /dev/null
+            for _ in $(seq 1 40); do set -- $(lockstate); [ "${3:-0}" = 2 ] && break; sleep 0.25; done
+            echo "a second output plugged in: $(lockstate | awk '{print $3}') outputs"; sleep 2
+        fi
+        "${shell_env[@]}" VICTI_SESSION_SOCKET="$rt/run/victi-session-smoke.sock" timeout 30 "$root/usr/bin/victi-lock" > "$out/lock-$n.log" 2>&1 < /dev/null
+        ok_l=0; for _ in $(seq 1 60); do set -- $(lockstate); [ "$1" = 1 ] && [ "$2" -ge 1 ] && [ "$2" = "$3" ] && { ok_l=1; break; }; sleep 0.25; done
+        set -- $(lockstate)
+        [ $ok_l = 1 ] && echo "lock $n: locked, $2 lock surface(s) for $3 output(s); RSS while locked $(rss)" \
+            || fail "lock $n: locked $1 with $2 lock surface(s) for $3 output(s)"
+        sleep 1; dbg screenshot "$out/lock-$n.png" > /dev/null
+        typepw
+        un=0; for _ in $(seq 1 60); do set -- $(lockstate); [ "$1" = 0 ] && { un=1; break; }; sleep 0.25; done
+        sleep 3
+        [ $un = 1 ] && echo "unlock $n: unlocked with the test password; RSS 3 s after $(rss)" || fail "unlock $n: still locked"
+    done
+    dbg output-remove HEADLESS-2 > /dev/null; sleep 1
+    [ "$(plain | grep -c 'started victi-lock')" = 1 ] && echo "the lock daemon was not started again" || echo "note: the launcher started victi-lock $(plain | grep -c 'started victi-lock') times"
 fi
 # 8. the lock: a plain victi-lock (what Super+L runs) asks the lock daemon the launcher started
 echo "--- lock"

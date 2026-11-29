@@ -35,13 +35,12 @@ echo "  $(find "$root" -type f | wc -l) files"
 
 echo "== host paths in files"
 leak=0
-# Known leaks, reported to their parts (CARGO_MANIFEST_DIR as the last candidate for the scenes:
-# victi-shell lock/src/main.rs and greeter/src/main.rs; victi-settings keeps it to debug builds since
-# ff5fc18, victi-portal since 0636230): listed, not failed. KNOWN_LEAKS is an extended regex.
-known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn}
+# No known leaks since 0.2.3 (the parts keep CARGO_MANIFEST_DIR to debug builds): any host path in an
+# installed file fails. KNOWN_LEAKS (an extended regex) can still name one to list instead of failing.
+known=${KNOWN_LEAKS:-}
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
-        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$known" | head -3)
+        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
     else
         m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | head -3)
     fi

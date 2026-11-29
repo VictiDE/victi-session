@@ -2,6 +2,39 @@
 
 What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
 
+## 0.2.3 (2026-11-30)
+
+Revisions: limen 32da904, metator 4dcf12d, scaena 6407c2e, victi-shell 6a3b652; unchanged from 0.2.2: limen-protocols 12a442d, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.3.md](UPGRADE-0.2.3.md) (from 0.1.0 or from 0.2.2). As before, install every package together and restart the session.
+
+A fix release for two bugs of 0.2.2, and a lighter lock screen.
+
+### victi-shell
+
+- **The lock screen lets go of the graphics card between locks** (on a GPU about 172 MB less while unlocked); it asks for the lock before its scene starts, so the screen is black for about 0.3 s before the lock picture appears.
+- The lock and the login screen take the keyboard's state and focus from scaena; neither contains the build path any more.
+- Fewer wake-ups: scenes run no timer while nothing they keep up to date shows; the supervisor asks each host once for all its scenes.
+
+### limen
+
+- **Animations run their whole length again.** In 0.2.2 (release builds, so the packages, also on real hardware) frames that showed nothing new were not paced, so the rule that ends a motion after 30 unchanged frames fired at once: window moves, workspace switches and other motions jumped after their first frame. Unchanged frames are paced now, and unseen motion is counted per output.
+- Nothing of an unplugged output is kept (per-output leaks).
+
+### metator
+
+- **A second right click on a title bar while the window menu is open no longer restarts metator**: the open menu's popup is destroyed at once, before its frame, and the new menu opens.
+- Fewer stalls: a starting scene's surfaces are kept until its thread has let go of them.
+
+### scaena
+
+- Idle wake-ups down to almost none (services look on a timer only while a listening scene shows something; a surface the compositor does not show is not painted; network scan events are no change).
+- Popups: a popup that would open without a grab takes one or closes (a second menu closes the first); embedded scenes can let go of the card, fonts and glyphs between showings (`release_idle`).
+
+### Known issues
+
+- Upgrading from 0.1.0: everything of the 0.2.0 notes applies (all packages together, restart, regenerate a metator.toml that copies the old defaults).
+- No program contains the build directory any more; `verify.sh` fails on any host path.
+- Every program's own `Cargo.lock` holds; `packaging/arch/locks/` keeps only victi-config's and limen-protocols's, which have none.
+
 ## 0.2.2 (2026-11-30)
 
 Revisions: limen b66cd8f, limen-protocols 12a442d, metator 6c976e6, scaena d16dc47, victi-shell d06bc83, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7 (both as in 0.2.1), victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 1195d6b). Upgrading: [UPGRADE-0.2.2.md](UPGRADE-0.2.2.md) (from 0.1.0 or from 0.2.1). As before, install every package together and restart the session.
