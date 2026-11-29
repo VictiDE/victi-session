@@ -208,6 +208,10 @@ if [ "$audio" -eq 1 ]; then
     export PIPEWIRE_RUNTIME_DIR="$outer_runtime"
     [ -S "$outer_runtime/pulse/native" ] && export PULSE_SERVER="unix:$outer_runtime/pulse/native"
 fi
+# No system bus either: the trial's session menu (Suspend, Restart, Power
+# off) and its lock must never reach the logind of the desktop it runs in.
+# VICTI_TRY_SYSTEM_BUS=1 keeps the real one.
+[ "${VICTI_TRY_SYSTEM_BUS:-0}" = 1 ] || export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$run/no-system-bus"
 # The nested limen is a client of the desktop's display.
 export WAYLAND_DISPLAY="$host"
 socket=wayland-victi
