@@ -276,6 +276,7 @@ pub fn run(cfg: Config) -> i32 {
         std::thread::sleep(Duration::from_secs(5));
     }
     sampler.full(&mut ctx, &mut w);
+    write_fd_kinds(&ctx);
     let ending = ending.unwrap_or_default();
     eprintln!("victi-soak: ending: {ending}");
     let problems = ctx.stop();
@@ -475,6 +476,43 @@ impl Sampler {
         });
         let _ = writeln!(w.samples, "{line}");
     }
+}
+
+/// What the parts have open at the end, by kind (`memfd:NAME`, `/dmabuf:`,
+/// sockets, devices), for telling a leak of fds apart: `fds-at-end.txt`.
+fn write_fd_kinds(ctx: &Ctx) {
+    let mut text = String::new();
+    for p in monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
+        if !p.core {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(format!("/proc/{}/fd", p.pid)) else {
+            continue;
+        };
+        let mut kinds: BTreeMap<String, u64> = BTreeMap::new();
+        for e in entries.flatten() {
+            let target = fs::read_link(e.path())
+                .map(|t| t.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let kind: String = target
+                .chars()
+                .map(|c| if c.is_ascii_digit() { 'N' } else { c })
+                .collect();
+            let kind = if kind.starts_with(&ctx.runtime.display().to_string()) {
+                "<runtime dir>".to_string()
+            } else {
+                kind
+            };
+            *kinds.entry(kind).or_default() += 1;
+        }
+        let mut v: Vec<(String, u64)> = kinds.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        text.push_str(&format!("== {} {}\n", p.role, p.pid));
+        for (k, n) in v {
+            text.push_str(&format!("{n:>6} {k}\n"));
+        }
+    }
+    let _ = fs::write(ctx.out.join("fds-at-end.txt"), text);
 }
 
 fn dir_bytes(dir: &std::path::Path) -> u64 {
