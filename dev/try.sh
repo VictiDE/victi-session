@@ -104,6 +104,9 @@ if [ "$software" -eq 1 ]; then
     export VK_ICD_FILENAMES="$lvp" LIBGL_ALWAYS_SOFTWARE=1
 fi
 
+# The desktop's runtime directory, for --audio.
+outer_runtime=$XDG_RUNTIME_DIR
+
 # One directory for everything of this session.
 top=$(mktemp -d "${TMPDIR:-/tmp}/victi-try.XXXXXX")
 chmod 700 "$top"
@@ -185,7 +188,6 @@ export GSETTINGS_BACKEND=memory GIO_USE_VFS=local GVFS_DISABLE_FUSE=1 NO_AT_BRID
 export PLEAMAR_NO_PORTAL=1
 unset DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
 unset PIPEWIRE_RUNTIME_DIR PIPEWIRE_REMOTE PULSE_SERVER
-outer_runtime=$(dirname "$host")
 if [ "$audio" -eq 1 ]; then
     export PIPEWIRE_RUNTIME_DIR="$outer_runtime"
     [ -S "$outer_runtime/pulse/native" ] && export PULSE_SERVER="unix:$outer_runtime/pulse/native"
