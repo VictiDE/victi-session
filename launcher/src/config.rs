@@ -44,10 +44,13 @@ Session:
                                  else with --dev the victi-shell checkout) [VICTI_SCENES]
   --config-dir DIR               passed to limen, metator, the shell and the lock
                                                                        [VICTI_CONFIG_DIR]
-  --lock-idle-after SECONDS      idle time before the lock engages (default 300)
-                                                               [VICTI_LOCK_IDLE_AFTER]
+  --lock-idle-after SECONDS      idle time before the lock engages (default: [lock]
+                                 idle_after of shell.toml, else 300; there 0 means the
+                                 lock daemon is not started)   [VICTI_LOCK_IDLE_AFTER]
   --lock-arg ARG                 one more argument for victi-lock (repeatable), for
                                  example --lock-arg --pam-service --lock-arg login
+                                 (default: --pam-service from [lock] pam_service of
+                                 shell.toml, when the file sets it)
   --only a,b,c                   start only these parts: limen, metator, shell, lock,
                                  portal
   --no-xwayland                  do not ask limen to serve X11 programs (by default limen
@@ -200,7 +203,9 @@ pub struct Config {
     pub limen_args: Vec<String>,
     pub scenes: Option<PathBuf>,
     pub config_dir: Option<PathBuf>,
-    pub lock_idle_after: u64,
+    /// `--lock-idle-after`/`VICTI_LOCK_IDLE_AFTER`; else `[lock] idle_after` of
+    /// shell.toml, else 300.
+    pub lock_idle_after: Option<u64>,
     /// Extra arguments for victi-lock, after the ones the launcher sets.
     pub lock_args: Vec<String>,
     pub only: Option<Vec<PartId>>,
@@ -258,7 +263,7 @@ impl Config {
             limen_args: Vec::new(),
             scenes: e("VICTI_SCENES").map(PathBuf::from),
             config_dir: e("VICTI_CONFIG_DIR").map(PathBuf::from),
-            lock_idle_after: 300,
+            lock_idle_after: None,
             lock_args: Vec::new(),
             only: None,
             env_import: true,
@@ -271,7 +276,7 @@ impl Config {
         };
         let mut backend = e("VICTI_BACKEND");
         if let Some(v) = e("VICTI_LOCK_IDLE_AFTER") {
-            c.lock_idle_after = seconds(&v)?;
+            c.lock_idle_after = Some(seconds(&v)?);
         }
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
@@ -294,7 +299,9 @@ impl Config {
                 "--lock-arg" => c.lock_args.push(value("--lock-arg")?),
                 "--scenes" => c.scenes = Some(value("--scenes")?.into()),
                 "--config-dir" => c.config_dir = Some(value("--config-dir")?.into()),
-                "--lock-idle-after" => c.lock_idle_after = seconds(&value("--lock-idle-after")?)?,
+                "--lock-idle-after" => {
+                    c.lock_idle_after = Some(seconds(&value("--lock-idle-after")?)?)
+                }
                 "--only" => {
                     let list = value("--only")?;
                     let mut ids = Vec::new();
@@ -385,7 +392,7 @@ mod tests {
         assert_eq!(c.backend, "drm");
         assert_eq!(c.program(PartId::Limen), None);
         assert_eq!(c.wm_socket_name(), "wayland-victi-wm");
-        assert_eq!(c.lock_idle_after, 300);
+        assert_eq!(c.lock_idle_after, None);
         assert!(c.env_import && c.xwayland && !c.dev);
         assert!(!parse(&["--no-xwayland"], &[]).unwrap().xwayland);
         assert!(c.selected(PartId::Portal));
@@ -405,7 +412,7 @@ mod tests {
             &[("VICTI_LOCK_IDLE_AFTER", "120"), ("VICTI_LOCK", "/l")],
         )
         .unwrap();
-        assert_eq!(c.lock_idle_after, 60);
+        assert_eq!(c.lock_idle_after, Some(60));
         assert_eq!(c.program(PartId::Lock), Some("/l"));
     }
 

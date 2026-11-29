@@ -37,6 +37,13 @@ pub fn signal_group(pid: u32, sig: libc::c_int) {
     }
 }
 
+/// True if `path` is a Unix socket (without connecting to it).
+pub fn is_socket(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    path.symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_socket())
+}
+
 /// True if something accepts connections on the socket at `path`.
 pub fn socket_accepts(path: &Path) -> bool {
     UnixStream::connect(path).is_ok()

@@ -4,6 +4,7 @@
 mod config;
 mod find;
 mod session;
+mod settings;
 mod sys;
 
 use std::process::ExitCode;

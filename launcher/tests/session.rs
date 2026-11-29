@@ -303,7 +303,7 @@ impl Drop for Harness {
 
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} CD=${{METATOR_CLIENT_DISPLAY-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
 while :; do sleep 0.05; done"#
@@ -386,18 +386,12 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     );
     let metator = line("start metator");
     assert!(metator.contains("ARGS=--config-dir /cfg"), "{metator}");
-    // The privileged socket comes as a connection; WAYLAND_DISPLAY is the
-    // ordinary one, for the programs metator starts.
-    assert!(metator.contains(&format!("WD={SOCK} ")), "{metator}");
+    // The privileged socket, and the ordinary one for the programs metator
+    // starts.
+    assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
     assert!(metator.contains(&format!("LWD={WM_SOCK}")), "{metator}");
-    let ws = metator
-        .split(" WS=")
-        .nth(1)
-        .and_then(|w| w.split(' ').next());
-    assert!(
-        ws.is_some_and(|w| w.parse::<u32>().is_ok()),
-        "WAYLAND_SOCKET: {metator}"
-    );
+    assert!(metator.contains(&format!("CD={SOCK} ")), "{metator}");
+    assert!(metator.contains("WS=unset"), "{metator}");
     assert!(metator.contains(&metator_sock), "{metator}");
     assert!(metator.contains("DISPLAY=unset"), "{metator}");
     let shell = line("start victi-shell");
@@ -416,7 +410,7 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
         "{lock}"
     );
     let portal = line("start victi-portal");
-    assert!(shell.contains("WS=unset"), "{shell}");
+    assert!(shell.contains("WS=unset CD=unset"), "{shell}");
     for l in [&lock, &portal] {
         assert!(l.contains("WS=unset"), "{l}");
         assert!(l.contains(&format!("WD={SOCK} ")), "{l}");
@@ -874,8 +868,8 @@ fn a_nested_limen_is_a_client_of_the_launchers_display() {
     assert!(limen.contains("ARGS=--backend nested "), "{limen}");
     assert!(limen.contains("WD=host-0 "), "{limen}");
     let metator = &h.lines_with("start metator")[0];
-    assert!(metator.contains(&format!("WD={SOCK} ")), "{metator}");
-    assert!(!metator.contains("WS=unset"), "{metator}");
+    assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
+    assert!(metator.contains(&format!("CD={SOCK} ")), "{metator}");
     h.terminate();
 
     // Outside one, drm; limen gets no WAYLAND_DISPLAY at all.
@@ -1184,4 +1178,58 @@ fn programs_next_to_the_launcher_come_first_and_the_parts_path_leads_to_them() {
         !h.dir.join(format!("run/victi-session-{SOCK}")).exists(),
         "the links are removed with the session"
     );
+}
+
+#[test]
+fn the_lock_follows_the_lock_table_of_shell_toml_under_the_options() {
+    let cfg = |text: &str| {
+        let h = Harness::new();
+        let dir = h.dir.join("cfg");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("shell.toml"), text).unwrap();
+        h.services(&["limen", "victi-lock"]);
+        (h, dir.display().to_string())
+    };
+    let table = "version = 1\n[lock]\nidle_after = 42\npam_service = \"login\"\n";
+    // From the file.
+    let (mut h, dir) = cfg(table);
+    h.serve_sockets();
+    h.start(&["--only", "limen,lock", "--config-dir", &dir]);
+    h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
+    let l = &h.lines_with("start victi-lock")[0];
+    assert!(l.contains("ARGS=--daemon --idle-after 42 "), "{l}");
+    assert!(l.contains(" --pam-service login "), "{l}");
+    h.terminate();
+    // The options win.
+    let (mut h, dir) = cfg(table);
+    h.serve_sockets();
+    h.start(&[
+        "--only",
+        "limen,lock",
+        "--config-dir",
+        &dir,
+        "--lock-idle-after",
+        "7",
+        "--lock-arg",
+        "--pam-service",
+        "--lock-arg",
+        "other",
+    ]);
+    h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
+    let l = &h.lines_with("start victi-lock")[0];
+    assert!(l.contains("ARGS=--daemon --idle-after 7 "), "{l}");
+    assert!(
+        l.contains(" --pam-service other ") && !l.contains("login"),
+        "{l}"
+    );
+    h.terminate();
+    // 0: no lock on idle, so no daemon.
+    let (mut h, dir) = cfg("version = 1\n[lock]\nidle_after = 0\n");
+    h.serve_sockets();
+    h.start(&["--only", "limen,lock", "--config-dir", &dir]);
+    h.wait_for("the launcher's word", |h| {
+        h.stderr().contains("lock on idle is off")
+    });
+    assert!(h.lines_with("start victi-lock").is_empty());
+    h.terminate();
 }

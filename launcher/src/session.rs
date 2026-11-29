@@ -14,7 +14,7 @@ use std::{
 use crate::{
     config::{Config, LAUNCHER_VARS, PartId},
     find::Finder,
-    sys,
+    settings, sys,
 };
 
 const TICK: Duration = Duration::from_millis(20);
@@ -59,6 +59,13 @@ enum LockMode {
     Daemon,
     /// `victi-lock --lock-now`: takes over a lock whose program died.
     TakeOver,
+}
+
+/// How the lock daemon is started.
+struct LockSettings {
+    /// Seconds; 0: the daemon is not started.
+    idle_after: u64,
+    pam_service: Option<String>,
 }
 
 /// What a part said on its standard output.
@@ -303,6 +310,17 @@ impl Session<'_> {
         self.programs_dir = Some(dir);
     }
 
+    /// The lock's settings: `[lock]` of shell.toml in the configuration
+    /// directory, read at each start of the lock, under the launcher's own
+    /// option for the idle time.
+    fn lock_settings(&self) -> LockSettings {
+        let file = settings::lock(&settings::config_dir(self.cfg.config_dir.as_deref()));
+        LockSettings {
+            idle_after: self.cfg.lock_idle_after.or(file.idle_after).unwrap_or(300),
+            pam_service: file.pam_service,
+        }
+    }
+
     // ---- start-up -------------------------------------------------------
 
     fn start(&mut self) -> Result<(), u8> {
@@ -336,7 +354,7 @@ impl Session<'_> {
                 log!("cannot start limen");
                 return Err(1);
             }
-            self.wait_ready(&[main_socket, wm_socket])?;
+            self.wait_ready(&main_socket, &wm_socket)?;
             self.wait_announced()?;
             self.take_display();
         } else {
@@ -396,6 +414,13 @@ impl Session<'_> {
             self.part(id).state = State::Skipped;
             return false;
         }
+        if id == PartId::Lock && self.lock_settings().idle_after == 0 {
+            log!(
+                "the lock on idle is off ([lock] idle_after = 0); not starting victi-lock --daemon"
+            );
+            self.part(id).state = State::Skipped;
+            return false;
+        }
         if id == PartId::Portal && !self.session_bus() {
             log!("no session bus; not starting victi-portal");
             self.part(id).state = State::Skipped;
@@ -411,7 +436,11 @@ impl Session<'_> {
         }
     }
 
-    fn wait_ready(&mut self, sockets: &[PathBuf]) -> Result<(), u8> {
+    /// Waits until limen serves: its client socket accepts a connection and
+    /// its window-manager socket exists. That one is not connected to:
+    /// limen serves one process at a time there, and a probe would make
+    /// metator wait until limen has seen it go.
+    fn wait_ready(&mut self, main_socket: &Path, wm_socket: &Path) -> Result<(), u8> {
         let deadline = Instant::now() + self.cfg.ready_timeout;
         loop {
             if sys::stop_requested() {
@@ -421,7 +450,7 @@ impl Session<'_> {
                 log!("limen exited before it was ready ({how})");
                 return Err(1);
             }
-            if sockets.iter().all(|p| sys::socket_accepts(p)) {
+            if sys::is_socket(wm_socket) && sys::socket_accepts(main_socket) {
                 log!("limen is ready");
                 return Ok(());
             }
@@ -656,12 +685,11 @@ impl Session<'_> {
                     cmd.arg("--scenes").arg(&self.scenes);
                 }
                 // The window manager is a Wayland client of limen's privileged
-                // socket. It gets that connection as WAYLAND_SOCKET (see
-                // `spawn`) and the ordinary display as WAYLAND_DISPLAY, which
-                // the programs its key bindings start inherit; without the
-                // connection it is given the privileged socket's name.
+                // socket; the programs its key bindings start get the
+                // ordinary one, which it is told rather than left to guess.
                 cmd.env("WAYLAND_DISPLAY", cfg.wm_socket_name())
                     .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name())
+                    .env("METATOR_CLIENT_DISPLAY", &cfg.socket)
                     .env("METATOR_SOCKET", &self.metator_socket);
             }
             PartId::Shell => {
@@ -672,10 +700,11 @@ impl Session<'_> {
                 cmd.env("METATOR_SOCKET", &self.metator_socket);
             }
             PartId::Lock => {
+                let lock = self.lock_settings();
                 match part.lock_mode {
                     LockMode::Daemon => cmd
                         .arg("--daemon")
-                        .args(["--idle-after", &cfg.lock_idle_after.to_string()]),
+                        .args(["--idle-after", &lock.idle_after.to_string()]),
                     LockMode::TakeOver => cmd.arg("--lock-now"),
                 };
                 let scene = self.scenes.join("lock/lock.scn");
@@ -683,6 +712,11 @@ impl Session<'_> {
                     cmd.arg("--scene").arg(scene);
                 }
                 config_dir(&mut cmd);
+                if let Some(service) = &lock.pam_service
+                    && !cfg.lock_args.iter().any(|a| a == "--pam-service")
+                {
+                    cmd.args(["--pam-service", service]);
+                }
                 cmd.args(&cfg.lock_args);
             }
             PartId::Portal => {}
@@ -693,10 +727,6 @@ impl Session<'_> {
     /// Starts the part; false if the program could not be run.
     fn spawn(&mut self, id: PartId) -> bool {
         let mut cmd = self.build(id);
-        // Kept open until the child has it.
-        let _wm_connection = (id == PartId::Metator)
-            .then(|| self.wm_connection(&mut cmd))
-            .flatten();
         let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
         if watched {
@@ -734,29 +764,6 @@ impl Session<'_> {
                 false
             }
         }
-    }
-
-    /// Connects to limen's window-manager socket for metator and hands it
-    /// the connection as `WAYLAND_SOCKET`, with `WAYLAND_DISPLAY` set to the
-    /// ordinary socket. metator spawns the programs of its key bindings with
-    /// its own environment (`foot` for Super+Return); with the privileged
-    /// socket in `WAYLAND_DISPLAY` they would connect there and get every
-    /// privileged global . The descriptor is made
-    /// inheritable only for this one start; the caller drops the stream once
-    /// the child runs. None (and the plain socket name stays) if the socket
-    /// does not answer.
-    fn wm_connection(&self, cmd: &mut Command) -> Option<std::os::unix::net::UnixStream> {
-        use std::os::fd::AsRawFd;
-        let path = self.socket_path(&self.cfg.wm_socket_name());
-        let stream = std::os::unix::net::UnixStream::connect(&path).ok()?;
-        let fd = stream.as_raw_fd();
-        // SAFETY: plain fcntl on a descriptor this function owns.
-        if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } != 0 {
-            return None;
-        }
-        cmd.env("WAYLAND_SOCKET", fd.to_string())
-            .env("WAYLAND_DISPLAY", &self.cfg.socket);
-        Some(stream)
     }
 
     /// If the part has exited, reaps it and describes how.
