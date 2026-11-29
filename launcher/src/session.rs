@@ -1,9 +1,22 @@
 //! Starting the parts in order, keeping them alive, and stopping them.
 //! The rules are in docs/session.md.
+//!
+//! The launcher channel: when limen takes `--launcher-fd`, the launcher
+//! keeps one end of a socket pair and limen gets the other. For every start
+//! of metator and of the lock program the launcher makes a new socket pair,
+//! sends one end to limen over the channel with the program's role (`w`,
+//! `l`) and gives the program the other as `WAYLAND_SOCKET`: only these
+//! connections may be the window manager or lock the session.
 
 use std::{
-    io::{BufRead, BufReader, Write},
-    os::unix::process::CommandExt,
+    io::{BufRead, BufReader, Read, Write},
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::{
+            net::UnixStream,
+            process::{CommandExt, ExitStatusExt},
+        },
+    },
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex, mpsc},
@@ -14,8 +27,22 @@ use std::{
 use crate::{
     config::{Config, LAUNCHER_VARS, PartId},
     find::Finder,
+    request::{self, Requests},
     sys,
 };
+
+/// The role bytes of limen's launcher channel (limen's `protocol::launcher`).
+const ROLE_WM: u8 = b'w';
+const ROLE_LOCK: u8 = b'l';
+
+/// limen's exit status when it stopped while the session was locked.
+const LIMEN_EXIT_WHILE_LOCKED: i32 = 3;
+
+/// The variable that tells the parts where the launcher's request socket is.
+pub const SESSION_SOCKET_VAR: &str = "VICTI_SESSION_SOCKET";
+
+/// How long a client that asked for the lock waits for an answer at most.
+const LOCK_REQUEST_PATIENCE: Duration = Duration::from_secs(60);
 
 const TICK: Duration = Duration::from_millis(20);
 
@@ -64,11 +91,21 @@ enum LockMode {
     TakeOver,
 }
 
-/// What a part said on its standard output.
+/// What the lock programs said, over every start of them: whether the
+/// session is locked as far as the launcher knows. A lock program that dies
+/// holding the lock leaves the session locked (limen keeps it so), so this
+/// outlives the program that said it.
+#[derive(Default, Clone, Copy)]
+struct LockNote {
+    /// `locking` or `locked` came after the last `unlocked`.
+    held: bool,
+    /// `locked` came after the last `unlocked`: the compositor confirmed it.
+    locked: bool,
+}
+
+/// What limen said on its standard output.
 #[derive(Default)]
 struct Heard {
-    /// victi-lock: `locking` or `locked` came after the last `unlocked`.
-    lock_held: bool,
     /// limen: the X display it announced (`DISPLAY=:N`).
     display: Option<String>,
     /// limen: it has said where its sockets are (`LIMEN_WM_DISPLAY=`),
@@ -96,7 +133,10 @@ struct Part {
 /// Why the supervision loop ended.
 enum End {
     Signal,
-    LimenExited(String, bool),
+    LimenExited(String, ExitStatus),
+    /// The launcher channel broke: limen is gone or no longer takes
+    /// trusted clients, so nothing could lock the session again.
+    ChannelLost,
     NothingLeft,
 }
 
@@ -119,6 +159,19 @@ struct Session<'a> {
     /// Variables imported into the user manager, to be unset at the end.
     imported: Vec<String>,
     target_started: bool,
+    /// The launcher's end of limen's launcher channel, when it is used.
+    channel: Option<UnixStream>,
+    /// limen's end, until limen is started with it.
+    limen_end: Option<UnixStream>,
+    /// Set when sending over the channel found it broken.
+    channel_lost: bool,
+    /// The launcher's request socket (`lock`), see `request.rs`.
+    requests: Option<Requests>,
+    /// Clients that asked for the lock, waiting for `locked`.
+    lock_waiters: Vec<(UnixStream, Instant)>,
+    lock_note: Arc<Mutex<LockNote>>,
+    /// How limen ended, when the launcher stopped it.
+    limen_stopped: Option<ExitStatus>,
 }
 
 /// Returns the exit code of the launcher.
@@ -162,34 +215,79 @@ pub fn run(cfg: &Config) -> u8 {
         victi_config: finder.tool("victi-config", "victi-config/target/release/victi-config"),
         imported: Vec::new(),
         target_started: false,
+        channel: None,
+        limen_end: None,
+        channel_lost: false,
+        requests: None,
+        lock_waiters: Vec::new(),
+        lock_note: Arc::new(Mutex::new(LockNote::default())),
+        limen_stopped: None,
         runtime_dir,
     };
     // The parts end the session by signalling this process (victi-shell's
     // "Log out" sends SIGTERM): they are told which one it is, since a part
     // is not always a direct child of the launcher.
     s.set_env(SESSION_PID_VAR, &std::process::id().to_string());
-    let code = match s.start() {
-        Err(code) => code,
-        Ok(()) => match s.supervise() {
-            End::Signal => {
-                log!("stopping the session on request");
-                0
-            }
-            End::LimenExited(how, ok) => {
-                log!("limen exited ({how}); the session ends");
-                u8::from(!ok)
-            }
-            End::NothingLeft => {
-                log!("no part is left running; the session ends");
-                1
-            }
-        },
+    let (code, end) = match s.start() {
+        Err(code) => (code, None),
+        Ok(()) => {
+            let end = s.supervise();
+            let code = match &end {
+                End::Signal => {
+                    log!("stopping the session on request");
+                    0
+                }
+                End::LimenExited(how, status) => {
+                    log!("limen exited ({how}); the session ends");
+                    u8::from(!status.success())
+                }
+                End::ChannelLost => {
+                    log!(
+                        "the launcher channel to limen is broken: no lock program could \
+                         lock the session again; the session ends"
+                    );
+                    1
+                }
+                End::NothingLeft => {
+                    log!("no part is left running; the session ends");
+                    1
+                }
+            };
+            (code, Some(end))
+        }
     };
+    let held = s.note().held;
     s.shutdown();
+    let locked_end = match &end {
+        Some(End::LimenExited(_, status)) => stopped_while_locked(*status, held),
+        // Stopped by the launcher (a signal, the channel lost): limen says
+        // with its status whether it was locked; the launcher's note too.
+        Some(End::Signal | End::ChannelLost) => {
+            held || s
+                .limen_stopped
+                .is_some_and(|st| stopped_while_locked(st, held))
+        }
+        _ => false,
+    };
+    for (waiter, _) in s.lock_waiters.drain(..) {
+        request::answer(&waiter, "error: the session ended");
+    }
+    s.requests = None;
+    if locked_end {
+        s.end_login_session();
+    }
     if let Some(dir) = s.programs_dir.as_ref().and_then(|d| d.parent()) {
         let _ = std::fs::remove_dir_all(dir);
     }
     code
+}
+
+/// Whether limen, ended with `status`, stopped while the session was
+/// locked: it says so itself (exit status 3), or it crashed (a signal, any
+/// failure) while the lock program had said the session was locked. A
+/// clean exit is limen's word that it was not locked.
+fn stopped_while_locked(status: ExitStatus, held: bool) -> bool {
+    status.code() == Some(LIMEN_EXIT_WHILE_LOCKED) || (held && !status.success())
 }
 
 /// The environment of the session, without `WAYLAND_DISPLAY`, which depends on the part.
@@ -228,7 +326,53 @@ fn metator_socket(socket: &str, runtime_dir: Option<&Path>) -> PathBuf {
     dir.join(format!("metator-{name}.sock"))
 }
 
+/// Whether the limen at `program` takes the launcher channel
+/// (`--launcher-fd`): its `--help` names the option. Older limens do not.
+fn limen_takes_channel(program: &Path) -> bool {
+    let spawned = Command::new(program)
+        .arg("--help")
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn();
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => {
+            log!("cannot run {} --help: {e}", program.display());
+            return false;
+        }
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
+            _ => {
+                log!("{} --help did not end within 5 s", program.display());
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+        }
+    }
+    let mut text = String::new();
+    if let Some(mut out) = child.stdout.take() {
+        let _ = out.read_to_string(&mut text);
+    }
+    if let Some(mut err) = child.stderr.take() {
+        let _ = err.read_to_string(&mut text);
+    }
+    text.contains("--launcher-fd")
+}
+
 impl Session<'_> {
+    fn note(&self) -> LockNote {
+        self.lock_note.lock().map(|n| *n).unwrap_or_default()
+    }
+
     fn socket_path(&self, name: &str) -> PathBuf {
         if name.contains('/') {
             PathBuf::from(name)
@@ -315,6 +459,32 @@ impl Session<'_> {
         self.programs_dir = Some(dir);
     }
 
+    /// Listens on `$XDG_RUNTIME_DIR/victi-session-<socket>.sock` for the
+    /// parts' requests (`request.rs`) and tells them where
+    /// (`VICTI_SESSION_SOCKET`).
+    fn listen_requests(&mut self) {
+        let Some(runtime) = &self.runtime_dir else {
+            log!(
+                "no XDG_RUNTIME_DIR: no request socket; a plain victi-lock can only ask the lock daemon"
+            );
+            return;
+        };
+        let name = Path::new(&self.cfg.socket)
+            .file_name()
+            .map_or_else(|| "session".into(), |n| n.to_string_lossy().into_owned());
+        let path = runtime.join(format!("victi-session-{name}.sock"));
+        match Requests::bind(&path) {
+            Ok(r) => {
+                self.set_env(SESSION_SOCKET_VAR, &path.to_string_lossy());
+                self.requests = Some(r);
+            }
+            Err(e) => log!(
+                "cannot listen at {}: {e}; a plain victi-lock can only ask the lock daemon",
+                path.display()
+            ),
+        }
+    }
+
     // ---- start-up -------------------------------------------------------
 
     fn start(&mut self) -> Result<(), u8> {
@@ -325,14 +495,36 @@ impl Session<'_> {
 
         // 1. limen, and wait until it serves.
         if cfg.selected(PartId::Limen) {
-            if self.part(PartId::Limen).program.is_none() {
+            let Some(program) = self.part(PartId::Limen).program.clone() else {
                 log!(
                     "limen is not installed ({}); there is no session without it",
                     cfg.program(PartId::Limen).unwrap_or("not on PATH")
                 );
                 return Err(1);
-            }
-            for path in [&main_socket, &wm_socket] {
+            };
+            let channel = if !cfg.launcher_channel {
+                log!(
+                    "--no-launcher-channel: any program of the user may lock the session \
+                     and become the window manager (limen's -wm socket)"
+                );
+                false
+            } else if limen_takes_channel(&program) {
+                true
+            } else {
+                log!(
+                    "{} does not take --launcher-fd: started without the launcher \
+                     channel; any program of the user may lock the session and become the \
+                     window manager (limen's -wm socket)",
+                    program.display()
+                );
+                false
+            };
+            let sockets: Vec<&PathBuf> = if channel {
+                vec![&main_socket]
+            } else {
+                vec![&main_socket, &wm_socket]
+            };
+            for path in sockets {
                 if sys::socket_accepts(path) {
                     log!(
                         "{} is already served by another process; not starting",
@@ -341,18 +533,46 @@ impl Session<'_> {
                     return Err(1);
                 }
             }
+            if channel {
+                // Both ends close-on-exec: limen's is let through to limen
+                // alone (`spawn`).
+                match UnixStream::pair() {
+                    Ok((ours, limens)) => {
+                        let _ = ours.set_write_timeout(Some(Duration::from_secs(2)));
+                        self.channel = Some(ours);
+                        self.limen_end = Some(limens);
+                    }
+                    Err(e) => {
+                        log!("cannot make the launcher channel: {e}");
+                        return Err(1);
+                    }
+                }
+            }
             self.link_programs();
-            log!("backend {}, socket {}", cfg.backend, cfg.socket);
+            self.listen_requests();
+            log!(
+                "backend {}, socket {}{}",
+                cfg.backend,
+                cfg.socket,
+                if channel {
+                    ", the launcher channel: only the session's metator and lock \
+                     program are trusted"
+                } else {
+                    ""
+                }
+            );
             self.started.push(self.index(PartId::Limen));
             if !self.spawn(PartId::Limen) {
                 log!("cannot start limen");
                 return Err(1);
             }
-            self.wait_ready(&main_socket, &wm_socket)?;
+            let wm = (!channel).then_some(wm_socket.as_path());
+            self.wait_ready(&main_socket, wm)?;
             self.wait_announced()?;
             self.take_display();
         } else {
             self.link_programs();
+            self.listen_requests();
             self.part(PartId::Limen).state = State::Skipped;
         }
 
@@ -423,11 +643,11 @@ impl Session<'_> {
         }
     }
 
-    /// Waits until limen serves: its client socket accepts a connection and
-    /// its window-manager socket exists. That one is not connected to:
-    /// limen serves one process at a time there, and a probe would make
-    /// metator wait until limen has seen it go.
-    fn wait_ready(&mut self, main_socket: &Path, wm_socket: &Path) -> Result<(), u8> {
+    /// Waits until limen serves: its client socket accepts a connection and,
+    /// without the launcher channel, its window-manager socket exists. That
+    /// one is not connected to: limen serves one process at a time there,
+    /// and a probe would make metator wait until limen has seen it go.
+    fn wait_ready(&mut self, main_socket: &Path, wm_socket: Option<&Path>) -> Result<(), u8> {
         let deadline = Instant::now() + self.cfg.ready_timeout;
         loop {
             if sys::stop_requested() {
@@ -437,7 +657,7 @@ impl Session<'_> {
                 log!("limen exited before it was ready ({how})");
                 return Err(1);
             }
-            if sys::is_socket(wm_socket) && sys::socket_accepts(main_socket) {
+            if wm_socket.is_none_or(sys::is_socket) && sys::socket_accepts(main_socket) {
                 log!("limen is ready");
                 return Ok(());
             }
@@ -623,13 +843,18 @@ impl Session<'_> {
 
     // ---- processes ------------------------------------------------------
 
-    fn build(&self, id: PartId) -> Command {
+    /// The command of a part. `fd`: the descriptor the part is handed (limen:
+    /// its end of the launcher channel; metator and the lock: their
+    /// connection to limen).
+    fn build(&self, id: PartId, fd: Option<RawFd>) -> Command {
         let cfg = self.cfg;
         let part = &self.parts[self.index(id)];
         let mut cmd = Command::new(part.program.as_deref().expect("a found program"));
         for var in LAUNCHER_VARS {
             cmd.env_remove(var);
         }
+        // Set again below when the launcher listens.
+        cmd.env_remove(SESSION_SOCKET_VAR);
         cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         if self.env_value("DISPLAY").is_none() {
             // Not whatever X display the launcher was started under.
@@ -645,8 +870,13 @@ impl Session<'_> {
         };
         match id {
             PartId::Limen => {
-                cmd.args(["--backend", &cfg.backend, "--socket", &cfg.socket])
-                    .args(["--wm-socket", &cfg.wm_socket_name()]);
+                cmd.args(["--backend", &cfg.backend, "--socket", &cfg.socket]);
+                match fd {
+                    // The window manager and the lock come over the channel;
+                    // limen binds no window-manager socket.
+                    Some(fd) => cmd.args(["--launcher-fd", &fd.to_string()]),
+                    None => cmd.args(["--wm-socket", &cfg.wm_socket_name()]),
+                };
                 if let Some(size) = &cfg.size {
                     cmd.args(["--size", size]);
                 }
@@ -670,12 +900,20 @@ impl Session<'_> {
                 // scenes (wm/): metator finds them through VICTI_SCENES, as
                 // every part does, or where they are installed.
                 config_dir(&mut cmd);
-                // The window manager is a Wayland client of limen's privileged
-                // socket; the programs its key bindings start get the
-                // ordinary one, which it is told rather than left to guess.
-                cmd.env("WAYLAND_DISPLAY", cfg.wm_socket_name())
-                    .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name())
-                    .env("METATOR_CLIENT_DISPLAY", &cfg.socket)
+                match fd {
+                    // Its connection is the one handed to limen as the
+                    // window manager's (WAYLAND_SOCKET, which wayland-client
+                    // takes first); WAYLAND_DISPLAY is the ordinary socket,
+                    // for anything else in metator that connects.
+                    Some(fd) => cmd.env("WAYLAND_SOCKET", fd.to_string()),
+                    // Without the channel: limen's window-manager socket.
+                    None => cmd
+                        .env("WAYLAND_DISPLAY", cfg.wm_socket_name())
+                        .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name()),
+                };
+                // The programs its key bindings start get the ordinary
+                // socket, which it is told rather than left to guess.
+                cmd.env("METATOR_CLIENT_DISPLAY", &cfg.socket)
                     .env("METATOR_SOCKET", &self.metator_socket);
             }
             PartId::Shell => {
@@ -702,6 +940,10 @@ impl Session<'_> {
                 }
                 config_dir(&mut cmd);
                 cmd.args(&cfg.lock_args);
+                // The connection limen was handed as the lock program's.
+                if let Some(fd) = fd {
+                    cmd.env("WAYLAND_SOCKET", fd.to_string());
+                }
             }
             PartId::Portal => {
                 // The Settings portal answers from victi.toml and limen.toml there.
@@ -711,24 +953,74 @@ impl Session<'_> {
         cmd
     }
 
+    /// The descriptor a part is to be handed: limen its end of the channel;
+    /// metator and the lock, when the channel is used, a fresh connection
+    /// whose other end was just sent to limen with their role. `Err(())`:
+    /// the part cannot be started now.
+    fn handed(&mut self, id: PartId) -> Result<Option<UnixStream>, ()> {
+        let role = match id {
+            PartId::Limen => return Ok(self.limen_end.take()),
+            PartId::Metator => ROLE_WM,
+            PartId::Lock => ROLE_LOCK,
+            _ => return Ok(None),
+        };
+        let Some(channel) = &self.channel else {
+            return Ok(None);
+        };
+        let (limens, theirs) = match UnixStream::pair() {
+            Ok(pair) => pair,
+            Err(e) => {
+                log!("cannot make a connection for {}: {e}", id.name());
+                return Err(());
+            }
+        };
+        match sys::send_with_fd(channel, role, limens.as_raw_fd()) {
+            // limen has its own copy now; this one closes here.
+            Ok(()) => Ok(Some(theirs)),
+            Err(e) => {
+                use std::io::ErrorKind::{BrokenPipe, ConnectionReset, NotConnected};
+                if matches!(e.kind(), BrokenPipe | ConnectionReset | NotConnected) {
+                    log!("the launcher channel is closed ({e}): limen is gone");
+                    self.channel_lost = true;
+                } else {
+                    log!("cannot hand {}'s connection to limen: {e}", id.name());
+                }
+                Err(())
+            }
+        }
+    }
+
     /// Starts the part; false if the program could not be run.
     fn spawn(&mut self, id: PartId) -> bool {
-        let mut cmd = self.build(id);
+        let Ok(handed) = self.handed(id) else {
+            return false;
+        };
+        let fd = handed.as_ref().map(AsRawFd::as_raw_fd);
+        let mut cmd = self.build(id, fd);
         let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
         if watched {
             cmd.stdout(Stdio::piped());
         }
-        // SAFETY: only prctl, which is async-signal-safe, runs between fork and exec.
+        // SAFETY: only prctl and fcntl, which are async-signal-safe, run
+        // between fork and exec.
         #[cfg(target_os = "linux")]
         unsafe {
-            cmd.pre_exec(|| {
+            cmd.pre_exec(move || {
                 // If the launcher dies without cleaning up, no part outlives it.
                 libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                // The one descriptor this part is meant to have; every other
+                // of the launcher's is close-on-exec.
+                if let Some(fd) = fd {
+                    sys::inherit(fd)?;
+                }
                 Ok(())
             });
         }
-        match cmd.spawn() {
+        let spawned = cmd.spawn();
+        // The child has its copy (or failed): the launcher keeps none.
+        drop(handed);
+        match spawned {
             Ok(mut child) => {
                 let mode = self.part(id).lock_mode;
                 let what = match (id, mode) {
@@ -736,7 +1028,8 @@ impl Session<'_> {
                     _ => id.name().to_string(),
                 };
                 log!("started {what} (pid {})", child.id());
-                let watch = child.stdout.take().map(|out| watch_output(id, out));
+                let note = Arc::clone(&self.lock_note);
+                let watch = child.stdout.take().map(|out| watch_output(id, out, note));
                 let part = self.part(id);
                 part.watch = watch;
                 part.state = State::Running {
@@ -817,12 +1110,20 @@ impl Session<'_> {
         let policy = self.cfg.policy.clone();
         let part = self.part(PartId::Lock);
         // The program has gone, so its output ends: read what it said last.
-        let held = part.watch.take().is_some_and(|w| {
+        if let Some(w) = part.watch.take() {
             let _ = w.done.recv_timeout(Duration::from_millis(500));
-            w.heard.lock().is_ok_and(|h| h.lock_held)
-        });
+        }
+        // Whatever the exit: if the session is still locked, only a lock
+        // program the launcher starts can take it over.
+        let held = self.note().held;
+        if !held {
+            for (waiter, _) in self.lock_waiters.drain(..) {
+                request::answer(&waiter, "error: the lock program ended without locking");
+            }
+        }
+        let part = self.part(PartId::Lock);
         let previous = part.lock_mode;
-        if !ok && held {
+        if held {
             let quick = previous == LockMode::TakeOver && ran < policy.stable_after;
             part.failures = if quick { part.failures + 1 } else { 0 };
             // Never given up: without a lock program the session cannot be unlocked.
@@ -832,8 +1133,9 @@ impl Session<'_> {
                 Duration::ZERO
             };
             log!(
-                "victi-lock died holding the lock; the session stays locked; \
+                "victi-lock {} holding the lock; the session stays locked; \
                  starting victi-lock --lock-now to take it over{}",
+                if ok { "exited" } else { "died" },
                 if delay.is_zero() {
                     String::new()
                 } else {
@@ -859,6 +1161,152 @@ impl Session<'_> {
         }
     }
 
+    /// limen's exit, if it has exited: how, and its status.
+    fn poll_limen_exit(&mut self) -> Option<(String, ExitStatus)> {
+        let part = self.part(PartId::Limen);
+        let State::Running { child, .. } = &mut part.state else {
+            return None;
+        };
+        let status = match child.try_wait() {
+            Ok(None) => return None,
+            Ok(Some(status)) => status,
+            Err(e) => {
+                log!("waiting for limen: {e}");
+                // Not known to have stopped cleanly.
+                return Some((format!("wait failed: {e}"), ExitStatus::from_raw(1 << 8)));
+            }
+        };
+        sys::signal_group(child.id(), libc::SIGTERM);
+        Some((describe(status), status))
+    }
+
+    // ---- requests -------------------------------------------------------
+
+    /// Takes the requests on the launcher's socket and answers the clients
+    /// waiting for the lock.
+    fn serve_requests(&mut self, now: Instant) {
+        let asked = self
+            .requests
+            .as_mut()
+            .map(Requests::poll)
+            .unwrap_or_default();
+        for stream in asked {
+            self.lock_requested(stream, now);
+        }
+        if self.lock_waiters.is_empty() {
+            return;
+        }
+        let locked = self.note().locked;
+        let mut kept = Vec::new();
+        for (waiter, since) in self.lock_waiters.drain(..) {
+            if locked {
+                request::answer(&waiter, "locked");
+            } else if now.duration_since(since) >= LOCK_REQUEST_PATIENCE {
+                request::answer(&waiter, "error: the lock did not come in time");
+            } else {
+                kept.push((waiter, since));
+            }
+        }
+        self.lock_waiters = kept;
+    }
+
+    /// A part asked for the lock (a plain `victi-lock` that no daemon
+    /// answered). With the launcher channel only a lock program the launcher
+    /// starts may lock, so: one that is locking already is waited for; a
+    /// lock daemon that did not lock on its socket is stopped; then
+    /// `victi-lock --lock-now` is started, as for a take-over (after its
+    /// unlock the daemon is started again).
+    fn lock_requested(&mut self, stream: UnixStream, now: Instant) {
+        let note = self.note();
+        if note.locked {
+            request::answer(&stream, "locked");
+            return;
+        }
+        let selected = self.cfg.selected(PartId::Lock);
+        let part = self.part(PartId::Lock);
+        if !selected || part.program.is_none() {
+            request::answer(&stream, "error: this session has no lock program");
+            return;
+        }
+        let mode = part.lock_mode;
+        let running = matches!(part.state, State::Running { .. });
+        let coming = matches!(part.state, State::Waiting { .. }) && mode == LockMode::TakeOver;
+        if (running && (mode == LockMode::TakeOver || note.held)) || coming {
+            log!("asked to lock: the lock is on its way");
+            self.lock_waiters.push((stream, now));
+            return;
+        }
+        if running {
+            log!(
+                "asked to lock, and the lock daemon did not: stopping it and starting \
+                 victi-lock --lock-now"
+            );
+            self.stop_part(PartId::Lock);
+        } else {
+            log!("asked to lock: starting victi-lock --lock-now");
+        }
+        let part = self.part(PartId::Lock);
+        part.lock_mode = LockMode::TakeOver;
+        if !self.started.contains(&self.index(PartId::Lock)) {
+            let index = self.index(PartId::Lock);
+            self.started.push(index);
+        }
+        if self.spawn(PartId::Lock) {
+            self.lock_waiters.push((stream, now));
+        } else {
+            request::answer(&stream, "error: the lock program cannot be started");
+            self.part(PartId::Lock).lock_mode = LockMode::Daemon;
+            self.record_failure(PartId::Lock, now);
+        }
+    }
+
+    /// Stops one running part (SIGTERM to its group, SIGKILL after the
+    /// grace period) and waits for it.
+    fn stop_part(&mut self, id: PartId) -> Option<ExitStatus> {
+        let grace = self.cfg.grace;
+        let part = self.part(id);
+        let State::Running { child, .. } = std::mem::replace(&mut part.state, State::Stopped)
+        else {
+            return None;
+        };
+        let watch = part.watch.take();
+        let status = stop_child(id.name(), child, grace);
+        if let Some(w) = watch {
+            let _ = w.done.recv_timeout(Duration::from_millis(500));
+        }
+        status
+    }
+
+    /// Ends the login session the launcher runs in, after limen stopped
+    /// while the session was locked: otherwise a session started from a
+    /// text console would leave that console's shell, logged in, on the VT
+    /// (security review).
+    fn end_login_session(&self) {
+        if !self.cfg.ends_login_session() {
+            log!(
+                "limen stopped while the session was locked; the {} backend is not a \
+                 console of its own, so the login session is left as it is",
+                self.cfg.backend
+            );
+            return;
+        }
+        let Some(id) = self.cfg.session_id.as_deref() else {
+            log!(
+                "limen stopped while the session was locked, and XDG_SESSION_ID is not set: \
+                 the login session cannot be ended; whatever started victi-session is back \
+                 on this VT (start it with `exec victi-session` or from a display manager)"
+            );
+            return;
+        };
+        log!("limen stopped while the session was locked: ending login session {id}");
+        if !self.run_tool("loginctl", &["terminate-session", id], self.cfg.grace) {
+            log!(
+                "could not end login session {id}: whatever started victi-session is back \
+                 on this VT"
+            );
+        }
+    }
+
     // ---- supervision ----------------------------------------------------
 
     fn supervise(&mut self) -> End {
@@ -868,10 +1316,14 @@ impl Session<'_> {
                 return End::Signal;
             }
             let now = Instant::now();
-            if limen_runs && let Some((how, ok)) = self.poll_exit(PartId::Limen) {
+            if limen_runs && let Some((how, status)) = self.poll_limen_exit() {
                 self.part(PartId::Limen).state = State::Stopped;
-                return End::LimenExited(how, ok);
+                return End::LimenExited(how, status);
             }
+            if self.channel_lost {
+                return End::ChannelLost;
+            }
+            self.serve_requests(now);
             if limen_runs {
                 self.take_display();
             }
@@ -891,6 +1343,9 @@ impl Session<'_> {
                 {
                     self.record_failure(id, now);
                 }
+            }
+            if self.channel_lost {
+                return End::ChannelLost;
             }
             if !limen_runs
                 && self
@@ -913,35 +1368,18 @@ impl Session<'_> {
             self.run_tool("systemctl", &["--user", "stop", TARGET], self.cfg.grace);
         }
         for index in self.started.clone().into_iter().rev() {
-            let grace = self.cfg.grace;
-            let part = &mut self.parts[index];
-            let name = part.id.name();
-            if let State::Running { mut child, .. } =
-                std::mem::replace(&mut part.state, State::Stopped)
-            {
-                let pid = child.id();
-                sys::signal_group(pid, libc::SIGTERM);
-                let deadline = Instant::now() + grace;
-                let exited = loop {
-                    match child.try_wait() {
-                        Ok(Some(_)) | Err(_) => break true,
-                        Ok(None) if Instant::now() >= deadline => break false,
-                        Ok(None) => sleep(Duration::from_millis(10)),
-                    }
-                };
-                if !exited {
-                    log!("{name} ignored SIGTERM for {grace:?}; killing it");
+            let id = self.parts[index].id;
+            if matches!(self.parts[index].state, State::Running { .. }) {
+                let status = self.stop_part(id);
+                if id == PartId::Limen {
+                    self.limen_stopped = status;
                 }
-                // Stragglers of the group, and a part that did not stop.
-                sys::signal_group(pid, libc::SIGKILL);
-                if !exited {
-                    let _ = child.wait();
-                }
-                log!("stopped {name}");
             } else {
-                part.state = State::Stopped;
+                self.parts[index].state = State::Stopped;
             }
         }
+        // limen's end of the channel closes with it; the launcher's here.
+        self.channel = None;
         if !self.imported.is_empty() {
             let mut args = vec!["--user", "unset-environment"];
             let names = self.imported.clone();
@@ -951,9 +1389,34 @@ impl Session<'_> {
     }
 }
 
+/// Stops a child: SIGTERM to its process group, SIGKILL after `grace` (and
+/// to whatever of its group is left); waits for it. Its exit status, if it
+/// had one.
+fn stop_child(name: &str, mut child: Child, grace: Duration) -> Option<ExitStatus> {
+    let pid = child.id();
+    sys::signal_group(pid, libc::SIGTERM);
+    let deadline = Instant::now() + grace;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Err(_) => break None,
+            Ok(None) if Instant::now() >= deadline => break None,
+            Ok(None) => sleep(Duration::from_millis(10)),
+        }
+    };
+    if status.is_none() {
+        log!("{name} ignored SIGTERM for {grace:?}; killing it");
+    }
+    // Stragglers of the group, and a part that did not stop.
+    sys::signal_group(pid, libc::SIGKILL);
+    let status = status.or_else(|| child.wait().ok());
+    log!("stopped {name}");
+    status
+}
+
 /// Forwards a part's standard output to the launcher's and notes what
 /// matters to the session in it.
-fn watch_output(id: PartId, out: ChildStdout) -> Watch {
+fn watch_output(id: PartId, out: ChildStdout, note: Arc<Mutex<LockNote>>) -> Watch {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let (tx, done) = mpsc::channel();
     let shared = heard.clone();
@@ -967,18 +1430,27 @@ fn watch_output(id: PartId, out: ChildStdout) -> Watch {
             let Ok(line) = line else { break };
             // A launcher whose own output is gone keeps reading, so the part never blocks.
             let _ = writeln!(std::io::stdout(), "{prefix}{line}");
-            let Ok(mut h) = shared.lock() else { break };
-            match (id, line.trim()) {
-                (PartId::Lock, "locking" | "locked") => h.lock_held = true,
-                (PartId::Lock, "unlocked") => h.lock_held = false,
-                (PartId::Limen, l) => {
-                    if let Some(d) = l.strip_prefix("DISPLAY=").filter(|d| !d.is_empty()) {
-                        h.display = Some(d.to_string());
-                    } else if l.starts_with("LIMEN_WM_DISPLAY=") {
-                        h.announced = true;
+            if id == PartId::Lock
+                && let Ok(mut n) = note.lock()
+            {
+                match line.trim() {
+                    "locking" => n.held = true,
+                    "locked" => {
+                        n.held = true;
+                        n.locked = true;
                     }
+                    "unlocked" => *n = LockNote::default(),
+                    _ => {}
                 }
-                _ => {}
+            }
+            let Ok(mut h) = shared.lock() else { break };
+            if id == PartId::Limen {
+                let l = line.trim();
+                if let Some(d) = l.strip_prefix("DISPLAY=").filter(|d| !d.is_empty()) {
+                    h.display = Some(d.to_string());
+                } else if l.starts_with("LIMEN_WM_DISPLAY=") {
+                    h.announced = true;
+                }
             }
         }
         let _ = tx.send(());
@@ -987,7 +1459,6 @@ fn watch_output(id: PartId, out: ChildStdout) -> Watch {
 }
 
 fn describe(status: ExitStatus) -> String {
-    use std::os::unix::process::ExitStatusExt;
     match (status.code(), status.signal()) {
         (Some(code), _) => format!("exit code {code}"),
         (_, Some(sig)) => format!("signal {sig}"),
@@ -998,6 +1469,23 @@ fn describe(status: ExitStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limen_stopped_while_locked_by_its_word_or_a_crash_while_held() {
+        let code = |c: i32| ExitStatus::from_raw(c << 8);
+        let signal = |s: i32| ExitStatus::from_raw(s);
+        // limen's own word.
+        assert!(stopped_while_locked(code(3), false));
+        assert!(stopped_while_locked(code(3), true));
+        // A crash while the lock program had said locked.
+        assert!(stopped_while_locked(signal(libc::SIGKILL), true));
+        assert!(stopped_while_locked(signal(libc::SIGSEGV), true));
+        assert!(stopped_while_locked(code(101), true));
+        assert!(!stopped_while_locked(signal(libc::SIGKILL), false));
+        // A clean exit is limen saying it was not locked.
+        assert!(!stopped_while_locked(code(0), true));
+        assert!(!stopped_while_locked(code(1), false));
+    }
 
     #[test]
     fn qt_follows_the_portal_unless_told_otherwise() {

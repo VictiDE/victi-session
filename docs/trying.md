@@ -102,9 +102,11 @@ To run it on a machine for the first time, follow limen's [`docs/drm.md`](../../
 After that, from a text console login (Ctrl+Alt+F3, log in):
 
 ```
-victi-session --backend drm                                                       # installed
-/path/to/victi-session/launcher/target/release/victi-session --dev --backend drm  # from a source tree
+exec victi-session --backend drm                                                       # installed
+exec /path/to/victi-session/launcher/target/release/victi-session --dev --backend drm  # from a source tree
 ```
+
+`exec`: the launcher takes the login shell's place, so when the session ends the console shows a login prompt, not your shell, logged in. If limen stops while the screen is locked (a crash, a GPU fault), the launcher ends the login session itself (`loginctl terminate-session`, [session.md](session.md#a-locked-session-never-falls-back-to-an-open-console)); `exec` makes sure nothing is left behind even when that cannot be done.
 
 limen's DRM options pass through, for example `--limen-arg --drm-connector --limen-arg HDMI-A-1` or `--limen-arg --drm-format --limen-arg xrgb8888`. Ctrl+Alt+F1..F12 switch VTs; Ctrl+Alt+Backspace stops limen and with it the session.
 

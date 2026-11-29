@@ -154,20 +154,22 @@ What to look for and what each failure means is in limen's `docs/drm.md`, sectio
 From a console login:
 
 ```
-victi-session --backend drm
+exec victi-session --backend drm
 ```
+
+Use `exec`: the session then takes your login shell's place, and when it ends the console asks for a login again. Without it, the shell you typed into would come back, logged in as you, if the compositor stopped while the screen was locked; VictiDE ends your login session in that case (`loginctl terminate-session`), and `exec` covers the rest.
 
 On a console, with no `WAYLAND_DISPLAY` set, `--backend drm` is the default, so `victi-session` alone does the same. From a source tree that is not installed:
 
 ```
-/path/to/victi-session/launcher/target/release/victi-session --dev --backend drm
+exec /path/to/victi-session/launcher/target/release/victi-session --dev --backend drm
 ```
 
 limen's own DRM options pass through `--limen-arg`. Each word is one argument:
 
 ```
-victi-session --backend drm --limen-arg --drm-connector --limen-arg HDMI-A-1
-victi-session --backend drm --limen-arg --drm-format --limen-arg xrgb8888
+exec victi-session --backend drm --limen-arg --drm-connector --limen-arg HDMI-A-1
+exec victi-session --backend drm --limen-arg --drm-format --limen-arg xrgb8888
 ```
 
 The first drives only one connector. The second asks for 8-bit output. `limen --help` lists every DRM option. Two experimental ones, `--drm-direct-scanout` and `--drm-cursor-plane`, have never been run on a display; leave them off.
@@ -175,7 +177,7 @@ The first drives only one connector. The second asks for 8-bit output. `limen --
 The launcher writes one line per step to its standard error. From a console that is your terminal; to keep it, redirect it:
 
 ```
-victi-session --backend drm 2> ~/victi-session.log
+exec victi-session --backend drm 2> ~/victi-session.log
 ```
 
 ### Getting out when something goes wrong
@@ -184,10 +186,10 @@ limen reads these keys itself, before any program or key binding sees them, so t
 
 | What | How |
 |---|---|
-| Stop the session | `Ctrl+Alt+Backspace`. It stops limen, and the launcher stops everything else. You are back at the console's login prompt. |
+| Stop the session | `Ctrl+Alt+Backspace`. It stops limen, and the launcher stops everything else. You are back at the console's login prompt (with `exec`; without it, at your shell). |
 | ... while the screen is locked | `Ctrl+Alt+Backspace` is **ignored** while locked: stopping limen would end the lock and hand you the console. Use the next two lines. |
 | Switch to another console | `Ctrl+Alt+F1` to `Ctrl+Alt+F12`. This works while locked and while a program hangs. VictiDE keeps running on its console; switch back to see it. |
-| From another computer | `ssh` in and run `pkill -TERM -u "$USER" victi-session`. If the launcher itself is stuck, `pkill -TERM limen`, then `pkill -KILL limen`. |
+| From another computer | `ssh` in and run `pkill -TERM -u "$USER" victi-session`. If the launcher itself is stuck, `pkill -TERM limen`, then `pkill -KILL limen`. If the screen was locked, the launcher then ends your login session on that console (`loginctl terminate-session`): you are logged out there, and nothing of yours is left open on it. |
 | From another console | Log in on `Ctrl+Alt+F2` and run the same `pkill` as above. |
 
 Ending the session is also how you log out: there is no log-out button (chapter 1). After `Ctrl+Alt+Backspace` the screen goes back to the text console.

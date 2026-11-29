@@ -1,6 +1,6 @@
 #!/bin/sh
 # try.sh [--dev-root DIR] [--software] [--size WxH] [--outputs N] [--audio]
-#        [--keep] [victi-session options...]
+#        [--debug] [--keep] [victi-session options...]
 #
 # Shows the whole VictiDE session as one window of the Wayland session this
 # runs in (niri, KWin, GNOME, ...): limen nested, metator with its window
@@ -32,6 +32,10 @@
 #   --audio           let the session's programs and the bar's volume use the sound
 #                     server of the desktop you are in (PipeWire / PulseAudio); the
 #                     portal's screen casts then go there too
+#   --debug           serve limen's debug socket (the scene as JSON, screenshots,
+#                     injected input) in the session's private runtime directory,
+#                     and say how to reach it; never anywhere else (limen refuses
+#                     a directory others can enter)
 #   --keep            keep the temporary directory (settings, logs) afterwards
 #
 # Anything else goes to victi-session (victi-session --help), for example
@@ -45,6 +49,7 @@ dev_root=""
 keep=0
 software=0
 audio=0
+debug=0
 size=""
 outputs=1
 while [ $# -gt 0 ]; do
@@ -57,7 +62,8 @@ while [ $# -gt 0 ]; do
         --size=*) size=${1#--size=}; shift ;;
         --outputs) outputs=$2; shift 2 ;;
         --outputs=*) outputs=${1#--outputs=}; shift ;;
-        -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --debug) debug=1; shift ;;
+        -h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) break ;;
     esac
 done
@@ -312,12 +318,16 @@ size_arg=""
 [ -z "$size" ] || size_arg="--size $size"
 outputs_arg=""
 [ "$outputs" -eq 1 ] || outputs_arg="--limen-arg --nested-outputs --limen-arg $outputs"
+# The debug socket only in the session's own runtime directory ($run, 0700).
+debug_arg=""
+[ "$debug" -eq 0 ] || debug_arg="--limen-arg --debug-socket --limen-arg $run/limen-debug"
 # shellcheck disable=SC2086
 "$session" --backend nested --socket "$socket" --no-env-import \
     --only "$parts" --config-dir "$config" --lock-arg --no-lock-before-sleep \
-    $programs $size_arg $outputs_arg "$@" > "$top/session.out" 2> "$top/session.log" &
+    $programs $size_arg $outputs_arg $debug_arg "$@" > "$top/session.out" 2> "$top/session.log" &
 session_pid=$!
 echo "  log: $top/session.log"
+[ "$debug" -eq 0 ] || echo "  debug socket: limen debug $run/limen-debug state"
 
 # The clients come once limen serves and metator has bound.
 i=0

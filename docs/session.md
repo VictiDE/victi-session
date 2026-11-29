@@ -17,7 +17,8 @@ victi-session/
     victi-shell/  victi-portal/  victi-config/
   launcher/            the `victi-session` binary (Rust)
     src/               config.rs (arguments), find.rs (where programs are),
-                       session.rs (start, supervise, stop), sys.rs
+                       session.rs (start, supervise, stop, the launcher channel),
+                       request.rs (the request socket), sys.rs
     tests/             process-management tests against fake programs
   data/
     victi.desktop      the entry display managers list (wayland-sessions)
@@ -47,27 +48,43 @@ victi-session/
 
 | Part | Program | Started as | Ready when | Environment (besides the session's) | If it exits |
 |---|---|---|---|---|---|
-| compositor | `limen` | `limen --backend B --socket S --wm-socket S-wm [--size WxH] --xwayland [--config-dir D] [--limen-arg ...]` | its client socket accepts a connection and its WM socket exists, then its start-up lines are read (below) | `WAYLAND_DISPLAY` of the host when nested, none otherwise | the session ends |
-| window manager | `metator` | `metator [--config-dir D]` (it finds the scenes of its frames, switcher and overview itself: `VICTI_SCENES`, then where they are installed) | `METATOR_SOCKET` accepts a connection (5 s at most, then the start goes on) | `WAYLAND_DISPLAY` = `LIMEN_WM_DISPLAY` = limen's WM socket; `METATOR_CLIENT_DISPLAY` = limen's client socket (the programs metator's key bindings start get it as their `WAYLAND_DISPLAY`); `METATOR_SOCKET` | restarted; the windows stay |
+| compositor | `limen` | `limen --backend B --socket S --launcher-fd N [--size WxH] --xwayland [--config-dir D] [--limen-arg ...]`; without the launcher channel (below) `--wm-socket S-wm` instead of `--launcher-fd N` | its client socket accepts a connection (without the channel: and its WM socket exists), then its start-up lines are read (below) | `WAYLAND_DISPLAY` of the host when nested, none otherwise; descriptor N, its end of the channel | the session ends |
+| window manager | `metator` | `metator [--config-dir D]` (it finds the scenes of its frames, switcher and overview itself: `VICTI_SCENES`, then where they are installed) | `METATOR_SOCKET` accepts a connection (5 s at most, then the start goes on) | `WAYLAND_SOCKET`: its connection to limen, handed in over the channel as the window manager's, a new one at every start; `WAYLAND_DISPLAY` = `METATOR_CLIENT_DISPLAY` = limen's client socket (the programs metator's key bindings start get it as their `WAYLAND_DISPLAY`); `METATOR_SOCKET`. Without the channel: `WAYLAND_DISPLAY` = `LIMEN_WM_DISPLAY` = limen's WM socket, no `WAYLAND_SOCKET` | restarted; the windows stay |
 | shell | `victi-shell` (supervisor) | `victi-shell --scenes DIR --scaena PATH [--config-dir D]` | started (it runs the bar itself, as `scaena` processes) | `WAYLAND_DISPLAY`; `METATOR_SOCKET` | restarted with back-off; a new bar |
-| lock | `victi-lock` | `victi-lock --daemon [--idle-after N] [--config-dir D] [--lock-arg ...]` (its scene: `VICTI_SCENES/lock/lock.scn`, found by itself) | started | `WAYLAND_DISPLAY` | see "The lock" |
+| lock | `victi-lock` | `victi-lock --daemon [--idle-after N] [--config-dir D] [--lock-arg ...]` (its scene: `VICTI_SCENES/lock/lock.scn`, found by itself) | started | `WAYLAND_DISPLAY`; `WAYLAND_SOCKET`: its connection to limen, handed in over the channel as the lock program's, a new one at every start; no `VICTI_SESSION_SOCKET` (it never asks the launcher) | see "The lock" |
 | portal | `victi-portal` | `victi-portal [--config-dir D]`, only when a session bus answers: ScreenCast, Screenshot and Settings (the colour scheme, accent, contrast, motion, font and cursor of `victi.toml` and `limen.toml` in D) | started (it takes its bus name itself) | `WAYLAND_DISPLAY`, the session bus | restarted with back-off |
 
 Every part runs in its own process group with standard input closed; standard output and error are the launcher's (the journal, under a display manager). limen's and victi-lock's standard output pass through the launcher, which reads them (victi-lock's lines get a `victi-lock: ` prefix).
 
+Every part gets exactly the descriptors meant for it: standard input (`/dev/null`), output and error, and for limen, metator and the lock the one socket above. The launcher marks everything it was started with close-on-exec when it starts, and its own sockets (its end of the channel, the request socket, the pipes it reads) are close-on-exec; the one descriptor a part is to have is let through in that part's child only (`launcher/tests/session.rs` lists `/proc/PID/fd` of every part).
+
 The session's environment, given to every part and imported into the user manager: `XDG_CURRENT_DESKTOP=victi` (victi-portal's `victi-portals.conf` is chosen by it, and systemd's autostart condition matches `OnlyShowIn=` against it), `XDG_SESSION_DESKTOP=victi`, `XDG_SESSION_TYPE=wayland`, `DESKTOP_SESSION=victi`, `WAYLAND_DISPLAY` (limen's client socket, except for metator), and `DISPLAY` once limen has printed one. `MOZ_ENABLE_WAYLAND=1`, `ELECTRON_OZONE_HINT=auto` and, unless the launcher was started with one, `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (Qt programs take the colour scheme from the Settings portal, as GTK programs do by themselves) are given to the parts but not imported. The launcher's own variables (`VICTI_LIMEN`, `VICTI_SHELL`, ... below) do not reach the parts; nor does a `DISPLAY`, `WAYLAND_SOCKET`, `LIMEN_WM_DISPLAY` or `METATOR_SOCKET` the launcher itself was started with. Three are set for the parts instead:
 
 - `VICTI_SCENES`: the scene directory the session uses (below). metator draws its frames, switcher and overview with `VICTI_SCENES/wm`, victi-lock (the daemon and any other) shows `VICTI_SCENES/lock/lock.scn`; both look there themselves, so the launcher passes no scene paths to them.
+- `VICTI_SESSION_SOCKET`: the launcher's request socket (below, "Asking the launcher to lock"), to every part but the lock programs the launcher starts.
 - `VICTI_SESSION_PID`: the launcher's own process id (whatever the launcher was itself given is replaced). A part that ends the session sends SIGTERM to it (see "Ending"); victi-shell's session menu does for "Log out". A part is not always a direct child of the launcher, so its parent process is not a way to find it.
 - `PATH`, with `$XDG_RUNTIME_DIR/victi-session-<socket>/bin` first: links to the programs the session runs (limen, metator, victi-shell, victi-lock, victi-portal, scaena, victi-config and victi-session, each where it was found). Key bindings in `metator.toml` name programs (`victi-shell msg launcher toggle`, `victi-lock`), and metator starts them with its `PATH`; this way they are the session's own whether it runs from an installed prefix, a staged tree, a source tree or options. The directory is removed when the session ends.
 
-Nothing but metator connects to limen's WM socket: limen serves one process at a time there, and any other process's connection waits until the window manager has gone. The launcher only checks that the socket exists.
+## The launcher channel: who is trusted
+
+limen trusts two programs of the session more than any other client: the window manager (it sees `limen_window_manager_v1`, places every window, hears every key binding) and the lock program (it may lock the session, and take over a lock whose program died). Who they are is decided by the launcher, not by whoever connects first.
+
+When limen takes `--launcher-fd` (the launcher asks `limen --help` once at start; `--no-launcher-channel` turns it off for a limen that misbehaves with it):
+
+1. The launcher makes a Unix socket pair, keeps one end and starts limen with the other as an inherited descriptor (`--launcher-fd N`). limen then binds no window-manager socket and prints `LIMEN_WM_DISPLAY=` empty.
+2. For **every** start of metator (the first and each restart) the launcher makes a new socket pair, sends one end to limen over the channel as one byte, `w`, with the descriptor attached (`SCM_RIGHTS`), closes its copy, and starts metator with the other end as `WAYLAND_SOCKET` (wayland-client takes it before `WAYLAND_DISPLAY`). The same with the byte `l` for every start of victi-lock: the daemon, a take-over `victi-lock --lock-now`, and a lock asked for through the request socket.
+3. limen gives the window-manager global only to the `w` connection and the lock manager only to `l` connections; every other client, of the same user or sandboxed, sees neither (the `scenario` `rogue_clients_get_nothing` checks the registry, the old `-wm` path and binding the hidden globals by name).
+4. If sending over the channel fails because limen's end is gone (`EPIPE`), the part is not started and the session ends as when limen exits: no lock program could lock again.
+
+Trusted, then: limen; the launcher (it holds the channel); the metator and the victi-lock it started, through their connections. Not trusted: anything else, including programs metator starts (metator keeps its connection to itself and strips `WAYLAND_SOCKET` from their environment) and a `victi-lock` run by a key binding (it asks the daemon or the launcher, below). Same-user ptrace or `pidfd_getfd` on the launcher, limen or metator can still take one of these descriptors (limen's `docs/lock-security.md`, "Residual risks").
+
+Without the channel (an older limen, or `--no-launcher-channel`) the launcher says so in one line and starts limen with `--wm-socket S-wm`, as before: then any unsandboxed program can lock the session, and the WM socket serves one process at a time, first come first served after a metator restart. Nothing but metator should connect there; the launcher only checks that the socket exists.
 
 `METATOR_SOCKET` is `$XDG_RUNTIME_DIR/metator-<socket>.sock`, the name metator and its clients work out by themselves (metator's `docs/ipc.md`); the launcher sets it so that both sides agree whatever the socket is called.
 
 ## Start-up order
 
-1. limen. The launcher refuses to start if something already accepts connections on either socket, and fails if limen is not installed. It waits until the client socket accepts a connection and the WM socket exists, without connecting to that one (30 s at most; if limen exits first, or the time runs out, the session fails and nothing else starts), then for limen's start-up lines on its standard output (`WAYLAND_DISPLAY=`, `LIMEN_WM_DISPLAY=`, and `DISPLAY=:N` when limen serves X11; 2 s at most).
+1. limen. The launcher refuses to start if something already accepts connections on its socket (and, without the channel, the WM socket), and fails if limen is not installed. It asks `limen --help` whether limen takes the launcher channel, makes the channel, and listens on its request socket. It waits until the client socket accepts a connection (without the channel: and the WM socket exists, without connecting to that one) (30 s at most; if limen exits first, or the time runs out, the session fails and nothing else starts), then for limen's start-up lines on its standard output (`WAYLAND_DISPLAY=`, `LIMEN_WM_DISPLAY=` (empty with the channel), and `DISPLAY=:N` when limen serves X11; 2 s at most).
 2. The session's variables into the systemd user manager (`systemctl --user import-environment`) and the D-Bus activation environment (`dbus-update-activation-environment`). A missing tool is skipped with a line.
 3. metator, and its socket answering.
 4. victi-shell, then victi-lock, then victi-portal.
@@ -89,13 +106,23 @@ If limen exits, the session ends: the other parts are stopped and the launcher e
 
 ### The lock
 
-victi-lock is not restarted blindly. Its output says whether it holds the lock: `locking` and `locked` set the launcher's note, `unlocked` clears it (it prints `locking` before the request leaves for the compositor, so a lock the compositor knows of is never missed).
+victi-lock is not restarted blindly. Its output says whether the session is locked: `locking` and `locked` set the launcher's note, `unlocked` clears it (it prints `locking` before the request leaves for the compositor, so a lock the compositor knows of is never missed). The note is the session's, not one program's: a lock program that dies leaves it set, since limen keeps the session locked.
 
-- The daemon exits abnormally (a signal or a non-zero status) while it holds the lock: limen keeps the session locked and shows nothing but black, and a lock program is the only way back in. The launcher starts `victi-lock --lock-now` at once; it takes the lock over (limen's `takeovers` count) and shows the password field again. A take-over that dies holding the lock is followed by another, with back-off once they fail quickly; take-overs are never given up.
+- A lock program exits, however, while the note is set: limen keeps the session locked and shows nothing but black, and a lock program the launcher starts is the only way back in (with the channel, the only client that may take over). The launcher starts `victi-lock --lock-now` at once; it takes the lock over (limen's `takeovers` count) and shows the password field again. A take-over that dies before it unlocks is followed by another, with back-off once they fail quickly; take-overs are never given up.
 - A take-over that ends in an unlock: the daemon is started again at once.
 - Any other exit (the daemon failing while nothing is locked, or limen lacking `ext-session-lock-v1` or `ext-idle-notify-v1`): the ordinary back-off and give-up rules.
 
-Every lock is the daemon's. A key binding (Super+L in victi-config's defaults) runs a plain `victi-lock`, which asks the running daemon over its socket in the runtime directory and exits once the daemon says `locked`; only with no daemon answering does it lock by itself. So the rule above covers a lock asked for by a key too: the daemon holds it, and if it dies holding it, the launcher's `victi-lock --lock-now` takes over (the full-session scenario checks exactly this).
+Every lock is a program the launcher started. A key binding (Super+L in victi-config's defaults) runs a plain `victi-lock`, which asks the running daemon over its socket in the runtime directory and exits once the daemon says `locked`. With the channel a `victi-lock` the launcher did not start cannot lock by itself (limen hides the lock manager from it), so when no daemon answers it asks the launcher (below); only with neither does it try to lock by itself, and with the channel it then fails and says why on its standard error. So the rule above covers a lock asked for by a key too (the full-session scenario checks it; `super_l_with_the_daemon_stopped_locks_through_the_launcher` the launcher's path).
+
+### Asking the launcher to lock
+
+The launcher listens on `$XDG_RUNTIME_DIR/victi-session-<socket>.sock` (`VICTI_SESSION_SOCKET`; mode 0600 in the 0700 runtime directory; a connection from another user is closed unread, by `SO_PEERCRED`). A request is one line of at most 64 bytes, sent within 2 s; the only one is `lock`. The answer is one line: `locked` once the lock program says so (at once if the session is locked already), or `error: ...` (no lock program in the session, it could not be started, it ended without locking, or 60 s passed).
+
+On `lock`: a lock program that is locking already is waited for; a daemon that is running but did not lock (it hangs: the plain `victi-lock` waited 10 s for it) is stopped (SIGTERM, SIGKILL after the grace period); then `victi-lock --lock-now` is started through the channel, as for a take-over, and after its unlock the daemon is started again. A signal to `VICTI_SESSION_PID` would have been simpler but answers nothing and may reach a reused pid; the socket says whether the lock came.
+
+### logind
+
+victi-lock sets logind's `LockedHint` of its session after the compositor confirms the lock and clears it after the unlock (victi-lock's README); victi-portal reads it and refuses every capture while it is set. The daemon also locks on the session's `Lock` signal (`loginctl lock-session`); the `Unlock` signal is ignored.
 
 The lock's settings are victi-lock's own: it reads `[lock]` of `shell.toml` in the configuration directory (`idle_after`, `pam_service`, `lock_before_sleep`). The launcher passes only `--config-dir`, and its options as overrides: `--lock-idle-after SECONDS` (or `VICTI_LOCK_IDLE_AFTER`) as the daemon's `--idle-after`, `--lock-arg ...` as they are (for example `--lock-arg --pam-service --lock-arg login`, or `--lock-arg --no-lock-before-sleep`). The daemon is started even with `idle_after = 0`: it still locks on request and before the system sleeps.
 
@@ -107,7 +134,21 @@ Lock before sleep is the daemon's (a delay inhibitor of logind on the system bus
 
 The session ends on SIGTERM, SIGINT or SIGHUP: from outside (the service manager, a terminal) or from a part, which sends SIGTERM to `$VICTI_SESSION_PID` (victi-shell's "Log out"; a test runs it, with the signal sent from a subprocess of a part). The launcher stops `victi-session.target` (waiting at most the grace period), then the parts in the reverse of the start order: SIGTERM to the part's whole process group, SIGKILL after a grace period (5 s), so nothing is left behind. Then it unsets the imported variables in the user manager. Each part also gets `PR_SET_PDEATHSIG`, so it dies if the launcher is killed.
 
-Exit status: 0 after a signal or when limen exited cleanly; 1 when limen failed or could not start, or (with `--only` and no limen) when every part was given up; 2 for a usage error.
+Exit status: 0 after a signal or when limen exited cleanly; 1 when limen failed or could not start, the launcher channel broke, or (with `--only` and no limen) when every part was given up; 2 for a usage error.
+
+### A locked session never falls back to an open console
+
+limen cannot keep the VT once it has exited: logind gives it back to text mode, and a session started from a console login would show the shell that ran `victi-session`, logged in, although the screen was locked (security review). So when limen stops **while the session is locked** — it says so with exit status 3, or it dies of a signal or fails while the launcher's lock note is set, or the launcher stops it on a signal while either holds — the launcher stops every part as usual and then ends the login session: `loginctl terminate-session $XDG_SESSION_ID`. logind then ends every process of the session, the shell that started the launcher included, and the console shows a login prompt again.
+
+This is done with the DRM backend (a console, or a display manager, which then shows its greeter; nothing changes for `data/victi.desktop`). It is not done nested or headless, where `XDG_SESSION_ID` is that of the desktop around it, which must never be ended (`--on-locked-exit end-login-session|return|auto` overrides; the tests force it with a fake `loginctl` first on `PATH`). Without `XDG_SESSION_ID` the launcher cannot end the session and says so.
+
+From a console, start the session with `exec`, so that no shell is left behind it at all, whatever happens to limen:
+
+```
+exec victi-session            # from a text console login; or a display manager
+```
+
+A display manager (`data/victi.desktop`) is better still: its session ends with the launcher.
 
 ## systemd
 
@@ -153,9 +194,9 @@ A change that crosses repositories lands in order: protocols or config first, th
 
 ## Tests
 
-`launcher/tests/` runs the launcher against fake programs (shell scripts standing in for limen and the rest): start order, environment (metator's `METATOR_CLIENT_DISPLAY`, `VICTI_SCENES`, `VICTI_SESSION_PID`, the links on `PATH`), the configuration directory for every part (the portal too), the lock's options as overrides of its own settings, readiness, the lock rule, program discovery (next to the launcher first), backends, `DISPLAY` from limen, the target and the environment import, restarts, giving up, session end (also asked for by a part through `VICTI_SESSION_PID`), clean shutdown.
+`launcher/tests/` runs the launcher against fake programs (shell scripts standing in for limen and the rest; the test binary itself plays limen's side of the launcher channel): start order, environment (metator's `METATOR_CLIENT_DISPLAY`, `VICTI_SCENES`, `VICTI_SESSION_PID`, `VICTI_SESSION_SOCKET`, the links on `PATH`), the configuration directory for every part (the portal too), the lock's options as overrides of its own settings, readiness, the lock rule, program discovery (next to the launcher first), backends, `DISPLAY` from limen, the target and the environment import, restarts, giving up, session end (also asked for by a part through `VICTI_SESSION_PID`), clean shutdown; the launcher channel (a new connection with its role for each start of metator and the lock, the descriptors of every part listed from `/proc`, no `--debug-socket` in a normal start, the old path for a limen without it and with `--no-launcher-channel`, a broken channel ending the session), the request socket (`lock` stopping a hung daemon and starting a trusted lock), and the locked exit (a fake `loginctl`).
 
-`tests/scenarios/` runs the real parts headless through limen's debug socket (see its README): the first-milestone slice (in frames), the full session with the built-in settings (parts, tiling in frames, workspaces through `metator msg`, the bar's glass, the lock on Super+L through the daemon and its take-over when the daemon is killed while locked, the launcher by its key binding starting an application, a frame's close button, a notification and its place after the bar restarted, Alt+Tab, the overview, metator and shell restarts, the portal's screenshot and Settings on a private bus, a GTK program coming up dark, an X11 window, shutdown), the lock take-over on idle, and two outputs (a bar on each, a window moved over, an output unplugged and plugged in again).
+`tests/scenarios/` runs the real parts headless through limen's debug socket (see its README): the first-milestone slice (in frames), the full session with the built-in settings (parts, tiling in frames, workspaces through `metator msg`, the bar's glass, the lock on Super+L through the daemon and its take-over when the daemon is killed while locked, the launcher by its key binding starting an application, a frame's close button, a notification and its place after the bar restarted, Alt+Tab, the overview, metator and shell restarts, the portal's screenshot and Settings on a private bus, a GTK program coming up dark, an X11 window, shutdown), the lock take-over on idle (both lock programs through the channel, logind's `LockedHint` on a fake logind), and two outputs (a bar on each, a window moved over, an output unplugged and plugged in again). `tests/scenarios/tests/security.rs`: rogue clients inside the session get nothing, metator restarted five times through new connections, Super+L with a hung daemon locking through the launcher, limen killed or stopped while locked ending the login session.
 
 ## Open
 

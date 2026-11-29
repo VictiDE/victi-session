@@ -177,6 +177,8 @@ Anything that can reach the socket (it is in your runtime directory, or at the p
 victi-session --limen-arg --debug-socket --limen-arg limen-dbg
 ```
 
+A name puts it in your runtime directory (`$XDG_RUNTIME_DIR`, which only you can enter). limen refuses a path in a directory that is not yours alone with mode 0700, such as `/tmp`. `dev/try.sh --debug` does this for a trial session.
+
 `limen --help` describes `--debug-socket`.
 
 ## Environment variables that matter

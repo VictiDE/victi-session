@@ -9,7 +9,13 @@
 
 use std::{
     fs,
-    os::unix::{fs::PermissionsExt, net::UnixListener},
+    os::{
+        fd::{FromRawFd, OwnedFd, RawFd},
+        unix::{
+            fs::PermissionsExt,
+            net::{UnixListener, UnixStream},
+        },
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -81,12 +87,20 @@ impl Harness {
         self.dir.join("log")
     }
 
-    /// Installs an executable fake named `name` whose body is shell.
+    /// Installs an executable fake named `name` whose body is shell. Every
+    /// fake answers `--help` (the launcher asks limen's whether it takes
+    /// `--launcher-fd`: it does if the file `DIR/limen-channel` exists)
+    /// without logging a start. `HELPER` runs this test binary as one of
+    /// the helpers (see [`helper`]).
     fn fake(&self, name: &str, body: &str) {
         let script = format!(
-            "#!/bin/sh\nLOG={}\nDIR={}\n{body}\n",
+            "#!/bin/sh\nLOG={}\nDIR={}\nHELPER={}\n\
+             if [ \"${{1-}}\" = --help ]; then\n\
+             [ -e \"$DIR/limen-channel\" ] && echo '  --launcher-fd N  the launcher channel' >&2\n\
+             exit 2\nfi\n{body}\n",
             self.log_path().display(),
-            self.dir.display()
+            self.dir.display(),
+            std::env::current_exe().unwrap().display()
         );
         let path = self.dir.join("bin").join(name);
         fs::write(&path, script).unwrap();
@@ -301,12 +315,20 @@ impl Drop for Harness {
     }
 }
 
+/// The line a fake logs when it starts: its arguments and environment.
+fn start_line(name: &str) -> String {
+    format!(
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} CD=${{METATOR_CLIENT_DISPLAY-unset}} SP=${{VICTI_SESSION_PID-unset}} SS=${{VICTI_SESSION_SOCKET-unset}} BIN=$0 PATH=$PATH" >> "$LOG""#
+    )
+}
+
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} CD=${{METATOR_CLIENT_DISPLAY-unset}} SP=${{VICTI_SESSION_PID-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
+        r#"{}
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
-while :; do sleep 0.05; done"#
+while :; do sleep 0.05; done"#,
+        start_line(name)
     )
 }
 
@@ -1308,4 +1330,635 @@ fn the_lock_reads_its_own_settings_and_the_options_override_them() {
     let l = &h.lines_with("start victi-lock")[0];
     assert!(l.contains("ARGS=--daemon --config-dir "), "{l}");
     h.terminate();
+}
+
+// ---- the launcher channel ---------------------------------------------------
+
+/// Not a test of its own: the fakes run this test binary as a helper, with
+/// `VICTI_TEST_HELPER` naming the part it plays (unset, it does nothing).
+///
+/// - `limen`: limen's side of the launcher channel (`--launcher-fd`, in
+///   `CHANNEL_FD`): each message is one role byte with one descriptor; it
+///   logs `channel ROLE`, writes `hello ROLE` to the descriptor (the program
+///   at the other end reads it from its `WAYLAND_SOCKET`) and keeps it.
+///   With `CHANNEL_CLOSE_AFTER=N` it closes the channel after N messages
+///   and goes on running. SIGTERM: logs `stop limen` and exits.
+/// - `client`: reads one line from `WAYLAND_SOCKET` and logs
+///   `greeting NAME LINE`.
+#[test]
+fn helper() {
+    let Ok(mode) = std::env::var("VICTI_TEST_HELPER") else {
+        return;
+    };
+    let log = PathBuf::from(std::env::var("LOG").expect("LOG"));
+    match mode.as_str() {
+        "limen" => helper_limen(&log),
+        "client" => helper_client(&log),
+        other => panic!("unknown helper {other}"),
+    }
+    std::process::exit(0);
+}
+
+fn note(log: &Path, line: &str) {
+    use std::io::Write;
+    let mut f = fs::OpenOptions::new().append(true).open(log).unwrap();
+    writeln!(f, "{line}").unwrap();
+}
+
+static TERMINATED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_term(_: libc::c_int) {
+    TERMINATED.store(true, Ordering::SeqCst);
+}
+
+/// One message from the channel: the role and the descriptor; `None` at end of file.
+fn receive(channel: RawFd) -> Option<(u8, Option<RawFd>)> {
+    let mut role = [0u8; 1];
+    let mut iov = libc::iovec {
+        iov_base: role.as_mut_ptr().cast(),
+        iov_len: 1,
+    };
+    let mut control = [0u64; 8];
+    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
+    msg.msg_iov = &mut iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control.as_mut_ptr().cast();
+    msg.msg_controllen = std::mem::size_of_val(&control) as _;
+    let n = unsafe { libc::recvmsg(channel, &mut msg, libc::MSG_CMSG_CLOEXEC) };
+    if n <= 0 {
+        return None;
+    }
+    let mut fd = None;
+    unsafe {
+        let cmsg = libc::CMSG_FIRSTHDR(&msg);
+        if !cmsg.is_null()
+            && (*cmsg).cmsg_level == libc::SOL_SOCKET
+            && (*cmsg).cmsg_type == libc::SCM_RIGHTS
+        {
+            fd = Some(std::ptr::read_unaligned(
+                libc::CMSG_DATA(cmsg).cast::<RawFd>(),
+            ));
+        }
+    }
+    Some((role[0], fd))
+}
+
+fn helper_limen(log: &Path) {
+    unsafe {
+        libc::signal(
+            libc::SIGTERM,
+            on_term as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+    let mut channel: Option<RawFd> = std::env::var("CHANNEL_FD")
+        .ok()
+        .and_then(|f| f.parse().ok());
+    let close_after: Option<usize> = std::env::var("CHANNEL_CLOSE_AFTER")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    let mut kept: Vec<OwnedFd> = Vec::new();
+    let mut messages = 0;
+    loop {
+        if TERMINATED.load(Ordering::SeqCst) {
+            note(log, "stop limen");
+            return;
+        }
+        let Some(fd) = channel else {
+            sleep(Duration::from_millis(50));
+            continue;
+        };
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        if unsafe { libc::poll(&mut pfd, 1, 50) } <= 0 {
+            continue;
+        }
+        match receive(fd) {
+            None => {
+                note(log, "channel closed");
+                unsafe { libc::close(fd) };
+                channel = None;
+            }
+            Some((role, client)) => {
+                messages += 1;
+                let role = role as char;
+                match client {
+                    Some(client) => {
+                        let client = unsafe { OwnedFd::from_raw_fd(client) };
+                        note(log, &format!("channel {role}"));
+                        let mut stream = UnixStream::from(client.try_clone().unwrap());
+                        use std::io::Write;
+                        let _ = writeln!(stream, "hello {role}");
+                        kept.push(client);
+                    }
+                    None => note(log, &format!("channel {role} without a descriptor")),
+                }
+                if close_after == Some(messages) {
+                    note(log, "closing the channel");
+                    unsafe { libc::close(fd) };
+                    channel = None;
+                }
+            }
+        }
+    }
+}
+
+fn helper_client(log: &Path) {
+    use std::io::BufRead;
+    let name = std::env::var("HELPER_NAME").unwrap_or_default();
+    let Some(fd) = std::env::var("WAYLAND_SOCKET")
+        .ok()
+        .and_then(|f| f.parse::<RawFd>().ok())
+    else {
+        note(log, &format!("greeting {name} no WAYLAND_SOCKET"));
+        return;
+    };
+    let stream = unsafe { UnixStream::from_raw_fd(fd) };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let mut line = String::new();
+    let _ = std::io::BufReader::new(stream).read_line(&mut line);
+    note(log, &format!("greeting {name} {}", line.trim()));
+}
+
+/// A fake limen that takes the channel: it logs its start, prints limen's
+/// start-up lines (`LIMEN_WM_DISPLAY=` empty), then is [`helper`]'s limen.
+fn channel_limen(h: &Harness, env: &str) {
+    fs::write(h.dir.join("limen-channel"), "").unwrap();
+    h.fake(
+        "limen",
+        &format!(
+            r#"{}
+fd=; prev=
+for a in "$@"; do [ "$prev" = --launcher-fd ] && fd=$a; prev=$a; done
+echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=
+LOG=$LOG CHANNEL_FD=$fd VICTI_TEST_HELPER=limen {env} exec "$HELPER" --exact helper --nocapture -q"#,
+            start_line("limen")
+        ),
+    );
+}
+
+/// A fake that reads its greeting from `WAYLAND_SOCKET` (in a helper of its
+/// own) and runs until SIGTERM.
+fn channel_client(h: &Harness, name: &str, before_loop: &str) {
+    h.fake(
+        name,
+        &service_body(
+            name,
+            &format!(
+                r#"LOG=$LOG VICTI_TEST_HELPER=client HELPER_NAME={name} "$HELPER" --exact helper --nocapture -q > /dev/null 2>&1 &
+{before_loop}"#
+            ),
+        ),
+    );
+}
+
+/// The descriptors above standard error of a process, as `readlink` shows
+/// them, but for the script a shell keeps open.
+fn open_fds(pid: u32) -> Vec<(RawFd, String)> {
+    let mut fds: Vec<(RawFd, String)> = fs::read_dir(format!("/proc/{pid}/fd"))
+        .unwrap()
+        .flatten()
+        .filter_map(|e| {
+            let fd: RawFd = e.file_name().to_str()?.parse().ok()?;
+            let target = fs::read_link(e.path()).ok()?.display().to_string();
+            Some((fd, target))
+        })
+        .filter(|(fd, target)| *fd > 2 && !target.contains("/bin/"))
+        .collect();
+    fds.sort();
+    fds
+}
+
+/// The value of `KEY=` in a fake's start line.
+fn field(line: &str, key: &str) -> String {
+    line.split_whitespace()
+        .find_map(|w| w.strip_prefix(&format!("{key}=")))
+        .unwrap_or_else(|| panic!("no {key}= in {line}"))
+        .to_string()
+}
+
+#[test]
+fn the_channel_hands_metator_and_the_lock_connections_of_their_own() {
+    let mut h = Harness::new().with_bus();
+    channel_limen(&h, "");
+    channel_client(&h, "metator", "");
+    channel_client(&h, "victi-lock", "");
+    h.services(&["victi-shell", "victi-portal"]);
+    h.serve_sockets();
+    h.start(&["--max-quick-failures", "20"]);
+    h.wait_for("all parts and both greetings", |h| {
+        h.lines_with("start ").len() == 5 && h.lines_with("greeting ").len() == 2
+    });
+    let lines = h.lines();
+    let line = |p: &str| lines[index_of(&lines, p)].clone();
+    let limen = line("start limen");
+    // The channel instead of a window-manager socket; never a debug socket.
+    assert!(
+        limen.contains("ARGS=--backend headless --socket sock-test --launcher-fd "),
+        "{limen}"
+    );
+    assert!(!limen.contains("--wm-socket"), "{limen}");
+    assert!(!limen.contains("--debug-socket"), "{limen}");
+    assert!(limen.contains("WS=unset"), "{limen}");
+    // Each trusted program got a connection whose other end limen was
+    // handed with its role.
+    assert_eq!(h.lines_with("channel "), ["channel w", "channel l"]);
+    let mut greetings = h.lines_with("greeting ");
+    greetings.sort();
+    assert_eq!(
+        greetings,
+        ["greeting metator hello w", "greeting victi-lock hello l"]
+    );
+    let metator = line("start metator");
+    // metator connects with WAYLAND_SOCKET; anything else of it, and the
+    // programs it starts, use the ordinary socket.
+    assert_ne!(field(&metator, "WS"), "unset", "{metator}");
+    assert!(metator.contains(&format!("WD={SOCK} ")), "{metator}");
+    assert!(metator.contains(&format!("CD={SOCK} ")), "{metator}");
+    assert!(metator.contains("LWD=unset"), "{metator}");
+    assert!(
+        metator.contains(&format!(
+            "MS={}",
+            h.dir.join("run").join(METATOR_SOCK).display()
+        )),
+        "{metator}"
+    );
+    let lock = line("start victi-lock");
+    assert_ne!(field(&lock, "WS"), "unset", "{lock}");
+    for p in ["victi-shell", "victi-portal"] {
+        let l = line(&format!("start {p} "));
+        assert!(l.contains("WS=unset") && l.contains("LWD=unset"), "{l}");
+    }
+    // Every part is told where the launcher's request socket is.
+    let socket = h.dir.join(format!("run/victi-session-{SOCK}.sock"));
+    for l in h.lines_with("start ") {
+        assert!(l.contains(&format!("SS={} ", socket.display())), "{l}");
+    }
+
+    // Descriptors: each part has exactly what it was meant to have.
+    let pids: Vec<(String, u32)> = h.pids();
+    let pid_of = |p: &str| pids.iter().find(|(n, _)| n == p).unwrap().1;
+    for (part, wanted) in [("metator", &metator), ("victi-lock", &lock)] {
+        let fds = open_fds(pid_of(part));
+        let ws: RawFd = field(wanted, "WS").parse().unwrap();
+        assert_eq!(fds.len(), 1, "{part}: {fds:?}");
+        assert_eq!(fds[0].0, ws, "{part}: {fds:?}");
+        assert!(fds[0].1.starts_with("socket:"), "{part}: {fds:?}");
+    }
+    for part in ["victi-shell", "victi-portal"] {
+        let fds = open_fds(pid_of(part));
+        assert!(fds.is_empty(), "{part} has {fds:?}");
+    }
+    let channel_fd: RawFd = limen
+        .split("--launcher-fd ")
+        .nth(1)
+        .and_then(|r| r.split_whitespace().next())
+        .unwrap()
+        .parse()
+        .unwrap();
+    let limen_fds = open_fds(pid_of("limen"));
+    assert!(
+        limen_fds
+            .iter()
+            .any(|(fd, t)| *fd == channel_fd && t.starts_with("socket:")),
+        "{limen_fds:?}"
+    );
+
+    // metator restarted, five times: a new connection each time.
+    for n in 2..=6 {
+        let old = h
+            .pids()
+            .into_iter()
+            .rev()
+            .find(|(p, _)| p == "metator")
+            .unwrap()
+            .1;
+        unsafe { libc::kill(old as i32, libc::SIGKILL) };
+        h.wait_for("metator again", |h| {
+            h.lines_with("start metator").len() == n && h.lines_with("greeting metator").len() == n
+        });
+    }
+    assert_eq!(h.lines_with("channel w").len(), 6);
+    assert!(
+        h.lines_with("greeting metator")
+            .iter()
+            .all(|l| l == "greeting metator hello w")
+    );
+    let ws: Vec<String> = h
+        .lines_with("start metator")
+        .iter()
+        .map(|l| field(l, "WS"))
+        .collect();
+    assert!(ws.iter().all(|w| w != "unset"), "{ws:?}");
+
+    let status = h.terminate();
+    assert!(status.success(), "{status:?}\n{}", h.stderr());
+    assert!(h.lines_with("stop limen").len() == 1);
+    h.assert_nothing_left();
+    assert!(!socket.exists(), "the request socket goes with the session");
+}
+
+#[test]
+fn without_the_channel_the_window_manager_has_its_socket() {
+    // An old limen: no --launcher-fd in its --help.
+    let mut h = Harness::new();
+    h.services(&["limen", "metator"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let limen = &h.lines_with("start limen")[0];
+    assert!(limen.contains(&format!("--wm-socket {WM_SOCK}")), "{limen}");
+    assert!(!limen.contains("--launcher-fd"), "{limen}");
+    assert!(
+        h.stderr().contains("does not take --launcher-fd"),
+        "{}",
+        h.stderr()
+    );
+    let m = &h.lines_with("start metator")[0];
+    assert!(
+        m.contains(&format!("WD={WM_SOCK} ")) && m.contains("WS=unset"),
+        "{m}"
+    );
+    h.terminate();
+
+    // A limen that takes it, turned off.
+    let mut h = Harness::new();
+    channel_limen(&h, "");
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator", "--no-launcher-channel"]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let limen = &h.lines_with("start limen")[0];
+    assert!(
+        limen.contains("--wm-socket") && !limen.contains("--launcher-fd"),
+        "{limen}"
+    );
+    assert!(
+        h.stderr().contains("--no-launcher-channel"),
+        "{}",
+        h.stderr()
+    );
+    assert!(h.lines_with("channel ").is_empty());
+    h.terminate();
+}
+
+#[test]
+fn a_broken_channel_ends_the_session() {
+    let mut h = Harness::new();
+    // limen stops taking trusted clients after metator's first connection.
+    channel_limen(&h, "CHANNEL_CLOSE_AFTER=1");
+    channel_client(&h, "metator", "");
+    h.services(&["victi-shell"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator,shell"]);
+    h.wait_for("metator's greeting", |h| {
+        h.lines_with("greeting metator").len() == 1
+            && h.lines().iter().any(|l| l == "closing the channel")
+    });
+    let metator = h
+        .pids()
+        .into_iter()
+        .find(|(p, _)| p == "metator")
+        .unwrap()
+        .1;
+    unsafe { libc::kill(metator as i32, libc::SIGKILL) };
+    let status = h.wait_exit();
+    assert_eq!(status.code(), Some(1), "{}", h.stderr());
+    let stderr = h.stderr();
+    assert!(
+        stderr.contains("the launcher channel is closed"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("the session ends"), "{stderr}");
+    // No metator was started without its connection.
+    assert_eq!(h.lines_with("start metator").len(), 1);
+    assert!(h.lines_with("stop limen").len() == 1, "{:?}", h.lines());
+    h.assert_nothing_left();
+}
+
+/// Connects to the launcher's request socket and asks for `line`; the
+/// answer.
+fn ask(h: &Harness, line: &str) -> String {
+    use std::io::{BufRead, Write};
+    let path = h.dir.join(format!("run/victi-session-{SOCK}.sock"));
+    let mut s = UnixStream::connect(&path).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    writeln!(s, "{line}").unwrap();
+    let mut answer = String::new();
+    let _ = std::io::BufReader::new(s).read_line(&mut answer);
+    answer.trim().to_string()
+}
+
+#[test]
+fn a_lock_asked_of_the_launcher_is_a_trusted_lock_program() {
+    let mut h = Harness::new();
+    channel_limen(&h, "");
+    h.services(&["metator"]);
+    // A daemon that never locks (as one that hangs); a --lock-now that
+    // locks, and unlocks when told.
+    h.fake(
+        "victi-lock",
+        &format!(
+            r#"{}
+case " $* " in
+*" --lock-now "*)
+    echo locking; echo locked
+    while [ ! -e "$DIR/unlock" ]; do sleep 0.05; done
+    echo unlocked; echo "unlocked by $$" >> "$LOG"; exit 0 ;;
+esac
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+while :; do sleep 0.05; done"#,
+            start_line("victi-lock")
+        ),
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator,lock"]);
+    h.wait_for("the daemon", |h| h.lines_with("channel l").len() == 1);
+    let path = h.dir.join(format!("run/victi-session-{SOCK}.sock"));
+    let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    assert!(ask(&h, "unlock").starts_with("error:"));
+
+    assert_eq!(ask(&h, "lock"), "locked");
+    let starts = h.lines_with("start victi-lock");
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(starts[1].contains("ARGS=--lock-now "), "{starts:?}");
+    assert_ne!(field(&starts[1], "WS"), "unset");
+    // The daemon that did not lock was stopped; the lock came through the
+    // channel as the lock program's.
+    assert_eq!(h.lines_with("stop victi-lock").len(), 1);
+    assert_eq!(h.lines_with("channel l").len(), 2);
+    assert!(
+        h.stderr().contains("the lock daemon did not"),
+        "{}",
+        h.stderr()
+    );
+    // Asked again while locked: answered at once, no third program.
+    assert_eq!(ask(&h, "lock"), "locked");
+    assert_eq!(h.lines_with("start victi-lock").len(), 2);
+
+    // Unlocked: the daemon is started again.
+    fs::write(h.dir.join("unlock"), "").unwrap();
+    h.wait_for("the daemon again", |h| {
+        h.lines_with("start victi-lock").len() == 3
+    });
+    assert!(h.lines_with("start victi-lock")[2].contains("ARGS=--daemon"));
+    h.terminate();
+    h.assert_nothing_left();
+
+    // No lock program in the session: said so.
+    let mut h = Harness::new();
+    channel_limen(&h, "");
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator"]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let answer = ask(&h, "lock");
+    assert!(answer.contains("no lock program"), "{answer}");
+    h.terminate();
+}
+
+/// A fake lock daemon that locks at once, and a limen that exits with
+/// `code` (or waits to be killed, with `None`) once `DIR/limen-exit` exists.
+fn locked_session(h: &mut Harness, code: Option<i32>, args: &[&str], env: &[(&str, &str)]) {
+    let exit = match code {
+        Some(c) => format!("exit {c}"),
+        None => "sleep 1000".into(),
+    };
+    h.fake(
+        "limen",
+        &format!(
+            r#"{}
+echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=sock-test-wm
+trap 'echo "stop limen" >> "$LOG"; exit 0' TERM
+while [ ! -e "$DIR/limen-exit" ]; do sleep 0.05; done
+echo "limen-gone" >> "$LOG"
+{exit}"#,
+            start_line("limen")
+        ),
+    );
+    h.services(&["metator"]);
+    h.fake(
+        "victi-lock",
+        &service_body("victi-lock", "echo locking; echo locked"),
+    );
+    h.fake("loginctl", r#"echo "loginctl $*" >> "$LOG""#);
+    h.serve_sockets();
+    let mut all = vec!["--only", "limen,metator,lock"];
+    all.extend_from_slice(args);
+    let mut launch = vec!["--backend", "headless", "--no-env-import"];
+    launch.extend(all);
+    h.launch(&launch, env);
+    h.wait_for("the lock", |h| h.stdout().contains("victi-lock: locked"));
+}
+
+#[test]
+fn limen_stopping_while_locked_ends_the_login_session() {
+    // limen says it stopped while locked (status 3).
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        Some(3),
+        &["--on-locked-exit", "end-login-session"],
+        &[("XDG_SESSION_ID", "c7")],
+    );
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    assert_eq!(h.wait_exit().code(), Some(1));
+    let lines = h.lines();
+    let ended = index_of(&lines, "loginctl terminate-session c7");
+    // After every part was stopped.
+    assert!(index_of(&lines, "stop victi-lock") < ended, "{lines:#?}");
+    assert!(index_of(&lines, "stop metator") < ended, "{lines:#?}");
+    assert_eq!(h.lines_with("loginctl").len(), 1);
+    assert!(
+        h.stderr().contains("ending login session c7"),
+        "{}",
+        h.stderr()
+    );
+    h.assert_nothing_left();
+
+    // limen killed by a signal while the lock was held: the same.
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        None,
+        &["--on-locked-exit", "end-login-session"],
+        &[("XDG_SESSION_ID", "c8")],
+    );
+    let limen = h.pids().into_iter().find(|(p, _)| p == "limen").unwrap().1;
+    unsafe { libc::kill(limen as i32, libc::SIGKILL) };
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert_eq!(h.lines_with("loginctl"), ["loginctl terminate-session c8"]);
+
+    // Exit 3 without XDG_SESSION_ID: nothing to end, and said so.
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        Some(3),
+        &["--on-locked-exit", "end-login-session"],
+        &[],
+    );
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_exit();
+    assert!(h.lines_with("loginctl").is_empty());
+    assert!(
+        h.stderr().contains("XDG_SESSION_ID is not set"),
+        "{}",
+        h.stderr()
+    );
+
+    // headless (as nested): never, whatever XDG_SESSION_ID names.
+    let mut h = Harness::new();
+    locked_session(&mut h, Some(3), &[], &[("XDG_SESSION_ID", "c9")]);
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_exit();
+    assert!(h.lines_with("loginctl").is_empty());
+    assert!(
+        h.stderr().contains("not a console of its own"),
+        "{}",
+        h.stderr()
+    );
+
+    // A clean exit is limen saying it was not locked: the session just ends.
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        Some(0),
+        &["--on-locked-exit", "end-login-session"],
+        &[("XDG_SESSION_ID", "c10")],
+    );
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    assert_eq!(h.wait_exit().code(), Some(0));
+    assert!(h.lines_with("loginctl").is_empty());
+
+    // Unlocked, limen failing: no reason to end the login session.
+    let mut h = Harness::new();
+    h.fake(
+        "limen",
+        &format!(
+            "{}\necho LIMEN_WM_DISPLAY=x\nsleep 0.8\nexit 1",
+            start_line("limen")
+        ),
+    );
+    h.services(&["metator"]);
+    h.fake("loginctl", r#"echo "loginctl $*" >> "$LOG""#);
+    h.serve_sockets();
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--no-env-import",
+            "--only",
+            "limen,metator",
+            "--on-locked-exit",
+            "end-login-session",
+        ],
+        &[("XDG_SESSION_ID", "c11")],
+    );
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert!(h.lines_with("loginctl").is_empty());
 }

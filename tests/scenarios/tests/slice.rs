@@ -186,7 +186,15 @@ fn assert_windows(
 #[test]
 fn thin_slice() {
     let out = output_dir("slice");
-    let mut s = Session::start("slice", "limen,metator,shell", &out, METATOR_TOML);
+    // No wallpaper (victi-shell draws one since 684fc88): the slice checks
+    // the layout against limen's bare background.
+    let mut s = Session::start_with_files(
+        "slice",
+        "limen,metator,shell",
+        &out,
+        METATOR_TOML,
+        &[("shell.toml", "version = 1\n[wallpaper]\nenabled = false\n")],
+    );
 
     // 1. The bar alone.
     let state = s.wait_for("the bar and the usable area below it", |st| {

@@ -34,10 +34,24 @@ Session:
                                  is set, else drm)                   [VICTI_BACKEND]
   --socket NAME                  limen's Wayland socket in $XDG_RUNTIME_DIR, or an
                                  absolute path (default: wayland-victi) [VICTI_SOCKET]
-  --wm-socket NAME               the window manager's socket (default: SOCKET-wm)
+  --no-launcher-channel          start limen without the launcher channel even if it
+                                 takes --launcher-fd (by default it is used whenever
+                                 `limen --help` names it): then any program may lock the
+                                 session and limen binds a window-manager socket
+  --wm-socket NAME               without the channel: the window manager's socket
+                                 (default: SOCKET-wm)
+  --on-locked-exit auto|end-login-session|return
+                                 when limen stops while the session is locked (its exit
+                                 status 3, or a crash while the lock was held): end the
+                                 login session (loginctl terminate-session
+                                 $XDG_SESSION_ID) so that no logged-in console is left
+                                 behind, or just return; auto ends it with the drm
+                                 backend and returns otherwise (default: auto)
   --size WxH                     output size, passed to limen when given
   --limen-arg ARG                one more argument for limen (repeatable), for
                                  example --limen-arg --drm-connector --limen-arg DP-1
+                                 (tests pass --debug-socket this way, in a private
+                                 directory; the launcher itself never does)
   --scenes DIR                   the shell's scenes: bar/, lib/, wm/, lock/, ...: passed to
                                  the shell, and every part gets it as VICTI_SCENES
                                  (metator draws its frames with DIR/wm, the lock shows
@@ -157,6 +171,16 @@ pub const LAUNCHER_VARS: [&str; 12] = [
     "VICTI_DEV_ROOT",
 ];
 
+/// What happens when limen stops while the session is locked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnLockedExit {
+    /// End the login session with the drm backend (a console or a display
+    /// manager), return with the others (nested, headless).
+    Auto,
+    EndLoginSession,
+    Return,
+}
+
 /// When and how often a part that exits is started again.
 #[derive(Clone, Debug)]
 pub struct Policy {
@@ -200,6 +224,13 @@ pub struct Config {
     pub backend: String,
     pub socket: String,
     pub wm_socket: Option<String>,
+    /// Hand metator and the lock to limen over `--launcher-fd` when limen
+    /// takes it (`--no-launcher-channel` turns it off).
+    pub launcher_channel: bool,
+    pub on_locked_exit: OnLockedExit,
+    /// `XDG_SESSION_ID` the launcher was started with: the login session
+    /// ended when limen stops while locked.
+    pub session_id: Option<String>,
     pub size: Option<String>,
     /// Extra arguments for limen, after the ones the launcher sets.
     pub limen_args: Vec<String>,
@@ -236,6 +267,15 @@ impl Config {
         self.only.as_ref().is_none_or(|o| o.contains(&id))
     }
 
+    /// Whether a limen that stopped while locked ends the login session.
+    pub fn ends_login_session(&self) -> bool {
+        match self.on_locked_exit {
+            OnLockedExit::Auto => self.backend == "drm",
+            OnLockedExit::EndLoginSession => true,
+            OnLockedExit::Return => false,
+        }
+    }
+
     pub fn wm_socket_name(&self) -> String {
         self.wm_socket
             .clone()
@@ -261,6 +301,9 @@ impl Config {
             backend: String::new(),
             socket: e("VICTI_SOCKET").unwrap_or_else(|| "wayland-victi".into()),
             wm_socket: None,
+            launcher_channel: true,
+            on_locked_exit: OnLockedExit::Auto,
+            session_id: e("XDG_SESSION_ID"),
             size: None,
             limen_args: Vec::new(),
             scenes: e("VICTI_SCENES").map(PathBuf::from),
@@ -296,6 +339,15 @@ impl Config {
                 "--backend" => backend = Some(value("--backend")?),
                 "--socket" => c.socket = value("--socket")?,
                 "--wm-socket" => c.wm_socket = Some(value("--wm-socket")?),
+                "--no-launcher-channel" => c.launcher_channel = false,
+                "--on-locked-exit" => {
+                    c.on_locked_exit = match value("--on-locked-exit")?.as_str() {
+                        "auto" => OnLockedExit::Auto,
+                        "end-login-session" => OnLockedExit::EndLoginSession,
+                        "return" => OnLockedExit::Return,
+                        other => return Err(format!("--on-locked-exit: unknown {other:?}")),
+                    }
+                }
                 "--size" => c.size = Some(value("--size")?),
                 "--limen-arg" => c.limen_args.push(value("--limen-arg")?),
                 "--lock-arg" => c.lock_args.push(value("--lock-arg")?),
@@ -398,6 +450,45 @@ mod tests {
         assert!(c.env_import && c.xwayland && !c.dev);
         assert!(!parse(&["--no-xwayland"], &[]).unwrap().xwayland);
         assert!(c.selected(PartId::Portal));
+        assert!(c.launcher_channel);
+        assert!(
+            !parse(&["--no-launcher-channel"], &[])
+                .unwrap()
+                .launcher_channel
+        );
+        // Nothing for the debug socket unless asked through --limen-arg.
+        assert!(c.limen_args.is_empty());
+    }
+
+    #[test]
+    fn a_locked_exit_ends_the_login_session_only_on_a_console() {
+        let c = parse(&[], &[("XDG_SESSION_ID", "c2")]).unwrap();
+        assert_eq!(c.backend, "drm");
+        assert!(c.ends_login_session());
+        assert_eq!(c.session_id.as_deref(), Some("c2"));
+        // A window of another desktop, or a test: its XDG_SESSION_ID is
+        // that desktop's, never to be ended.
+        let nested = parse(&[], &[("WAYLAND_DISPLAY", "w-1"), ("XDG_SESSION_ID", "3")]).unwrap();
+        assert!(!nested.ends_login_session());
+        assert!(
+            !parse(&["--backend", "headless"], &[])
+                .unwrap()
+                .ends_login_session()
+        );
+        let forced = parse(
+            &[
+                "--backend",
+                "headless",
+                "--on-locked-exit",
+                "end-login-session",
+            ],
+            &[],
+        )
+        .unwrap();
+        assert!(forced.ends_login_session());
+        let off = parse(&["--on-locked-exit", "return"], &[]).unwrap();
+        assert!(!off.ends_login_session());
+        assert!(parse(&["--on-locked-exit", "maybe"], &[]).is_err());
     }
 
     #[test]
