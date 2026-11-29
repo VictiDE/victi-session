@@ -16,6 +16,7 @@
 //! | `VICTI_STUB_CLIENT` | limen's `stub-client` |
 //! | `VICTI_LOCK` | optional: `victi-lock` built with its `test-auth` feature |
 //! | `VICTI_PORTAL` | optional: `victi-portal` |
+//! | `VICTI_PORTAL_DATA` | optional: victi-portal's `data/` (`victi.portal`, `victi-portals.conf`), for `xdg-desktop-portal` |
 //!
 //! `VICTI_SCENARIO_OUT` is where pictures, scene dumps and logs go (default:
 //! `target/scenarios/` of this crate). Rendering uses software Vulkan
@@ -23,7 +24,8 @@
 //!
 //! Each session gets a private runtime directory (`/tmp/victi-test-slice-*`,
 //! mode 700) and never sees the caller's `WAYLAND_DISPLAY`, `DISPLAY` or
-//! session bus. Its `XDG_DATA_HOME` is in the runtime directory and holds
+//! session bus; its lock daemon is told not to lock before sleep, so it never
+//! asks the machine's logind for a sleep inhibitor. Its `XDG_DATA_HOME` is in the runtime directory and holds
 //! one desktop entry of the scenario's, `Stub Window`, which opens a stub
 //! window ([`LAUNCHED`]).
 //! Everything started is stopped when the [`Session`] is dropped, and
@@ -56,6 +58,7 @@ pub mod key {
     pub const TAB: u32 = 15;
     pub const ESC: u32 = 1;
     pub const ENTER: u32 = 28;
+    pub const L: u32 = 38;
 
     /// The code of a lower-case letter on a US keyboard.
     pub fn letter(c: char) -> u32 {
@@ -83,6 +86,8 @@ pub struct Binaries {
     pub lock: Option<PathBuf>,
     /// `victi-portal`, if given.
     pub portal: Option<PathBuf>,
+    /// victi-portal's `data/`, if given.
+    pub portal_data: Option<PathBuf>,
 }
 
 /// A path from the environment that may be left out, if it exists.
@@ -121,6 +126,7 @@ impl Binaries {
             stub_client: get("VICTI_STUB_CLIENT"),
             lock: optional("VICTI_LOCK"),
             portal: optional("VICTI_PORTAL"),
+            portal_data: optional("VICTI_PORTAL_DATA"),
         };
         assert!(
             missing.is_empty(),
@@ -268,9 +274,13 @@ pub const TEST_PASSWORD: &str = "victi";
 pub struct Options<'a> {
     /// `--only`, or every part.
     pub only: Option<&'a str>,
-    pub metator_toml: &'a str,
-    /// `--lock-idle-after`.
-    pub lock_idle_after: u64,
+    /// `metator.toml`; `None`: no file, metator's built-in defaults
+    /// (victi-config's).
+    pub metator_toml: Option<&'a str>,
+    /// limen's headless outputs (`--outputs SPECS`); `None`: one of 1280x720.
+    pub outputs: Option<&'a str>,
+    /// `--lock-idle-after`; `None`: the lock's own setting.
+    pub lock_idle_after: Option<u64>,
     /// X11 through limen (`--xwayland`); `--no-xwayland` otherwise.
     pub xwayland: bool,
     /// A private session bus and PipeWire, so the launcher starts the portal.
@@ -387,8 +397,9 @@ impl Session {
             out,
             Options {
                 only: Some(parts),
-                metator_toml,
-                lock_idle_after: 3600,
+                metator_toml: Some(metator_toml),
+                outputs: None,
+                lock_idle_after: Some(3600),
                 xwayland: false,
                 bus: false,
                 files: &[],
@@ -403,7 +414,9 @@ impl Session {
         let runtime = RuntimeDir::new(name);
         let config = runtime.path().join("config");
         fs::create_dir_all(&config).unwrap();
-        fs::write(config.join("metator.toml"), options.metator_toml).unwrap();
+        if let Some(text) = options.metator_toml {
+            fs::write(config.join("metator.toml"), text).unwrap();
+        }
         for (name, text) in options.files {
             fs::write(config.join(name), text).unwrap();
         }
@@ -453,10 +466,18 @@ impl Session {
                     .as_deref()
                     .unwrap_or(&missing.join("victi-portal")),
             )
-            .args(["--lock-idle-after", &options.lock_idle_after.to_string()])
+            // Never a sleep inhibitor on the machine's logind.
+            .args(["--lock-arg", "--no-lock-before-sleep"])
             .env("VICTI_LOCK_TEST_PASSWORD", TEST_PASSWORD);
+        if let Some(seconds) = options.lock_idle_after {
+            command.args(["--lock-idle-after", &seconds.to_string()]);
+        }
+        match options.outputs {
+            Some(specs) => command.args(["--limen-arg", "--outputs", "--limen-arg", specs]),
+            None => command.args(["--size", "1280x720"]),
+        };
         command
-            .args(["--socket", SOCKET, "--size", "1280x720"])
+            .args(["--socket", SOCKET])
             .args(["--limen-arg", "--debug-socket", "--limen-arg", DEBUG_SOCKET])
             .arg("--limen")
             .arg(&bin.limen)
@@ -640,7 +661,23 @@ impl Session {
     /// Starts a program of the scenario's own as a client of the session
     /// (for example `victi-lock --lock-now`, as a key binding would).
     pub fn spawn_client(&mut self, program: &Path, args: &[&str], log: &str) -> Child {
+        self.spawn_client_with(program, args, &[], log)
+    }
+
+    /// [`Session::spawn_client`] with more variables; the program also gets
+    /// the session's bus, if it has one.
+    pub fn spawn_client_with(
+        &mut self,
+        program: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        log: &str,
+    ) -> Child {
         let mut command = session_command(program, self.runtime.path());
+        if let Some(services) = &self.services {
+            services.private_env(&mut command, self.runtime.path());
+        }
+        command.envs(env.iter().copied());
         command
             .env("WAYLAND_DISPLAY", SOCKET)
             .env("VICTI_LOCK_TEST_PASSWORD", TEST_PASSWORD)
@@ -732,6 +769,102 @@ impl Session {
         fs::rename(dir.join("frame.png"), &png).unwrap();
         let _ = fs::remove_dir(&dir);
         Image::load(&png)
+    }
+
+    /// Writes `NAME.png`, every output's last frame at its place in the
+    /// layout (`screenshot-layout`), and returns it.
+    pub fn snapshot_layout(&mut self, name: &str) -> Image {
+        let png = self.out.join(format!("{name}.png"));
+        let path = png.to_string_lossy().into_owned();
+        self.debug(&format!("screenshot-layout {path}"));
+        Image::load(&png)
+    }
+
+    /// Starts `xdg-desktop-portal` (the frontend) on the session's private
+    /// bus, with victi-portal as the backend of `XDG_CURRENT_DESKTOP=victi`
+    /// (`victi.portal` and `victi-portals.conf` from `VICTI_PORTAL_DATA`),
+    /// and waits for `org.freedesktop.portal.Desktop`. It is stopped with the
+    /// session's other services. `Err` says why it cannot be done here.
+    pub fn start_portal_frontend(&mut self) -> Result<(), String> {
+        const FRONTEND: &str = "/usr/lib/xdg-desktop-portal";
+        if !Path::new(FRONTEND).exists() {
+            return Err(format!("{FRONTEND} is not installed"));
+        }
+        let data = self
+            .bin
+            .portal_data
+            .clone()
+            .ok_or("VICTI_PORTAL_DATA is not set (victi-portal's data/)")?;
+        let runtime = self.runtime.path().to_path_buf();
+        let Some(services) = &mut self.services else {
+            return Err("the session has no private bus".into());
+        };
+        let portals = runtime.join("portals");
+        let conf = runtime.join("xdg-config/xdg-desktop-portal");
+        for dir in [&portals, &conf] {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        // The configuration goes next to the portal file too: with
+        // XDG_DESKTOP_PORTAL_DIR set, xdg-desktop-portal reads it there.
+        for (from, to) in [
+            ("victi.portal", portals.join("victi.portal")),
+            ("victi-portals.conf", portals.join("victi-portals.conf")),
+            ("victi-portals.conf", conf.join("victi-portals.conf")),
+        ] {
+            fs::copy(data.join(from), &to).map_err(|e| format!("{from}: {e}"))?;
+        }
+        let mut command = session_command(Path::new(FRONTEND), &runtime);
+        services.private_env(&mut command, &runtime);
+        let (stdout, stderr) = log_file(&self.out, "xdg-desktop-portal.log");
+        command
+            .env("XDG_CURRENT_DESKTOP", "victi")
+            .env("XDG_DESKTOP_PORTAL_DIR", &portals)
+            // Nothing of the machine's system bus (RealtimeKit, geoclue).
+            .env(
+                "DBUS_SYSTEM_BUS_ADDRESS",
+                format!("unix:path={}/no-system-bus", runtime.display()),
+            )
+            .stdin(Stdio::null())
+            .stdout(stdout)
+            .stderr(stderr);
+        let child = command.spawn().map_err(|e| format!("{FRONTEND}: {e}"))?;
+        services.children.push(child);
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let owner = self.run(
+                "busctl",
+                &[
+                    &format!("--address={}", self.bus_address().unwrap_or_default()),
+                    "call",
+                    "org.freedesktop.DBus",
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "NameHasOwner",
+                    "s",
+                    "org.freedesktop.portal.Desktop",
+                ],
+            );
+            if String::from_utf8_lossy(&owner.stdout).trim() == "b true" {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                self.fail("xdg-desktop-portal never took org.freedesktop.portal.Desktop");
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// The processes of the session whose command line has `needle` as one
+    /// of its arguments.
+    pub fn processes_with_arg(&self, needle: &str) -> Vec<i32> {
+        processes_with_runtime_dir(self.runtime.path())
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .filter(|pid| {
+                fs::read(format!("/proc/{pid}/cmdline"))
+                    .is_ok_and(|c| c.split(|b| *b == 0).any(|a| a == needle.as_bytes()))
+            })
+            .collect()
     }
 
     /// Opens a window of the given colour (`rrggbb`) through `stub-client`

@@ -4,9 +4,14 @@
 //! socket; the bar has the compositor's glass; the lock engages and lets the
 //! session back; the launcher opens by its key binding and starts an
 //! application by typing; a click on a frame's close button closes a window;
-//! a notification appears; Alt+Tab and the overview move the focus; metator
-//! and the shell's supervisor are killed and come back with the windows
-//! where they were; SIGTERM ends everything.
+//! a notification appears, and again where it was after the bar is
+//! restarted; Alt+Tab and the overview move the focus; metator and the
+//! shell's supervisor are killed and come back with the windows where they
+//! were; the Settings portal says dark and a GTK program comes up dark;
+//! SIGTERM ends everything. With the parts' built-in settings (victi-config's
+//! defaults), as a new user has them. Also: the lock on idle and its
+//! take-over, and two outputs (a bar on each, a window moved over, an output
+//! unplugged and plugged in again).
 //!
 //! What the parts on main cannot do yet is skipped with a line saying why
 //! (`skipped: ...` on stderr), so the scenario runs today and checks more
@@ -18,12 +23,10 @@ use victi_scenarios::{
     layer_named, output_dir, rect, shells, titled, window,
 };
 
-/// The session's own settings (`data/defaults`, what `try.sh` and `just
-/// install` use): the whole bar, frames, the launcher on Super+D. Their
-/// columns are written out there (width 0.5, gaps of 8), which [`tile`]
-/// follows.
-const METATOR_TOML: &str = include_str!("../../../data/defaults/metator.toml");
-const SHELL_TOML: &str = include_str!("../../../data/defaults/shell.toml");
+// No settings files: the parts' built-in defaults (victi-config's
+// defaults/*.toml) are the session's: the whole bar, frames, the launcher on
+// Super+D, the lock on Super+L, columns of width 0.5 with gaps of 8, which
+// [`tile`] follows.
 
 const BAR_HEIGHT: i32 = 40;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
@@ -171,23 +174,12 @@ fn which(program: &str) -> bool {
 /// Every shown window that is wholly on screen is drawn in its colour in
 /// the picture (a, b and c are red, green and blue).
 fn assert_windows_drawn(image: &Image, state: &Value) {
-    // A notifications surface that stayed mapped 
-    // covers the right of the screen: windows are checked left of it.
-    let covered = layer_named(state, "victi-notifications").map(|l| rect(&l["rect"])[0]);
     let mut drawn = 0;
     for (id, color) in [("a", RED.1), ("b", GREEN.1), ("c", BLUE.1)] {
         let Some(w) = window(state, id).filter(|w| w["visible"] == true) else {
             continue;
         };
-        let mut r = rect(&w["rect"]);
-        if let Some(x) = covered
-            && r[0] + r[2] > x
-        {
-            r[2] = x - r[0];
-        }
-        if r[2] < 40 {
-            continue;
-        }
+        let r = rect(&w["rect"]);
         if r[0] >= 0 && r[0] + r[2] <= 1280 {
             image.assert_filled(r, color, &format!("window {id}"));
             drawn += 1;
@@ -221,6 +213,64 @@ fn centre(r: [i32; 4]) -> (i32, i32) {
     (r[0] + r[2] / 2, r[1] + r[3] / 2)
 }
 
+/// Sends a notification on the session's bus, waits for its card, keeps a
+/// picture (`NAME.png`), clears it and waits until the card has gone; the
+/// card's surface while it showed.
+fn notify(s: &mut Session, summary: &str, name: &str) -> [i32; 4] {
+    let sent = s.run(
+        "notify-send",
+        &["-a", "Scenario", summary, "A notification card"],
+    );
+    assert!(
+        sent.status.success(),
+        "notify-send: {}",
+        String::from_utf8_lossy(&sent.stderr)
+    );
+    let state = s.wait_for("the notification card", |st| {
+        layer_named(st, "victi-notifications").is_some()
+    });
+    let card = rect(&layer_named(&state, "victi-notifications").unwrap()["rect"]);
+    settle_picture(s, name);
+    // Dismissed, so the card covers none of the windows the later pictures
+    // check.
+    let shell = s.bin.shell.to_string_lossy().into_owned();
+    let cleared = s.run(&shell, &["msg", "notifications", "clear"]);
+    assert!(
+        cleared.status.success(),
+        "victi-shell msg notifications clear: {}",
+        String::from_utf8_lossy(&cleared.stderr)
+    );
+    // The scene closes its surface once the card has faded (`open:` false),
+    // and it goes at once (it used to stay mapped with the card's last
+    // picture).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while layer_named(&s.state(), "victi-notifications").is_some()
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        layer_named(&s.state(), "victi-notifications").is_none(),
+        "the notifications' surface is still mapped 10 s after the cards were cleared"
+    );
+    settle_picture(s, &format!("{name}-cleared"));
+    card
+}
+
+/// The mean of the red, green and blue channels inside a rectangle, 8 px in
+/// from its edges (0 to 255).
+fn brightness(image: &Image, r: [i32; 4]) -> f64 {
+    let (mut sum, mut n) = (0.0, 0.0);
+    for y in (r[1] + 8..r[1] + r[3] - 8).step_by(2) {
+        for x in (r[0] + 8..r[0] + r[2] - 8).step_by(2) {
+            let [pr, pg, pb] = image.pixel(x, y);
+            sum += f64::from(pr) + f64::from(pg) + f64::from(pb);
+            n += 3.0;
+        }
+    }
+    sum / n
+}
+
 #[test]
 fn full_session() {
     let out = output_dir("full");
@@ -229,11 +279,12 @@ fn full_session() {
         &out,
         Options {
             only: None,
-            metator_toml: METATOR_TOML,
-            lock_idle_after: 3600,
+            metator_toml: None,
+            outputs: None,
+            lock_idle_after: Some(3600),
             xwayland: true,
             bus: true,
-            files: &[("shell.toml", SHELL_TOML)],
+            files: &[],
         },
     );
 
@@ -279,8 +330,12 @@ fn full_session() {
         log.contains("metator is ready"),
         "the shell waited for metator"
     );
-    // metator draws with the shell's scenes (the launcher passed them on).
-    assert!(log.contains("scenes from"), "metator found no scenes");
+    // metator is not told where the scenes are: it finds them itself (the
+    // VICTI_SCENES every part gets), which the frames below show.
+    assert!(
+        !log.contains("--scenes"),
+        "the launcher gave metator --scenes"
+    );
     // limen serves X11 and the launcher took the display it printed.
     let x_display = log
         .lines()
@@ -349,36 +404,22 @@ fn full_session() {
     image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
 
-    // 5. The lock engages (as a key binding would start it) and lets the session back.
+    // 5. The lock on request: Super+L runs a plain `victi-lock` (the session's
+    // own, first on metator's PATH), which asks the daemon over its socket;
+    // the daemon locks. Killed while locked, the daemon is replaced by the
+    // launcher's `victi-lock --lock-now`, which takes the lock over; the
+    // password unlocks and the daemon is started again.
     let lock_state = s.state()["lock"].clone();
-    match (&s.bin.lock, lock_state.is_object()) {
-        (None, _) => skip("locking", "VICTI_LOCK is not set"),
-        (Some(_), false) => skip(
+    match (have_lock, lock_state.is_object()) {
+        (false, _) => skip("locking", "VICTI_LOCK is not set"),
+        (true, false) => skip(
             "locking",
             "this limen has no session lock (no `lock` in its state)",
         ),
-        (Some(lock), true) => {
-            let lock = lock.clone();
-            let scene = s.bin.scenes.join("lock/lock.scn");
-            let scene = scene.to_string_lossy().into_owned();
-            let mut child =
-                s.spawn_client(&lock, &["--lock-now", "--scene", &scene], "lock-now.log");
-            // Keys reach a lock surface once it shows a buffer: wait for the
-            // lock's first frame before typing.
-            let lock_log = s.out.join("lock-now.log");
-            let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
-            while !std::fs::read_to_string(&lock_log)
-                .unwrap_or_default()
-                .contains("first frame")
-            {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the lock never drew a frame"
-                );
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            // (The frame is committed a moment after scaena says it is drawn.)
-            std::thread::sleep(std::time::Duration::from_millis(300));
+        (true, true) => {
+            let daemon = s.pid_of("victi-lock");
+            s.chord(&[key::LEFTMETA], key::L);
+            s.wait_log("the daemon's lock", |l| l.contains("victi-lock: locked"));
             s.wait_for("the lock", |st| {
                 st["lock"]["locked"] == true
                     && st["lock"]["confirmed"] == true
@@ -386,18 +427,57 @@ fn full_session() {
                         .as_array()
                         .is_some_and(|a| !a.is_empty())
             });
+            // The daemon locked: no second lock program, nothing taken over.
+            assert_eq!(s.state()["lock"]["takeovers"].as_u64().unwrap_or(0), 0);
+            assert_eq!(s.pid_of("victi-lock"), daemon, "the daemon holds the lock");
+            std::thread::sleep(std::time::Duration::from_millis(300));
             let image = s.snapshot("05-locked");
             for (id, r, color) in [("a", tile(0), RED.1), ("b", tile(1), GREEN.1)] {
                 let (x, y) = centre(r);
                 not_color(&image, x, y, color, &format!("window {id} under the lock"));
             }
+
+            // The daemon dies holding the lock.
+            s.kill_part("victi-lock");
+            s.wait_log("the take-over", |l| {
+                l.contains("died holding the lock") && l.contains("started victi-lock --lock-now")
+            });
+            s.wait_for("the lock taken over", |st| {
+                st["lock"]["locked"] == true
+                    && st["lock"]["client"] == true
+                    && st["lock"]["takeovers"].as_u64().unwrap_or(0) >= 1
+                    && st["lock"]["surfaces"]
+                        .as_array()
+                        .is_some_and(|a| !a.is_empty())
+            });
+            // Keys reach a lock surface once it shows a buffer.
+            s.wait_log("the take-over's first frame", |l| {
+                l.split("started victi-lock --lock-now")
+                    .nth(1)
+                    .is_some_and(|after| after.contains("first frame"))
+            });
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let image = s.snapshot("05-taken-over");
+            for (id, r, color) in [("a", tile(0), RED.1), ("b", tile(1), GREEN.1)] {
+                let (x, y) = centre(r);
+                not_color(
+                    &image,
+                    x,
+                    y,
+                    color,
+                    &format!("window {id} after the take-over"),
+                );
+            }
             s.type_line(TEST_PASSWORD);
             s.wait_for("the unlock", |st| st["lock"]["locked"] == false);
-            let status = child.wait().expect("waiting for victi-lock");
-            assert!(
-                status.success(),
-                "victi-lock --lock-now ended with {status}"
-            );
+            s.wait_log("the daemon again", |l| {
+                l.contains("taken over and released")
+                    && victi_scenarios::started_in(l)
+                        .iter()
+                        .filter(|(n, _)| n == "victi-lock")
+                        .count()
+                        == 2
+            });
             let state = s.wait_for("the session back", |st| {
                 at(st, "a", tile(0), true) && at(st, "b", tile(1), true) && bar_ready(st)
             });
@@ -432,21 +512,17 @@ fn full_session() {
             && decoration(st, "launched").is_some()
             && focused(st).as_deref() == Some("launched")
     });
-    // The closed launcher takes its surface away. scaena sometimes sends
-    // that only with its next request, when the pointer comes over the
-    // invisible surface : wait a while, then do
-    // what a person's pointer would.
+    // The closed launcher takes its surface away at once (it used to stay
+    // mapped until the pointer came over it).
     let gone = |st: &Value| layer_named(st, "victi-launcher").is_none();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     while !gone(&s.state()) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    if !gone(&s.state()) {
-        eprintln!("note: the closed launcher kept its surface until the pointer came over it");
-        s.debug("pointer 640 300");
-        s.debug("pointer 650 310");
-    }
-    s.wait_for("the launcher gone", gone);
+    assert!(
+        gone(&s.state()),
+        "the closed launcher's surface is still mapped 3 s after Enter"
+    );
     assert!(
         at(&state, "a", tile(-1), true) || at(&state, "a", tile(0), true),
         "a still tiled: {:?}",
@@ -484,71 +560,33 @@ fn full_session() {
     });
     assert_eq!(focused(&state).as_deref(), Some("b"), "focus back on b");
 
-    // 8. A notification, sent on the session's bus, shows a card.
+    // 8. A notification, sent on the session's bus, shows a card. Then the
+    // bar is restarted (its scene killed; the supervisor starts it again, so
+    // its surface is now younger than the notifications'): it is placed at
+    // the top again, and the next card where the first one was, below it
+    // (limen arranges layer surfaces by layer and zone, not by age).
     if s.bus_address().is_some() && which("notify-send") {
-        let sent = s.run(
-            "notify-send",
-            &[
-                "-a",
-                "Scenario",
-                "Hello from the scenario",
-                "A notification card",
-            ],
-        );
+        let card = notify(&mut s, "Hello from the scenario", "09-notification");
         assert!(
-            sent.status.success(),
-            "notify-send: {}",
-            String::from_utf8_lossy(&sent.stderr)
+            card[1] >= BAR_HEIGHT && card[0] + card[2] <= 1280,
+            "the card {card:?} is below the bar, on screen"
         );
-        s.wait_for("the notification card", |st| {
-            layer_named(st, "victi-notifications").is_some()
-        });
-        settle_picture(&mut s, "09-notification");
-        // Dismissed, so the card covers none of the windows the later
-        // pictures check (its fade leaves at most a transparent surface,
-        // the notes).
-        let shell = s.bin.shell.to_string_lossy().into_owned();
-        let cleared = s.run(&shell, &["msg", "notifications", "clear"]);
-        assert!(
-            cleared.status.success(),
-            "victi-shell msg notifications clear: {}",
-            String::from_utf8_lossy(&cleared.stderr)
-        );
-        // The scene takes its surface off the monitor once the card has
-        // faded (`notif.where` empty); scaena sometimes leaves the empty
-        // surface mapped until its next event .
-        let scaena = s.bin.scaena.to_string_lossy().into_owned();
-        let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
-        loop {
-            if layer_named(&s.state(), "victi-notifications").is_none() {
-                break;
-            }
-            let out = s.run(
-                &scaena,
-                &["--say", "victi-notifications", "get notif.where"],
-            );
-            if String::from_utf8_lossy(&out.stdout).trim().is_empty() && out.status.success() {
-                // As a person's pointer would, give scaena an event.
-                eprintln!("note: the notifications' surface stayed mapped after the card went");
-                s.debug("pointer 1100 100");
-                s.debug("pointer 640 600");
-                let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-                while layer_named(&s.state(), "victi-notifications").is_some()
-                    && std::time::Instant::now() < until
-                {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-                if layer_named(&s.state(), "victi-notifications").is_some() {
-                    eprintln!("note: ... and after the pointer came over it");
-                }
-                break;
-            }
-            if std::time::Instant::now() > deadline {
-                s.fail("the notification card never went");
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        let state = s.state();
+        let bar_name = bar(&state).unwrap()["namespace"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let old_bar = bar(&state).unwrap()["id"].clone();
+        let pids = s.processes_with_arg(&bar_name);
+        assert_eq!(pids.len(), 1, "one scaena answers as {bar_name}: {pids:?}");
+        unsafe {
+            libc::kill(pids[0], libc::SIGKILL);
         }
-        settle_picture(&mut s, "09-notification-cleared");
+        s.wait_for("the bar again, at the top", |st| {
+            bar_ready(st) && bar(st).is_some_and(|b| b["id"] != old_bar)
+        });
+        let again = notify(&mut s, "Again after the bar", "09-notification-after-bar");
+        assert_eq!(again, card, "the card's place after the bar's restart");
     } else {
         skip(
             "the notification",
@@ -582,15 +620,18 @@ fn full_session() {
             && window(st, "b")
                 .is_some_and(|w| rect(&w["rect"])[2] < w["content"][0].as_i64().unwrap_or(0) as i32)
     });
+    // Both of its surfaces: the overlay and the backdrop (whose render could
+    // stop for good).
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while shown_shells(&s.state()) < 2 && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    if shown_shells(&s.state()) < 2 {
-        // A scene of metator's that panics stays stopped .
-        let shells = s.state()["shells"].clone();
-        eprintln!("note: the overview's backdrop did not show: {shells}");
-    }
+    assert_eq!(
+        shown_shells(&s.state()),
+        2,
+        "the overview's backdrop and overlay: {}",
+        s.state()["shells"]
+    );
     settle_picture(&mut s, "11-overview");
     let [x, y, w, h] = rect(&window(&state, "b").unwrap()["rect"]);
     s.click(f64::from(x + w / 2), f64::from(y + h / 2));
@@ -765,6 +806,72 @@ fn full_session() {
         );
     }
 
+    // 13b. The Settings portal: xdg-desktop-portal on the session's bus, with
+    // victi-portal as the backend for `victi`, says dark (victi.toml's
+    // default), and a GTK 4 program (zenity, libadwaita) comes up dark.
+    if portal {
+        match s.start_portal_frontend() {
+            Err(why) => skip("the Settings portal through xdg-desktop-portal", &why),
+            Ok(()) => {
+                let bus = format!("--address={}", s.bus_address().unwrap());
+                let read = s.run(
+                    "busctl",
+                    &[
+                        &bus,
+                        "call",
+                        "org.freedesktop.portal.Desktop",
+                        "/org/freedesktop/portal/desktop",
+                        "org.freedesktop.portal.Settings",
+                        "ReadOne",
+                        "ss",
+                        "org.freedesktop.appearance",
+                        "color-scheme",
+                    ],
+                );
+                let answer = String::from_utf8_lossy(&read.stdout).trim().to_string();
+                assert_eq!(
+                    answer,
+                    "v u 1",
+                    "color-scheme through the portal: {}",
+                    String::from_utf8_lossy(&read.stderr)
+                );
+                if which("zenity") {
+                    s.metator(&["action", "focus-workspace", "3"]);
+                    s.wait_for("an empty workspace", |st| {
+                        ["a", "b", "c"]
+                            .iter()
+                            .all(|id| window(st, id).is_none_or(|w| w["visible"] == false))
+                    });
+                    let mut zenity = s.spawn_client_with(
+                        std::path::Path::new("zenity"),
+                        &["--info", "--text=A light or a dark window?"],
+                        &[("XDG_CURRENT_DESKTOP", "victi"), ("GTK_A11Y", "none")],
+                        "zenity.log",
+                    );
+                    let state = s.wait_for("zenity's window", |st| {
+                        window(st, "zenity").is_some_and(|w| w["visible"] == true)
+                    });
+                    // The toolkit draws its first frames a moment after mapping.
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    let image = settle_picture(&mut s, "16-gtk-dark");
+                    let r = rect(&window(&state, "zenity").unwrap()["rect"]);
+                    let b = brightness(&image, r);
+                    eprintln!("note: zenity's window is {b:.0} of 255");
+                    assert!(b < 100.0, "zenity came up light ({b:.0} of 255), not dark");
+                    let _ = zenity.kill();
+                    let _ = zenity.wait();
+                    s.wait_for("zenity gone", |st| window(st, "zenity").is_none());
+                    s.metator(&["action", "focus-workspace", "1"]);
+                } else {
+                    skip(
+                        "a GTK program following the portal",
+                        "zenity is not installed",
+                    );
+                }
+            }
+        }
+    }
+
     // 14. X11 through limen: an X program on the display the launcher was told.
     match (&x_display, which("xmessage")) {
         (None, _) => skip(
@@ -836,8 +943,9 @@ fn lock_take_over() {
         &out,
         Options {
             only: Some("limen,metator,lock"),
-            metator_toml: METATOR_TOML,
-            lock_idle_after: 2,
+            metator_toml: None,
+            outputs: None,
+            lock_idle_after: Some(2),
             xwayland: false,
             bus: false,
             files: &[],
@@ -914,5 +1022,160 @@ fn lock_take_over() {
     } else {
         eprintln!("note: the new daemon locked again before the picture (idle 2 s)");
     }
+    s.stop();
+}
+
+/// The bars of the session, mapped, by namespace (`victi-bar-OUTPUT`), with
+/// their rectangles.
+fn bars(state: &Value) -> Vec<(String, [i32; 4])> {
+    let mut found: Vec<(String, [i32; 4])> = state["layers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|l| {
+            l["mapped"] == true
+                && l["namespace"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("victi-bar"))
+        })
+        .map(|l| {
+            (
+                l["namespace"].as_str().unwrap().to_string(),
+                rect(&l["rect"]),
+            )
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// The window is shown, wholly inside `[x0, x1)` horizontally.
+fn shown_within(state: &Value, app_id: &str, x0: i32, x1: i32) -> bool {
+    window(state, app_id).is_some_and(|w| {
+        let r = rect(&w["rect"]);
+        w["visible"] == true && r[0] >= x0 && r[0] + r[2] <= x1
+    })
+}
+
+/// The output of the focused window, as metator says.
+fn focused_output(reply: &Value) -> Option<String> {
+    reply["state"]["focus"]["output"].as_str().map(String::from)
+}
+
+/// Two headless outputs side by side (the second at scale 1.5, also 1280 x
+/// 720 logical): a bar on each; a window moved to the second through
+/// `metator msg`; the second unplugged (its window comes to the first, its
+/// bar goes) and plugged in again (the window goes back, the bar comes back).
+#[test]
+fn two_outputs() {
+    const SECOND: &str = "1920x1080@1.5+1280+0:name=HEADLESS-2:make=Victi:model=Scenario:serial=2";
+    let out = output_dir("outputs");
+    let mut s = Session::start_with(
+        "outputs",
+        &out,
+        Options {
+            only: Some("limen,metator,shell"),
+            metator_toml: None,
+            outputs: Some(&format!(
+                "1280x720+0+0:name=HEADLESS-1:make=Victi:model=Scenario:serial=1,{SECOND}"
+            )),
+            lock_idle_after: None,
+            xwayland: false,
+            bus: false,
+            files: &[],
+        },
+    );
+    let two_bars = |st: &Value| {
+        bars(st).iter().map(|(_, r)| *r).collect::<Vec<_>>()
+            == [[0, 0, 1280, BAR_HEIGHT], [1280, 0, 1280, BAR_HEIGHT]]
+    };
+    let state = s.wait_for("a bar on each output", two_bars);
+    assert_eq!(
+        state["outputs"].as_array().map(Vec::len),
+        Some(2),
+        "two outputs"
+    );
+    let names: Vec<String> = bars(&state).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["victi-bar-HEADLESS-1", "victi-bar-HEADLESS-2"]);
+    let image = s.snapshot_layout("01-two-bars");
+    // The layout picture is at some scale of the logical layout (2560 wide).
+    let k = f64::from(image.width) / 2560.0;
+    for x in [20, 640, 1260, 1300, 1920, 2540] {
+        let px = (f64::from(x) * k) as i32;
+        let luma = image.luma(px, 0);
+        assert!(
+            luma > 100.0,
+            "no lit bar rim at x = {x}: luma {luma:.0} ({})",
+            image.path.display()
+        );
+    }
+
+    // Two windows on the first output, then the focused one to the second.
+    s.open_window("a", RED.0);
+    s.open_window("b", GREEN.0);
+    s.wait_for("a and b on the first output", |st| {
+        shown_within(st, "a", 0, 1280)
+            && shown_within(st, "b", 0, 1280)
+            && focused(st).as_deref() == Some("b")
+    });
+    s.metator(&["action", "move-window-to-output-right"]);
+    let state = s.wait_for("b on the second output", |st| {
+        shown_within(st, "a", 0, 1280)
+            && shown_within(st, "b", 1280, 2560)
+            && focused(st).as_deref() == Some("b")
+    });
+    assert_eq!(
+        focused_output(&s.metator(&["state"])).as_deref(),
+        Some("HEADLESS-2")
+    );
+    let image = s.snapshot_layout("02-moved");
+    let b = rect(&window(&state, "b").unwrap()["rect"]);
+    let scaled = |r: [i32; 4]| {
+        let f = |v: i32| (f64::from(v) * k) as i32;
+        [f(r[0]), f(r[1]), f(r[2]), f(r[3])]
+    };
+    image.assert_filled(scaled(b), GREEN.1, "window b on the second output");
+
+    // Unplugged: its workspace (with b) moves to the first output, where a
+    // stays shown; the second bar goes.
+    s.debug("output-remove HEADLESS-2");
+    let state = s.wait_for("one output, b moved to it", |st| {
+        st["outputs"].as_array().map(Vec::len) == Some(1)
+            && shown_within(st, "a", 0, 1280)
+            && window(st, "b").is_some_and(|w| {
+                let r = rect(&w["rect"]);
+                r[0] >= 0 && r[0] + r[2] <= 1280
+            })
+    });
+    let reply = s.metator(&["state"]);
+    let outputs = reply["state"]["outputs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(outputs.len(), 1, "metator has one output: {reply}");
+    let occupied = outputs[0]["workspaces"]
+        .as_array()
+        .map_or(0, |ws| ws.iter().filter(|w| w["occupied"] == true).count());
+    assert_eq!(
+        occupied, 2,
+        "a's workspace and the one that came with b: {reply}"
+    );
+    assert_eq!(
+        bars(&state),
+        [("victi-bar-HEADLESS-1".to_string(), [0, 0, 1280, BAR_HEIGHT])],
+        "the second bar went with its output"
+    );
+    s.snapshot("03-unplugged");
+
+    // Plugged in again: b goes back to it, and its bar comes back.
+    s.debug(&format!("output-add {SECOND}"));
+    s.wait_for("b back on the second output, two bars", |st| {
+        st["outputs"].as_array().map(Vec::len) == Some(2)
+            && shown_within(st, "a", 0, 1280)
+            && shown_within(st, "b", 1280, 2560)
+            && two_bars(st)
+    });
+    s.snapshot_layout("04-plugged-in");
     s.stop();
 }

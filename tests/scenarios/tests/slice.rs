@@ -135,7 +135,8 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
         "the clock is not centred in the bar's height: {clock:?}"
     );
     ensure!(
-        (10..=120).contains(&(x1 - x0)),
+        // The time and the date (victi-config's default clock).
+        (10..=180).contains(&(x1 - x0)),
         "the clock text has an odd width: {clock:?}"
     );
     Ok(())
