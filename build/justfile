@@ -6,7 +6,8 @@
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
-#   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try)
+#   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try):
+#                                    bin/, share/victi/scenes/, config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
 #                                    config launcher)
 #   just layout=repos build          use the submodules in repos/ instead of the
@@ -44,6 +45,22 @@ bin_name() { case "$1" in
     launcher) echo victi-session ;;
     *) echo "$1" ;;
 esac; }
+# The scene directories of victi-shell (bar lib wm notifications launcher
+# lock ...): every top-level directory with a .scn file in it.
+scene_dirs() { for d in "$root"/victi-shell/*/; do
+    d=${d%/}
+    [ -n "$(find "$d" -path '*/target' -prune -o -name '*.scn' -print | head -n 1)" ] \
+        && basename "$d"
+done; }
+# The files of a scene directory a scene can load (no sources, no builds).
+scene_files() { (cd "$root/victi-shell/$1" && find . -path '*/target' -prune -o -type f \
+    \( -name '*.scn' -o -name '*.luau' -o -name '*.png' -o -name '*.svg' \
+       -o -name '*.ttf' -o -name '*.otf' \) -print | sed 's|^\./||' | sort); }
+# The default settings: victi-config's, with this repository's data/defaults
+# (the whole bar, the session's key bindings, frames) on top.
+default_files() { for f in "$root"/victi-config/defaults/*.toml "$here"/data/defaults/*.toml; do
+    echo "$(basename "$f") $f"
+done | awk '{ src[$1] = $2 } END { for (n in src) print src[n] }' | sort; }
 '''
 
 default:
@@ -156,8 +173,10 @@ try *args:
 stage-try dir="/tmp/victi-try":
     #!/bin/sh
     set -eu
-    r="{{root}}"; dir="{{dir}}"
-    mkdir -p "$dir/bin" "$dir/share/victi/scenes" "$dir/config"
+    root="{{root}}"; here="{{here}}"; dir="{{dir}}"
+    {{lib}}
+    r="$root"
+    mkdir -p "$dir/bin" "$dir/share/victi/scenes"
     for b in limen/target/release/limen limen/target/release/stub-client \
              metator/target/release/metator scaena/target/release/scaena \
              victi-shell/supervisor/target/release/victi-shell \
@@ -166,17 +185,22 @@ stage-try dir="/tmp/victi-try":
         [ -x "$r/$b" ] || { echo "$r/$b is missing; run 'just build' first" >&2; exit 1; }
         install -m 755 "$r/$b" "$dir/bin/"
     done
-    install -m 755 "{{here}}/launcher/target/release/victi-session" "$dir/bin/"
-    for d in lib bar wm; do
-        rm -rf "$dir/share/victi/scenes/$d"
-        cp -R "$r/victi-shell/$d" "$dir/share/victi/scenes/$d"
+    install -m 755 "$here/launcher/target/release/victi-session" "$dir/bin/"
+    # Everything of an earlier staging goes: scenes and settings are copied whole.
+    rm -rf "$dir/share/victi/scenes" "$dir/config"
+    mkdir -p "$dir/share/victi/scenes" "$dir/config"
+    for d in $(scene_dirs); do
+        for f in $(scene_files "$d"); do
+            install -D -m 644 "$r/victi-shell/$d/$f" "$dir/share/victi/scenes/$d/$f"
+        done
     done
-    install -D -m 644 "$r/victi-shell/lock/lock.scn" "$dir/share/victi/scenes/lock/lock.scn"
-    for f in victi metator limen shell; do
-        install -m 644 "$r/victi-config/defaults/$f.toml" "$dir/config/$f.toml"
+    for f in $(default_files); do
+        install -m 644 "$f" "$dir/config/"
     done
-    install -m 755 "{{here}}/dev/try.sh" "$dir/try.sh"
-    echo "staged in $dir; inside a Wayland session run: $dir/try.sh"
+    install -m 755 "$here/dev/try.sh" "$dir/try.sh"
+    echo "staged in $dir: scenes $(scene_dirs | tr '\n' ' ')"
+    echo "settings $(cd "$dir/config" && ls | tr '\n' ' ')"
+    echo "inside a Wayland session run: $dir/try.sh"
 
 # copy the binaries, scenes, session entry, portal files, user units and default settings below PREFIX
 install prefix:
@@ -208,15 +232,14 @@ install prefix:
         fi
     done
     scenes="$dest/share/victi/scenes"
-    for d in lib bar wm; do
-        for f in $(cd "$root/victi-shell/$d" && find . -type f); do
-            put 644 "$root/victi-shell/$d/$f" "$scenes/$d/${f#./}"
+    for d in $(scene_dirs); do
+        for f in $(scene_files "$d"); do
+            put 644 "$root/victi-shell/$d/$f" "$scenes/$d/$f"
         done
     done
-    put 644 "$root/victi-shell/lock/lock.scn" "$scenes/lock/lock.scn"
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
-    for f in victi metator limen shell; do
-        put 644 "$root/victi-config/defaults/$f.toml" "$dest/share/victi/defaults/$f.toml"
+    for f in $(default_files); do
+        put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
     done
     # The portal's files, with the path of this prefix.
     pd="$root/victi-portal/data"

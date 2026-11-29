@@ -1,0 +1,30 @@
+# shell.toml for a session that is usable from the start: the whole bar,
+# notifications and the launcher. victi-session puts it over victi-config's
+# defaults/shell.toml (which shows only the clock) in the tree `just
+# stage-try` makes, in `just try` and in `just install`'s share/victi/defaults.
+# Every key is optional; see victi-config's defaults/shell.toml for each one.
+
+version = 1
+
+[bar]
+enabled = true
+position = "top"
+height = 40
+outputs = "all"
+modules_left = ["workspaces", "title"]
+modules_center = ["clock"]
+modules_right = ["tray", "network", "volume", "battery"]
+
+[bar.clock]
+format = "%H:%M"
+show_date = true
+
+[notifications]
+enabled = true
+position = "top-right"
+timeout_ms = 5000
+max_visible = 5
+
+[launcher]
+enabled = true
+terminal = ["foot"]

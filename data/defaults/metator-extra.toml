@@ -1,0 +1,22 @@
+# metator-extra.toml: what metator draws, until victi-config has a schema for
+# it (metator's docs/architecture.md, "Settings without a schema yet"). These
+# are metator's built-in values, written out so they can be changed.
+
+[frames]
+enabled = true                        # server-side frames (glass title bars and borders)
+tiled = "border"                      # tiled windows: "border" | "title" | "none"
+title-height = 32                     # logical pixels; grows with the font size
+buttons = ":minimize,maximize,close"  # LEFT:RIGHT
+
+# Writing any [[key-bindings]] replaces these three.
+[[key-bindings]]
+chord = "Alt+Tab"
+action = "switcher-next"
+
+[[key-bindings]]
+chord = "Alt+Shift+Tab"
+action = "switcher-previous"
+
+[[key-bindings]]
+chord = "Super+Tab"
+action = "toggle-overview"
