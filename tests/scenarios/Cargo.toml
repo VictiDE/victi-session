@@ -14,3 +14,11 @@ publish = false
 libc = "0.2"
 png = "0.18"
 serde_json = "1"
+# victi-rogue (src/bin/rogue.rs): a Wayland client that tries what only the
+# launcher's programs may.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[[bin]]
+name = "victi-rogue"
+path = "src/bin/rogue.rs"
