@@ -25,7 +25,7 @@
 _flavour=${VICTIDE_FLAVOUR:-release}
 
 _parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings)
-_rev_limen=a8daed18f062770c74fe107cefe429951e4fed1e
+_rev_limen=0948d5d44a88d9e0f90ac98eeb1d5b8290bb90f5
 _rev_limen_protocols=12a442d4e3ed34715d2280b77c457fe2e0c3eb38
 _rev_metator=a4b5da2a1c65e77592d1b31ff15b9ecdf011610f
 _rev_scaena=c78f7a8c3c386cf5479a79793d9a178d983002a7
