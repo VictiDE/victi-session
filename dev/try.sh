@@ -116,16 +116,19 @@ mkdir -p "$run" "$config" "$top/data" "$top/state"
 chmod 700 "$run"
 
 # Settings: victi-config's defaults with the session's own on top (the
-# whole bar, the launcher and lock keys, frames).
+# whole bar, the launcher and lock keys).
 for f in "$defaults"/*.toml; do cp "$f" "$config/"; done
 if [ -n "$desktop" ]; then
     for f in "$desktop"/*.toml; do cp "$f" "$config/"; done
 fi
 # The lock checks passwords with PAM. Its own service file is installed by
 # `just install /usr`; until then the standard login service does the same.
-lock_args=""
+# victi-session passes [lock] pam_service of shell.toml on to the lock daemon;
+# the lock of Super+L is told in metator.toml.
 if [ ! -f /etc/pam.d/victi-lock ]; then
-    lock_args="--lock-arg --pam-service --lock-arg login"
+    sed 's|^pam_service = "victi-lock"$|pam_service = "login"|' \
+        "$config/shell.toml" > "$config/shell.toml.new"
+    mv "$config/shell.toml.new" "$config/shell.toml"
     sed 's|^command = \["victi-lock"\]$|command = ["victi-lock", "--pam-service", "login"]|' \
         "$config/metator.toml" > "$config/metator.toml.new"
     mv "$config/metator.toml.new" "$config/metator.toml"
@@ -251,7 +254,7 @@ size_arg=""
 # shellcheck disable=SC2086
 "$session" --backend nested --socket "$socket" --no-env-import \
     --only limen,metator,shell,lock --config-dir "$config" \
-    $programs $size_arg $lock_args "$@" > "$top/session.out" 2> "$top/session.log" &
+    $programs $size_arg "$@" > "$top/session.out" 2> "$top/session.log" &
 session_pid=$!
 echo "  log: $top/session.log"
 
