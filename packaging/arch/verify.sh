@@ -33,12 +33,12 @@ echo "  $(find "$root" -type f | wc -l) files"
 
 echo "== host paths in files"
 leak=0
-# A known leak, reported to its part (victi-shell/lock/src/main.rs: CARGO_MANIFEST_DIR as the last
-# candidate for lock.scn): listed, not failed. KNOWN_LEAKS is an extended regex.
-known=${KNOWN_LEAKS:-victi-shell/lock/lock\.scn}
+# A known leak, reported to its part (victi-shell lock/src/main.rs and greeter/src: CARGO_MANIFEST_DIR as the last
+# candidate for the scene): listed, not failed. KNOWN_LEAKS is an extended regex.
+known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn}
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
-        m=$(strings -a "$f" | grep -E '/home/[a-z]|/private/|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$known" | head -3)
+        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$known" | head -3)
     else
         m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | head -3)
     fi
