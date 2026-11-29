@@ -102,6 +102,20 @@ print("wm bound:", s.get("wm"))
 sys.exit(bad)
 PY
 rc=$?
+# 3. the greeter, only as far as it can go without greetd: usage, and a clean refusal
+echo "--- victi-greeter without greetd"
+"${limen_env[@]}" "$root/usr/bin/victi-greeter" --help > "$out/greeter-help.txt" 2>&1 \
+    && echo "victi-greeter --help: ok ($(head -1 "$out/greeter-help.txt"))" || { echo "FAIL: victi-greeter --help"; rc=1; }
+"${limen_env[@]}" "$root/usr/bin/victi-greeter-session" --help > /dev/null 2>&1 \
+    && echo "victi-greeter-session --help: ok" || { echo "FAIL: victi-greeter-session --help"; rc=1; }
+g=$("${limen_env[@]}" timeout 10 "$root/usr/bin/victi-greeter" 2>&1 < /dev/null); gr=$?
+if [ $gr -ne 0 ] && [ $gr -lt 124 ] && echo "$g" | grep -q GREETD_SOCK; then
+    echo "victi-greeter without GREETD_SOCK: exit $gr, says: $g"
+else
+    echo "FAIL: victi-greeter without GREETD_SOCK: exit $gr: $g"; rc=1
+fi
+[ -f "$root/usr/share/victi/scenes/greeter/greeter.scn" ] && [ -f "$root/usr/share/victi/scenes/greeter/backdrop.wgsl" ] \
+    && echo "greeter scene and backdrop.wgsl installed" || { echo "FAIL: greeter scene files"; rc=1; }
 echo "--- the parts the launcher started"
 grep -E "started|starting|ready|not found|skipped|given up" "$rt/session.log" | head -20
 [ $ok = 1 ] && [ $rc = 0 ] && echo "smoke test: passed (screenshot $out/screenshot.png)" || { echo "smoke test: FAILED"; tail -40 "$rt/session.log"; exit 1; }

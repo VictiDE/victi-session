@@ -50,12 +50,16 @@ for p in "${pkgs[@]}"; do
 done | head -2
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
-for s in wm bar lib notifications launcher lock; do
+for s in wm bar lib notifications launcher lock greeter; do
     [ -d "$root/usr/share/victi/scenes/$s" ] && echo "  scenes/$s: $(find "$root/usr/share/victi/scenes/$s" -type f | wc -l) files" || bad "no scenes/$s"
 done
 [ -f "$root/usr/share/victi/scenes/lock/lock.scn" ] || bad "lock.scn"
-for f in limen metator scaena victi-shell victi-lock victi-config victi-session; do [ -x "$root/usr/bin/$f" ] || bad "usr/bin/$f"; done
+for f in limen metator scaena victi-shell victi-lock victi-greeter victi-greeter-session victi-config victi-session; do [ -x "$root/usr/bin/$f" ] || bad "usr/bin/$f"; done
 [ -x "$root/usr/lib/victi-portal" ] || bad "usr/lib/victi-portal"
+for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.conf usr/share/victi/greeter/greetd-config.toml usr/share/victi/scenes/greeter/backdrop.wgsl; do
+    [ -f "$root/$f" ] || bad "$f"
+done
+[ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
 echo "== desktop file"
