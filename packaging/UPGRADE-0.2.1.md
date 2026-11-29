@@ -67,4 +67,10 @@ Copies of 0.1.0's defaults load (checked). 0.1.0's default `[lock] pam_service =
 
 ## What was checked
 
-RESULTS
+On the build host with the 0.2.1 build, without installing anything (2026-11-30):
+
+- **Path A, a user's files**: 0.1.0's own default metator.toml and limen.toml (made with the installed 0.1.0 `victi-config`) with a user's changes (the `grim`/`slurp`/`wl-copy` binding on Super+Shift+S; `us,ru`, `grp:alt_shift_toggle`, `[[output]]` HDMI-A-1 and DP-1) load with 0.2.1's `victi-config check`; so do 0.1.0's default victi.toml and shell.toml. The files after the steps (metator.toml from 0.2.1's defaults, limen.toml with `primary = true` on HDMI-A-1): `ok`.
+- **Path B**: the metator.toml and limen.toml made by 0.2.0's steps: `ok` with 0.2.1; 0.2.0's and 0.2.1's default metator.toml differ only in comments.
+- **Files changing package**: none from 0.1.0 and none from 0.2.0 (no conflicts in `pacman -U`); 0.2.1 drops no file and adds one (`scenes/bar/modules/keyboard.scn`, victi-shell).
+- **The session from the packages** (headless, software Vulkan, `smoke-test.sh`, with limen.toml `us,ru`): launcher channel (no window-manager socket, metator and the lock trusted), bar, tiled `foot` with a frame, launcher, screenshot tool, victi-settings directly and through `victi-shell msg settings keyboard`, metator's state with the primary output and both layouts, `switch-layout` making Russian active (the bar's layout module shows EN, then RU, and the on-screen display says so), `victi-lock` locking with its surface up. The password path was not tried (pam_faillock).
+- `/etc/pam.d/victi-lock` (victi-shell package) is the lock's default service name, on its list.

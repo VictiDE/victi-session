@@ -48,7 +48,10 @@ Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4f
 - Upgrading from 0.1.0: everything in 0.2.0's notes applies (all packages together, restart, regenerate a metator.toml that copies the old defaults).
 - victi-lock, victi-greeter and victi-portal still contain the build directory as a last-resort scene path (`env!("CARGO_MANIFEST_DIR")`); victi-settings no longer does.
 - The parts' own `Cargo.lock` still do not hold for the working set for limen, metator (now also missing `libc`), victi-portal and victi-shell's lock and greeter; the packages use `packaging/arch/locks/`. victi-settings's holds.
-- metator's test `sandbox::a_script_that_takes_too_much_memory_fails_alone` is load-sensitive (see 0.2.0).
+- Tests that can fail in `check()`:
+  - victi-shell's greeter test `sessions::tests::victi_sessions_entry_is_read` compares a copy of victi-session's `data/victi.desktop`, which now says `DesktopNames=victi;X-victi;`: the test's copy (and its expected `XDG_CURRENT_DESKTOP=victi`) needs updating in victi-shell. Test drift, not a fault of the greeter.
+  - scaena's `logic_luau::tests::timers_and_programs_are_bounded` (a handler's 2 s budget) can fail under heavy load; it passes alone and in the whole suite again, parallel and single-threaded. scaena's other test targets, which cargo skipped after it, pass when run.
+  - metator's `sandbox::a_script_that_takes_too_much_memory_fails_alone` is load-sensitive (see 0.2.0).
 
 ## 0.2.0 (2026-11-29)
 

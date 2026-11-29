@@ -53,7 +53,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-env -i PATH=/usr/bin:/bin HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
+# ROOT/usr/bin first: as on an installed system, what the parts look up on PATH (victi-settings
+# for `msg settings`, victi-shell in key bindings) is the packages', not the build host's.
+env -i PATH="$root/usr/bin:/usr/bin:/bin" HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$rt/run" XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_HOME="$rt/home/.local/share" \
     XDG_DATA_DIRS="$root/usr/share:/usr/share" XDG_PICTURES_DIR="$rt/pictures" \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
