@@ -86,6 +86,14 @@ fn series(samples: &[Value]) -> BTreeMap<String, Series> {
             let pid = p["pid"].as_i64().unwrap_or(0);
             let mut p = p.clone();
             p["t"] = json!(t);
+            // The host swaps under load: memory counts what was swapped out too.
+            if let Some(swap) = p["swap"].as_f64() {
+                for key in ["rss", "pss"] {
+                    if let Some(v) = p[key].as_f64() {
+                        p[key] = json!(v + swap);
+                    }
+                }
+            }
             let e = by.entry(role).or_default();
             match e.segments.last_mut() {
                 Some((last, v)) if *last == pid => v.push(p),
@@ -278,12 +286,12 @@ pub fn write(dir: &Path, warmup_minutes: f64) -> Result<PathBuf, String> {
     );
     let _ = writeln!(
         r,
-        "Warm-up: the first {:.0} min. Growth is flagged when Kendall's τ > 0.5 over the stretch after warm-up and it grew by more than noise (memory 4 MB and 5 %, 5 fds, 3 threads).\n",
+        "Warm-up: the first {:.0} min. Growth is flagged when Kendall's τ > 0.5 over the stretch after warm-up and it grew by more than noise (memory 4 MB and 5 %, 5 fds, 3 threads). Memory is resident plus swapped out (`smaps_rollup` Swap), since the host swaps under load.\n",
         warm_t / 60.0
     );
     let _ = writeln!(
         r,
-        "| process | pids | RSS MB | PSS MB | fds | threads | RSS slope MB/h (τ) | PSS slope MB/h (τ) | flag |"
+        "| process | pids | RSS+swap MB | PSS+swap MB | fds | threads | RSS+swap slope MB/h (τ) | PSS+swap slope MB/h (τ) | flag |"
     );
     let _ = writeln!(r, "|---|---|---|---|---|---|---|---|---|");
     let mut flagged: Vec<(String, String, f64)> = Vec::new();
