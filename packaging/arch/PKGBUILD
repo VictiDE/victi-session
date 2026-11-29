@@ -20,20 +20,22 @@
 
 _flavour=${VICTIDE_FLAVOUR:-release}
 
-_parts=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)
-_rev_limen=e394cd418edf5d9d5c7d9889cafe29b2203462a2
+_parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session)
+_rev_limen=3d84abd20ee9b28fd9e90973f58461b6a8517ec5
 _rev_limen_protocols=e073160ccf3173cef356e2bd1799ba587c7b0787
-_rev_metator=ded7276e9549d95ed12a4a68cc3f32e08656a9d4
+_rev_metator=51995a84c09282067997993362b066ba44077760
 _rev_scaena=5401f85e0587c6918e4abf416a92dae02297e027
-_rev_victi_shell=2e0525cf4b9593c8281b02a672e40d6f82d7311f
-_rev_victi_portal=b51ab7710340370ea7adbd9f7b81a52aeecf2074
-_rev_victi_config=ba279bc27363026d7e72f6455f055347f7402ee7
+_rev_victi_shell=0bc30ef4c7f8a671b6028ee8a3a3059fd7ed3b85
+_rev_victi_portal=dc3f8db92f51265eab8946275281b7ef989413f1
+_rev_victi_config=9a3ef9ae80a1a05f95ca8cd09510edb2de8c0c9e
 
 pkgbase=victide
 [[ $_flavour == git ]] && pkgbase=victide-git
 [[ $_flavour == git ]] || pkgver=0.1.0
 pkgrel=1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
+# Source repositories (the greeter is a crate of victi-shell, a package of its own).
+_repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)
 pkgname=("${_parts[@]/%/$_sfx}" "victide$_sfx")
 arch=(x86_64)
 url=https://github.com/VictiDE/victi-session
@@ -53,7 +55,7 @@ _session_ref=${VICTIDE_SESSION_REF:-tag=v$pkgver}
 case $_flavour in
     release)
         source=()
-        for _p in "${_parts[@]}"; do
+        for _p in "${_repos[@]}"; do
             if [[ $_p == victi-session ]]; then
                 _ref=$_session_ref
             else
@@ -64,7 +66,7 @@ case $_flavour in
         ;;
     git)
         source=()
-        for _p in "${_parts[@]}"; do source+=("$_p::git+$_base/$_p.git#branch=main"); done
+        for _p in "${_repos[@]}"; do source+=("$_p::git+$_base/$_p.git#branch=main"); done
         ;;
     tarball)
         source=("victide-$pkgver.tar.zst::${VICTIDE_TARBALL_URL:-$url/releases/download/v$pkgver/victide-$pkgver.tar.zst}")
@@ -80,13 +82,13 @@ if [[ $_flavour == git ]]; then
     pkgver() {
         # 0.1.0.rN.gHASH: N counts the commits of all eight repositories, HASH is victi-session's.
         local n=0 p
-        for p in "${_parts[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
+        for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
         printf '0.1.0.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
     }
 fi
 
 # Cargo directories of the programs, relative to the root of the side-by-side tree.
-_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-portal victi-config victi-session/launcher)
+_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher)
 
 # Where the eight trees are, side by side (srcdir is only known once makepkg runs).
 _root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$pkgver" || echo "$srcdir"; }
@@ -159,12 +161,14 @@ check() {
         [[ $c == victi-session/launcher ]] && export CARGO_TARGET_DIR=$srcdir/target-launcher || export CARGO_TARGET_DIR=$target
         (cd "$c" && cargo test --release --frozen) || failed+=("$c")
     done
+    # Every scene parses and type-checks (scaena --check, no display needed).
+    SCAENA=$target/release/scaena sh "$_root/victi-shell/tests/check.sh" || failed+=(scenes)
     (( ${#failed[@]} == 0 )) || { echo "tests failed in: ${failed[*]}" >&2; return 1; }
 }
 # Unit and integration tests of every program that need neither a GPU nor a compositor
 # nor a session bus (limen and scaena render with lavapipe, in process). The end-to-end
 # scenarios of victi-session need all of them: `just scenario`, not here.
-_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-portal victi-session/launcher)
+_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher)
 
 # Take files out of the staging tree (paths relative to it) into $pkgdir.
 _take() {
@@ -251,9 +255,26 @@ package_victi-shell() {
                 'brightnessctl: brightness'
                 'foot: the default terminal')
     backup=(etc/pam.d/victi-lock)
-    _take usr/bin/victi-shell usr/bin/victi-lock usr/share/victi/scenes etc/pam.d/victi-lock
+    # The scene directories but the greeter's, which is victi-greeter's.
+    local d
+    for d in "$srcdir"/stage/usr/share/victi/scenes/*/; do
+        d=$(basename "$d")
+        [[ $d == greeter ]] || _take "usr/share/victi/scenes/$d"
+    done
+    _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock
     _legal victi-shell victi-shell LICENSE victi-shell-supervisor victi-shell-lock
     _docs victi-shell victi-shell
+}
+
+package_victi-greeter() {
+    _root=$(_root)
+    pkgdesc='VictiDE login screen: a greetd greeter on limen (needs manual setup, see the install message)'
+    depends=(glibc gcc-libs libxkbcommon greetd limen scaena victi-shell victi-config systemd)
+    install=victi-greeter.install
+    _take usr/bin/victi-greeter usr/bin/victi-greeter-session usr/share/victi/scenes/greeter \
+          usr/share/victi/greeter usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.conf
+    _legal victi-greeter victi-shell LICENSE victi-shell-greeter
+    install -Dm644 "$_root/victi-shell/greeter/README.md" "$pkgdir/usr/share/doc/victi-greeter/README.md"
 }
 
 package_victi-portal() {
@@ -297,7 +318,8 @@ package_victide() {
              pipewire wireplumber pipewire-pulse
              xdg-desktop-portal xdg-desktop-portal-gtk polkit dbus
              vulkan-icd-loader vulkan-driver seatd xdg-utils)
-    optdepends=('networkmanager: network module of the bar'
+    optdepends=('victi-greeter: login screen (greetd; set up by hand)'
+                'networkmanager: network module of the bar'
                 'brightnessctl: brightness'
                 'power-profiles-daemon: power profile'
                 'upower: battery module of the bar')

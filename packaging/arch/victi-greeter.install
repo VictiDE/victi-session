@@ -1,0 +1,19 @@
+post_install() {
+    cat <<'MSG'
+==> victi-greeter is installed but NOT enabled; nothing was configured.
+    To use it as your login screen, as root:
+      1. Install greetd's configuration from the example (read it first; it picks VT 1):
+           install -Dm644 /usr/share/victi/greeter/greetd-config.toml /etc/greetd/config.toml
+         (merge by hand if /etc/greetd/config.toml exists)
+      2. Create the greeter user and its state directory:
+           systemd-sysusers victi-greeter.conf && systemd-tmpfiles --create victi-greeter.conf
+      3. Make greetd the display manager (this replaces the current one):
+           systemctl disable <your-display-manager>.service
+           systemctl enable greetd.service
+      Try it first from a spare VT: see /usr/share/doc/victi-greeter/README.md.
+MSG
+}
+
+post_upgrade() {
+    :
+}

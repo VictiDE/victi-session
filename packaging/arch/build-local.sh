@@ -38,7 +38,7 @@ rm -rf "$workdir/mirrors/victi-session.git"
 git clone -q --bare "$top" "$workdir/mirrors/victi-session.git"
 
 mkdir -p "$workdir/pkg"
-cp "$here/PKGBUILD" "$here/PKGBUILD-git" "$workdir/pkg/"
+cp "$here"/PKGBUILD "$here"/PKGBUILD-git "$here"/*.install "$workdir/pkg/"
 cd "$workdir/pkg"
 export VICTIDE_GIT_BASE=file://$workdir/mirrors
 export VICTIDE_SESSION_REF=commit=$(git -C "$top" rev-parse HEAD)
