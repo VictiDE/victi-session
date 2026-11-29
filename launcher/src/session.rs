@@ -19,6 +19,9 @@ use crate::{
 
 const TICK: Duration = Duration::from_millis(20);
 
+/// The launcher's own process id, given to every part.
+pub const SESSION_PID_VAR: &str = "VICTI_SESSION_PID";
+
 /// The systemd user unit that stands for a running session.
 pub const TARGET: &str = "victi-session.target";
 
@@ -161,6 +164,10 @@ pub fn run(cfg: &Config) -> u8 {
         target_started: false,
         runtime_dir,
     };
+    // The parts end the session by signalling this process (victi-shell's
+    // "Log out" sends SIGTERM): they are told which one it is, since a part
+    // is not always a direct child of the launcher.
+    s.set_env(SESSION_PID_VAR, &std::process::id().to_string());
     let code = match s.start() {
         Err(code) => code,
         Ok(()) => match s.supervise() {

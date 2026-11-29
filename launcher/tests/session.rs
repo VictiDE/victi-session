@@ -303,7 +303,7 @@ impl Drop for Harness {
 
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} CD=${{METATOR_CLIENT_DISPLAY-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} CD=${{METATOR_CLIENT_DISPLAY-unset}} SP=${{VICTI_SESSION_PID-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
 while :; do sleep 0.05; done"#
@@ -432,6 +432,73 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     let stops: Vec<String> = h.lines_with("stop ");
     assert_eq!(
         stops,
+        [
+            "stop victi-portal",
+            "stop victi-lock",
+            "stop victi-shell",
+            "stop metator",
+            "stop limen"
+        ]
+    );
+    h.assert_nothing_left();
+}
+
+#[test]
+fn every_part_is_told_the_launchers_pid_whatever_the_launcher_was_given() {
+    let mut h = Harness::new().with_bus();
+    h.services(&ALL);
+    h.serve_sockets();
+    // A stale value in the launcher's own environment (a session started
+    // from inside another one) is not what the parts get.
+    h.launch(
+        &["--backend", "headless", "--no-env-import"],
+        &[("VICTI_SESSION_PID", "4242")],
+    );
+    h.wait_for("all five parts", |h| h.lines_with("start ").len() == 5);
+    let me = h.launcher.as_ref().unwrap().id();
+    let lines = h.lines_with("start ");
+    assert_eq!(lines.len(), 5);
+    for l in &lines {
+        assert!(l.contains(&format!(" SP={me} ")), "{l}");
+        assert!(!l.contains("SP=4242"), "{l}");
+    }
+    h.terminate();
+    h.assert_nothing_left();
+}
+
+#[test]
+fn a_part_ending_the_session_by_signalling_the_launcher_stops_everything_in_order() {
+    // What victi-shell's "Log out" does: SIGTERM to $VICTI_SESSION_PID, from
+    // a process that is not the launcher's direct child (a subshell of the
+    // shell, which is itself a child of the launcher).
+    let mut h = Harness::new().with_bus();
+    h.services(&["limen", "metator", "victi-lock", "victi-portal"]);
+    h.fake(
+        "victi-shell",
+        r#"echo "start victi-shell $$ SP=${VICTI_SESSION_PID-unset}" >> "$LOG"
+trap 'echo "stop victi-shell" >> "$LOG"; exit 0' TERM
+while :; do
+    if [ -e "$DIR/logout" ]; then
+        rm -f "$DIR/logout"
+        echo "logging out" >> "$LOG"
+        ( kill -TERM "$VICTI_SESSION_PID" )
+    fi
+    sleep 0.05
+done"#,
+    );
+    h.serve_sockets();
+    h.start(&[]);
+    h.wait_for("all five parts", |h| h.lines_with("start ").len() == 5);
+    fs::write(h.dir.join("logout"), "").unwrap();
+    let status = h.wait_exit();
+    assert!(status.success(), "{status:?}\n{}", h.stderr());
+    assert!(
+        h.stderr().contains("stopping the session on request"),
+        "{}",
+        h.stderr()
+    );
+    assert_eq!(
+        h.lines_with("stop "),
         [
             "stop victi-portal",
             "stop victi-lock",
