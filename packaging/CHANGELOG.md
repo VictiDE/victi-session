@@ -2,6 +2,55 @@
 
 What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
 
+## 0.2.2 (2026-11-30)
+
+Revisions: limen b66cd8f, limen-protocols 12a442d, metator 6c976e6, scaena d16dc47, victi-shell d06bc83, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7 (both as in 0.2.1), victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 1195d6b). Upgrading: [UPGRADE-0.2.2.md](UPGRADE-0.2.2.md) (from 0.1.0 or from 0.2.1). As before, install every package together and restart the session.
+
+Mostly fixes found by a long randomised run of the whole session (the soak, `tests/soak`) and a protocol fuzzer.
+
+### victi-shell
+
+- **The lock no longer locks you out after a monitor is unplugged** while the lock daemon waits: it lets go of an unplugged monitor, keys monitors by an id of its own, and never leaves one uncovered.
+- Far fewer wake-ups when idle (the supervisor sleeps until something happens instead of looking every 50 ms; notification timers run only while a card shows): about 20 a second instead of 324.
+- The lock and the login screen make keys with scaena's keyboard (the layout in effect, composed characters), and tell screen readers which layout the password field uses.
+
+### limen
+
+- A menu's (popup's) keyboard grab ends as soon as its popups are gone, whatever closed them, and never takes the keyboard from an exclusive layer surface (the lock, the launcher).
+- A slow window manager stays connected (up to 4 MiB queued, 10 s); a removed output's registry name is never reused; an X11 window that grows with every size it is offered is held at its size.
+- Per-client limits (buffers, held commits, objects); the nested backend recovers from a lost GPU device; DRM cursor and modeset improvements.
+- The launcher channel answers the launcher, `limen --features`, and keeps the lock state in a file for the launcher.
+
+### metator
+
+- A restart of metator keeps everything: each window's whole state is kept in its tag (place in its layout, floating size, workspace).
+- The switcher and the overview take the keyboard only once drawn, and close cleanly without it.
+- A watchdog logs every thread's stack once an update has been open for 1 s; metator ends with one clear line when the compositor goes.
+- Keys come from scaena's keyboard; frames, the window menu, the switcher and the overview are told to screen readers.
+
+### scaena
+
+- Popup grabs: a tooltip never grabs, and only one popup of a process holds a grab.
+- A scene that shows nothing sleeps (idle cost); an AT-SPI press acts on the node; keys follow the layout in effect, Caps Lock and Num Lock.
+
+### victi-portal
+
+- A release binary no longer contains the build path; the dialogs tell screen readers where the focus is; keys from the compositor's keymap.
+
+### victi-session
+
+- The launcher asks limen for its features (`--features`), reads its replies on the channel, and decides from limen's lock-state file whether a stop happened while locked; it sleeps until something happens instead of looking every 20 ms.
+- The soak tool (`tests/soak`) and its findings.
+
+### Known issues
+
+- Upgrading from 0.1.0: everything of the 0.2.0 notes applies (all packages together, restart, regenerate a metator.toml that copies the old defaults).
+- victi-lock and victi-greeter still contain the build directory as a last-resort scene path; victi-settings and victi-portal no longer do.
+- The parts' own `Cargo.lock` still do not hold for limen, metator and victi-shell's lock and greeter; the packages use `packaging/arch/locks/`.
+- **A second right click on a title bar while the window menu is open restarts metator**: metator asks for a new grabbing menu popup on the frame while the old one is still the topmost popup, and limen ends its connection (`xdg_popup was not created on the topmost popup`). The session starts metator again at once and the windows stay where they were; the menu does not open. Also in 0.2.1. To fix in metator (close the open menu first) or in how limen lets metator's own surfaces through the grab.
+- limen's test `nested::frames_follow_each_host_window` fails every time at b66cd8f (the still-shown output draws 0 or 1 frames for a motion after the host hid the other window; it passed at 0948d5d). Nested backend only (limen in a window of another compositor), not a session on hardware. Either a regression of "no frame without a change" (found in a soak run) or of the nested device-loss recovery, or the test; for limen.
+- metator's end-to-end test fails two tests when its tests run in parallel (`gestures_under_limen`, `metator_under_limen`: one session sees another test's window); all 23 pass one at a time.
+
 ## 0.2.1 (2026-11-29)
 
 Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4fc67b2, scaena 8f6c7bf, victi-shell 215c415, victi-portal 325f563, victi-config ade5ec6, victi-settings e29c4e7, victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 93d49e9). Upgrading: [UPGRADE-0.2.1.md](UPGRADE-0.2.1.md) (from 0.1.0 or from 0.2.0). As with 0.2.0, install every package together and restart the session.

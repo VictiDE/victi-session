@@ -18,7 +18,10 @@
 # surface is up; no password is typed: a wrong one would count against the account in
 # pam_faillock). It saves state.json, screenshot.png (foot), launcher.png, settings.png,
 # shell-screenshot.png and lock.png in OUTDIR, and prints the REVISION of every package
-# found in ROOT. The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
+# found in ROOT. The bar must see metator (its scene's wm.present and wm.state, with the workspaces
+# and foot's title, asked on its control socket); metator's window menu, opened by a right click on a
+# title bar and closed with Escape, must give the keyboard back (typed keys reach the window).
+# The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
 # state must list both and `switch-layout` must make the second active (bar-layout.png shows
 # the bar's layout module); `victi-shell msg settings` must open the settings window.
 # With the headless backend and --on-locked-exit return, ending the
@@ -141,6 +144,108 @@ import json,sys
 s=json.load(sys.stdin)
 sys.exit(0 if any(str(l.get("namespace","")).startswith(sys.argv[1]) and l.get("mapped") for l in s["layers"]) else 1)' "$1"
 }
+mmsg() { "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg "$@"; }
+# 2c. the bar sees metator: its scene's facts, asked on its control socket (scaena --say NAME get FACT).
+# 0.2.0 shipped a shell that refused metator's state and a bar without workspaces; nothing above caught it.
+echo "--- the bar sees metator"
+bar=$(dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+print(next((l["namespace"] for l in json.load(sys.stdin)["layers"] if str(l.get("namespace","")).startswith("victi-bar-") and l.get("mapped")), ""))')
+say() { env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke "$root/usr/bin/scaena" --display smoke --say "$@" 2>&1; }
+wp=; ws=
+for _ in $(seq 1 40); do
+    wp=$(say "$bar" "get wm.present"); ws=$(say "$bar" "get wm.state")
+    echo "$wp" | grep -q true && echo "$ws" | grep -q 'smoke@' && break
+    sleep 0.5
+done
+echo "$ws" > "$out/bar-wm-state.txt"
+if echo "$wp" | grep -q true; then echo "bar $bar: wm.present = $(echo "$wp" | tr -d '\n')"; else fail "bar $bar: wm.present is not true: $wp"; fi
+python3 -I - "$out/bar-wm-state.txt" <<'PY' || rc=1
+import json,sys,re
+t=open(sys.argv[1]).read().strip()
+m=re.search(r"\{.*\}", t, re.S)
+try:
+    s=json.loads(m.group(0)) if m else None
+except Exception as e:
+    s=None
+if not isinstance(s, dict):
+    print("FAIL: the bar's wm.state is no JSON object:", t[:300]); sys.exit(1)
+# The supervisor's digest of metator's state for this bar's output: workspaces, focus, mode.
+ws=s.get("workspaces") or []
+focus=s.get("focus") or {}
+print("bar's wm.state: workspaces", [(w.get("n"), w.get("active"), w.get("occupied")) for w in ws], "mode", s.get("mode"), "focused title", repr(focus.get("title")))
+if not any(w.get("active") and w.get("occupied") for w in ws): print("FAIL: the bar's wm.state has no shown, occupied workspace"); sys.exit(1)
+if not str(focus.get("title","")).startswith("smoke@"): print("FAIL: the bar's wm.state has not foot's title as the focus"); sys.exit(1)
+PY
+# 2d. metator's window menu on a frame, closed with Escape, then typing reaches the window (the popup
+# grab must be let go of). A second foot runs `cat` into a file; stacking mode gives it a title bar.
+echo "--- window menu, Escape, typing"
+typed="$rt/typed.txt"
+printf '#!/bin/sh\nexec cat > %s\n' "$typed" > "$rt/typer.sh"; chmod +x "$rt/typer.sh"
+focused() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+w=[w for w in s["windows"] if w.get("focused") and w.get("visible")]
+if w:
+    w=w[0]; d=(w.get("decorations") or [{}])[0]
+    print(w["id"], *[int(v) for v in w["rect"]], *(d.get("offset") or [0,0]), len(d.get("popups") or []), 1 if s.get("settled") else 0)'; }
+before=$(focused | cut -d" " -f1)
+mmsg action spawn foot "$rt/typer.sh" > /dev/null 2>&1
+f=; for _ in $(seq 1 60); do f=$(focused); [ -n "$f" ] && [ "${f%% *}" != "$before" ] && break; sleep 0.5; done
+mmsg action toggle-mode > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = stacking ] && break; sleep 0.25; done
+for _ in $(seq 1 40); do f=$(focused); [ "${f##* }" = 1 ] && break; sleep 0.25; done
+read -r wid x y w h ox oy pops settled <<< "$f"
+echo "typing window $wid at $x,$y ${w}x$h (frame offset $ox,$oy), mode stacking"
+metators() { plain | grep -c "victi-session: started metator"; }
+popups() { # every non-empty "popups" list anywhere in limen's state, and the keyboard's focus
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin); n=0
+def walk(v):
+    global n
+    if isinstance(v, dict):
+        for k,x in v.items():
+            if k=="popups" and isinstance(x, list): n+=len(x)
+            walk(x)
+    elif isinstance(v, list):
+        for x in v: walk(x)
+walk(s); print(n)'; }
+m0=$(metators); p0=$(popups)
+# The title bar: the frame's top above the content (offset), less its 10 px reach; its middle.
+px=$((x + w / 2)); py=$((y + (oy + 10) / 2))
+dbg pointer "$px" "$py" > /dev/null; sleep 0.3
+dbg button 273 press > /dev/null; dbg button 273 release > /dev/null
+menu=0; for _ in $(seq 1 20); do [ "$(popups)" -gt "$p0" ] && { menu=1; break; }; sleep 0.25; done
+if [ $menu = 1 ]; then
+    echo "right click at $px,$py on the title bar: the window menu is open (a popup in limen's state)"
+    sleep 0.5; dbg screenshot "$out/window-menu.png" > /dev/null
+    dbg key 1 press > /dev/null; dbg key 1 release > /dev/null   # Escape
+    closed=0; for _ in $(seq 1 20); do [ "$(popups)" -le "$p0" ] && { closed=1; break; }; sleep 0.25; done
+    [ $closed = 1 ] && echo "Escape: the window menu is closed" || fail "Escape did not close the window menu"
+    for k in 30 48 46 28; do dbg key $k press > /dev/null; dbg key $k release > /dev/null; sleep 0.05; done   # a b c Enter
+    got=; for _ in $(seq 1 20); do got=$(cat "$typed" 2>/dev/null); [ "$got" = abc ] && break; sleep 0.25; done
+    [ "$got" = abc ] && echo "typed a b c Enter after the menu: the window got \"$got\"" \
+        || fail "keys after the window menu did not reach the window (it got \"$got\")"
+else
+    fail "a right click on the title bar at $px,$py opened no window menu"; dbg state > "$out/state-menu.json" 2>/dev/null
+fi
+[ "$(metators)" = "$m0" ] && echo "metator was not started again" || fail "metator was started again during the window menu (see session.log)"
+# A second right click on the title bar while the menu is open (a person does this): metator must keep
+# its connection (0.2.2 rc: limen ends it with "xdg_popup was not created on the topmost popup").
+m1=$(metators); e1=$(plain | grep -c "xdg_popup was not created on the topmost popup")
+dbg pointer "$px" "$py" > /dev/null; sleep 0.3
+dbg button 273 press > /dev/null; dbg button 273 release > /dev/null; sleep 1
+dbg button 273 press > /dev/null; dbg button 273 release > /dev/null; sleep 2
+e2=$(plain | grep -c "xdg_popup was not created on the topmost popup"); m2=$(metators)
+if [ "$e2" = "$e1" ] && [ "$m2" = "$m1" ]; then echo "two right clicks on the title bar: metator kept its connection"
+else fail "two right clicks on the title bar: limen ended metator's connection ($((e2 - e1)) \"xdg_popup was not created on the topmost popup\"), metator started again $((m2 - m1)) times"
+fi
+dbg key 1 press > /dev/null; dbg key 1 release > /dev/null
+for _ in $(seq 1 40); do mmsg state > /dev/null 2>&1 && break; sleep 0.5; done
+mmsg action close-window > /dev/null 2>&1
+mmsg action toggle-mode > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = tiling ] && break; sleep 0.25; done
 # 3. the launcher: opens on `msg launcher toggle`, closes on the next
 echo "--- launcher"
 if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle > "$out/launcher-msg.log" 2>&1; then
@@ -223,7 +328,6 @@ else
 fi
 # 6. metator's socket: state with the output (and whether it is the primary one), and set-layout
 echo "--- metator msg"
-mmsg() { "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg "$@"; }
 if mmsg state > "$out/metator-state.json" 2>&1; then
     python3 -I - "$out/metator-state.json" <<'PY' || rc=1
 import json,sys
