@@ -111,6 +111,17 @@ SPAWN = {
     ("victi-lock",): "Lock the screen.",
     ("victi-shell", "msg", "notifications", "centre"): "Open or close the notification centre.",
     ("victi-shell", "msg", "bar", "focus"): "Put the keyboard on the bar (arrows, Enter, Escape).",
+    ("victi-shell", "msg", "osd", "volume", "up"): "Raise the volume by a step and show it on screen.",
+    ("victi-shell", "msg", "osd", "volume", "down"): "Lower the volume by a step and show it on screen.",
+    ("victi-shell", "msg", "osd", "volume", "mute"): "Mute or unmute the speakers and show it.",
+    ("victi-shell", "msg", "osd", "mic", "mute"): "Mute or unmute the microphone and show it.",
+    ("victi-shell", "msg", "osd", "brightness", "up"): "Raise the backlight by a step and show it (where there is one).",
+    ("victi-shell", "msg", "osd", "brightness", "down"): "Lower the backlight by a step and show it (where there is one).",
+    ("victi-shell", "msg", "screenshot", "region"): "Take a screenshot of a region you drag over the frozen screen.",
+    ("victi-shell", "msg", "screenshot", "output"): "Take a screenshot of the whole focused output at once.",
+    ("victi-shell", "msg", "screenshot", "window"): "Take a screenshot of one window you pick.",
+    ("victi-shell", "msg", "session"): "Open the session menu (lock, log out, suspend, restart, power off).",
+    ("victi-shell", "msg", "clipboard"): "Open the clipboard history.",
 }
 
 GROUPS = [

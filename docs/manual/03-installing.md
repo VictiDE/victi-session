@@ -50,13 +50,13 @@ DESTDIR=/tmp/pkg just install /usr
 |---|---|
 | `limen`, `metator`, `scaena`, `victi-shell`, `victi-lock`, `victi-config`, `victi-session` | `bin/` |
 | `victi-portal` | `lib/victi-portal` (it is started by D-Bus or by the session, not from `PATH`) |
-| Every scene directory of victi-shell (bar, lib, wm, notifications, launcher, lock) | `share/victi/scenes/` |
+| Every scene directory of victi-shell (bar, lib, wm, notifications, launcher, lock, wallpaper, osd, session, screenshot, clipboard, greeter: whatever has a scene in it) | `share/victi/scenes/` |
 | The session entry for display managers | `share/wayland-sessions/victi.desktop` |
 | The default settings as files | `share/victi/defaults/*.toml` |
 | The portal's files | `share/xdg-desktop-portal/portals/victi.portal`, `share/xdg-desktop-portal/victi-portals.conf`, `share/dbus-1/services/org.freedesktop.impl.portal.desktop.victi.service` |
 | `victi-portal.service` and `victi-session.target` | `lib/systemd/user/` |
 | The PAM service of the lock | `/etc/pam.d/victi-lock` |
-| A list of everything installed | `share/victi/install-manifest` |
+| A list of everything installed, as the paths of the installed system (without `DESTDIR`) | `share/victi/install-manifest` |
 
 `just uninstall PREFIX` removes exactly the files in that manifest.
 

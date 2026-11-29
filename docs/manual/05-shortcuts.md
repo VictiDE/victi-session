@@ -34,6 +34,18 @@ The last column says: **both modes**; **tiling mode, tiled windows** (the key is
 | `Super+L` | `spawn victi-lock` | Lock the screen. | both modes |
 | `Super+N` | `spawn victi-shell msg notifications centre` | Open or close the notification centre. | both modes |
 | `Super+B` | `spawn victi-shell msg bar focus` | Put the keyboard on the bar (arrows, Enter, Escape). | both modes |
+| `XF86AudioRaiseVolume` | `spawn victi-shell msg osd volume up` | Raise the volume by a step and show it on screen. | both modes |
+| `XF86AudioLowerVolume` | `spawn victi-shell msg osd volume down` | Lower the volume by a step and show it on screen. | both modes |
+| `XF86AudioMute` | `spawn victi-shell msg osd volume mute` | Mute or unmute the speakers and show it. | both modes |
+| `XF86AudioMicMute` | `spawn victi-shell msg osd mic mute` | Mute or unmute the microphone and show it. | both modes |
+| `XF86MonBrightnessUp` | `spawn victi-shell msg osd brightness up` | Raise the backlight by a step and show it (where there is one). | both modes |
+| `XF86MonBrightnessDown` | `spawn victi-shell msg osd brightness down` | Lower the backlight by a step and show it (where there is one). | both modes |
+| `Print` | `spawn victi-shell msg screenshot region` | Take a screenshot of a region you drag over the frozen screen. | both modes |
+| `Shift+Print` | `spawn victi-shell msg screenshot output` | Take a screenshot of the whole focused output at once. | both modes |
+| `Super+Shift+S` | `spawn victi-shell msg screenshot region` | Take a screenshot of a region you drag over the frozen screen. | both modes |
+| `Super+Shift+W` | `spawn victi-shell msg screenshot window` | Take a screenshot of one window you pick. | both modes |
+| `Super+Escape` | `spawn victi-shell msg session` | Open the session menu (lock, log out, suspend, restart, power off). | both modes |
+| `Super+V` | `spawn victi-shell msg clipboard` | Open the clipboard history. | both modes |
 
 ### Windows
 

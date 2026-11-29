@@ -10,13 +10,13 @@ Run it **from a terminal inside your graphical session**, not over ssh: the wind
 
 ### From a staged tree
 
-On the test machine a ready tree is staged in `/tmp/victi-try/` (release binaries of the current mains, every scene of victi-shell, the portal's files, the default settings):
+`just build && just stage-try` copies everything the session needs (release binaries, every scene of victi-shell, the portal's files, the default settings) into one directory, so it can be run without the source trees:
 
 ```
-/tmp/victi-try/try.sh
+"$XDG_RUNTIME_DIR/victi-try/try.sh"
 ```
 
-If `/tmp` was cleared, stage it again on the build host from this repository: `just build && just stage-try` (or `just stage-try DIR` elsewhere).
+The default directory is `$XDG_RUNTIME_DIR/victi-try` (it goes at logout), or `/tmp/victi-try-UID` without a runtime directory; `just stage-try DIR` puts it elsewhere. The recipe makes it with mode 0700 or refuses a directory of that name that is not yours (another user could have made it, with links in it, and have you run their programs): `just stage-try /tmp/victi-try` is only for a machine you are alone on.
 
 ### From the source tree
 

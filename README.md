@@ -15,7 +15,7 @@ What turns the parts of VictiDE into one desktop: the session launcher, the buil
 From a terminal inside the Wayland desktop you use (niri, KWin, ...), with everything built:
 
 ```
-just try                 # or, on the test machine: /tmp/victi-try/try.sh
+just try                 # or, from a tree staged by `just stage-try`: $XDG_RUNTIME_DIR/victi-try/try.sh
 ```
 
 The whole session opens as one window: limen nested, metator with window frames, the switcher (Alt+Tab) and the overview (Super+Tab), the glass bar, notifications, the launcher (Super+D), the lock (Super+L and on idle), the Settings portal (GTK and Qt programs come up dark), X11, a terminal and a GTK program. It runs on a private runtime directory, settings, D-Bus bus and PipeWire of its own and leaves nothing behind; `--software` renders with lavapipe, `--size WxH` asks for a size, `--outputs N` opens N windows, one output each. Close the window or press Ctrl+C to leave. Details, keys and the console session: [docs/trying.md](docs/trying.md).

@@ -58,7 +58,7 @@ just build                  # cargo build --release in every part but victi-sett
 sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then package /tmp/stage)
 ```
 
-`just uninstall /usr` removes what the manifest `PREFIX/share/victi/install-manifest` lists. Packagers: delete the manifest from the staging tree (it holds `DESTDIR` paths), add the licences and notices (`third-party-notices.py --crate DIR` for each program), and split by the table above. Set `CARGO_TARGET_DIR` to share one target directory between the parts (install follows it) and `VICTI_CARGO_FLAGS=--frozen` for offline builds.
+`just uninstall /usr` removes what the manifest `PREFIX/share/victi/install-manifest` lists. Packagers: delete the manifest from the staging tree (its names are those of the installed system, `DESTDIR` is left out of them, but a package has its own list of files), add the licences and notices (`third-party-notices.py --crate DIR` for each program), and split by the table above. Set `CARGO_TARGET_DIR` to share one target directory between the parts (install follows it) and `VICTI_CARGO_FLAGS=--frozen` for offline builds.
 
 ## Fedora
 

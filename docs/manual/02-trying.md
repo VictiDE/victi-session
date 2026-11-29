@@ -62,11 +62,11 @@ sh dev/try.sh --dev-root .. --software
 
 `-h` or `--help` prints the script's own header.
 
-To keep a ready-to-run copy of the programs, scenes and default settings in one directory:
+To keep a ready-to-run copy of the programs, scenes and default settings in one directory (by default `$XDG_RUNTIME_DIR/victi-try`; the recipe makes it with mode 0700, or uses one of yours that exists, and refuses one that is not yours; `just stage-try DIR` names another):
 
 ```
-just stage-try /tmp/victi-try
-/tmp/victi-try/try.sh
+just stage-try
+"$XDG_RUNTIME_DIR/victi-try/try.sh"
 ```
 
 ### What happens, and what you see
