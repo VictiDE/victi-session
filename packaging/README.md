@@ -1,0 +1,88 @@
+# Packaging VictiDE
+
+VictiDE is eight repositories (`limen`, `limen-protocols`, `metator`, `scaena`, `victi-shell`, `victi-portal`, `victi-config`, `victi-session`) that build against each other **by relative path** (`../limen-protocols`), and `victi-session`'s `repos/` records the revisions that work together. So the unit of packaging is one source tree with all eight side by side, built once and split into packages. Everything here starts from that.
+
+| What | Where |
+|---|---|
+| Arch Linux: split `PKGBUILD` (+ `-git`), build and verification scripts | [arch/](arch/) |
+| Fedora: spec skeleton (not built) | [fedora/victide.spec](fedora/victide.spec) |
+| Nix: flake skeleton (not tested) | [nix/flake.nix](nix/flake.nix) |
+| One source tarball of the working set | [make-source-tarball.sh](make-source-tarball.sh) |
+| Versions, releasing, what must be true before the repositories go public | [release.md](release.md) |
+| Third-party notices and a GPL-3.0 compatibility report of the crates | [third-party-notices.py](third-party-notices.py) |
+
+## Arch Linux
+
+```
+just package-arch                 # from victi-session, with the other repositories next to it
+just layout=repos package-arch    # from the submodules in repos/ (git submodule update --init)
+just package-arch -s              # makepkg's own options pass through: -s installs build dependencies (needs sudo)
+```
+
+`arch/build-local.sh` clones the eight repositories bare into `arch/build/mirrors/` and runs `makepkg` against them (`VICTIDE_GIT_BASE=file://...`) at the revisions `arch/PKGBUILD` pins, with victi-session itself at its current commit. The same `PKGBUILD` builds from GitHub once the repositories are public (`git+https://github.com/VictiDE/...#commit=...`), from the tip of `main` (`makepkg -p PKGBUILD-git`, packages `*-git`), or from the tarball (`VICTIDE_FLAVOUR=tarball`).
+
+Packages (one `pkgbase=victide`): `limen`, `limen-protocols` (the protocol XML, MIT), `metator`, `scaena` (BSD-3-Clause), `victi-shell` (supervisor, scenes, `victi-lock`, `/etc/pam.d/victi-lock`), `victi-portal`, `victi-config` (`/usr/share/victi/defaults`), `victi-session` (launcher, `victi.desktop`, `victi-session.target`) and the meta package `victide`, which depends on all of them and on what a session needs (xwayland-satellite, foot, Inter, PipeWire, portals, polkit, a Vulkan driver). Files are exactly what `just install /usr` puts there, taken from a staging tree; the packages add licences (`/usr/share/licenses/PKG`), third-party notices, READMEs and docs.
+
+Checking a build, without installing anything: `arch/verify.sh DIR` (no file in two packages, no host paths in files, desktop file, units, D-Bus service and PAM file valid, scenes where the programs look, `namcap`), and the smoke test `arch/smoke-test.sh DIR`, which extracts the packages into a scratch root and runs the whole session from there on limen's headless backend.
+
+How the PKGBUILD deals with what the repositories do not yet get right: `arch/locks/` holds a `Cargo.lock` for each program whose own lock is missing (`victi-config`) or does not hold for the working set (`metator`, `victi-shell/supervisor`), written by `arch/update-locks.sh`; `prepare()` uses them, so the build is `--frozen`. Drop a file once its part commits a good lock.
+
+## What VictiDE needs, in no distribution's terms
+
+**To build**
+
+- Rust >= 1.91 with cargo (edition 2024; the newest MSRV among the dependencies is 1.91). The build needs the network once to fetch crates, or a vendor directory.
+- A C and a C++ compiler (the Luau interpreter is built from source), `clang`/libclang (bindgen for PipeWire), `pkg-config`, `python3` (the notice script), `just` (how `build` and `install` are written; plain `cargo build --release` in each part and `install` do the same).
+- Development files of: libwayland-client, libxkbcommon, libinput, libdrm, libgbm (Mesa), libseat, libudev, libpipewire-0.3 (and libspa), libpam.
+
+**To run a session**
+
+- Linux with systemd (logind) or seatd, a user D-Bus session, and `systemd --user` (the session target, the portal unit; the launcher works without them but without the portal's activation and autostart).
+- A Vulkan 1.3 driver with dma-buf and DRM-format-modifier support and the Vulkan loader (Mesa radv/anv/nvk, or NVIDIA proprietary; lavapipe for headless runs and tests); Mesa EGL/GLES (scaena's fall-back for cards whose Vulkan driver names no modifiers); libgbm.
+- libwayland, libxkbcommon, libinput, libseat; PAM (`pam_unix` through the `login` service for the lock).
+- PipeWire (screen sharing in the portal), WirePlumber and a PulseAudio-compatible server with `wpctl` and `pactl` (the bar's volume).
+- `xdg-desktop-portal`, `xdg-desktop-portal-gtk` (file chooser and the rest, in `victi-portals.conf`).
+- polkit (scaena is an authentication agent: `polkit-agent-helper-1`).
+- `xwayland-satellite` and Xwayland (X11 programs; limen starts it on `--xwayland`).
+- `foot` (the default terminal of `metator.toml` and `shell.toml`) and the Inter font (`victi.toml`, `font = "Inter"`).
+- Optional: NetworkManager (network module), UPower (battery), brightnessctl, xdg-utils (links in terminals).
+
+**Where it installs** (`just install PREFIX`, `DESTDIR` honoured): `PREFIX/bin/{limen,metator,scaena,victi-shell,victi-lock,victi-config,victi-session}`, `PREFIX/lib/victi-portal`, `PREFIX/share/victi/{scenes,defaults}`, `PREFIX/share/wayland-sessions/victi.desktop`, `PREFIX/share/xdg-desktop-portal/`, `PREFIX/share/dbus-1/services/`, `PREFIX/lib/systemd/user/{victi-session.target,victi-portal.service}`, and `/etc/pam.d/victi-lock` (`PREFIX/etc/pam.d` for a prefix other than `/usr`). The programs find the scenes at `PREFIX/share/victi/scenes` relative to their own binary, then `/usr/share/victi/scenes`, so a relocated prefix works; the scenes are looked up through `VICTI_SCENES` first. Settings are per user, in `~/.config/victi/`; the defaults are built into the programs and installed under `share/victi/defaults` as files to copy.
+
+## Generic: `just install`
+
+```
+cd victi-session            # with the other seven repositories next to it (dev/setup.sh clones them)
+just build                  # cargo build --release in every part but victi-settings
+sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then package /tmp/stage)
+```
+
+`just uninstall /usr` removes what the manifest `PREFIX/share/victi/install-manifest` lists. Packagers: delete the manifest from the staging tree (it holds `DESTDIR` paths), add the licences and notices (`third-party-notices.py --crate DIR` for each program), and split by the table above. Set `CARGO_TARGET_DIR` to share one target directory between the parts (install follows it) and `VICTI_CARGO_FLAGS=--frozen` for offline builds.
+
+## Fedora
+
+[fedora/victide.spec](fedora/victide.spec) is a skeleton: one source package with sub-packages (`victide-limen`, ...), built from the tarball with a vendor directory per program. Not built. Notes:
+
+- Rust >= 1.91 is needed; Fedora 44 and rawhide have it, earlier releases do not (use a COPR or `rustup`).
+- `mesa-vulkan-drivers` instead of `vulkan-driver`; `foot`, `rsms-inter-fonts` and `xdg-desktop-portal-gtk` are in Fedora; check `xwayland-satellite` (build it if absent).
+- No LTO or `-Cdebuginfo` needs; `%cargo_*` macros do not fit a tree of eight workspaces: call `cargo`/`just` directly with `--frozen`.
+- `/etc/pam.d/victi-lock` is `%config(noreplace)`; the PAM `login` service is `/etc/pam.d/login` from util-linux as on Arch.
+- The licence tag is a long `AND` list: take it from `cargo about` rather than by hand.
+
+## Debian / Ubuntu
+
+Not buildable from the distribution's archive today, for these reasons:
+
+- **Rust too old.** The programs need Rust >= 1.91 (wgpu 30, notify-types, edition 2024). Debian 13 "trixie" has 1.85 and Ubuntu 24.04 LTS 1.75 (the `rustc-1.8x` packages go a little higher; check what is current); Debian packages Rust crates as `librust-*-dev` at older versions than the lock files pin, so the usual route (build against packaged crates) does not exist either: vendor the crates and build with `rustup` or a backport toolchain.
+- **Mesa and Vulkan.** limen needs Vulkan 1.3 with `VK_EXT_image_drm_format_modifier`, `VK_EXT_external_memory_dma_buf`, `VK_EXT_queue_family_foreign` and (DRM) `VK_EXT_physical_device_drm`; the docs were written against Mesa 26.3. Ubuntu 24.04 ships Mesa 24.x, Debian 13 Mesa 25.0 (versions as of the time of writing, check): dma-buf import and the DRM backend will not work or are untested there; the headless backend on lavapipe should.
+- **Build dependencies exist.** `libseat-dev`, `libinput-dev`, `libgbm-dev`, `libpipewire-0.3-dev`, `libspa-0.2-dev`, `libxkbcommon-dev`, `libwayland-dev`, `libdrm-dev`, `libudev-dev`, `libpam0g-dev`, `libclang-dev`, `g++`, `pkg-config`, `python3`, `just` (trixie and later) are available.
+- `xwayland-satellite` is, as far as known, not in Debian 13 or Ubuntu 24.04 (build it); `foot` and `fonts-inter` are.
+- A `debian/` directory would follow the split of the PKGBUILD: `limen`, `metator`, `scaena`, `victi-shell`, `victi-portal`, `victi-config`, `victi-session`, `victide` (meta), built by `dh_auto_build` calling `just`, `dh_auto_install` calling `just install /usr` with `DESTDIR=debian/tmp`, and `dh_install` lists copied from the `_take` lines of the PKGBUILD.
+
+## NixOS
+
+[nix/flake.nix](nix/flake.nix) assembles the side-by-side tree from the eight repositories as flake inputs and builds each program with `rustPlatform.buildRustPackage`, then `victide` with what `just install` adds, a NixOS module (`programs.victide.enable`) and a dev shell. **Untested**: there is no Nix on the build host. The lock files of `metator`, `victi-shell/supervisor` and `victi-config` need the files of `arch/locks/` (the flake says where).
+
+## Releases
+
+[release.md](release.md): the version scheme, the tarball, the checklist before the repositories go public.
