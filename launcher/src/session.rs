@@ -22,9 +22,14 @@ macro_rules! log {
 enum State {
     /// Not started yet.
     Pending,
-    Running { child: Child, since: Instant },
+    Running {
+        child: Child,
+        since: Instant,
+    },
     /// Exited; will be started again at `until`.
-    Waiting { until: Instant },
+    Waiting {
+        until: Instant,
+    },
     GaveUp,
     /// Optional and not installed, or not selected.
     Skipped,
@@ -60,7 +65,8 @@ pub fn run(cfg: &Config) -> u8 {
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from);
-    let uses_relative = !cfg.socket.contains('/') || cfg.wm_socket.as_ref().is_some_and(|w| !w.contains('/'));
+    let uses_relative =
+        !cfg.socket.contains('/') || cfg.wm_socket.as_ref().is_some_and(|w| !w.contains('/'));
     if uses_relative && runtime_dir.is_none() {
         log!("XDG_RUNTIME_DIR is not set; use absolute --socket and --wm-socket paths or set it");
         return 2;
@@ -145,7 +151,10 @@ impl Session<'_> {
         if cfg.selected(PartId::Limen) {
             for path in [&main_socket, &wm_socket] {
                 if sys::socket_accepts(path) {
-                    log!("{} is already served by another process; not starting", path.display());
+                    log!(
+                        "{} is already served by another process; not starting",
+                        path.display()
+                    );
                     return Err(1);
                 }
             }
@@ -161,11 +170,22 @@ impl Session<'_> {
 
         // 2. the session environment into systemd and D-Bus.
         if cfg.env_import {
-            self.import_environment(&["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]);
+            self.import_environment(&[
+                "WAYLAND_DISPLAY",
+                "XDG_CURRENT_DESKTOP",
+                "XDG_SESSION_TYPE",
+                "XDG_SESSION_DESKTOP",
+                "DESKTOP_SESSION",
+            ]);
         }
 
         // 3.-4. the rest, in order.
-        for id in [PartId::Metator, PartId::XwaylandSatellite, PartId::Shell, PartId::Portal] {
+        for id in [
+            PartId::Metator,
+            PartId::XwaylandSatellite,
+            PartId::Shell,
+            PartId::Portal,
+        ] {
             if sys::stop_requested() {
                 return Ok(());
             }
@@ -215,7 +235,10 @@ impl Session<'_> {
                 return Ok(());
             }
             if Instant::now() >= deadline {
-                log!("limen did not open its sockets within {:?}", self.cfg.ready_timeout);
+                log!(
+                    "limen did not open its sockets within {:?}",
+                    self.cfg.ready_timeout
+                );
                 return Err(1);
             }
             sleep(TICK);
@@ -263,6 +286,7 @@ impl Session<'_> {
                 if let Some(size) = &cfg.size {
                     cmd.args(["--size", size]);
                 }
+                cmd.args(&cfg.limen_args);
             }
             PartId::Metator => {
                 if let Some(dir) = &cfg.config_dir {
@@ -371,7 +395,12 @@ impl Session<'_> {
                 self.part(PartId::Limen).state = State::Stopped;
                 return End::LimenExited(how, ok);
             }
-            for id in [PartId::Metator, PartId::XwaylandSatellite, PartId::Shell, PartId::Portal] {
+            for id in [
+                PartId::Metator,
+                PartId::XwaylandSatellite,
+                PartId::Shell,
+                PartId::Portal,
+            ] {
                 let since = match &self.part(id).state {
                     State::Running { since, .. } => Some(*since),
                     _ => None,
@@ -417,7 +446,9 @@ impl Session<'_> {
             let grace = self.cfg.grace;
             let part = &mut self.parts[index];
             let name = part.id.name();
-            if let State::Running { mut child, .. } = std::mem::replace(&mut part.state, State::Stopped) {
+            if let State::Running { mut child, .. } =
+                std::mem::replace(&mut part.state, State::Stopped)
+            {
                 let pid = child.id();
                 sys::signal_group(pid, libc::SIGTERM);
                 let deadline = Instant::now() + grace;

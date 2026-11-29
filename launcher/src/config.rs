@@ -24,6 +24,8 @@ Session:
                                  absolute path (default: wayland-victi) [VICTI_SOCKET]
   --wm-socket NAME               the window manager's socket (default: SOCKET-wm)
   --size WxH                     output size, passed to limen when given
+  --limen-arg ARG                one more argument for limen (repeatable), for
+                                 example --limen-arg --debug-socket --limen-arg NAME
   --scenes DIR                   the shell's scenes (default: /usr/share/victi/scenes)
                                                                        [VICTI_SCENES]
   --config-dir DIR               passed to metator and the shell       [VICTI_CONFIG_DIR]
@@ -126,6 +128,8 @@ pub struct Config {
     pub socket: String,
     pub wm_socket: Option<String>,
     pub size: Option<String>,
+    /// Extra arguments for limen, after the ones the launcher sets.
+    pub limen_args: Vec<String>,
     pub scenes: PathBuf,
     pub config_dir: Option<PathBuf>,
     pub x_display: Option<String>,
@@ -178,6 +182,7 @@ impl Config {
             socket: e("VICTI_SOCKET").unwrap_or_else(|| "wayland-victi".into()),
             wm_socket: None,
             size: None,
+            limen_args: Vec::new(),
             scenes: e("VICTI_SCENES")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("/usr/share/victi/scenes")),
@@ -210,6 +215,7 @@ impl Config {
                 "--socket" => c.socket = value("--socket")?,
                 "--wm-socket" => c.wm_socket = Some(value("--wm-socket")?),
                 "--size" => c.size = Some(value("--size")?),
+                "--limen-arg" => c.limen_args.push(value("--limen-arg")?),
                 "--scenes" => c.scenes = value("--scenes")?.into(),
                 "--config-dir" => c.config_dir = Some(value("--config-dir")?.into()),
                 "--x-display" => c.x_display = Some(value("--x-display")?),
@@ -217,12 +223,16 @@ impl Config {
                     let list = value("--only")?;
                     let mut ids = Vec::new();
                     for item in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                        ids.push(PartId::parse(item).ok_or(format!("--only: unknown part {item:?}"))?);
+                        ids.push(
+                            PartId::parse(item).ok_or(format!("--only: unknown part {item:?}"))?,
+                        );
                     }
                     c.only = Some(ids);
                 }
                 "--no-env-import" => c.env_import = false,
-                "--restart-delay-ms" => c.policy.base_delay = millis(&value("--restart-delay-ms")?)?,
+                "--restart-delay-ms" => {
+                    c.policy.base_delay = millis(&value("--restart-delay-ms")?)?
+                }
                 "--restart-delay-max-ms" => {
                     c.policy.max_delay = millis(&value("--restart-delay-max-ms")?)?
                 }
@@ -275,7 +285,11 @@ mod tests {
 
     #[test]
     fn arguments_beat_environment() {
-        let c = parse(&["--limen", "/x/limen"], &[("VICTI_LIMEN", "/y/limen"), ("VICTI_METATOR", "/y/m")]).unwrap();
+        let c = parse(
+            &["--limen", "/x/limen"],
+            &[("VICTI_LIMEN", "/y/limen"), ("VICTI_METATOR", "/y/m")],
+        )
+        .unwrap();
         assert_eq!(c.limen, "/x/limen");
         assert_eq!(c.metator, "/y/m");
     }
@@ -286,6 +300,17 @@ mod tests {
         assert!(c.selected(PartId::Limen) && c.selected(PartId::Shell));
         assert!(!c.selected(PartId::Metator));
         assert!(parse(&["--only", "nope"], &[]).is_err());
+    }
+
+    #[test]
+    fn collects_extra_limen_arguments() {
+        let c = parse(
+            &["--limen-arg", "--debug-socket", "--limen-arg", "dbg"],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(c.limen_args, ["--debug-socket", "dbg"]);
+        assert!(parse(&["--limen-arg"], &[]).is_err());
     }
 
     #[test]
