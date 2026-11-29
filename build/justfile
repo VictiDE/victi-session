@@ -1,18 +1,23 @@
-# Build, test and install every part of VictiDE.
+# Build, test, try and install every part of VictiDE.
 #
-#   just build                       release build of all parts
-#   just parts="launcher" test       only some parts (limen metator scaena shell config launcher)
+#   just build                       release build of every part
+#   just check                       fmt, clippy and tests in every part, and the scenes
+#   just try                         the whole session as a window of the desktop you are in
+#   just scenario                    the end-to-end scenarios against the built binaries
+#   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
+#   just uninstall PREFIX            remove what `just install PREFIX` copied
+#   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try)
+#   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
+#                                    config launcher)
 #   just layout=repos build          use the submodules in repos/ instead of the
 #                                    repositories next to this one
-#   just install /usr                copy everything below the prefix
-#   just scenario                    the end-to-end scenarios against the built binaries
 #
 # Variables can be set on the command line: `just layout=repos build`.
 
 # "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
 # "repos": the submodules in repos/, at the recorded revisions.
 layout := "side"
-parts := "limen metator scaena shell config launcher"
+parts := "limen metator scaena shell lock portal config launcher"
 
 here := justfile_directory()
 root := if layout == "repos" { here / "repos" } else { parent_directory(here) }
@@ -25,12 +30,16 @@ crate_dir() { case "$1" in
     metator) echo "$root/metator" ;;
     scaena) echo "$root/scaena" ;;
     shell) echo "$root/victi-shell/supervisor" ;;
+    lock) echo "$root/victi-shell/lock" ;;
+    portal) echo "$root/victi-portal" ;;
     config) echo "$root/victi-config" ;;
     launcher) echo "$here/launcher" ;;
     *) echo "unknown part: $1" >&2; exit 2 ;;
 esac; }
 bin_name() { case "$1" in
     shell) echo victi-shell ;;
+    lock) echo victi-lock ;;
+    portal) echo victi-portal ;;
     config) echo victi-config ;;
     launcher) echo victi-session ;;
     *) echo "$1" ;;
@@ -73,12 +82,56 @@ clippy:
         (cd "$(crate_dir "$p")" && cargo clippy --all-targets -- -D warnings)
     done
 
+# cargo fmt --check in every part (and the scenario crate)
+fmt-check:
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    for p in {{parts}}; do
+        echo "== fmt $p"
+        (cd "$(crate_dir "$p")" && cargo fmt --check)
+    done
+    echo "== fmt scenarios"
+    (cd "$here/tests/scenarios" && cargo fmt --check)
+
+# fmt, clippy and tests in every part, then the scenes; goes on after a failure and lists them
+check:
+    #!/bin/sh
+    set -u
+    root="{{root}}"; here="{{here}}"
+    {{lib}}
+    failed=""
+    for p in {{parts}}; do
+        dir=$(crate_dir "$p")
+        for step in "fmt --check" "clippy --all-targets -- -D warnings" "test"; do
+            echo "== $p: cargo $step"
+            # shellcheck disable=SC2086
+            (cd "$dir" && cargo $step) || failed="$failed\n  $p: cargo $step"
+        done
+    done
+    echo "== scenarios: cargo fmt --check, clippy"
+    (cd "$here/tests/scenarios" && cargo fmt --check && cargo clippy --all-targets -- -D warnings) \
+        || failed="$failed\n  scenarios: fmt/clippy"
+    echo "== scenes"
+    SCAENA="$root/scaena/target/release/scaena" sh "$root/victi-shell/tests/check.sh" \
+        || failed="$failed\n  scenes (needs just build for scaena)"
+    if [ -n "$failed" ]; then
+        printf "failed:%b\n" "$failed"
+        exit 1
+    fi
+    echo "all checks passed"
+
 # scaena --check on every scene of victi-shell (needs `just build` for scaena first)
 check-scenes:
     SCAENA="{{root}}/scaena/target/release/scaena" sh "{{root}}/victi-shell/tests/check.sh"
 
+# victi-lock with its test authenticator (VICTI_LOCK_TEST_PASSWORD), for the scenarios only; never installed
+build-test-lock:
+    cd "{{root}}/victi-shell/lock" && cargo build --release --features test-auth --target-dir target/test-auth
+
 # end-to-end scenarios (tests/scenarios) on the binaries `just build` made; pictures in tests/scenarios/target/scenarios
-scenario *args:
+scenario *args: build-test-lock
     #!/bin/sh
     set -eu
     r="{{root}}"
@@ -89,43 +142,127 @@ scenario *args:
     export VICTI_SHELL="$r/victi-shell/supervisor/target/release/victi-shell"
     export VICTI_SCAENA="$r/scaena/target/release/scaena"
     export VICTI_SCENES="$r/victi-shell"
+    export VICTI_LOCK="$r/victi-shell/lock/target/test-auth/release/victi-lock"
+    portal="$r/victi-portal/target/release/victi-portal"
+    if [ -x "$portal" ]; then export VICTI_PORTAL="$portal"; fi
     cd "{{here}}/tests/scenarios"
     cargo test --release -- --nocapture {{args}}
 
-# copy the binaries, the scenes and the session entry below PREFIX
+# the whole session as a window of the Wayland session you are in (run it from a terminal there, not over ssh)
+try *args:
+    sh "{{here}}/dev/try.sh" --dev-root "{{root}}" {{args}}
+
+# a ready-to-run tree for trying the session: release binaries, scenes, default settings and try.sh
+stage-try dir="/tmp/victi-try":
+    #!/bin/sh
+    set -eu
+    r="{{root}}"; dir="{{dir}}"
+    mkdir -p "$dir/bin" "$dir/share/victi/scenes" "$dir/config"
+    for b in limen/target/release/limen limen/target/release/stub-client \
+             metator/target/release/metator scaena/target/release/scaena \
+             victi-shell/supervisor/target/release/victi-shell \
+             victi-shell/lock/target/release/victi-lock \
+             victi-config/target/release/victi-config; do
+        [ -x "$r/$b" ] || { echo "$r/$b is missing; run 'just build' first" >&2; exit 1; }
+        install -m 755 "$r/$b" "$dir/bin/"
+    done
+    install -m 755 "{{here}}/launcher/target/release/victi-session" "$dir/bin/"
+    for d in lib bar wm; do
+        rm -rf "$dir/share/victi/scenes/$d"
+        cp -R "$r/victi-shell/$d" "$dir/share/victi/scenes/$d"
+    done
+    install -D -m 644 "$r/victi-shell/lock/lock.scn" "$dir/share/victi/scenes/lock/lock.scn"
+    for f in victi metator limen shell; do
+        install -m 644 "$r/victi-config/defaults/$f.toml" "$dir/config/$f.toml"
+    done
+    install -m 755 "{{here}}/dev/try.sh" "$dir/try.sh"
+    echo "staged in $dir; inside a Wayland session run: $dir/try.sh"
+
+# copy the binaries, scenes, session entry, portal files, user units and default settings below PREFIX
 install prefix:
     #!/bin/sh
     set -eu
     root="{{root}}"; here="{{here}}"
     {{lib}}
     prefix="{{prefix}}"
+    dest="${DESTDIR:-}$prefix"
+    # /etc for a system prefix, PREFIX/etc otherwise.
+    case "$prefix" in /usr) etc="${DESTDIR:-}/etc" ;; *) etc="$dest/etc" ;; esac
+    manifest="$dest/share/victi/install-manifest"
+    mkdir -p "$dest/share/victi"
+    : > "$manifest.new"
+    put() { # put MODE SOURCE TARGET
+        install -D -m "$1" "$2" "$3"
+        echo "$3" >> "$manifest.new"
+        echo "installed $3"
+    }
     for p in {{parts}}; do
         bin=$(bin_name "$p")
         src="$(crate_dir "$p")/target/release/$bin"
         [ -x "$src" ] || { echo "$src is missing; run 'just build' first" >&2; exit 1; }
-        install -D -m 755 "$src" "$prefix/bin/$bin"
-        echo "installed $prefix/bin/$bin"
+        if [ "$p" = portal ]; then
+            # victi-portal is started by D-Bus activation, not from PATH.
+            put 755 "$src" "$dest/lib/victi-portal"
+        else
+            put 755 "$src" "$dest/bin/$bin"
+        fi
     done
-    scenes="$prefix/share/victi/scenes"
+    scenes="$dest/share/victi/scenes"
     for d in lib bar wm; do
-        mkdir -p "$scenes/$d"
-        cp -R "{{root}}/victi-shell/$d/." "$scenes/$d/"
+        for f in $(cd "$root/victi-shell/$d" && find . -type f); do
+            put 644 "$root/victi-shell/$d/$f" "$scenes/$d/${f#./}"
+        done
     done
-    echo "installed $scenes"
-    install -D -m 644 "{{here}}/data/victi.desktop" "$prefix/share/wayland-sessions/victi.desktop"
-    echo "installed $prefix/share/wayland-sessions/victi.desktop"
+    put 644 "$root/victi-shell/lock/lock.scn" "$scenes/lock/lock.scn"
+    put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
+    for f in victi metator limen shell; do
+        put 644 "$root/victi-config/defaults/$f.toml" "$dest/share/victi/defaults/$f.toml"
+    done
+    # The portal's files, with the path of this prefix.
+    pd="$root/victi-portal/data"
+    put 644 "$pd/victi.portal" "$dest/share/xdg-desktop-portal/portals/victi.portal"
+    put 644 "$pd/victi-portals.conf" "$dest/share/xdg-desktop-portal/victi-portals.conf"
+    tmp=$(mktemp -d)
+    sed "s|/usr/lib/victi-portal|$prefix/lib/victi-portal|" \
+        "$pd/org.freedesktop.impl.portal.desktop.victi.service" > "$tmp/dbus.service"
+    put 644 "$tmp/dbus.service" "$dest/share/dbus-1/services/org.freedesktop.impl.portal.desktop.victi.service"
+    sed "s|/usr/lib/victi-portal|$prefix/lib/victi-portal|" "$pd/victi-portal.service" > "$tmp/unit"
+    put 644 "$tmp/unit" "$dest/lib/systemd/user/victi-portal.service"
+    rm -rf "$tmp"
+    put 644 "$here/data/systemd/victi-session.target" "$dest/lib/systemd/user/victi-session.target"
+    put 644 "$root/victi-shell/lock/pam.d/victi-lock" "$etc/pam.d/victi-lock"
+    mv "$manifest.new" "$manifest"
+    echo "installed $manifest"
+
+# remove what `just install PREFIX` installed (its manifest), then the directories it left empty
+uninstall prefix:
+    #!/bin/sh
+    set -eu
+    prefix="{{prefix}}"
+    dest="${DESTDIR:-}$prefix"
+    manifest="$dest/share/victi/install-manifest"
+    [ -f "$manifest" ] || { echo "no $manifest: nothing installed there" >&2; exit 1; }
+    list=$(mktemp)
+    cp "$manifest" "$list"
+    while IFS= read -r f; do
+        rm -f "$f" && echo "removed $f"
+    done < "$list"
+    rm -f "$manifest"
+    # The directories that held those files, if nothing else is in them now.
+    while IFS= read -r f; do
+        d=$(dirname "$f")
+        while [ "$d" != "$dest" ] && [ "$d" != / ] && rmdir "$d" 2>/dev/null; do
+            d=$(dirname "$d")
+        done
+    done < "$list"
+    rm -f "$list"
+    echo "uninstalled from $dest"
 
 # run the session with limen's headless backend on a private socket (development)
 run-headless *args:
     #!/bin/sh
     set -eu
     : "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set}"
-    r="{{root}}"
-    exec "{{here}}/launcher/target/release/victi-session" \
+    VICTI_DEV_ROOT="{{root}}" exec "{{here}}/launcher/target/release/victi-session" --dev \
         --backend headless --socket victi-dev --no-env-import \
-        --limen "$r/limen/target/release/limen" \
-        --metator "$r/metator/target/release/metator" \
-        --shell "$r/victi-shell/supervisor/target/release/victi-shell" \
-        --scaena "$r/scaena/target/release/scaena" \
-        --scenes "$r/victi-shell" \
-        {{args}}
+        --scenes "{{root}}/victi-shell" {{args}}
