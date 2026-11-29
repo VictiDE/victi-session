@@ -23,20 +23,32 @@
 //! (lavapipe) unless `VICTI_SCENARIO_GPU=hardware`.
 //!
 //! Each session gets a private runtime directory (`/tmp/victi-test-slice-*`,
-//! mode 700) and never sees the caller's `WAYLAND_DISPLAY`, `DISPLAY` or
-//! session bus; its lock daemon is told not to lock before sleep, so it never
-//! asks the machine's logind for a sleep inhibitor. Its `XDG_DATA_HOME` is in the runtime directory and holds
-//! one desktop entry of the scenario's, `Stub Window`, which opens a stub
-//! window ([`LAUNCHED`]).
+//! made new with mode 700 and checked to be the caller's; limen's debug
+//! socket is in it, the only place limen accepts it) and never sees the
+//! caller's `WAYLAND_DISPLAY`, `DISPLAY` or session bus. Nor the machine's
+//! system bus or logind: `DBUS_SYSTEM_BUS_ADDRESS` (and the portal's
+//! `VICTI_PORTAL_LOGIND_BUS`) name a private bus in the runtime directory,
+//! with `fake_logind.py` on it when python3's dbus module is there (the
+//! lock sets its `LockedHint` there, the portal reads it), and nothing
+//! otherwise; `XDG_SESSION_ID` is `victi-scenario`, and a fake `loginctl`
+//! that only logs (`loginctl.log`) is first on `PATH`, so the launcher's
+//! "end the login session" never reaches a real one. Its lock daemon is
+//! told not to lock before sleep. Its `XDG_DATA_HOME` is in the runtime
+//! directory and holds one desktop entry of the scenario's, `Stub Window`,
+//! which opens a stub window ([`LAUNCHED`]).
 //! Everything started is stopped when the [`Session`] is dropped, and
 //! [`Session::stop`] checks that no process of the session is left.
 
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::{
+        fs::{DirBuilderExt, MetadataExt, PermissionsExt},
+        net::UnixStream,
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -154,13 +166,30 @@ pub fn output_dir(name: &str) -> PathBuf {
 pub struct RuntimeDir(PathBuf);
 
 impl RuntimeDir {
+    /// Made new, mode 0700: a directory of the same name left by an
+    /// earlier run of this user is removed first; anything else there (a
+    /// link, another user's) fails the scenario rather than be used.
     pub fn new(name: &str) -> RuntimeDir {
         let path = PathBuf::from(format!(
             "/tmp/victi-test-slice-{name}-{}",
             std::process::id()
         ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).expect("creating the runtime directory");
+        // SAFETY: getuid cannot fail.
+        let me = unsafe { libc::getuid() };
+        if let Ok(meta) = path.symlink_metadata() {
+            assert!(
+                meta.is_dir() && meta.uid() == me,
+                "{} exists and is not a directory of this user's",
+                path.display()
+            );
+            fs::remove_dir_all(&path).expect("removing an old runtime directory");
+        }
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .expect("creating the runtime directory");
+        let meta = path.symlink_metadata().unwrap();
+        assert!(meta.is_dir() && meta.uid() == me && meta.mode() & 0o077 == 0);
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("chmod 700");
         RuntimeDir(path)
     }
@@ -196,6 +225,13 @@ fn session_command(program: &Path, runtime: &Path) -> Command {
         // directories stay: the Vulkan loader finds the GPU's driver there.
         .env("XDG_DATA_HOME", runtime.join("data"))
         .env("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+        // Never the machine's system bus (logind): a session's own stand-in
+        // is named where one is wanted.
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            format!("unix:path={}/no-system-bus", runtime.display()),
+        )
+        .env_remove("XDG_SESSION_ID")
         // scaena asks no portal for the colour scheme.
         .env("PLEAMAR_NO_PORTAL", "1")
         .env(
@@ -258,11 +294,115 @@ pub struct Session {
     debug: Option<BufReader<UnixStream>>,
     stubs: Vec<Stub>,
     services: Option<Services>,
+    logind: Option<FakeLogind>,
 }
 
-/// limen's socket names inside the runtime directory.
+/// A private bus standing in for the system bus, with `fake_logind.py` on
+/// it; what the fake said, line by line.
+pub struct FakeLogind {
+    pub address: String,
+    children: Vec<Child>,
+    lines: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeLogind {
+    /// None (said once on stderr) if `dbus-daemon` or python3's dbus and gi
+    /// modules are not there.
+    fn start(runtime: &Path) -> Option<FakeLogind> {
+        let python = Command::new("python3")
+            .args(["-c", "import dbus, gi"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !python {
+            eprintln!(
+                "note: no python3 with dbus and gi: no fake logind, LockedHint is not checked"
+            );
+            return None;
+        }
+        let address = format!("unix:path={}/system-bus", runtime.display());
+        let mut bus = session_command(Path::new("dbus-daemon"), runtime);
+        bus.args(["--session", "--nofork", "--nopidfile"])
+            .arg(format!("--address={address}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let bus = bus.spawn().ok()?;
+        let mut logind = FakeLogind {
+            address: address.clone(),
+            children: vec![bus],
+            lines: Arc::new(Mutex::new(Vec::new())),
+        };
+        let deadline = Instant::now() + TIMEOUT;
+        while !runtime.join("system-bus").exists() {
+            if Instant::now() > deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("fake_logind.py");
+        let mut fake = session_command(Path::new("python3"), runtime);
+        fake.arg("-I")
+            .arg(&script)
+            .arg(&address)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = fake.spawn().ok()?;
+        let out = child.stdout.take().unwrap();
+        logind.children.push(child);
+        let sink = Arc::clone(&logind.lines);
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                sink.lock().unwrap().push(line);
+            }
+        });
+        while !logind.lines().iter().any(|l| l == "ready") {
+            if Instant::now() > deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Some(logind)
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        self.lines.lock().unwrap().clone()
+    }
+
+    /// Sends an order to the fake (`lock-session`, `unlock-session`).
+    pub fn order(&mut self, word: &str) {
+        if let Some(stdin) = self.children.last_mut().and_then(|c| c.stdin.as_mut()) {
+            let _ = writeln!(stdin, "{word}");
+            let _ = stdin.flush();
+        }
+    }
+
+    fn stop(&mut self) {
+        for child in self.children.iter_mut().rev() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.children.clear();
+    }
+}
+
+impl Drop for FakeLogind {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// limen's socket name inside the runtime directory.
 pub const SOCKET: &str = "slice";
+/// limen's debug socket: in the runtime directory (0700, the caller's),
+/// where limen insists it be.
 pub const DEBUG_SOCKET: &str = "slice-debug";
+
+/// The login session a scenario claims to run in (`XDG_SESSION_ID`): what
+/// the fake logind and the fake `loginctl` are asked about.
+pub const SESSION_ID: &str = "victi-scenario";
 
 /// The window the launcher's one application opens (`app_id=rrggbb`).
 pub const LAUNCHED: &str = "launched=4a7fd0";
@@ -287,6 +427,10 @@ pub struct Options<'a> {
     pub bus: bool,
     /// More settings files for the configuration directory (`shell.toml`, ...).
     pub files: &'a [(&'a str, &'a str)],
+    /// More arguments for the launcher.
+    pub args: &'a [&'a str],
+    /// More variables for the launcher (and so for every part).
+    pub env: &'a [(&'a str, &'a str)],
 }
 
 /// The services a session's portal needs, started by the scenario: a
@@ -403,6 +547,33 @@ impl Session {
                 xwayland: false,
                 bus: false,
                 files: &[],
+                args: &[],
+                env: &[],
+            },
+        )
+    }
+
+    /// [`Session::start`] with more settings files (`shell.toml`, ...).
+    pub fn start_with_files(
+        name: &str,
+        parts: &str,
+        out: &Path,
+        metator_toml: &str,
+        files: &[(&str, &str)],
+    ) -> Session {
+        Session::start_with(
+            name,
+            out,
+            Options {
+                only: Some(parts),
+                metator_toml: Some(metator_toml),
+                outputs: None,
+                lock_idle_after: Some(3600),
+                xwayland: false,
+                bus: false,
+                files,
+                args: &[],
+                env: &[],
             },
         )
     }
@@ -433,6 +604,31 @@ impl Session {
         )
         .unwrap();
 
+        // The system bus is a private one, with a fake logind if possible;
+        // `loginctl` is a fake that logs.
+        let logind = FakeLogind::start(runtime.path());
+        let system_bus = logind.as_ref().map_or_else(
+            || format!("unix:path={}/no-system-bus", runtime.path().display()),
+            |l| l.address.clone(),
+        );
+        let fakes = runtime.path().join("fake-bin");
+        fs::create_dir_all(&fakes).unwrap();
+        let loginctl = fakes.join("loginctl");
+        fs::write(
+            &loginctl,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {}\n",
+                runtime.path().join("loginctl.log").display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&loginctl, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::env::join_paths(
+            std::iter::once(fakes.clone()).chain(std::env::split_paths(&path)),
+        )
+        .unwrap();
+
         let services = if options.bus {
             let s = Services::start(runtime.path(), out);
             if s.is_none() {
@@ -443,7 +639,12 @@ impl Session {
             None
         };
         let mut command = session_command(&bin.session, runtime.path());
-        command.args(["--backend", "headless", "--no-env-import"]);
+        command
+            .env("DBUS_SYSTEM_BUS_ADDRESS", &system_bus)
+            .env("VICTI_PORTAL_LOGIND_BUS", &system_bus)
+            .env("XDG_SESSION_ID", SESSION_ID)
+            .env("PATH", &path)
+            .args(["--backend", "headless", "--no-env-import"]);
         if let Some(parts) = options.only {
             command.args(["--only", parts]);
         }
@@ -476,9 +677,15 @@ impl Session {
             Some(specs) => command.args(["--limen-arg", "--outputs", "--limen-arg", specs]),
             None => command.args(["--size", "1280x720"]),
         };
+        let debug_socket = runtime.path().join(DEBUG_SOCKET);
         command
             .args(["--socket", SOCKET])
-            .args(["--limen-arg", "--debug-socket", "--limen-arg", DEBUG_SOCKET])
+            .arg("--limen-arg")
+            .arg("--debug-socket")
+            .arg("--limen-arg")
+            .arg(&debug_socket)
+            .args(options.args)
+            .envs(options.env.iter().copied())
             .arg("--limen")
             .arg(&bin.limen)
             .arg("--metator")
@@ -504,6 +711,7 @@ impl Session {
             debug: None,
             stubs: Vec::new(),
             services,
+            logind,
         };
         let socket = session.runtime.path().join(DEBUG_SOCKET);
         let deadline = Instant::now() + TIMEOUT;
@@ -525,6 +733,74 @@ impl Session {
 
     pub fn runtime_dir(&self) -> &Path {
         self.runtime.path()
+    }
+
+    /// The fake logind of the session, if python3's dbus module is there.
+    pub fn logind(&mut self) -> Option<&mut FakeLogind> {
+        self.logind.as_mut()
+    }
+
+    /// What the fake `loginctl` was asked, a line per call.
+    pub fn loginctl_calls(&self) -> Vec<String> {
+        fs::read_to_string(self.runtime.path().join("loginctl.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Waits for the launcher to end by itself (limen gone); its status.
+    pub fn wait_exit(&mut self) -> std::process::ExitStatus {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Some(launcher) = &mut self.launcher
+                && let Ok(Some(status)) = launcher.try_wait()
+            {
+                self.launcher = None;
+                self.debug = None;
+                return status;
+            }
+            if Instant::now() > deadline {
+                self.fail("victi-session did not end");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Checks that no process of the session is left (after
+    /// [`Session::wait_exit`]); kills and fails on any.
+    pub fn assert_nothing_left(&mut self) {
+        for stub in &mut self.stubs {
+            stub.kill();
+        }
+        if let Some(services) = &mut self.services {
+            services.stop();
+        }
+        if let Some(logind) = &mut self.logind {
+            logind.stop();
+        }
+        let pids: Vec<(String, i32)> = self.started();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let mut left = processes_with_runtime_dir(self.runtime.path());
+            for (what, pid) in &pids {
+                if alive(*pid) && !left.iter().any(|(p, _)| p == pid) {
+                    left.push((*pid, what.clone()));
+                }
+            }
+            if left.is_empty() {
+                return;
+            }
+            if Instant::now() > deadline {
+                for (pid, _) in &left {
+                    unsafe {
+                        libc::kill(*pid, libc::SIGKILL);
+                    }
+                }
+                self.fail(&format!("processes left after the session ended: {left:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     /// The address of the session's private bus, if it has one.
@@ -680,12 +956,36 @@ impl Session {
         command.envs(env.iter().copied());
         command
             .env("WAYLAND_DISPLAY", SOCKET)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", self.system_bus())
             .env("VICTI_LOCK_TEST_PASSWORD", TEST_PASSWORD)
             .args(args)
             .stdin(Stdio::null());
         let (stdout, stderr) = log_file(&self.out, log);
         command.stdout(stdout).stderr(stderr);
         command.spawn().expect("starting a client")
+    }
+
+    /// A non-interactive screenshot from the session's victi-portal, asked
+    /// as xdg-desktop-portal asks it (`frontend_call.py` takes the
+    /// frontend's name for the call: victi-portal answers nobody else).
+    /// `Some((response, uri))`; `None` without a private bus or python3's
+    /// dbus module.
+    pub fn portal_screenshot(&self, token: &str) -> Option<(u32, String)> {
+        let address = self.bus_address()?;
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("frontend_call.py");
+        let out = self.run("python3", &["-I", script.to_str()?, &address, token]);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let rest = text.trim().strip_prefix("response ")?;
+        let (code, uri) = rest.split_once(' ').unwrap_or((rest, ""));
+        Some((code.parse().ok()?, uri.to_string()))
+    }
+
+    /// The address of the session's stand-in for the system bus.
+    pub fn system_bus(&self) -> String {
+        self.logind.as_ref().map_or_else(
+            || format!("unix:path={}/no-system-bus", self.runtime.path().display()),
+            |l| l.address.clone(),
+        )
     }
 
     /// Panics, with the logs, if the launcher has exited.
@@ -936,6 +1236,9 @@ impl Session {
         if let Some(services) = &mut self.services {
             services.stop();
         }
+        if let Some(logind) = &mut self.logind {
+            logind.stop();
+        }
         // victi-lock is not dumpable, so its environment cannot be read:
         // every process the launcher started is checked by its pid too.
         let pids: Vec<(String, i32)> = self.started();
@@ -973,6 +1276,9 @@ impl Drop for Session {
         }
         if let Some(services) = &mut self.services {
             services.stop();
+        }
+        if let Some(logind) = &mut self.logind {
+            logind.stop();
         }
         if let Some(mut launcher) = self.launcher.take() {
             unsafe {

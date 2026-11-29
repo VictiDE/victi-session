@@ -285,6 +285,11 @@ fn full_session() {
             xwayland: true,
             bus: true,
             files: &[],
+            args: &[],
+            // A process per scene, as before victi-shell's hosts (5203f62):
+            // step 8 kills the bar's own scaena process, which a hosted bar
+            // does not have (it shares `victi-host` with the notifications).
+            env: &[("VICTI_SHELL_HOST", "off")],
         },
     );
 
@@ -757,37 +762,12 @@ fn full_session() {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        let reply = s.run(
-            "busctl",
-            &[
-                &bus,
-                "call",
-                PORTAL_NAME,
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.impl.portal.Screenshot",
-                "Screenshot",
-                "ossa{sv}",
-                "/org/freedesktop/portal/desktop/request/1_1/scenario",
-                "victi-scenario",
-                "",
-                "0",
-            ],
-        );
-        let text = String::from_utf8_lossy(&reply.stdout).into_owned();
-        assert!(
-            reply.status.success(),
-            "Screenshot failed: {text}{}",
-            String::from_utf8_lossy(&reply.stderr)
-        );
-        // ua{sv} 0 1 "uri" s "file:///..."
-        let uri = text
-            .split('"')
-            .nth(3)
-            .unwrap_or_else(|| panic!("no uri in {text:?}"));
-        assert!(
-            text.starts_with("ua{sv} 0 "),
-            "the portal answered {text:?}"
-        );
+        // Asked as xdg-desktop-portal asks it: victi-portal answers only
+        // the frontend's name.
+        let Some((code, uri)) = s.portal_screenshot("scenario") else {
+            s.fail("no answer from victi-portal (python3 with dbus is needed)");
+        };
+        assert_eq!(code, 0, "the portal answered {code} {uri:?}");
         let path = percent_decode(uri.strip_prefix("file://").expect("a file URI"));
         let kept = s.out.join("14-portal-screenshot.png");
         std::fs::copy(&path, &kept).expect("the screenshot file");
@@ -949,6 +929,8 @@ fn lock_take_over() {
             xwayland: false,
             bus: false,
             files: &[],
+            args: &[],
+            env: &[],
         },
     );
     if !s.state()["lock"].is_object() {
@@ -989,6 +971,18 @@ fn lock_take_over() {
                 .is_some_and(|a| !a.is_empty())
     });
     assert_ne!(s.pid_of("victi-lock --lock-now"), daemon);
+    // Both lock programs were handed to limen over the launcher channel:
+    // nothing else may lock, or take over.
+    let log = s.log();
+    assert!(
+        log.contains("the launcher channel: only the session's metator and lock program"),
+        "the launcher did not use the channel"
+    );
+    let handed = log
+        .lines()
+        .filter(|l| l.contains("a trusted client from the launcher") && l.contains("\"lock\""))
+        .count();
+    assert_eq!(handed, 2, "the daemon and the take-over, over the channel");
     // Keys reach a lock surface once it shows a buffer: wait for the new
     // lock's first frame (the daemon drew one before) before typing.
     s.wait_log("the take-over's first frame", |l| {
@@ -1014,6 +1008,28 @@ fn lock_take_over() {
                 .count()
                 == 2
     });
+    // logind's LockedHint (the fake logind): set by the daemon, set again by
+    // the take-over, cleared after the unlock.
+    if let Some(logind) = s.logind() {
+        let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+        let hints = || -> Vec<String> {
+            logind
+                .lines()
+                .into_iter()
+                .filter(|l| l.starts_with("hint "))
+                .collect()
+        };
+        while hints().iter().take(3).cloned().collect::<Vec<_>>()
+            != ["hint true", "hint true", "hint false"]
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "LockedHint: {:?}",
+                hints()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
     // The new daemon may lock again after two idle seconds: look at once.
     let state = s.state();
     if state["lock"]["locked"] == false {
@@ -1084,6 +1100,8 @@ fn two_outputs() {
             xwayland: false,
             bus: false,
             files: &[],
+            args: &[],
+            env: &[],
         },
     );
     let two_bars = |st: &Value| {
