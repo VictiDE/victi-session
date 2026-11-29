@@ -1,5 +1,5 @@
 #!/bin/sh
-# dev/remote REPO COMMAND...
+# dev/remote [--with REPO[:NAME]]... [--all] REPO COMMAND...
 # Copies the VictiDE repositories that sit side by side on this machine to the
 # Linux build host, then runs COMMAND inside REPO there. For machines that
 # cannot build a Wayland compositor themselves (macOS).
@@ -8,22 +8,57 @@
 #   VICTI_BUILD_SSH    extra ssh options, e.g. "-i ~/.ssh/key -o IdentitiesOnly=yes"
 #   VICTI_BUILD_DIR    directory on the host (default: victi)
 #
-# Only REPO and the two small shared repositories are copied, so several
-# people can work on different repositories at once.
+# By default only REPO and the two small shared repositories (limen-protocols,
+# victi-config) are copied, so several people can work on different
+# repositories at once. More can be added:
+#
+#   --with REPO         copy REPO too
+#   --with REPO:NAME    copy REPO under the name NAME on the host, e.g.
+#                       --with victi-portal-capture:victi-portal for a worktree
+#                       standing in for the plain-named checkout
+#   --all               copy the whole working set: limen, metator, scaena,
+#                       victi-shell, victi-portal (each only if present)
+#
+# All copies and the command share one ssh connection, so hosts that drop
+# connections opened in quick succession are not bothered.
 set -eu
-[ $# -ge 2 ] || { echo "usage: dev/remote REPO COMMAND..." >&2; exit 2; }
+usage() { echo "usage: dev/remote [--with REPO[:NAME]]... [--all] REPO COMMAND..." >&2; exit 2; }
 : "${VICTI_BUILD_HOST:?set VICTI_BUILD_HOST to user@host}"
-ssh_opts="${VICTI_BUILD_SSH:-}"
 dir="${VICTI_BUILD_DIR:-victi}"
 root=$(cd "$(dirname "$0")/../.." && pwd)
+
+extra=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --with) [ $# -ge 2 ] || usage; extra="$extra $2"; shift 2 ;;
+        --all) extra="$extra limen metator scaena victi-shell victi-portal"; shift ;;
+        --) shift; break ;;
+        -*) usage ;;
+        *) break ;;
+    esac
+done
+[ $# -ge 2 ] || usage
 repo=$1; shift
 [ -d "$root/$repo" ] || { echo "no repository $repo in $root" >&2; exit 2; }
-# shellcheck disable=SC2029
+
+control=$(mktemp -d "${TMPDIR:-/tmp}/victi-remote.XXXXXX")
+ssh_opts="${VICTI_BUILD_SSH:-} -o ControlMaster=auto -o ControlPath=$control/c -o ControlPersist=30"
+cleanup() {
+    # shellcheck disable=SC2086
+    ssh $ssh_opts -O exit "$VICTI_BUILD_HOST" 2>/dev/null || true
+    rm -rf "$control"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# shellcheck disable=SC2086,SC2029
 ssh $ssh_opts "$VICTI_BUILD_HOST" "mkdir -p '$dir'"
-for r in limen-protocols victi-config "$repo"; do
-    [ -d "$root/$r" ] || continue
+for spec in limen-protocols victi-config $extra "$repo"; do
+    src=${spec%%:*}
+    name=${spec#*:}
+    [ -d "$root/$src" ] || continue
     rsync -az --delete --exclude target --exclude .git --exclude repos \
-        -e "ssh $ssh_opts" "$root/$r/" "$VICTI_BUILD_HOST:$dir/$r/"
+        -e "ssh $ssh_opts" "$root/$src/" "$VICTI_BUILD_HOST:$dir/$name/"
 done
-# shellcheck disable=SC2029
+# shellcheck disable=SC2086,SC2029
 ssh $ssh_opts "$VICTI_BUILD_HOST" "cd $dir/$repo && $*"
