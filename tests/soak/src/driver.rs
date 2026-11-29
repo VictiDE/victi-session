@@ -267,6 +267,14 @@ pub fn run(cfg: Config) -> i32 {
             break;
         }
     }
+    if only_class.is_some() {
+        // A loop ends with its clients gone, so the last sample shows what
+        // the parts kept of them.
+        while !ctx.clients.is_empty() {
+            ctx.end_client(0, libc::SIGTERM);
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    }
     sampler.full(&mut ctx, &mut w);
     let ending = ending.unwrap_or_default();
     eprintln!("victi-soak: ending: {ending}");

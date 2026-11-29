@@ -997,6 +997,10 @@ fn window_real(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if caps.xterm {
         options.push("xterm");
     }
+    // VICTI_SOAK_REAL=zenity (foot, designer, glxgears, vkcube, xterm): only that one.
+    if let Ok(only) = std::env::var("VICTI_SOAK_REAL") {
+        options.retain(|o| *o == only.as_str());
+    }
     if options.is_empty() {
         return skip("no real programs installed");
     }
