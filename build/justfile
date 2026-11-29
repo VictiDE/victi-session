@@ -5,6 +5,7 @@
 #   just layout=repos build          use the submodules in repos/ instead of the
 #                                    repositories next to this one
 #   just install /usr                copy everything below the prefix
+#   just scenario                    the end-to-end scenarios against the built binaries
 #
 # Variables can be set on the command line: `just layout=repos build`.
 
@@ -75,6 +76,21 @@ clippy:
 # scaena --check on every scene of victi-shell (needs `just build` for scaena first)
 check-scenes:
     SCAENA="{{root}}/scaena/target/release/scaena" sh "{{root}}/victi-shell/tests/check.sh"
+
+# end-to-end scenarios (tests/scenarios) on the binaries `just build` made; pictures in tests/scenarios/target/scenarios
+scenario *args:
+    #!/bin/sh
+    set -eu
+    r="{{root}}"
+    export VICTI_SESSION="{{here}}/launcher/target/release/victi-session"
+    export VICTI_LIMEN="$r/limen/target/release/limen"
+    export VICTI_STUB_CLIENT="$r/limen/target/release/stub-client"
+    export VICTI_METATOR="$r/metator/target/release/metator"
+    export VICTI_SHELL="$r/victi-shell/supervisor/target/release/victi-shell"
+    export VICTI_SCAENA="$r/scaena/target/release/scaena"
+    export VICTI_SCENES="$r/victi-shell"
+    cd "{{here}}/tests/scenarios"
+    cargo test --release -- --nocapture {{args}}
 
 # copy the binaries, the scenes and the session entry below PREFIX
 install prefix:

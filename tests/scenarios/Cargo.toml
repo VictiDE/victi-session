@@ -1,0 +1,16 @@
+[package]
+name = "victi-scenarios"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "End-to-end scenarios: the real parts of VictiDE run together headless"
+publish = false
+
+# Not part of any workspace: it builds none of the parts, it runs the
+# binaries it is given (see src/lib.rs).
+[workspace]
+
+[dependencies]
+libc = "0.2"
+png = "0.18"
+serde_json = "1"

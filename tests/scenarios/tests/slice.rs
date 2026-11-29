@@ -1,0 +1,309 @@
+//! The first-milestone slice, headless: `victi-session` starts limen,
+//! metator and the shell (the bar); stub clients open one, two and three
+//! windows; the toggle-mode binding switches to stacking and back; the
+//! close binding closes the focused window.
+//!
+//! Every step checks the geometry limen reports on its debug socket and
+//! the picture of the last frame. Pictures (`NN-step.png`) and scene dumps
+//! (`NN-step.json`) are kept in the output directory for people to look at.
+
+use victi_scenarios::{Image, Session, focused, key, layer, output_dir, rect, window};
+
+/// The columns layout made explicit, so the expected geometry below does
+/// not depend on metator's defaults. The bindings are the defaults.
+const METATOR_TOML: &str = "\
+version = 1
+mode = \"tiling\"
+[columns]
+default_width = 0.5
+gap = 8.0
+outer_gap = 8.0
+";
+
+const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
+/// The bar is 40 px high (victi-shell/bar/bar.scn) and reserves all of it.
+const BAR_HEIGHT: i32 = 40;
+const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
+/// limen's background, where nothing is drawn.
+const BACKGROUND: [u8; 3] = [0x20, 0x28, 0x38];
+
+const RED: (&str, [u8; 3]) = ("c03030", [0xc0, 0x30, 0x30]);
+const GREEN: (&str, [u8; 3]) = ("30c030", [0x30, 0xc0, 0x30]);
+const BLUE: (&str, [u8; 3]) = ("3030c0", [0x30, 0x30, 0xc0]);
+
+/// Where the scrolling-columns layout puts column `column` (0 is the first
+/// column the view shows): the usable area less `outer_gap`, half of its
+/// width per column (a column owns half the gap on each side), `gap`
+/// between columns.
+fn tile(column: i32) -> [i32; 4] {
+    let gap = 8;
+    let outer = 8;
+    let inner_x = USABLE[0] + outer - gap / 2;
+    let inner_w = USABLE[2] - 2 * (outer - gap / 2);
+    let width = inner_w / 2;
+    [
+        inner_x + column * width + gap / 2,
+        USABLE[1] + outer,
+        width - gap,
+        USABLE[3] - 2 * outer,
+    ]
+}
+
+/// The bar: a top layer across the output, 40 px high, a strip of glass
+/// with its rim lit and the clock's text in the middle.
+fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
+    macro_rules! ensure {
+        ($cond:expr, $($msg:tt)+) => {
+            let holds: bool = $cond;
+            if !holds {
+                return Err(format!("{} ({})", format!($($msg)+), image.path.display()));
+            }
+        };
+    }
+    let bar = bar_layer(state).ok_or("no bar layer surface")?;
+    ensure!(
+        rect(&bar["rect"]) == [0, 0, 1280, BAR_HEIGHT],
+        "the bar's geometry is {:?}",
+        rect(&bar["rect"])
+    );
+    ensure!(
+        bar["exclusive_zone"] == BAR_HEIGHT,
+        "the bar reserves {}",
+        bar["exclusive_zone"]
+    );
+    ensure!(
+        rect(&state["output"]["usable_area"]) == USABLE,
+        "the usable area is {:?}",
+        rect(&state["output"]["usable_area"])
+    );
+
+    // The rim of the glass is lit along its top edge, across the whole bar.
+    for x in [20, 400, 900, 1260] {
+        let luma = image.luma(x, 0);
+        ensure!(
+            luma > 100.0,
+            "no lit rim at ({x}, 0) of the bar: luma {luma:.0}"
+        );
+    }
+    // The strip is not the desktop background, and no window shows in it.
+    for x in [20, 300, 1000] {
+        let px = image.pixel(x, BAR_HEIGHT / 2);
+        ensure!(
+            px != BACKGROUND,
+            "the bar strip at ({x}, 20) is the bare background"
+        );
+        for color in [RED.1, GREEN.1, BLUE.1] {
+            ensure!(
+                px.iter().zip(color).any(|(a, b)| a.abs_diff(b) > 40),
+                "a window shows through the bar at ({x}, 20)"
+            );
+        }
+    }
+    // The clock: bright text, centred in the bar.
+    let clock = image
+        .bright_box([540, 3, 200, BAR_HEIGHT - 6], 150.0)
+        .ok_or("no clock text in the middle of the bar")?;
+    let [x0, y0, x1, y1] = clock;
+    let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
+    ensure!(
+        (cx - 640).abs() <= 8,
+        "the clock is not centred across: {clock:?}"
+    );
+    ensure!(
+        (cy - BAR_HEIGHT / 2).abs() <= 4,
+        "the clock is not centred in the bar's height: {clock:?}"
+    );
+    ensure!(
+        (10..=120).contains(&(x1 - x0)),
+        "the clock text has an odd width: {clock:?}"
+    );
+    Ok(())
+}
+
+fn assert_bar(state: &serde_json::Value, image: &Image) {
+    if let Err(e) = check_bar(state, image) {
+        panic!("{e}");
+    }
+}
+
+fn bar_layer(state: &serde_json::Value) -> Option<&serde_json::Value> {
+    state["layers"]
+        .as_array()?
+        .iter()
+        .find(|l| l["layer"] == "top" && l["exclusive_zone"] == BAR_HEIGHT && l["mapped"] == true)
+}
+
+/// Checks that the listed windows, and only they, exist, are shown and are
+/// where expected.
+fn assert_geometry(state: &serde_json::Value, expected: &[(&str, [i32; 4])]) {
+    let count = state["windows"].as_array().map_or(0, Vec::len);
+    assert_eq!(count, expected.len(), "number of windows");
+    for (app_id, r) in expected {
+        let w = window(state, app_id).unwrap_or_else(|| panic!("no window {app_id}"));
+        assert_eq!(rect(&w["rect"]), *r, "geometry of window {app_id}");
+        assert_eq!(w["visible"], true, "window {app_id} is not shown");
+    }
+}
+
+/// [`assert_geometry`], and each window on screen is filled with its
+/// colour in the picture.
+fn assert_windows(
+    state: &serde_json::Value,
+    image: &Image,
+    expected: &[(&str, [i32; 4], [u8; 3])],
+) {
+    let geometry: Vec<(&str, [i32; 4])> = expected.iter().map(|(id, r, _)| (*id, *r)).collect();
+    assert_geometry(state, &geometry);
+    for (app_id, r, color) in expected {
+        if r[0] + r[2] > 0 && r[0] < OUTPUT[2] {
+            image.assert_filled(*r, *color, &format!("window {app_id}"));
+        }
+    }
+}
+
+#[test]
+fn thin_slice() {
+    let out = output_dir("slice");
+    let mut s = Session::start("slice", "limen,metator,shell", &out, METATOR_TOML);
+
+    // 1. The bar alone.
+    let state = s.wait_for("the bar and the usable area below it", |st| {
+        bar_layer(st).is_some() && rect(&st["output"]["usable_area"]) == USABLE
+    });
+    // scaena lays the clock out over its first frames (its text and the
+    // pill's size are measured as it goes), so the picture is waited for too.
+    let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+    let image = loop {
+        let image = s.snapshot("01-bar");
+        match check_bar(&state, &image) {
+            Ok(()) => break image,
+            Err(e) if std::time::Instant::now() > deadline => {
+                s.fail(&format!("the bar never looked right: {e}"))
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    };
+    image.assert_color(640, 400, BACKGROUND, 2, "the empty desktop");
+    assert!(layer(&state, "nothing").is_none());
+
+    // 2. One window: the first column, focused.
+    s.open_window("a", RED.0);
+    let state = s.wait_for("one window in the first column", |st| {
+        window(st, "a").is_some_and(|w| rect(&w["rect"]) == tile(0))
+            && focused(st).as_deref() == Some("a")
+    });
+    let image = s.snapshot("02-one-window");
+    assert_bar(&state, &image);
+    assert_windows(&state, &image, &[("a", tile(0), RED.1)]);
+    image.assert_color(900, 400, BACKGROUND, 2, "right of the only column");
+
+    // 3. Two windows: side by side, the newest focused, a gap between.
+    s.open_window("b", GREEN.0);
+    let state = s.wait_for("two columns", |st| {
+        window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(1))
+            && focused(st).as_deref() == Some("b")
+    });
+    let image = s.snapshot("03-two-windows");
+    assert_bar(&state, &image);
+    assert_windows(
+        &state,
+        &image,
+        &[("a", tile(0), RED.1), ("b", tile(1), GREEN.1)],
+    );
+    image.assert_color(640, 400, BACKGROUND, 2, "the gap between the columns");
+
+    // 4. Three windows: the strip scrolls so the newest column is whole.
+    s.open_window("c", BLUE.0);
+    let three = [
+        ("a", tile(-1), RED.1),
+        ("b", tile(0), GREEN.1),
+        ("c", tile(1), BLUE.1),
+    ];
+    let state = s.wait_for("three columns, scrolled", |st| {
+        three
+            .iter()
+            .all(|(id, r, _)| window(st, id).is_some_and(|w| rect(&w["rect"]) == *r))
+            && focused(st).as_deref() == Some("c")
+    });
+    let image = s.snapshot("04-three-windows");
+    assert_bar(&state, &image);
+    assert_windows(&state, &image, &three);
+
+    // 5. Super+Space: stacking. Windows on screen keep their place and
+    // size; the one scrolled off is gathered in the middle of the usable
+    // area, keeping its size.
+    s.chord(&[key::LEFTMETA], key::SPACE);
+    let gathered = {
+        let [_, _, w, h] = tile(0);
+        [
+            USABLE[0] + (USABLE[2] - w) / 2,
+            USABLE[1] + (USABLE[3] - h) / 2,
+            w,
+            h,
+        ]
+    };
+    let state = s.wait_for("stacking mode", |st| {
+        window(st, "a").is_some_and(|w| rect(&w["rect"]) == gathered)
+    });
+    let image = s.snapshot("05-stacking");
+    assert_bar(&state, &image);
+    assert_geometry(&state, &[("a", gathered), ("b", tile(0)), ("c", tile(1))]);
+    image.assert_filled(tile(0), GREEN.1, "window b");
+    image.assert_filled(tile(1), BLUE.1, "window c");
+    // a is gathered but stays below b and c: only its middle strip, in the
+    // gap between them, shows.
+    image.assert_color(640, 400, RED.1, 3, "window a between b and c");
+    assert_eq!(
+        focused(&state).as_deref(),
+        Some("c"),
+        "focus kept by the mode switch"
+    );
+
+    // 6. Super+Space again: back to the columns.
+    s.chord(&[key::LEFTMETA], key::SPACE);
+    let state = s.wait_for("tiling mode again", |st| {
+        three
+            .iter()
+            .all(|(id, r, _)| window(st, id).is_some_and(|w| rect(&w["rect"]) == *r))
+    });
+    let image = s.snapshot("06-tiling-again");
+    assert_bar(&state, &image);
+    assert_windows(&state, &image, &three);
+
+    // 7. Super+Q closes the focused window (c); the others close up and the
+    // neighbour gets the focus.
+    s.chord(&[key::LEFTMETA], key::Q);
+    let state = s.wait_for("c closed and the rest laid out again", |st| {
+        window(st, "c").is_none()
+            && window(st, "a").is_some_and(|w| rect(&w["rect"]) == tile(0))
+            && window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(1))
+            && focused(st).as_deref() == Some("b")
+    });
+    let image = s.snapshot("07-closed");
+    assert_bar(&state, &image);
+    assert_windows(
+        &state,
+        &image,
+        &[("a", tile(0), RED.1), ("b", tile(1), GREEN.1)],
+    );
+    image.assert_color(640, 400, BACKGROUND, 2, "the gap between the columns");
+    let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+    while !s.stub("c").has_exited() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the stub client of c did not exit after its window closed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    // 8. A client going away closes its window too.
+    s.stub("a").kill();
+    let state = s.wait_for("a gone, b alone", |st| {
+        window(st, "a").is_none() && window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(0))
+    });
+    let image = s.snapshot("08-last-window");
+    assert_bar(&state, &image);
+    assert_windows(&state, &image, &[("b", tile(0), GREEN.1)]);
+
+    s.stop();
+}

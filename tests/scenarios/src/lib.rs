@@ -1,0 +1,649 @@
+//! The harness of the end-to-end scenarios: the real parts of VictiDE,
+//! started by the real launcher on limen's headless backend, driven and
+//! looked at through limen's debug socket.
+//!
+//! Nothing is built here. The binaries come from environment variables
+//! (`just scenario` sets them from the side-by-side checkouts):
+//!
+//! | Variable | Binary |
+//! |---|---|
+//! | `VICTI_SESSION` | the launcher, `victi-session` |
+//! | `VICTI_LIMEN` | `limen` |
+//! | `VICTI_METATOR` | `metator` |
+//! | `VICTI_SHELL` | the shell's supervisor, `victi-shell` |
+//! | `VICTI_SCAENA` | `scaena` |
+//! | `VICTI_SCENES` | the `victi-shell` checkout (its `bar/`, `lib/`, `wm/`) |
+//! | `VICTI_STUB_CLIENT` | limen's `stub-client` |
+//!
+//! `VICTI_SCENARIO_OUT` is where pictures, scene dumps and logs go (default:
+//! `target/scenarios/` of this crate). Rendering uses software Vulkan
+//! (lavapipe) unless `VICTI_SCENARIO_GPU=hardware`.
+//!
+//! Each session gets a private runtime directory (`/tmp/victi-test-slice-*`,
+//! mode 700) and never sees the caller's `WAYLAND_DISPLAY`, `DISPLAY` or
+//! session bus.
+//! Everything started is stopped when the [`Session`] is dropped, and
+//! [`Session::stop`] checks that no process of the session is left.
+
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    os::unix::{fs::PermissionsExt, net::UnixStream},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+
+use serde_json::Value;
+
+/// How long any one wait may take. Software rendering and the first scaena
+/// frame are slow, a hang is slower.
+pub const TIMEOUT: Duration = Duration::from_secs(30);
+
+pub const LAVAPIPE_ICD: &str = "/usr/share/vulkan/icd.d/lvp_icd.json";
+
+/// Linux key codes the scenarios press.
+pub mod key {
+    pub const LEFTMETA: u32 = 125;
+    pub const SPACE: u32 = 57;
+    pub const Q: u32 = 16;
+}
+
+/// The binaries under test.
+#[derive(Debug, Clone)]
+pub struct Binaries {
+    pub session: PathBuf,
+    pub limen: PathBuf,
+    pub metator: PathBuf,
+    pub shell: PathBuf,
+    pub scaena: PathBuf,
+    pub scenes: PathBuf,
+    pub stub_client: PathBuf,
+}
+
+impl Binaries {
+    /// Reads every path from the environment; panics with the list of what
+    /// is missing.
+    pub fn from_env() -> Binaries {
+        let mut missing = Vec::new();
+        let mut get = |name: &str| -> PathBuf {
+            match std::env::var_os(name).map(PathBuf::from) {
+                Some(path) if path.exists() => path,
+                Some(path) => {
+                    missing.push(format!("{name}={} (does not exist)", path.display()));
+                    PathBuf::new()
+                }
+                None => {
+                    missing.push(format!("{name} (not set)"));
+                    PathBuf::new()
+                }
+            }
+        };
+        let binaries = Binaries {
+            session: get("VICTI_SESSION"),
+            limen: get("VICTI_LIMEN"),
+            metator: get("VICTI_METATOR"),
+            shell: get("VICTI_SHELL"),
+            scaena: get("VICTI_SCAENA"),
+            scenes: get("VICTI_SCENES"),
+            stub_client: get("VICTI_STUB_CLIENT"),
+        };
+        assert!(
+            missing.is_empty(),
+            "the scenario needs built binaries (run `just build` and then `just scenario`):\n  {}",
+            missing.join("\n  ")
+        );
+        binaries
+    }
+}
+
+/// Where a scenario's pictures and logs go: `VICTI_SCENARIO_OUT/NAME`,
+/// emptied first.
+pub fn output_dir(name: &str) -> PathBuf {
+    let base = std::env::var_os("VICTI_SCENARIO_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("target/scenarios"));
+    let dir = base.join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("creating the output directory");
+    dir
+}
+
+/// A private `XDG_RUNTIME_DIR`, removed when dropped.
+#[derive(Debug)]
+pub struct RuntimeDir(PathBuf);
+
+impl RuntimeDir {
+    pub fn new(name: &str) -> RuntimeDir {
+        let path = PathBuf::from(format!(
+            "/tmp/victi-test-slice-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).expect("creating the runtime directory");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("chmod 700");
+        RuntimeDir(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for RuntimeDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The environment every process of a session gets.
+fn session_command(program: &Path, runtime: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
+        .env("XDG_RUNTIME_DIR", runtime)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        // No session bus: scaena would otherwise ask the desktop portal for
+        // the colour scheme and wake the portal, PipeWire and their kin on
+        // whatever bus the caller has.
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}/no-session-bus", runtime.display()),
+        )
+        .env(
+            "RUST_LOG",
+            std::env::var("VICTI_SCENARIO_LOG").unwrap_or_else(|_| "info".into()),
+        );
+    if std::env::var("VICTI_SCENARIO_GPU").as_deref() != Ok("hardware") {
+        command.env("VK_ICD_FILENAMES", LAVAPIPE_ICD);
+    }
+    command
+}
+
+fn log_file(dir: &Path, name: &str) -> (Stdio, Stdio) {
+    let file = fs::File::create(dir.join(name)).expect("creating a log file");
+    let err = file.try_clone().expect("cloning a log file");
+    (Stdio::from(file), Stdio::from(err))
+}
+
+/// The tail of a log, for failure messages.
+pub fn tail(path: &Path, lines: usize) -> String {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let all: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.contains("frame rendered"))
+        .collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+/// A window opened by a `stub-client` process.
+#[derive(Debug)]
+pub struct Stub {
+    pub app_id: String,
+    child: Child,
+}
+
+impl Stub {
+    /// Whether the client has exited (it does when its window is closed).
+    pub fn has_exited(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+    }
+
+    pub fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for Stub {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+/// A running session: the launcher with limen, metator and the shell.
+pub struct Session {
+    pub bin: Binaries,
+    pub out: PathBuf,
+    runtime: RuntimeDir,
+    launcher: Option<Child>,
+    debug: Option<BufReader<UnixStream>>,
+    stubs: Vec<Stub>,
+}
+
+/// limen's socket names inside the runtime directory.
+pub const SOCKET: &str = "slice";
+pub const DEBUG_SOCKET: &str = "slice-debug";
+
+impl Session {
+    /// Starts `victi-session --backend headless --only PARTS` with limen's
+    /// debug socket, and waits until the socket answers and a window
+    /// manager is bound.
+    pub fn start(name: &str, parts: &str, out: &Path, metator_toml: &str) -> Session {
+        let bin = Binaries::from_env();
+        let runtime = RuntimeDir::new(name);
+        let config = runtime.path().join("config");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("metator.toml"), metator_toml).unwrap();
+
+        let mut command = session_command(&bin.session, runtime.path());
+        command
+            .args(["--backend", "headless", "--only", parts, "--no-env-import"])
+            .args(["--socket", SOCKET, "--size", "1280x720"])
+            .args(["--limen-arg", "--debug-socket", "--limen-arg", DEBUG_SOCKET])
+            .arg("--limen")
+            .arg(&bin.limen)
+            .arg("--metator")
+            .arg(&bin.metator)
+            .arg("--shell")
+            .arg(&bin.shell)
+            .arg("--scaena")
+            .arg(&bin.scaena)
+            .arg("--scenes")
+            .arg(&bin.scenes)
+            .arg("--config-dir")
+            .arg(&config)
+            .stdin(Stdio::null());
+        let (stdout, stderr) = log_file(out, "session.log");
+        command.stdout(stdout).stderr(stderr);
+        let launcher = command.spawn().expect("starting victi-session");
+
+        let mut session = Session {
+            bin,
+            out: out.to_path_buf(),
+            runtime,
+            launcher: Some(launcher),
+            debug: None,
+            stubs: Vec::new(),
+        };
+        let socket = session.runtime.path().join(DEBUG_SOCKET);
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Ok(stream) = UnixStream::connect(&socket) {
+                stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+                session.debug = Some(BufReader::new(stream));
+                break;
+            }
+            session.check_alive();
+            if Instant::now() > deadline {
+                session.fail("limen's debug socket never appeared");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        session.wait_for("a window manager to bind", |s| s["wm"]["bound"] == true);
+        session
+    }
+
+    pub fn runtime_dir(&self) -> &Path {
+        self.runtime.path()
+    }
+
+    /// Panics, with the logs, if the launcher has exited.
+    fn check_alive(&mut self) {
+        if let Some(launcher) = &mut self.launcher
+            && let Ok(Some(status)) = launcher.try_wait()
+        {
+            self.fail(&format!("victi-session exited early ({status})"));
+        }
+    }
+
+    /// Fails the scenario with the end of the session's log.
+    pub fn fail(&self, message: &str) -> ! {
+        panic!(
+            "{message}\n--- session.log (end) ---\n{}\n--- (logs and pictures in {}) ---",
+            tail(&self.out.join("session.log"), 60),
+            self.out.display()
+        );
+    }
+
+    /// Sends one request to limen's debug socket; fails on an error reply.
+    pub fn debug(&mut self, request: &str) -> Value {
+        let Some(stream) = &mut self.debug else {
+            self.fail("no debug connection");
+        };
+        let sent = writeln!(stream.get_mut(), "{request}");
+        let mut line = String::new();
+        let read = stream.read_line(&mut line);
+        if sent.is_err() || read.is_err() || line.is_empty() {
+            self.check_alive();
+            self.fail(&format!(
+                "limen's debug socket stopped answering ({request:?})"
+            ));
+        }
+        let reply: Value = serde_json::from_str(&line)
+            .unwrap_or_else(|e| self.fail(&format!("debug reply is not JSON: {e}: {line}")));
+        if reply["ok"] != true {
+            self.fail(&format!(
+                "debug request {request:?} failed: {}",
+                reply["error"]
+            ));
+        }
+        reply
+    }
+
+    pub fn state(&mut self) -> Value {
+        self.debug("state")
+    }
+
+    /// Polls the scene until `ready` holds for a settled state; returns it.
+    pub fn wait_for(&mut self, what: &str, ready: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let state = self.state();
+            if state["settled"] == true && ready(&state) {
+                return state;
+            }
+            self.check_alive();
+            if Instant::now() > deadline {
+                let pretty = serde_json::to_string_pretty(&state).unwrap_or_default();
+                self.fail(&format!(
+                    "timed out waiting for {what}; last state:\n{pretty}"
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Writes `NAME.json` (the scene) and `NAME.png` (the last frame) into
+    /// the output directory and returns the picture.
+    pub fn snapshot(&mut self, name: &str) -> Image {
+        let dir = self.out.join(format!("{name}.dump"));
+        let dir_text = dir.to_string_lossy().into_owned();
+        self.debug(&format!("dump {dir_text}"));
+        fs::rename(
+            dir.join("state.json"),
+            self.out.join(format!("{name}.json")),
+        )
+        .unwrap();
+        let png = self.out.join(format!("{name}.png"));
+        fs::rename(dir.join("frame.png"), &png).unwrap();
+        let _ = fs::remove_dir(&dir);
+        Image::load(&png)
+    }
+
+    /// Opens a window of the given colour (`rrggbb`) through `stub-client`
+    /// and waits until it is shown.
+    pub fn open_window(&mut self, app_id: &str, color: &str) -> usize {
+        let mut command = session_command(&self.bin.stub_client, self.runtime.path());
+        command
+            .env("WAYLAND_DISPLAY", SOCKET)
+            .args(["--window", &format!("{app_id}={color}")])
+            .stdin(Stdio::null());
+        let (stdout, stderr) = log_file(&self.out, &format!("stub-{app_id}.log"));
+        command.stdout(stdout).stderr(stderr);
+        let child = command.spawn().expect("starting stub-client");
+        self.stubs.push(Stub {
+            app_id: app_id.to_string(),
+            child,
+        });
+        let id = app_id.to_string();
+        self.wait_for(&format!("window {app_id} to be shown"), move |s| {
+            window(s, &id).is_some_and(|w| w["visible"] == true)
+        });
+        self.stubs.len() - 1
+    }
+
+    pub fn stub(&mut self, app_id: &str) -> &mut Stub {
+        self.stubs
+            .iter_mut()
+            .find(|s| s.app_id == app_id)
+            .expect("no such stub")
+    }
+
+    /// Presses a chord: modifiers down, the key down and up, modifiers up.
+    pub fn chord(&mut self, modifiers: &[u32], key: u32) {
+        for m in modifiers {
+            self.debug(&format!("key {m} press"));
+        }
+        self.debug(&format!("key {key} press"));
+        self.debug(&format!("key {key} release"));
+        for m in modifiers.iter().rev() {
+            self.debug(&format!("key {m} release"));
+        }
+    }
+
+    /// Stops the session (SIGTERM to the launcher), checks that it exits
+    /// cleanly and that no process of the session is left.
+    pub fn stop(mut self) {
+        for stub in &mut self.stubs {
+            stub.kill();
+        }
+        self.debug = None;
+        let mut launcher = self.launcher.take().expect("the session runs");
+        unsafe {
+            libc::kill(launcher.id() as i32, libc::SIGTERM);
+        }
+        let deadline = Instant::now() + TIMEOUT;
+        let status = loop {
+            if let Ok(Some(status)) = launcher.try_wait() {
+                break status;
+            }
+            if Instant::now() > deadline {
+                let _ = launcher.kill();
+                self.fail("victi-session did not stop on SIGTERM");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        if !status.success() {
+            self.fail(&format!("victi-session exited with {status}"));
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let left = processes_with_runtime_dir(self.runtime.path());
+            if left.is_empty() {
+                break;
+            }
+            if Instant::now() > deadline {
+                for (pid, _) in &left {
+                    unsafe {
+                        libc::kill(*pid, libc::SIGKILL);
+                    }
+                }
+                self.fail(&format!(
+                    "processes left after the session stopped: {left:?}"
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // Only after a failure: stop everything, as hard as needed.
+        for stub in &mut self.stubs {
+            stub.kill();
+        }
+        if let Some(mut launcher) = self.launcher.take() {
+            unsafe {
+                libc::kill(launcher.id() as i32, libc::SIGTERM);
+            }
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if let Ok(Some(_)) = launcher.try_wait() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = launcher.kill();
+            let _ = launcher.wait();
+        }
+        for (pid, _) in processes_with_runtime_dir(self.runtime.path()) {
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+            }
+        }
+    }
+}
+
+/// Processes of this user whose environment names `runtime` as
+/// `XDG_RUNTIME_DIR`: everything a session started, however deep.
+pub fn processes_with_runtime_dir(runtime: &Path) -> Vec<(i32, String)> {
+    let wanted = format!("XDG_RUNTIME_DIR={}", runtime.display());
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        if pid == std::process::id() as i32 {
+            continue;
+        }
+        let Ok(environ) = fs::read(entry.path().join("environ")) else {
+            continue;
+        };
+        if environ
+            .split(|b| *b == 0)
+            .any(|var| var == wanted.as_bytes())
+        {
+            let comm = fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
+            // A zombie has not been reaped yet but runs nothing.
+            let stat = fs::read_to_string(entry.path().join("stat")).unwrap_or_default();
+            if stat.split_whitespace().nth(2) == Some("Z") {
+                continue;
+            }
+            found.push((pid, comm.trim().to_string()));
+        }
+    }
+    found
+}
+
+// Reading the scene.
+
+/// The window with this app id, if limen has it.
+pub fn window<'a>(state: &'a Value, app_id: &str) -> Option<&'a Value> {
+    state["windows"]
+        .as_array()?
+        .iter()
+        .find(|w| w["app_id"] == app_id)
+}
+
+/// The layer surface with this namespace, if limen has it.
+pub fn layer<'a>(state: &'a Value, namespace: &str) -> Option<&'a Value> {
+    state["layers"]
+        .as_array()?
+        .iter()
+        .find(|l| l["namespace"] == namespace)
+}
+
+/// A rectangle `[x, y, w, h]` from the scene, in whole pixels.
+pub fn rect(value: &Value) -> [i32; 4] {
+    let a = value.as_array().expect("a rectangle is an array");
+    let n = |i: usize| a[i].as_f64().expect("a number").round() as i32;
+    [n(0), n(1), n(2), n(3)]
+}
+
+/// The app id of the window with keyboard focus.
+pub fn focused(state: &Value) -> Option<String> {
+    state["windows"]
+        .as_array()?
+        .iter()
+        .find(|w| w["focused"] == true)
+        .and_then(|w| w["app_id"].as_str().map(String::from))
+}
+
+// Pictures.
+
+/// A frame read back from a PNG: 8-bit sRGB RGBA.
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pixels: Vec<u8>,
+    pub path: PathBuf,
+}
+
+impl Image {
+    pub fn load(path: &Path) -> Image {
+        let file =
+            fs::File::open(path).unwrap_or_else(|e| panic!("opening {}: {e}", path.display()));
+        let mut decoder = png::Decoder::new(BufReader::new(file));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().expect("reading the PNG header");
+        let mut buf = vec![0; reader.output_buffer_size().expect("image size")];
+        let info = reader.next_frame(&mut buf).expect("decoding the PNG");
+        buf.truncate(info.buffer_size());
+        assert_eq!(info.color_type, png::ColorType::Rgba, "limen writes RGBA");
+        Image {
+            width: info.width,
+            height: info.height,
+            pixels: buf,
+            path: path.to_path_buf(),
+        }
+    }
+
+    pub fn pixel(&self, x: i32, y: i32) -> [u8; 3] {
+        assert!(
+            x >= 0 && y >= 0 && (x as u32) < self.width && (y as u32) < self.height,
+            "pixel ({x}, {y}) is outside {}",
+            self.path.display()
+        );
+        let i = ((y as u32 * self.width + x as u32) * 4) as usize;
+        [self.pixels[i], self.pixels[i + 1], self.pixels[i + 2]]
+    }
+
+    /// Rec. 709 luma of a pixel, 0 to 255.
+    pub fn luma(&self, x: i32, y: i32) -> f64 {
+        let [r, g, b] = self.pixel(x, y);
+        0.2126 * f64::from(r) + 0.7152 * f64::from(g) + 0.0722 * f64::from(b)
+    }
+
+    /// Asserts a colour at a pixel, each channel within `tolerance`.
+    pub fn assert_color(&self, x: i32, y: i32, expected: [u8; 3], tolerance: u8, what: &str) {
+        let got = self.pixel(x, y);
+        let close = got
+            .iter()
+            .zip(expected)
+            .all(|(g, e)| g.abs_diff(e) <= tolerance);
+        assert!(
+            close,
+            "{what}: pixel ({x}, {y}) of {} is {got:?}, expected {expected:?} ± {tolerance}",
+            self.path.display()
+        );
+    }
+
+    /// Asserts that a rectangle of the screen is filled with one colour:
+    /// its centre and points 3 px inside each corner (the part of it that is
+    /// on screen).
+    pub fn assert_filled(&self, r: [i32; 4], expected: [u8; 3], what: &str) {
+        let [x, y, w, h] = r;
+        let x0 = x.max(0) + 3;
+        let y0 = y.max(0) + 3;
+        let x1 = (x + w).min(self.width as i32) - 4;
+        let y1 = (y + h).min(self.height as i32) - 4;
+        assert!(x0 < x1 && y0 < y1, "{what}: {r:?} is not on screen");
+        for (px, py) in [
+            (x0, y0),
+            (x1, y0),
+            (x0, y1),
+            (x1, y1),
+            ((x0 + x1) / 2, (y0 + y1) / 2),
+        ] {
+            self.assert_color(px, py, expected, 3, what);
+        }
+    }
+
+    /// The bounding box `[x0, y0, x1, y1]` (inclusive) of the pixels in a
+    /// region whose luma is above `threshold`.
+    pub fn bright_box(&self, region: [i32; 4], threshold: f64) -> Option<[i32; 4]> {
+        let [x, y, w, h] = region;
+        let mut found: Option<[i32; 4]> = None;
+        for py in y..y + h {
+            for px in x..x + w {
+                if self.luma(px, py) > threshold {
+                    found = Some(match found {
+                        None => [px, py, px, py],
+                        Some([a, b, c, d]) => [a.min(px), b.min(py), c.max(px), d.max(py)],
+                    });
+                }
+            }
+        }
+        found
+    }
+}
