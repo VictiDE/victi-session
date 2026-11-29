@@ -91,12 +91,14 @@ VictiDE opens as a window of this desktop.
   settings: $config (the defaults; edits apply live)
 EOF
 
+# The launcher's standard output carries limen's start-up lines (and the
+# lock's); its log stays on this terminal.
 # shellcheck disable=SC2086
 "$session" --backend nested --socket "$socket" --no-env-import \
     --only limen,metator,shell,lock \
     --limen "$limen" --metator "$metator" --shell "$shell" --lock "$lock" \
     --scaena "$scaena" --scenes "$scenes" --config-dir "$config" \
-    $lock_args "$@" &
+    $lock_args "$@" > "$config/session.out" &
 launcher=$!
 clients=""
 cleanup() {
@@ -117,11 +119,17 @@ until [ -S "$XDG_RUNTIME_DIR/$socket" ] && [ -S "$XDG_RUNTIME_DIR/metator-$socke
     [ "$i" -lt 300 ] || { echo "the session did not come up" >&2; kill -TERM "$launcher"; wait "$launcher" || true; cleanup; exit 1; }
     sleep 0.1
 done
+unset WAYLAND_SOCKET DISPLAY
+# limen's X display, for X11 programs started from the windows below.
+x_display=$(sed -n 's/^DISPLAY=//p' "$config/session.out" | tail -n 1)
+if [ -n "$x_display" ]; then
+    echo "  X11 programs: DISPLAY=$x_display"
+    export DISPLAY="$x_display"
+fi
 client() {
     WAYLAND_DISPLAY=$socket "$@" >/dev/null 2>&1 &
     clients="$clients $!"
 }
-unset WAYLAND_SOCKET DISPLAY
 # Real programs: a terminal and a GTK program, whichever are installed;
 # limen's test windows only if neither is.
 started=0
