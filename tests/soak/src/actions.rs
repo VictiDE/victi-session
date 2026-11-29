@@ -247,6 +247,12 @@ pub const CLASSES: &[Class] = &[
         what: "a stub maximized, fullscreen, in monocle or a column, then limen must settle within 15 s (loop; with --outputs at a fractional scale)",
     },
     Class {
+        name: "notify-output",
+        weight: 0,
+        run: notify_output,
+        what: "an output added and focused, a notification there, the output removed, a notification again: it must show (loop)",
+    },
+    Class {
         name: "output-lock",
         weight: 0,
         run: output_lock,
@@ -436,6 +442,44 @@ fn settle_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         }
         Err(e) => Err(e),
     }
+}
+
+fn notify_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.notify_send {
+        return skip("no notify-send");
+    }
+    let card = |ctx: &mut Ctx, what: &str| -> R<()> {
+        let r = ctx.run(
+            "notify-send",
+            &["-a", "Soak", what, "where does it go"],
+            S(15),
+        );
+        if !r.ok {
+            return violation(format!("notify-send: {}", r.text()));
+        }
+        ctx.wait(&format!("the card of {what:?}"), S(15), |s| {
+            layer_named(s, "victi-notifications").is_some()
+        })?;
+        ctx.shell_msg(&["notifications", "clear"])?;
+        ctx.wait("the cards cleared", S(15), |s| {
+            layer_named(s, "victi-notifications").is_none()
+        })
+        .map(|_| ())
+    };
+    let st = ctx.state()?;
+    ctx.outputs_added += 1;
+    let name = format!("SOAK-{}", ctx.outputs_added);
+    let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+    ctx.debug(&format!("output-add {spec}"))?;
+    wait_outputs_agree(ctx, "after output-add")?;
+    ctx.metator(&["action", "focus-output", &name])?;
+    ctx.did(format!("added and focused {name}"));
+    sleep(500);
+    card(ctx, "on the new output")?;
+    ctx.debug(&format!("output-remove {name}"))?;
+    wait_outputs_agree(ctx, "after output-remove")?;
+    ctx.did(format!("removed {name}"));
+    card(ctx, "after its output went")
 }
 
 fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
