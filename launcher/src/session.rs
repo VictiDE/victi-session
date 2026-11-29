@@ -44,6 +44,7 @@ pub const SESSION_SOCKET_VAR: &str = "VICTI_SESSION_SOCKET";
 /// How long a client that asked for the lock waits for an answer at most.
 const LOCK_REQUEST_PATIENCE: Duration = Duration::from_secs(60);
 
+/// How often the start-up waits look again (limen, metator coming up).
 const TICK: Duration = Duration::from_millis(20);
 
 /// The launcher's own process id, given to every part.
@@ -1446,8 +1447,35 @@ impl Session<'_> {
             {
                 return End::NothingLeft;
             }
-            sleep(TICK);
+            self.idle();
         }
+    }
+
+    /// Sleeps until something needs the launcher: a signal, a part that
+    /// exited (SIGCHLD), a line of limen or the lock that matters (the
+    /// watchers wake it), a request on the socket, or the next deadline (a
+    /// restart, a lock request given up on). Nothing is looked at on a
+    /// timer: an idle session leaves the launcher asleep.
+    fn idle(&self) {
+        let restarts = self.parts.iter().filter_map(|p| match p.state {
+            State::Waiting { until } => Some(until),
+            _ => None,
+        });
+        let waiters = self
+            .lock_waiters
+            .iter()
+            .map(|(_, since)| *since + LOCK_REQUEST_PATIENCE);
+        let requests = self.requests.as_ref().and_then(Requests::deadline);
+        let deadline = restarts.chain(waiters).chain(requests).min();
+        let fds = self
+            .requests
+            .as_ref()
+            .map(Requests::fds)
+            .unwrap_or_default();
+        sys::wait(
+            &fds,
+            deadline.map(|d| d.saturating_duration_since(Instant::now())),
+        );
     }
 
     // ---- shutdown -------------------------------------------------------
@@ -1543,6 +1571,10 @@ fn watch_output(id: PartId, out: ChildStdout, note: Arc<Mutex<LockNote>>) -> Wat
                     h.announced = true;
                 }
             }
+            drop(h);
+            // The launcher sleeps until something happens: this may be it
+            // (the lock taken, an X display).
+            sys::wake();
         }
         let _ = tx.send(());
     });

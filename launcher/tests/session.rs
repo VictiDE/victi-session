@@ -626,6 +626,64 @@ fn only_starts_a_subset_and_missing_parts_are_skipped() {
     h.terminate();
 }
 
+/// Context switches of every thread of a process so far.
+fn wakeups(pid: u32) -> u64 {
+    fs::read_dir(format!("/proc/{pid}/task"))
+        .unwrap()
+        .flatten()
+        .filter_map(|t| fs::read_to_string(t.path().join("status")).ok())
+        .map(|s| {
+            s.lines()
+                .filter(|l| l.contains("ctxt_switches:"))
+                .filter_map(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+                .sum::<u64>()
+        })
+        .sum()
+}
+
+/// With every part running and nothing happening, the launcher sleeps: it
+/// is woken by a part's exit, a signal or a request, never by a timer (found
+/// in a soak run: it looked at its parts every 20 ms). A part that exits is
+/// still seen at once.
+#[test]
+fn an_idle_session_leaves_the_launcher_asleep() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator", "victi-shell"]);
+    h.serve_sockets();
+    h.start(&[]);
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    sleep(Duration::from_millis(500));
+    let pid = h.launcher.as_ref().unwrap().id();
+    let before = wakeups(pid);
+    sleep(Duration::from_secs(2));
+    let woke = wakeups(pid) - before;
+    assert!(
+        woke <= 6,
+        "the launcher woke {woke} times in 2 s of nothing"
+    );
+
+    // A part that exits is restarted as before.
+    let shell = h
+        .pids()
+        .into_iter()
+        .find(|(n, _)| n == "victi-shell")
+        .unwrap()
+        .1;
+    let exited = Instant::now();
+    unsafe { libc::kill(shell as i32, libc::SIGKILL) };
+    h.wait_for("the shell started again", |h| {
+        h.lines_with("start victi-shell").len() == 2
+    });
+    assert!(
+        exited.elapsed() < Duration::from_secs(2),
+        "the exit was seen late"
+    );
+    h.terminate();
+    h.assert_nothing_left();
+}
+
 #[test]
 fn the_shell_waits_for_metators_socket() {
     let mut h = Harness::new();

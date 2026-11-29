@@ -15,9 +15,12 @@
 
 use std::{
     io::{self, Read, Write},
-    os::unix::{
-        fs::{FileTypeExt, PermissionsExt},
-        net::{UnixListener, UnixStream},
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::{
+            fs::{FileTypeExt, PermissionsExt},
+            net::{UnixListener, UnixStream},
+        },
     },
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -130,6 +133,21 @@ impl Requests {
         }
         self.pending = kept;
         locks
+    }
+}
+
+impl Requests {
+    /// What a wait should wake for: the listening socket and every
+    /// connection whose line has not all come.
+    pub fn fds(&self) -> Vec<RawFd> {
+        std::iter::once(self.listener.as_raw_fd())
+            .chain(self.pending.iter().map(|p| p.stream.as_raw_fd()))
+            .collect()
+    }
+
+    /// When the slowest-to-come line of a waiting connection is given up on.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.pending.iter().map(|p| p.since + PATIENCE).min()
     }
 }
 
