@@ -21,6 +21,8 @@
 # found in ROOT. The bar must see metator (its scene's wm.present and wm.state, with the workspaces
 # and foot's title, asked on its control socket); metator's window menu, opened by a right click on a
 # title bar and closed with Escape, must give the keyboard back (typed keys reach the window).
+# A second right click with the menu open must keep metator connected and leave a menu open; a
+# workspace switch and a window opening must animate for their whole length (limen's `motion`).
 # The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
 # state must list both and `switch-layout` must make the second active (bar-layout.png shows
 # the bar's layout module); `victi-shell msg settings` must open the settings window.
@@ -232,20 +234,67 @@ else
 fi
 [ "$(metators)" = "$m0" ] && echo "metator was not started again" || fail "metator was started again during the window menu (see session.log)"
 # A second right click on the title bar while the menu is open (a person does this): metator must keep
-# its connection (0.2.2 rc: limen ends it with "xdg_popup was not created on the topmost popup").
+# its connection (0.2.2: limen ended it with "xdg_popup was not created on the topmost popup") and a
+# window menu must be open afterwards (the second replaces the first).
 m1=$(metators); e1=$(plain | grep -c "xdg_popup was not created on the topmost popup")
 dbg pointer "$px" "$py" > /dev/null; sleep 0.3
 dbg button 273 press > /dev/null; dbg button 273 release > /dev/null; sleep 1
 dbg button 273 press > /dev/null; dbg button 273 release > /dev/null; sleep 2
-e2=$(plain | grep -c "xdg_popup was not created on the topmost popup"); m2=$(metators)
-if [ "$e2" = "$e1" ] && [ "$m2" = "$m1" ]; then echo "two right clicks on the title bar: metator kept its connection"
+e2=$(plain | grep -c "xdg_popup was not created on the topmost popup"); m2=$(metators); p2=$(popups)
+if [ "$e2" = "$e1" ] && [ "$m2" = "$m1" ]; then echo "two right clicks on the title bar: metator kept its connection (no restart in the launcher's log)"
 else fail "two right clicks on the title bar: limen ended metator's connection ($((e2 - e1)) \"xdg_popup was not created on the topmost popup\"), metator started again $((m2 - m1)) times"
 fi
+if [ "$p2" -gt "$p0" ]; then echo "after the second right click a window menu is open"; dbg screenshot "$out/window-menu-2.png" > /dev/null
+else fail "after the second right click no window menu is open"; fi
 dbg key 1 press > /dev/null; dbg key 1 release > /dev/null
 for _ in $(seq 1 40); do mmsg state > /dev/null 2>&1 && break; sleep 0.5; done
 mmsg action close-window > /dev/null 2>&1
 mmsg action toggle-mode > /dev/null 2>&1
 for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = tiling ] && break; sleep 0.25; done
+# 2e. animations run their whole length (0.2.2's release builds ended a motion after its first frame:
+# unchanged frames were not paced, so "30 unchanged frames end the motion" came at once). limen's
+# debug state is sampled while metator switches workspace (there and back) and while a window opens:
+# the motion must be seen for well over one frame, draw frames, and never be ended as unseen.
+echo "--- animations (limen's motion)"
+motion_probe() { # motion_probe LABEL COMMAND...: sample limen's state while COMMAND's motion runs
+    python3 -I - "$1" "$root/usr/bin/limen" "$rt/run" "${@:2}" <<'PY'
+import json, os, subprocess, sys, time
+label, limen, run, cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": run}
+def state():
+    out = subprocess.run([limen, "debug", "dbg", "state"], env=env, capture_output=True, text=True, timeout=10).stdout
+    s = json.loads(out); m = s.get("motion") or {}
+    return s.get("frames"), m.get("moving"), m.get("ended_unseen"), m.get("unseen_frames")
+# idle first: nothing moving
+for _ in range(50):
+    f0, mv, e0, _u = state()
+    if not mv: break
+    time.sleep(0.1)
+t0 = time.time()
+subprocess.run(cmd, env=dict(env, METATOR_SOCKET=os.path.join(run, "metator-smoke.sock")), capture_output=True, timeout=10)
+samples = []
+while time.time() - t0 < 3.0:
+    f, mv, e, u = state(); samples.append((time.time() - t0, f, mv, e, u)); time.sleep(0.04)
+moving = [x for x in samples if x[2]]
+first = moving[0][0] if moving else None; last = moving[-1][0] if moving else None
+f_end = samples[-1][1]; e_end = samples[-1][3]
+span = (last - first) if moving else 0.0
+frames_during = (moving[-1][1] - f0) if moving else 0
+print(f"{label}: moving for {span*1000:.0f} ms in {len(moving)} of {len(samples)} samples, "
+      f"{frames_during} frames drawn while moving, {f_end - f0} in 3 s, ended as unseen {e_end - e0}")
+bad = []
+if not moving: bad.append("no motion seen")
+elif span < 0.12: bad.append(f"the motion lasted only {span*1000:.0f} ms")
+if frames_during < 5: bad.append(f"only {frames_during} frames while moving")
+if e_end != e0: bad.append(f"{e_end - e0} motion(s) ended as unseen")
+if bad: print(f"FAIL: {label}: " + "; ".join(bad)); sys.exit(1)
+PY
+}
+mm=("$root/usr/bin/metator" msg)
+motion_probe "switch to workspace 2" "${mm[@]}" action focus-workspace 2 || rc=1
+motion_probe "back to workspace 1" "${mm[@]}" action focus-workspace 1 || rc=1
+motion_probe "a window opens (foot)" "${mm[@]}" action spawn foot || rc=1
+sleep 1; mmsg action close-window > /dev/null 2>&1; sleep 1
 # 3. the launcher: opens on `msg launcher toggle`, closes on the next
 echo "--- launcher"
 if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle > "$out/launcher-msg.log" 2>&1; then

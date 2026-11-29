@@ -25,10 +25,10 @@
 _flavour=${VICTIDE_FLAVOUR:-release}
 
 _parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings)
-_rev_limen=b66cd8f05922d2f67817dc796caf18659c1e8f2d
+_rev_limen=32da90421038669b1b920cc00f0994b54ddebf58
 _rev_limen_protocols=12a442d4e3ed34715d2280b77c457fe2e0c3eb38
-_rev_metator=6c976e66f0a52b4a184239633d3e014ca7eb87b1
-_rev_scaena=d16dc47f96b5772eb04306abda3db0dd3ad928ac
+_rev_metator=4dcf12ddae6fcdc348169d0525d864b4c45c04a4
+_rev_scaena=6407c2e2d01a41478197357c8c1bae6ea6ef960e
 _rev_victi_shell=d06bc832b38b0e53331e39010a1b953b156852bc
 _rev_victi_portal=0636230db6b3e1fec56a008ea0fb4f2e855b37d5
 _rev_victi_config=ade5ec6d4b3a0e8d110ae84541ff44bedc1a6c89
@@ -37,7 +37,7 @@ _sum_victi_settings=bdf775d2354604b6b6cfd6b3c8cce4752ced006af86fa63d02ed9b4e627c
 
 pkgbase=victide
 [[ $_flavour == git ]] && pkgbase=victide-git
-[[ $_flavour == git ]] || pkgver=0.2.2
+[[ $_flavour == git ]] || pkgver=0.2.3
 pkgrel=1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
 # Source repositories (the greeter is a crate of victi-shell, a package of its own).
@@ -90,10 +90,10 @@ unset _p _v _ref
 
 if [[ $_flavour == git ]]; then
     pkgver() {
-        # 0.2.2.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
+        # 0.2.3.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
         local n=0 p
         for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
-        printf '0.2.2.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
+        printf '0.2.3.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
     }
 fi
 
