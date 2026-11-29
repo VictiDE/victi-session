@@ -445,26 +445,19 @@ fn full_session() {
     // 7. A click on a frame's close button closes its window. Stacked, every
     // frame has a title bar with the buttons; the launched window is on top.
     s.chord(&[key::LEFTMETA], key::SPACE);
-    let state = s.wait_for("stacking, the launched window titled", |st| {
-        decoration(st, "launched").is_some_and(|d| {
-            let c = rect(&window(st, "launched").unwrap()["rect"]);
-            // The content sits below a title bar, inside the frame.
-            c[1] - (d[1] + victi_scenarios::FRAME_REACH) == 32
-        })
+    // The frame's outer box without its reach.
+    let outer_of = |d: [i32; 4]| {
+        let r = victi_scenarios::FRAME_REACH;
+        [d[0] + r, d[1] + r, d[2] - 2 * r, d[3] - 2 * r]
+    };
+    // The content sits below a title bar, inside the frame, once the window
+    // has committed the size it was proposed.
+    let state = s.wait_for("stacking, the launched window in a titled frame", |st| {
+        decoration(st, "launched")
+            .is_some_and(|d| rect(&window(st, "launched").unwrap()["rect"]) == titled(outer_of(d)))
     });
     assert_eq!(s.metator(&["state"])["state"]["mode"], "stacking");
     let d = decoration(&state, "launched").unwrap();
-    let outer = [
-        d[0] + victi_scenarios::FRAME_REACH,
-        d[1] + victi_scenarios::FRAME_REACH,
-        d[2] - 2 * victi_scenarios::FRAME_REACH,
-        d[3] - 2 * victi_scenarios::FRAME_REACH,
-    ];
-    assert_eq!(
-        rect(&window(&state, "launched").unwrap()["rect"]),
-        titled(outer),
-        "the content inside the titled frame"
-    );
     s.snapshot("08-stacking-titled");
     let (x, y) = close_button(d);
     s.click(x, y);
@@ -497,6 +490,23 @@ fn full_session() {
             layer_named(st, "victi-notifications").is_some()
         });
         settle_picture(&mut s, "09-notification");
+        // Dismissed, so the card covers none of the windows the later
+        // pictures check (its fade leaves at most a transparent surface,
+        // the notes).
+        let shell = s.bin.shell.to_string_lossy().into_owned();
+        let cleared = s.run(&shell, &["msg", "notifications", "clear"]);
+        assert!(
+            cleared.status.success(),
+            "victi-shell msg notifications clear: {}",
+            String::from_utf8_lossy(&cleared.stderr)
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while layer_named(&s.state(), "victi-notifications").is_some()
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        settle_picture(&mut s, "09-notification-cleared");
     } else {
         skip(
             "the notification",

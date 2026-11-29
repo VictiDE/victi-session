@@ -1084,14 +1084,15 @@ impl Image {
     }
 
     /// Asserts that a rectangle of the screen is filled with one colour:
-    /// its centre and points 3 px inside each corner (the part of it that is
-    /// on screen).
+    /// its centre and points 12 px inside each corner (the part of it that
+    /// is on screen; metator clips a framed window's content with rounded
+    /// corners of 10 px, whose edge is blended).
     pub fn assert_filled(&self, r: [i32; 4], expected: [u8; 3], what: &str) {
         let [x, y, w, h] = r;
-        let x0 = x.max(0) + 3;
-        let y0 = y.max(0) + 3;
-        let x1 = (x + w).min(self.width as i32) - 4;
-        let y1 = (y + h).min(self.height as i32) - 4;
+        let x0 = x.max(0) + 12;
+        let y0 = y.max(0) + 12;
+        let x1 = (x + w).min(self.width as i32) - 13;
+        let y1 = (y + h).min(self.height as i32) - 13;
         assert!(x0 < x1 && y0 < y1, "{what}: {r:?} is not on screen");
         for (px, py) in [
             (x0, y0),
