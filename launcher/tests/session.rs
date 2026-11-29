@@ -747,7 +747,7 @@ while :; do sleep 0.05; done"#,
 }
 
 #[test]
-fn the_lock_gets_the_scene_of_the_shell() {
+fn the_lock_gets_the_scene_of_the_shell_and_its_arguments() {
     let mut h = Harness::new();
     h.services(&["limen", "victi-lock"]);
     let scenes = h.dir.join("scenes");
@@ -755,12 +755,21 @@ fn the_lock_gets_the_scene_of_the_shell() {
     fs::write(scenes.join("lock/lock.scn"), "").unwrap();
     h.serve_sockets();
     let scenes_arg = scenes.display().to_string();
-    h.start(&["--only", "limen,lock", "--scenes", &scenes_arg]);
+    h.start(&[
+        "--only",
+        "limen,lock",
+        "--scenes",
+        &scenes_arg,
+        "--lock-arg",
+        "--pam-service",
+        "--lock-arg",
+        "login",
+    ]);
     h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
     let line = &h.lines_with("start victi-lock")[0];
     assert!(
         line.contains(&format!(
-            "--scene {scenes_arg}/lock/lock.scn --config-dir /cfg"
+            "--scene {scenes_arg}/lock/lock.scn --config-dir /cfg --pam-service login"
         )),
         "{line}"
     );

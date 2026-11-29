@@ -41,6 +41,8 @@ Session:
                                                                        [VICTI_CONFIG_DIR]
   --lock-idle-after SECONDS      idle time before the lock engages (default 300)
                                                                [VICTI_LOCK_IDLE_AFTER]
+  --lock-arg ARG                 one more argument for victi-lock (repeatable), for
+                                 example --lock-arg --pam-service --lock-arg login
   --only a,b,c                   start only these parts: limen, metator, shell, lock,
                                  portal
   --no-env-import                do not touch the systemd user manager or the D-Bus
@@ -188,6 +190,8 @@ pub struct Config {
     pub scenes: Option<PathBuf>,
     pub config_dir: Option<PathBuf>,
     pub lock_idle_after: u64,
+    /// Extra arguments for victi-lock, after the ones the launcher sets.
+    pub lock_args: Vec<String>,
     pub only: Option<Vec<PartId>>,
     pub env_import: bool,
     pub policy: Policy,
@@ -242,6 +246,7 @@ impl Config {
             scenes: e("VICTI_SCENES").map(PathBuf::from),
             config_dir: e("VICTI_CONFIG_DIR").map(PathBuf::from),
             lock_idle_after: 300,
+            lock_args: Vec::new(),
             only: None,
             env_import: true,
             policy: Policy::default(),
@@ -272,6 +277,7 @@ impl Config {
                 "--wm-socket" => c.wm_socket = Some(value("--wm-socket")?),
                 "--size" => c.size = Some(value("--size")?),
                 "--limen-arg" => c.limen_args.push(value("--limen-arg")?),
+                "--lock-arg" => c.lock_args.push(value("--lock-arg")?),
                 "--scenes" => c.scenes = Some(value("--scenes")?.into()),
                 "--config-dir" => c.config_dir = Some(value("--config-dir")?.into()),
                 "--lock-idle-after" => c.lock_idle_after = seconds(&value("--lock-idle-after")?)?,

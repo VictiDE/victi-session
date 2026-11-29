@@ -550,6 +550,7 @@ impl Session<'_> {
                     cmd.arg("--scene").arg(scene);
                 }
                 config_dir(&mut cmd);
+                cmd.args(&cfg.lock_args);
             }
             PartId::Portal => {}
         }
