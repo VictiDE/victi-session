@@ -152,7 +152,11 @@ check() {
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
     cd "$_root"
     local c failed=()
+    local target=$CARGO_TARGET_DIR
     for c in "${_check_crates[@]}"; do
+        # The launcher's tests put fake programs on PATH, but it prefers the programs next to
+        # itself: in the shared target directory those are the real parts. Its own directory.
+        [[ $c == victi-session/launcher ]] && export CARGO_TARGET_DIR=$srcdir/target-launcher || export CARGO_TARGET_DIR=$target
         (cd "$c" && cargo test --release --frozen) || failed+=("$c")
     done
     (( ${#failed[@]} == 0 )) || { echo "tests failed in: ${failed[*]}" >&2; return 1; }
