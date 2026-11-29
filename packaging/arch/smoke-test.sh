@@ -12,9 +12,14 @@
 # that it is tiled with a frame, opens and closes the launcher, takes a screenshot of the
 # output with the shell's tool (into a scratch pictures folder), opens victi-settings on
 # its Appearance page, asks metator's socket for its state and a layout, and checks
-# `victi-config check` on the default files and `limen --help`. It saves state.json,
-# screenshot.png (foot), launcher.png, settings.png and shell-screenshot.png in OUTDIR,
-# and prints the REVISION of every package found in ROOT.
+# `victi-config check` on the default files and `limen --help`; that the session runs
+# with the launcher channel (no window-manager socket, metator and the lock handed to
+# limen as trusted clients), and last that `victi-lock` locks the session (the lock
+# surface is up; no password is typed: a wrong one would count against the account in
+# pam_faillock). It saves state.json, screenshot.png (foot), launcher.png, settings.png,
+# shell-screenshot.png and lock.png in OUTDIR, and prints the REVISION of every package
+# found in ROOT. With the headless backend and --on-locked-exit return, ending the
+# session while it is locked never ends a login session.
 # Needs: python3, foot, a Vulkan loader and lavapipe (VK_ICD_FILENAMES to override).
 set -u
 root=$(cd "$1" && pwd)
@@ -49,7 +54,7 @@ env -i PATH=/usr/bin:/bin HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
     VK_ICD_FILENAMES="$icd" \
     "$root/usr/bin/victi-session" --backend headless --size 1280x720 --socket smoke \
-        --no-env-import --no-xwayland --lock-arg --no-lock-before-sleep \
+        --no-env-import --no-xwayland --lock-arg --no-lock-before-sleep --on-locked-exit return \
         --limen-arg --debug-socket --limen-arg dbg \
     > "$rt/session.log" 2>&1 < /dev/null &
 pid=$!
@@ -111,6 +116,17 @@ sys.exit(bad)
 PY
 rc=$?
 fail() { echo "FAIL: $*"; rc=1; }
+# 2b. the launcher channel: no window-manager socket; metator and the lock are limen's trusted clients
+echo "--- launcher channel"
+plain() { sed 's/\x1b\[[0-9;]*m//g' "$rt/session.log"; }
+[ -e "$rt/run/smoke-wm" ] && fail "a window-manager socket smoke-wm exists: the channel is not used" \
+    || echo "no window-manager socket in the runtime directory: $(cd "$rt/run" && ls | tr '\n' ' ')"
+plain | grep -q "the launcher channel: only the session's metator and lock program are trusted" \
+    && echo "launcher: the launcher channel is used" || fail "the launcher does not say it uses the channel"
+for role in "window manager" lock; do
+    plain | grep "a trusted client from the launcher" | grep -q "role=\"\?$role" \
+        && echo "limen: a trusted client from the launcher, role $role" || fail "limen got no trusted $role client"
+done
 shell_env=(env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke HOME="$rt/home")
 layer_mapped() { # layer_mapped NAMESPACE-PREFIX: 0 when such a layer surface is mapped
     dbg state 2>/dev/null | python3 -I -c '
@@ -207,6 +223,28 @@ if "${limen_env[@]}" "$root/usr/bin/victi-config" check "$root"/usr/share/victi/
     echo "victi-config check of the defaults: ok ($(tr '\n' ' ' < "$out/config-check.log"))"
 else
     fail "victi-config check of the defaults: $(cat "$out/config-check.log")"
+fi
+# 8. the lock: a plain victi-lock (what Super+L runs) asks the lock daemon the launcher started
+echo "--- lock"
+"${shell_env[@]}" VICTI_SESSION_SOCKET="$rt/run/victi-session-smoke.sock" timeout 30 "$root/usr/bin/victi-lock" \
+    > "$out/lock-msg.log" 2>&1 < /dev/null; lr=$?
+echo "victi-lock: exit $lr, says: $(tr '\n' ' ' < "$out/lock-msg.log")"
+locked=0
+for _ in $(seq 1 60); do
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+l=json.load(sys.stdin).get("lock") or {}
+sys.exit(0 if l.get("locked") and l.get("surfaces") else 1)' && { locked=1; break; }
+    sleep 0.5
+done
+if [ $locked = 1 ]; then
+    sleep 1; dbg screenshot "$out/lock.png" > /dev/null
+    dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+l=json.load(sys.stdin)["lock"]
+print("limen: locked", l.get("locked"), "confirmed", l.get("confirmed"), "lock surfaces", l.get("surfaces"))'
+else
+    fail "the session did not lock with a lock surface"; dbg state 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("lock"))'
 fi
 echo "--- revisions"
 for f in "$root"/usr/share/doc/*/REVISION; do echo "  $(basename "$(dirname "$f")"): $(head -1 "$f")"; done
