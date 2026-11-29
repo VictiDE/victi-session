@@ -505,7 +505,12 @@ fn wait_window_gone(ctx: &mut Ctx, app: &str, before: &Value) -> R<()> {
         .client_of(app)
         .is_some_and(|i| ctx.clients[i].kind == "stub");
     let launched = app == "launched";
-    let id = window(before, app).and_then(|w| w["identifier"].as_str().map(String::from));
+    // The focused one of that app id (there can be several "launched").
+    let id = arr(&before["windows"])
+        .iter()
+        .find(|w| w["focused"] == true && w["app_id"] == app)
+        .or_else(|| window(before, app))
+        .and_then(|w| w["identifier"].as_str().map(String::from));
     let Some(id) = id else { return Ok(()) };
     let res = ctx.wait(&format!("{app} ({id}) closed"), S(10), |s| {
         !arr(&s["windows"])
@@ -1714,7 +1719,7 @@ fn notify_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             "a burst",
             "0",
             "0",
-            "-1",
+            "5000",
         ]);
         if !r.ok {
             failed += 1;
