@@ -235,6 +235,12 @@ pub const CLASSES: &[Class] = &[
         what: "a stub in stacking mode closed by its frame's close button, the press 0 to 200 ms after the pointer came (loop)",
     },
     Class {
+        name: "x11-grow",
+        weight: 0,
+        run: x11_grow,
+        what: "an X11 window (glxgears, xterm) through the layouts, maximize and fullscreen; its size watched for runaway growth (loop)",
+    },
+    Class {
         name: "output-lock",
         weight: 0,
         run: output_lock,
@@ -288,6 +294,83 @@ fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         ctx.end_client(i, libc::SIGTERM);
     }
     closed.map(|_| ())
+}
+
+fn x11_grow(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let prog = if rng.chance(0.5) { "glxgears" } else { "xterm" };
+    let Some(cmd) = ctx.env.x_command(prog) else {
+        return skip("no X display");
+    };
+    let before: Vec<String> = mapped_windows(&ctx.state()?)
+        .iter()
+        .filter_map(|w| w["identifier"].as_str().map(String::from))
+        .collect();
+    let i = ctx.spawn(&format!("x11-{prog}"), cmd, None, Some(S(60)), true)?;
+    let id = ctx.clients[i].id;
+    let (st, _) = ctx.wait(&format!("{prog}'s window"), S(30), |s| {
+        mapped_windows(s).iter().any(|w| {
+            w["identifier"]
+                .as_str()
+                .is_some_and(|x| !before.iter().any(|b| b == x))
+        })
+    })?;
+    let ident = mapped_windows(&st)
+        .iter()
+        .find_map(|w| {
+            w["identifier"]
+                .as_str()
+                .filter(|x| !before.iter().any(|b| b == x))
+                .map(String::from)
+        })
+        .unwrap_or_default();
+    let largest = arr(&st["outputs"])
+        .iter()
+        .map(|o| rect(&o["rect"]))
+        .fold(0, |m, r| m.max(r[2]).max(r[3]));
+    let size = |st: &Value| -> [i64; 2] {
+        arr(&st["windows"])
+            .iter()
+            .find(|w| w["identifier"] == ident.as_str())
+            .map(|w| {
+                [
+                    w["content"][0].as_i64().unwrap_or(0),
+                    w["content"][1].as_i64().unwrap_or(0),
+                ]
+            })
+            .unwrap_or([0, 0])
+    };
+    let mut seen = vec![size(&st)];
+    let mut result = Ok(());
+    for _ in 0..rng.range(3, 8) {
+        let a = *rng.pick(&[
+            "set-layout monocle",
+            "set-layout columns",
+            "set-layout grid",
+            "set-layout spiral",
+            "toggle-maximize",
+            "toggle-fullscreen",
+            "toggle-floating",
+            "toggle-mode",
+        ]);
+        let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+        ctx.metator(&args)?;
+        sleep(1500);
+        let st = ctx.state()?;
+        let sz = size(&st);
+        seen.push(sz);
+        ctx.did(format!("{a}: {}x{}", sz[0], sz[1]));
+        if sz[0] > 4 * largest as i64 || sz[1] > 4 * largest as i64 {
+            result = violation(format!(
+                "{prog}'s X11 window ({ident}) grew to {}x{} after {a} (largest output {largest} logical px; sizes {seen:?})",
+                sz[0], sz[1]
+            ));
+            break;
+        }
+    }
+    if let Some(i) = ctx.clients.iter().position(|c| c.id == id) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    result
 }
 
 fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
@@ -374,9 +457,54 @@ pub fn ensure_normal(ctx: &mut Ctx) -> R<()> {
     let st = ctx.state()?;
     if visible_shells(&st) > 0 {
         ctx.key(ESC)?;
-        ctx.wait("the overview or switcher gone after Escape", S(5), |s| {
-            visible_shells(s) == 0
-        })?;
+        let gone = |ctx: &mut Ctx, what: &str| -> R<bool> {
+            match ctx.wait(what, S(5), |s| visible_shells(s) == 0) {
+                Ok(_) => Ok(true),
+                Err(Fail::Violation(_)) => Ok(false),
+                Err(e) => Err(e),
+            }
+        };
+        if !gone(ctx, "the overview or switcher gone after Escape")? {
+            // The switcher's own way out (Escape while Alt is held), then
+            // the overview's key twice.
+            ctx.press(LEFTALT)?;
+            ctx.key(TAB)?;
+            sleep(300);
+            ctx.key(ESC)?;
+            ctx.release(LEFTALT)?;
+            if !gone(ctx, "the switcher gone after Alt+Tab, Escape")? {
+                ctx.metator(&["action", "toggle-overview"])?;
+                sleep(1000);
+                ctx.metator(&["action", "toggle-overview"])?;
+                if !gone(
+                    ctx,
+                    "the shell surfaces gone after the overview's key twice",
+                )? {
+                    let st = ctx.state()?;
+                    let stuck: Vec<Value> = shells(&st)
+                        .iter()
+                        .filter(|s| s["visible"] == true)
+                        .cloned()
+                        .collect();
+                    let first = ctx
+                        .unexpected_seen
+                        .insert("stuck-shell".into(), 1)
+                        .is_none();
+                    ctx.did(format!("a shell surface stays on screen: {stuck:?}"));
+                    if first {
+                        let path = ctx
+                            .out
+                            .join("violations")
+                            .join(format!("step-{}-stuck-shell.json", ctx.step));
+                        let _ =
+                            fs::write(&path, serde_json::to_string_pretty(&st).unwrap_or_default());
+                        return violation(format!(
+                            "a shell surface of metator's stays on screen ({stuck:?}): Escape, Alt+Tab Escape and the overview's key twice do not take it away"
+                        ));
+                    }
+                }
+            }
+        }
     }
     if layer_named(&st, "victi-launcher").is_some() {
         ctx.key(ESC)?;
