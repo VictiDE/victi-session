@@ -253,6 +253,12 @@ pub const CLASSES: &[Class] = &[
         what: "an output added and focused, a notification there, the output removed, a notification again: it must show (loop)",
     },
     Class {
+        name: "shell-notify",
+        weight: 0,
+        run: shell_notify,
+        what: "the supervisor killed and back, then a notification: its card must show (loop)",
+    },
+    Class {
         name: "output-lock",
         weight: 0,
         run: output_lock,
@@ -480,6 +486,52 @@ fn notify_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     wait_outputs_agree(ctx, "after output-remove")?;
     ctx.did(format!("removed {name}"));
     card(ctx, "after its output went")
+}
+
+fn shell_notify(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.notify_send {
+        return skip("no notify-send");
+    }
+    let age = part_age(ctx, "victi-shell");
+    if age < 12.0 {
+        sleep(((12.0 - age) * 1000.0) as u64 + 100);
+    }
+    let Some(pid) = ctx.part_pid("victi-shell") else {
+        return violation("no victi-shell running");
+    };
+    let starts = ctx.log.start_count("victi-shell");
+    crate::env::kill_pid(
+        pid,
+        if rng.chance(0.5) {
+            libc::SIGKILL
+        } else {
+            libc::SIGTERM
+        },
+    );
+    ctx.killed("victi-shell");
+    wait_start(ctx, "victi-shell", starts, S(30))?;
+    ctx.wait("a bar again", S(40), |s| {
+        layer_named(s, "victi-bar").is_some()
+    })?;
+    sleep(rng.range(0, 3000) as u64);
+    let r = ctx.run(
+        "notify-send",
+        &["-a", "Soak", "After the shell came back", "a card"],
+        S(15),
+    );
+    if !r.ok {
+        return violation(format!("notify-send: {}", r.text()));
+    }
+    ctx.did("supervisor restarted, notification sent");
+    let (_, ms) = ctx.wait("the card after the supervisor came back", S(15), |s| {
+        layer_named(s, "victi-notifications").is_some()
+    })?;
+    ctx.latency("card-after-shell-restart", ms);
+    ctx.shell_msg(&["notifications", "clear"])?;
+    ctx.wait("the card cleared", S(15), |s| {
+        layer_named(s, "victi-notifications").is_none()
+    })
+    .map(|_| ())
 }
 
 fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
