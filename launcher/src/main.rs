@@ -18,6 +18,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Parsed::Run(config)) => {
+            // Nothing the launcher was started with reaches the parts.
+            sys::close_inherited_on_exec();
             sys::install_signal_handlers();
             ExitCode::from(session::run(&config))
         }
