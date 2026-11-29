@@ -27,17 +27,17 @@ _flavour=${VICTIDE_FLAVOUR:-release}
 _parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings)
 _rev_limen=0948d5d44a88d9e0f90ac98eeb1d5b8290bb90f5
 _rev_limen_protocols=12a442d4e3ed34715d2280b77c457fe2e0c3eb38
-_rev_metator=a4b5da2a1c65e77592d1b31ff15b9ecdf011610f
-_rev_scaena=c78f7a8c3c386cf5479a79793d9a178d983002a7
-_rev_victi_shell=d7ebc3b37db2ab1f1c345ef8d4e02cc12a07f385
-_rev_victi_portal=9ae2b8f23d063e0ca2b3434a698e96d2fde8f37c
-_rev_victi_config=ac2d797e8b7be9d6d67b2990a9608a74449c48d7
-_rev_victi_settings=4e276c3a441ba703b1e7b33c56446a00a8ed7ac7
-_sum_victi_settings=f9baa491523995c49ea461d28dae533aa1f0e0d068eb346275a780e34882c73a
+_rev_metator=4fc67b23402dcab295857aa8e1b82e0f49056f6d
+_rev_scaena=8f6c7bf19af0e550a63a453c6669a104d48e9977
+_rev_victi_shell=215c415224a2901b27d9714f7faf575544e9a992
+_rev_victi_portal=325f563cea9b716bb5ef79557ec64a1778cd3766
+_rev_victi_config=ade5ec6d4b3a0e8d110ae84541ff44bedc1a6c89
+_rev_victi_settings=e29c4e7f999ef1c39a1ca8f2de95af9dd5d65b3e
+_sum_victi_settings=bdf775d2354604b6b6cfd6b3c8cce4752ced006af86fa63d02ed9b4e627c8889
 
 pkgbase=victide
 [[ $_flavour == git ]] && pkgbase=victide-git
-[[ $_flavour == git ]] || pkgver=0.2.0
+[[ $_flavour == git ]] || pkgver=0.2.1
 pkgrel=1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
 # Source repositories (the greeter is a crate of victi-shell, a package of its own).
@@ -90,10 +90,10 @@ unset _p _v _ref
 
 if [[ $_flavour == git ]]; then
     pkgver() {
-        # 0.2.0.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
+        # 0.2.1.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
         local n=0 p
         for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
-        printf '0.2.0.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
+        printf '0.2.1.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
     }
 fi
 

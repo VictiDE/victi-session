@@ -124,6 +124,20 @@ fn in_frame(state: &Value, app_id: &str, outer: [i32; 4]) -> bool {
         && c[1] + c[3] < outer[1] + outer[3]
 }
 
+/// The id of the first layer surface whose namespace starts with `prefix`,
+/// mapped or not (a closed scene's surface stays, unmapped).
+fn surface_id(state: &Value, prefix: &str) -> Option<Value> {
+    state["layers"]
+        .as_array()?
+        .iter()
+        .find(|l| {
+            l["namespace"]
+                .as_str()
+                .is_some_and(|n| n.starts_with(prefix))
+        })
+        .map(|l| l["id"].clone())
+}
+
 /// The number of metator's shell surfaces on screen (menu, switcher, the
 /// overview's two).
 fn shown_shells(state: &Value) -> usize {
@@ -286,10 +300,11 @@ fn full_session() {
             bus: true,
             files: &[],
             args: &[],
-            // A process per scene, as before victi-shell's hosts (5203f62):
-            // step 8 kills the bar's own scaena process, which a hosted bar
-            // does not have (it shares `victi-host` with the notifications).
-            env: &[("VICTI_SHELL_HOST", "off")],
+            // The shell's scenes in its two scaena hosts, as a session has
+            // them. Step 8 makes the bar's render fail on purpose (`fault
+            // render`, which a host takes only with PLEAMAR_HOST_FAULTS) so
+            // that the host starts the bar again alone.
+            env: &[("PLEAMAR_HOST_FAULTS", "1")],
         },
     );
 
@@ -566,10 +581,11 @@ fn full_session() {
     assert_eq!(focused(&state).as_deref(), Some("b"), "focus back on b");
 
     // 8. A notification, sent on the session's bus, shows a card. Then the
-    // bar is restarted (its scene killed; the supervisor starts it again, so
-    // its surface is now younger than the notifications'): it is placed at
-    // the top again, and the next card where the first one was, below it
-    // (limen arranges layer surfaces by layer and zone, not by age).
+    // bar is restarted (its render made to fail; its host starts it again
+    // alone, with a new surface, now younger than the notifications' in the
+    // same host): it is placed at the top again, and the next card where the
+    // first one was, below it (limen arranges layer surfaces by layer and
+    // zone, not by age).
     if s.bus_address().is_some() && which("notify-send") {
         let card = notify(&mut s, "Hello from the scenario", "09-notification");
         assert!(
@@ -582,14 +598,34 @@ fn full_session() {
             .unwrap()
             .to_string();
         let old_bar = bar(&state).unwrap()["id"].clone();
-        let pids = s.processes_with_arg(&bar_name);
-        assert_eq!(pids.len(), 1, "one scaena answers as {bar_name}: {pids:?}");
-        unsafe {
-            libc::kill(pids[0], libc::SIGKILL);
-        }
+        let old_card = surface_id(&state, "victi-notifications");
+        assert!(
+            old_card.is_some(),
+            "the notifications' surface is kept while closed"
+        );
+        // The bar runs inside the shell's host, not as a process of its own.
+        assert!(
+            s.processes_with_arg(&bar_name).is_empty(),
+            "a scaena process of the bar's own: is the shell running its scenes in hosts?"
+        );
+        let scaena = s.bin.scaena.to_string_lossy().into_owned();
+        let fault = s.run(&scaena, &["--say", &bar_name, "fault render"]);
+        let said = String::from_utf8_lossy(&fault.stdout).trim().to_string();
+        assert!(
+            said.starts_with("ok render"),
+            "a deliberate failure of the bar's render: {said:?} {}",
+            String::from_utf8_lossy(&fault.stderr)
+        );
         s.wait_for("the bar again, at the top", |st| {
             bar_ready(st) && bar(st).is_some_and(|b| b["id"] != old_bar)
         });
+        // Only the bar was made again: the notifications' surface (closed,
+        // unmapped, not destroyed) is the one it was.
+        assert_eq!(
+            surface_id(&s.state(), "victi-notifications"),
+            old_card,
+            "the notifications kept their surface"
+        );
         let again = notify(&mut s, "Again after the bar", "09-notification-after-bar");
         assert_eq!(again, card, "the card's place after the bar's restart");
     } else {
