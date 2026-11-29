@@ -185,11 +185,22 @@ pub fn usage(pid: i32, full: bool, runtime: &Path) -> Option<Usage> {
     let state = f.first()?.chars().next()?;
     let utime: u64 = f.get(11)?.parse().ok()?;
     let stime: u64 = f.get(12)?.parse().ok()?;
+    // Context switches of every thread (the process's `status` has the
+    // main thread's only): wake-ups of render and worker threads count.
+    let (mut vctx, mut nvctx) = (0, 0);
+    if let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) {
+        for t in tasks.flatten() {
+            if let Some(st) = read(t.path().join("status")) {
+                vctx += kb_field(&st, "voluntary_ctxt_switches:").unwrap_or(0);
+                nvctx += kb_field(&st, "nonvoluntary_ctxt_switches:").unwrap_or(0);
+            }
+        }
+    }
     let mut u = Usage {
         rss_kb: kb_field(&status, "VmRSS:").unwrap_or(0),
         threads: kb_field(&status, "Threads:").unwrap_or(0),
-        vctx: kb_field(&status, "voluntary_ctxt_switches:").unwrap_or(0),
-        nvctx: kb_field(&status, "nonvoluntary_ctxt_switches:").unwrap_or(0),
+        vctx,
+        nvctx,
         cpu_ticks: utime + stime,
         state,
         ..Usage::default()
