@@ -4,13 +4,13 @@ For a person who wants to see the desktop. Start with a window inside the deskto
 
 ## 1. In a window (recommended first)
 
-The whole session opens as one window of the Wayland desktop you are in (niri, KWin, GNOME, ...): limen nested, metator with its window frames, switcher and overview, the shell's bar, notifications and launcher, the lock daemon, X11, a terminal and a GTK program. Nothing of your desktop is touched: the session gets its own runtime directory, settings (a copy of the defaults), data and state under one temporary directory and its own D-Bus session bus (a private `dbus-daemon`, for the notifications and the tray), and all of it goes when the session ends. Nothing is imported into your systemd user manager or your D-Bus, the portal is not started, and your sound server is left alone unless you pass `--audio`.
+The whole session opens as one window of the Wayland desktop you are in (niri, KWin, GNOME, ...): limen nested, metator with its window frames, switcher and overview, the shell's bar, notifications and launcher, the lock daemon, the Settings portal, X11, a terminal and a GTK program. Nothing of your desktop is touched: the session gets its own runtime directory, settings (a copy of the defaults), data and state under one temporary directory and its own D-Bus session bus (a private `dbus-daemon`, for the notifications, the tray and the portal), and all of it goes when the session ends. On that bus `xdg-desktop-portal` and `victi-portal` run with a PipeWire of the session's own (victi-portal does not start without one), so GTK and Qt programs inside follow `victi.toml`'s colour scheme (dark by default) while your desktop's portal and PipeWire are not used. Nothing is imported into your systemd user manager or your D-Bus, and your sound server is left alone unless you pass `--audio`. The lock does not lock before the machine sleeps (your desktop does; it would hold a sleep inhibitor of the system's logind).
 
 Run it **from a terminal inside your graphical session**, not over ssh: the window has to open on that session's display.
 
 ### From a staged tree
 
-On the test machine a ready tree is staged in `/tmp/victi-try/` (release binaries of the current working set, every scene of victi-shell, the default settings):
+On the test machine a ready tree is staged in `/tmp/victi-try/` (release binaries of the current mains, every scene of victi-shell, the portal's files, the default settings):
 
 ```
 /tmp/victi-try/try.sh
@@ -32,14 +32,15 @@ just try
 |---|---|
 | `--software` | render with software Vulkan (lavapipe) instead of the GPU |
 | `--size WxH` | the window size to ask for (your compositor may tile it anyway) |
-| `--audio` | let the session's programs and the bar's volume module use your PipeWire / PulseAudio |
+| `--outputs N` | N windows, each one output of VictiDE (1 to 8): a bar on each; Super+Ctrl+Left/Right moves the focus between them, Super+Ctrl+Shift+Left/Right the window |
+| `--audio` | let the session's programs and the bar's volume module use your PipeWire / PulseAudio (the portal's screen casts then go there too, instead of to the session's own PipeWire) |
 | `--keep` | keep the temporary directory (settings, the session's log) afterwards |
 | anything else | goes to `victi-session`, for example `--lock-idle-after 30` |
 
 ### What you see
 
 - A window titled `limen`. Inside, along the top, the glass bar: on the left the workspaces (the one shown is lit; a click switches, the wheel cycles), the tiling/stacking switch and the focused window's title; the clock with the date in the middle (a click opens a month calendar); on the right the tray, network, volume and battery where there is something to show, and the notification bell.
-- A foot terminal and a GTK program (zenity's info dialog) in scrolling columns. Tiled windows have a thin frame that is lit in the accent colour for the focused one; in stacking mode (Super+Space) every window has a glass title bar with minimize, maximize and close buttons (a double click on it maximizes, a right click opens the window menu, a drag moves the window, the edges resize).
+- A foot terminal and a GTK program (zenity's info dialog, dark through the portal) in scrolling columns. Tiled windows have a thin frame that is lit in the accent colour for the focused one; in stacking mode (Super+Space) every window has a glass title bar with minimize, maximize and close buttons (a double click on it maximizes, a right click opens the window menu, a drag moves the window, the edges resize).
 - The terminal is inside the session: `notify-send hello` shows a notification card at the top right, `metator msg state` and `victi-shell msg status` talk to the session's parts, X11 programs (`xterm`, `glxgears`) open as windows of VictiDE (`DISPLAY` is limen's xwayland-satellite, printed by try.sh).
 - Settings are a temporary copy (path printed at start): `victi.toml`, `metator.toml`, `limen.toml`, `shell.toml`. Edits apply live: try `mode = "stacking"` in `metator.toml`, `accent` or `scheme` in `victi.toml`, the bar's modules in `shell.toml`.
 
@@ -52,7 +53,7 @@ Your desktop keeps its own shortcuts until you grab the input:
 | Ctrl+Alt+G | grab the keyboard and pointer for VictiDE (Super keys reach it), and release them |
 | Super+Return | a terminal (foot) |
 | Super+D | the launcher: type to filter, Up/Down to choose, Enter to open, Escape to close |
-| Super+L | lock (your own password unlocks; PAM service `login` while `/etc/pam.d/victi-lock` is not installed) |
+| Super+L | lock: the lock daemon locks (your own password unlocks; PAM service `login` while `/etc/pam.d/victi-lock` is not installed) |
 | Super+Q | close the focused window |
 | Super+Left / Right / Up / Down | move the focus |
 | Super+Shift+Left / Right | move the column |
@@ -69,7 +70,8 @@ Your desktop keeps its own shortcuts until you grab the input:
 | Super+B | the bar from the keyboard (arrows, Enter, Escape) |
 | Super+[ / Super+] / Super+. | consume into the column on the left / right, expel from the column |
 | Super+= / Super+- | grow / shrink the column |
-| Super+Ctrl+Left / Right | focus the output on the left / right |
+| Super+Ctrl+Left / Right | focus the output on the left / right (`--outputs 2`) |
+| Super+Ctrl+Shift+Left / Right | move the window to the output on the left / right |
 | Super + left drag, right drag | move, resize the window under the pointer |
 
 The full list is the `[[bindings]]` of `metator.toml`; its `[frames]` set what the frames look like (`tiled = "title"` gives tiled windows title bars too).
@@ -87,13 +89,15 @@ just build
 sudo just install /usr          # or DESTDIR=... just install /usr for a package
 ```
 
-This installs the binaries, `/usr/lib/victi-portal`, every scene directory of victi-shell in `/usr/share/victi/scenes`, the session entry `/usr/share/wayland-sessions/victi.desktop`, the portal's files, `victi-session.target` and `victi-portal.service` in `/usr/lib/systemd/user`, `/etc/pam.d/victi-lock`, and the default settings in `/usr/share/victi/defaults`: victi-config's, with the session's own (`data/defaults`: the whole bar, the launcher and lock keys, frames) over them. Copy them to `~/.config/victi/` before the first start: the parts read only that directory, and without it they use their built-in defaults (a bar with the clock alone, no key for the launcher or the lock). `just uninstall /usr` removes exactly what was installed.
+This installs the binaries, `/usr/lib/victi-portal`, every scene directory of victi-shell in `/usr/share/victi/scenes`, the session entry `/usr/share/wayland-sessions/victi.desktop`, the portal's files, `victi-session.target` and `victi-portal.service` in `/usr/lib/systemd/user`, `/etc/pam.d/victi-lock`, and victi-config's default settings in `/usr/share/victi/defaults`. Without any file in `~/.config/victi/` the parts use those same defaults (the whole bar, frames, the launcher and lock keys); copy the files there to change them. `just uninstall /usr` removes exactly what was installed.
 
 A display manager then lists "VictiDE"; it runs `victi-session`, which starts limen on DRM. Do this only after the first DRM run below has worked on the machine.
 
 ## 3. On the console (the first DRM run)
 
-limen's DRM backend has been proven on the RTX 4060 without a display, but its first run on a real monitor needs a person at the machine. Follow limen's [`docs/drm.md`](../../limen/docs/drm.md) ("First run": the probe inside your desktop, then `drm-first-run.sh` from a free VT) before trying the session there. On the test machine the binaries that page uses are staged in `/tmp/limen-drm/` (`limen`, `stub-client`, `drm-first-run.sh`, from limen's current main).
+limen's first run on a real monitor worked on 2026-11-29 on the test machine: limen e394cd4 with `--drm-format xrgb8888` on tty3 for 30 s (RTX 4060, NVIDIA open kernel module 620.73.04, kernel 7.3.6, a Samsung Odyssey G40B on HDMI-A-1 at 1920x1080@60). The modeset was accepted at once, the scan-out images came from Vulkan with in-fences and no flip warnings, the pointer reached a client, the picture was right and the cursor smooth by eye, and niri came back normally. libinput's devices were configured only about 5 s after the start. Not run yet: the default 10-bit path (without `--drm-format xrgb8888`), the whole session on DRM, several monitors, a VT switch away and back while running, direct scan-out.
+
+To run it on a machine for the first time, follow limen's [`docs/drm.md`](../../limen/docs/drm.md) ("First run": the probe inside your desktop, then `drm-first-run.sh` from a free VT).
 
 After that, from a text console login (Ctrl+Alt+F3, log in):
 

@@ -259,3 +259,53 @@ Not tested: a real wgpu session with DRM on NVIDIA, `pleamar-wm` live, and wheth
 - A second test machine with AMD or Intel.
 - The contents of `limen.toml` and `shell.toml` (`victi.toml` and `metator.toml` are defined in `victi-config`).
 - Which display manager is used until the own `greetd` screen exists.
+
+---
+
+## Status (2026-11-29)
+
+*Added after the code existed; the sections above are the decisions as they were taken and are not changed. Each line was checked against the parts' code and documentation at the revisions of the working set (limen e394cd4, limen-protocols e073160, metator ded7276, scaena 5401f85, victi-shell 2e0525c, victi-portal b51ab77, victi-config ba279bc), with the file it rests on.*
+
+**2. Parts.** All eight repositories exist with the licenses of the table (limen-protocols MIT, scaena BSD-3-Clause with its notice kept, the rest GPL-3.0). Deviation: there are more binaries than the table lists: `victi-lock` (victi-shell `lock/`), the `victi-config` command (`src/bin/victi-config.rs`) and limen's test client `stub-client`. The diagram's "own capture protocol" was not written (3.6).
+
+**3.1 Base.** As designed: smithay for the protocols, libinput, libseat and DRM/KMS, its renderer unused (limen `docs/architecture.md`).
+
+**3.2 Renderer.** Implemented: an own wgpu renderer, blending in linear light in `Rgba16Float`, SDR output in 8-bit sRGB; dmabuf import with modifiers (and planes that share one dmabuf), shm; captures without copies. Deviations: the colour space of each surface is not tracked (client pixels are taken as sRGB, limen `docs/architecture.md`); damage is tracked all or nothing per output; VRR is switched on (`VRR_ENABLED`) but the frame clock does not schedule for it (`docs/drm.md`). Not started: HDR and the colour-management protocol (`render::Transfer` has sRGB only), YUV and multi-dmabuf planes, direct scan-out (`docs/drm.md`: "not used"), recovery after a GPU reset (only logged, `src/render/device.rs`).
+
+**3.3 Outputs.** Implemented: headless, nested and DRM; several outputs in one logical space on each (`--outputs` headless, `--nested-outputs N` nested, every connected monitor on DRM). The first run on a real display worked on 2026-11-29 (limen e394cd4, `--drm-format xrgb8888`, tty3 of the test machine, RTX 4060 with the open kernel module 620.73.04, a 1920x1080@60 monitor on HDMI-A-1, 30 s: modeset accepted at the first try, Vulkan scan-out images with in-fences, no flip warnings, pointer events reaching a client, a correct picture and a smooth cursor by eye, a clean return to niri). Not run yet: the 10-bit default path, the whole session on DRM, several real monitors (tested on made-up tables only), a VT switch away and back while running; libinput devices came up about 5 s after the start.
+
+**3.4 Window motion.** As designed: limen moves nodes to their targets with springs that keep their velocity when a target changes; direct mode for drags hands the release velocity back to the spring (limen `docs/architecture.md`, limen-protocols `docs/window-management.md`).
+
+**3.5 Glass.** Implemented: `limen_materials_v1` on any surface (windows, subsurfaces, popups, decorations, shell and layer surfaces), `ext-background-effect-v1`, high contrast as opaque fills told to clients. Deviation: the window manager cannot give an application window a material itself; it puts a decoration below the window instead (limen-protocols `docs/architecture.md`, Open).
+
+**3.6 Core.** Implemented: xdg-shell, layer-shell, fractional scale, input methods (fcitx5), `ext-session-lock` with take-over, idle notification, zero-copy capture. Deviation: capture uses the standard `ext-image-copy-capture-v1`, `ext-image-capture-source-v1` and `wlr-screencopy` instead of an own protocol, because limen implements them anyway and other tools (grim, wf-recorder) already speak them (victi-portal `docs/architecture.md`); `limen_capture_v1` does not exist. Not started: the tablet protocol (absolute devices such as tablets in mouse mode drive the pointer).
+
+**3.7 Not in the core.** As designed: X11 through `xwayland-satellite`, which limen starts with `--xwayland`; PAM, PipeWire and D-Bus are in other processes.
+
+**4. The window-manager protocol.** Implemented: targets and motion, direct positioning, decoration surfaces, synced resize of a window and its frame (`sync_next_commit`), rounded clips, layer placement reported to the window manager, shell surfaces, popups, views (live miniatures for the switcher), window tags that a restarted window manager reads back; one atomic update per frame; a restart keeps the windows. Deviations: one update sequence instead of River's two (reason in `docs/window-management.md`); the window manager's socket serves one process at a time, by the peer's credentials, so nothing but metator may connect to it (limen `docs/architecture.md`; the launcher only checks that it exists). Not started: direct mode for scale and opacity, gestures and touch in direct mode, a "motion settled" event, open and close animations (protocol "Deferred").
+
+**5.1 Structure.** A separate Rust process with a layout trait (metator `docs/architecture.md`). Whether code of orilla was taken is not recorded.
+
+**5.2 Behaviour.** Implemented: one tiling/stacking switch for the system, two states per window with the free geometry kept, scrolling columns, workspaces per output with one empty at the end, an unplugged monitor's workspaces moving to the others and back (by connector name and by make/model/serial). Partial: layouts are a trait, but columns is the only one. Not started: the "show on all workspaces" flag (no such setting in metator or victi-config).
+
+**5.3 What the WM draws.** As designed: frames, title bars, the window menu, the switcher, the overview and the drop hint are scaena scenes (victi-shell's `wm/`) that metator runs in its own process (`pleamar::embed`); the overview scales the real windows (`set_scale`) and draws its backdrop and labels on surfaces of its own. The switcher's miniatures are live views of the windows (`limen_view_v1`), not snapshots.
+
+**6.1 Runtime.** Implemented: the fork of pleamar 0.7.31, renamed on the outside only (binary `scaena`, `.scn` with `.plm` still read), glass through limen's materials, control sockets per display, an icon lookup for embedders, roles and labels (from upstream's language) and an AT-SPI bridge for standalone scenes. Not started (scaena `victi/architecture.md` lists them, no commit does them): lists with record identity beyond 1024 entries, deferred loading, surfaces that grow with their content, nested popups and popups from ordinary windows, recovery after a GPU reset, multi-line input and input methods.
+
+**6.2 Shell.** As designed: the bar (one per output), the launcher and the notifications are scaena processes and ordinary layer-shell clients, started and restarted by victi-shell's supervisor; a shell crash leaves the windows alone (checked by the full-session scenario). Deviation: the lock is not a scaena process but its own program that embeds its scene (7).
+
+**6.3 Own programs.** Not started: no settings program and no dialogs of VictiDE's own; the session is configured by editing files.
+
+**7. Session and services.** Implemented: the lock `victi-lock` (PAM on a thread of its own, the scene embedded, a daemon that locks on idle, on request from a plain `victi-lock` and before sleep), with the compositor's guarantees and the launcher's take-over when a lock program dies holding the lock; a session file for display managers (`data/victi.desktop`); victi-portal with ScreenCast, Screenshot and Settings (theme, accent, contrast, motion, font, cursor), the file chooser left to xdg-desktop-portal-gtk; X11 through xwayland-satellite. Deviation: the portal's source picker is a configured choice, not yet a scaena scene (victi-portal `README.md`). Not started: the own login screen on greetd; RemoteDesktop (needs input injection in limen first).
+
+**8. Settings.** Implemented: TOML files in `~/.config/victi/` with victi-config's schema (`victi.toml`, `metator.toml`, `limen.toml`, `shell.toml`), shared appearance in `victi.toml`, live reload in limen, metator, the shell and the portal; defaults that make a usable session; `version = 1` in every file. Deviations: limen does not read `victi.toml`'s reduced motion and high contrast (`src/config.rs`: "not read yet"; its high contrast comes from `--high-contrast`); victi-lock reads its settings at each lock instead of watching them. Not started: migration steps (the mechanism exists with no steps), Luau scripting for layouts and rules, the settings program.
+
+**9. Verification.** Implemented: headless tests on software Vulkan in every part, picture references in limen, the end-to-end scenarios here (the slice, the full session, the lock take-over, two outputs), all also run on the RTX 4060; the lock dying, an output unplugged while locked, and sleep against a fake logind are tested. Not done: hardware checks of scan-out, 240 Hz, VRR, sleep, hot-plug and games on DRM.
+
+**10. Accessibility.** Implemented: keyboard reach of the shell (launcher, bar, notification centre) with visible focus, reduced motion, high contrast and the font size in `victi.toml`, followed by the shell, metator and the lock; roles and labels in the scenes; AT-SPI for standalone scenes (the bar, the launcher, the notifications). Not started: AT-SPI for embedded scenes (metator's frames, switcher and overview, and the lock), keyboard focus traversal inside the runtime (scaena `victi/focus.md`: a design), per-monitor settings and a settings UI for them. The project description does not yet say that VictiDE is unusable with a screen reader.
+
+**11.1 Repositories.** As designed: every part has its repository; they depend on each other by relative path (`../limen-protocols`, `../../scaena`), and victi-session records the working set as submodules in `repos/` with relative URLs and the same layout.
+
+**11.2 First milestone.** The slice passes headless and nested (`tests/scenarios/tests/slice.rs`, `try.sh`); limen alone ran on DRM on the test machine (3.3). Left: the slice itself (metator, the bar) on DRM.
+
+**14. Not decided.** Decided since: `.scn` is the scene extension; `limen.toml` and `shell.toml` are defined in victi-config. Still open: the display manager until the own greeter exists, a second test machine (only the test machine), the crate name for `limen` and package file conflicts.
