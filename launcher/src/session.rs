@@ -1,19 +1,35 @@
 //! Starting the parts in order, keeping them alive, and stopping them.
+//! The rules are in docs/session.md.
 
 use std::{
+    io::{BufRead, BufReader, Write},
     os::unix::process::CommandExt,
-    path::PathBuf,
-    process::{Child, Command, ExitStatus, Stdio},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdout, Command, ExitStatus, Stdio},
+    sync::{Arc, Mutex, mpsc},
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use crate::{
-    config::{Config, PartId},
+    config::{Config, LAUNCHER_VARS, PartId},
+    find::Finder,
     sys,
 };
 
 const TICK: Duration = Duration::from_millis(20);
+
+/// The systemd user unit that stands for a running session.
+pub const TARGET: &str = "victi-session.target";
+
+/// The variables that describe the session to the user manager and D-Bus.
+const SESSION_VARS: [&str; 5] = [
+    "WAYLAND_DISPLAY",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_SESSION_TYPE",
+    "XDG_SESSION_DESKTOP",
+    "DESKTOP_SESSION",
+];
 
 macro_rules! log {
     ($($arg:tt)*) => { eprintln!("victi-session: {}", format!($($arg)*)) };
@@ -31,16 +47,44 @@ enum State {
         until: Instant,
     },
     GaveUp,
-    /// Optional and not installed, or not selected.
+    /// Not installed, or not selected.
     Skipped,
     Stopped,
 }
 
+/// How the lock program is started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LockMode {
+    /// `victi-lock --daemon --idle-after N`: locks when the seat is idle.
+    Daemon,
+    /// `victi-lock --lock-now`: takes over a lock whose program died.
+    TakeOver,
+}
+
+/// What a part said on its standard output.
+#[derive(Default)]
+struct Heard {
+    /// victi-lock: `locking` or `locked` came after the last `unlocked`.
+    lock_held: bool,
+    /// limen: the X display it announced (`DISPLAY=:N`).
+    display: Option<String>,
+}
+
+/// The reader of a part's standard output.
+struct Watch {
+    heard: Arc<Mutex<Heard>>,
+    /// Gets a message when the output has ended.
+    done: mpsc::Receiver<()>,
+}
+
 struct Part {
     id: PartId,
+    program: Option<PathBuf>,
     state: State,
     /// Quick failures in a row.
     failures: u32,
+    lock_mode: LockMode,
+    watch: Option<Watch>,
 }
 
 /// Why the supervision loop ended.
@@ -56,8 +100,14 @@ struct Session<'a> {
     /// Set for every child.
     env: Vec<(String, String)>,
     parts: Vec<Part>,
-    /// Indices into `parts`, in the order they were started.
+    /// Indices into `parts`, in the order they were first started.
     started: Vec<usize>,
+    scaena: String,
+    scenes: PathBuf,
+    metator_socket: PathBuf,
+    /// Variables imported into the user manager, to be unset at the end.
+    imported: Vec<String>,
+    target_started: bool,
 }
 
 /// Returns the exit code of the launcher.
@@ -71,19 +121,35 @@ pub fn run(cfg: &Config) -> u8 {
         log!("XDG_RUNTIME_DIR is not set; use absolute --socket and --wm-socket paths or set it");
         return 2;
     }
+    let finder = Finder::new(cfg);
+    if cfg.dev {
+        match finder.dev_root() {
+            Some(root) => log!("--dev: also looking in {}", root.display()),
+            None => log!("--dev: no source tree found above this binary (set VICTI_DEV_ROOT)"),
+        }
+    }
+    let metator_socket = metator_socket(&cfg.socket, runtime_dir.as_deref());
     let mut s = Session {
         cfg,
-        runtime_dir,
         env: session_env(),
         parts: PartId::ALL
             .iter()
             .map(|&id| Part {
                 id,
+                program: finder.program(cfg, id),
                 state: State::Pending,
                 failures: 0,
+                lock_mode: LockMode::Daemon,
+                watch: None,
             })
             .collect(),
         started: Vec::new(),
+        scaena: finder.scaena(cfg),
+        scenes: finder.scenes(cfg),
+        metator_socket,
+        imported: Vec::new(),
+        target_started: false,
+        runtime_dir,
     };
     let code = match s.start() {
         Err(code) => code,
@@ -109,8 +175,10 @@ pub fn run(cfg: &Config) -> u8 {
 /// The environment of the session, without `WAYLAND_DISPLAY`, which depends on the part.
 fn session_env() -> Vec<(String, String)> {
     [
-        ("XDG_CURRENT_DESKTOP", "VictiDE"),
-        ("XDG_SESSION_DESKTOP", "VictiDE"),
+        // xdg-desktop-portal picks victi-portals.conf by this name, and
+        // systemd's autostart condition matches OnlyShowIn= against it.
+        ("XDG_CURRENT_DESKTOP", "victi"),
+        ("XDG_SESSION_DESKTOP", "victi"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("DESKTOP_SESSION", "victi"),
         ("MOZ_ENABLE_WAYLAND", "1"),
@@ -119,6 +187,20 @@ fn session_env() -> Vec<(String, String)> {
     .iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect()
+}
+
+/// `$XDG_RUNTIME_DIR/metator-<display>.sock`, as metator and its clients
+/// work it out (metator's docs/ipc.md); set explicitly so both agree.
+fn metator_socket(socket: &str, runtime_dir: Option<&Path>) -> PathBuf {
+    let path = Path::new(socket);
+    let name = path
+        .file_name()
+        .map_or_else(|| socket.to_string(), |n| n.to_string_lossy().into_owned());
+    let dir = match runtime_dir {
+        Some(d) => d.to_path_buf(),
+        None => path.parent().map(Path::to_path_buf).unwrap_or_default(),
+    };
+    dir.join(format!("metator-{name}.sock"))
 }
 
 impl Session<'_> {
@@ -130,13 +212,25 @@ impl Session<'_> {
         }
     }
 
+    fn index(&self, id: PartId) -> usize {
+        self.parts.iter().position(|p| p.id == id).unwrap()
+    }
+
     fn part(&mut self, id: PartId) -> &mut Part {
-        self.parts.iter_mut().find(|p| p.id == id).unwrap()
+        let i = self.index(id);
+        &mut self.parts[i]
     }
 
     fn set_env(&mut self, key: &str, value: &str) {
         self.env.retain(|(k, _)| k != key);
         self.env.push((key.to_string(), value.to_string()));
+    }
+
+    fn env_value(&self, key: &str) -> Option<&str> {
+        self.env
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
     }
 
     // ---- start-up -------------------------------------------------------
@@ -149,6 +243,13 @@ impl Session<'_> {
 
         // 1. limen, and wait until it serves.
         if cfg.selected(PartId::Limen) {
+            if self.part(PartId::Limen).program.is_none() {
+                log!(
+                    "limen is not installed ({}); there is no session without it",
+                    cfg.program(PartId::Limen).unwrap_or("not on PATH")
+                );
+                return Err(1);
+            }
             for path in [&main_socket, &wm_socket] {
                 if sys::socket_accepts(path) {
                     log!(
@@ -158,66 +259,83 @@ impl Session<'_> {
                     return Err(1);
                 }
             }
+            log!("backend {}, socket {}", cfg.backend, cfg.socket);
+            self.started.push(self.index(PartId::Limen));
             if !self.spawn(PartId::Limen) {
                 log!("cannot start limen");
                 return Err(1);
             }
-            self.started.push(0);
             self.wait_ready(&[main_socket, wm_socket])?;
+            self.take_display();
         } else {
             self.part(PartId::Limen).state = State::Skipped;
         }
 
-        // 2. the session environment into systemd and D-Bus.
+        // 2. The session environment into systemd and D-Bus.
         if cfg.env_import {
-            self.import_environment(&[
-                "WAYLAND_DISPLAY",
-                "XDG_CURRENT_DESKTOP",
-                "XDG_SESSION_TYPE",
-                "XDG_SESSION_DESKTOP",
-                "DESKTOP_SESSION",
-            ]);
+            let mut names: Vec<&str> = SESSION_VARS.to_vec();
+            if self.env_value("DISPLAY").is_some() {
+                names.push("DISPLAY");
+            }
+            self.import_environment(&names);
         }
 
-        // 3.-4. the rest, in order.
-        for id in [
-            PartId::Metator,
-            PartId::XwaylandSatellite,
-            PartId::Shell,
-            PartId::Portal,
-        ] {
+        // 3. metator, and wait until its socket answers, so the shell finds it.
+        if self.begin(PartId::Metator) {
+            self.wait_wm_ready();
+        }
+
+        // 4. The shell, the lock daemon, the portal.
+        for id in [PartId::Shell, PartId::Lock, PartId::Portal] {
             if sys::stop_requested() {
                 return Ok(());
             }
-            let optional = matches!(id, PartId::XwaylandSatellite | PartId::Portal);
-            if !cfg.selected(id) || (optional && sys::resolve(cfg.program(id)).is_none()) {
-                if cfg.selected(id) {
-                    log!("{} is not installed; skipping it", id.name());
-                }
-                self.part(id).state = State::Skipped;
-                continue;
-            }
-            if id == PartId::XwaylandSatellite {
-                let display = cfg.x_display.clone().unwrap_or_else(free_x_display);
-                self.set_env("DISPLAY", &display);
-                if cfg.env_import {
-                    self.import_environment(&["DISPLAY"]);
-                }
-            }
-            let index = self.parts.iter().position(|p| p.id == id).unwrap();
-            self.started.push(index);
-            if !self.spawn(id) {
-                self.record_failure(id, Instant::now());
-            }
+            self.begin(id);
         }
 
-        // 5. User autostart entries: not implemented yet.
-        // TODO(lock): when the lock program exists (docs/session.md, "Keeping
-        // parts alive"), it is supervised differently from the parts above: it
-        // is not restarted blindly. If it dies while the session is locked, the
-        // session stays locked and a fresh lock program is started to take over
-        // the existing lock. That needs the lock state, which no part reports yet.
+        // 5. User services and autostart, through the user manager.
+        if cfg.env_import && !sys::stop_requested() {
+            self.target_started = self.run_tool(
+                "systemctl",
+                &["--user", "start", "--no-block", TARGET],
+                self.cfg.grace,
+            );
+        }
         Ok(())
+    }
+
+    /// Starts a part for the first time, unless it is not selected, not
+    /// installed, or (the portal) has no session bus. True if it runs.
+    fn begin(&mut self, id: PartId) -> bool {
+        let cfg = self.cfg;
+        if !cfg.selected(id) {
+            self.part(id).state = State::Skipped;
+            return false;
+        }
+        if self.part(id).program.is_none() {
+            match cfg.program(id) {
+                Some(named) => log!(
+                    "{} is not installed ({named} not found); skipping it",
+                    id.name()
+                ),
+                None => log!("{} is not installed; skipping it", id.name()),
+            }
+            self.part(id).state = State::Skipped;
+            return false;
+        }
+        if id == PartId::Portal && !self.session_bus() {
+            log!("no session bus; not starting victi-portal");
+            self.part(id).state = State::Skipped;
+            return false;
+        }
+        let index = self.index(id);
+        self.started.push(index);
+        if self.spawn(id) {
+            true
+        } else {
+            self.record_failure(id, Instant::now());
+            false
+        }
     }
 
     fn wait_ready(&mut self, sockets: &[PathBuf]) -> Result<(), u8> {
@@ -245,26 +363,127 @@ impl Session<'_> {
         }
     }
 
-    fn import_environment(&self, names: &[&str]) {
-        let tools: [(&str, Vec<&str>); 2] = [
-            ("systemctl", vec!["--user", "import-environment"]),
-            ("dbus-update-activation-environment", vec![]),
-        ];
-        for (tool, mut args) in tools {
-            let Some(path) = sys::resolve(tool) else {
-                log!("{tool} not found; not importing the environment there");
-                continue;
-            };
-            args.extend_from_slice(names);
-            let result = Command::new(path)
-                .args(&args)
-                .envs(self.env.iter().map(|(k, v)| (k, v)))
-                .stdin(Stdio::null())
-                .status();
-            match result {
-                Ok(s) if s.success() => log!("imported {} into {tool}", names.join(" ")),
-                Ok(s) => log!("{tool} failed ({s})"),
-                Err(e) => log!("cannot run {tool}: {e}"),
+    /// Waits for metator's socket; a metator that exits first is restarted
+    /// later, one that is slow is not waited for longer than the timeout.
+    fn wait_wm_ready(&mut self) {
+        let deadline = Instant::now() + self.cfg.wm_ready_timeout;
+        loop {
+            if sys::stop_requested() {
+                return;
+            }
+            if sys::socket_accepts(&self.metator_socket) {
+                log!("metator is ready");
+                return;
+            }
+            if let Some((how, _)) = self.poll_exit(PartId::Metator) {
+                log!("metator exited before it was ready ({how})");
+                self.record_failure(PartId::Metator, Instant::now());
+                return;
+            }
+            if Instant::now() >= deadline {
+                log!(
+                    "metator's socket {} did not answer within {:?}; going on",
+                    self.metator_socket.display(),
+                    self.cfg.wm_ready_timeout
+                );
+                return;
+            }
+            sleep(TICK);
+        }
+    }
+
+    /// Whether the portal has a session bus to serve on.
+    fn session_bus(&self) -> bool {
+        match std::env::var("DBUS_SESSION_BUS_ADDRESS") {
+            Ok(address) if !address.is_empty() => address.split(';').any(|a| {
+                let Some(rest) = a.strip_prefix("unix:") else {
+                    return true; // tcp and the like: trust it
+                };
+                match rest.split(',').find_map(|kv| kv.strip_prefix("path=")) {
+                    Some(path) => sys::socket_accepts(Path::new(path)),
+                    None => true, // abstract sockets cannot be probed without connecting
+                }
+            }),
+            _ => self
+                .runtime_dir
+                .as_ref()
+                .is_some_and(|d| sys::socket_accepts(&d.join("bus"))),
+        }
+    }
+
+    /// Runs a tool of the user manager or D-Bus; false if it is missing,
+    /// fails, or takes longer than `timeout`.
+    fn run_tool(&self, tool: &str, args: &[&str], timeout: Duration) -> bool {
+        let Some(path) = sys::resolve(tool) else {
+            log!("{tool} not found; not running {tool} {}", args.join(" "));
+            return false;
+        };
+        let spawned = Command::new(path)
+            .args(args)
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::null())
+            .spawn();
+        let mut child = match spawned {
+            Ok(c) => c,
+            Err(e) => {
+                log!("cannot run {tool}: {e}");
+                return false;
+            }
+        };
+        let deadline = Instant::now() + timeout;
+        let what = format!("{tool} {}", args.join(" "));
+        loop {
+            match child.try_wait() {
+                Ok(Some(s)) if s.success() => {
+                    log!("ran {what}");
+                    return true;
+                }
+                Ok(Some(s)) => {
+                    log!("{what} failed ({})", describe(s));
+                    return false;
+                }
+                Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
+                Ok(None) => {
+                    log!("{what} took longer than {timeout:?}; leaving it");
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return false;
+                }
+                Err(e) => {
+                    log!("waiting for {tool}: {e}");
+                    return false;
+                }
+            }
+        }
+    }
+
+    fn import_environment(&mut self, names: &[&str]) {
+        let mut systemctl = vec!["--user", "import-environment"];
+        systemctl.extend_from_slice(names);
+        if self.run_tool("systemctl", &systemctl, self.cfg.grace) {
+            for n in names {
+                if !self.imported.iter().any(|i| i == n) {
+                    self.imported.push(n.to_string());
+                }
+            }
+        }
+        self.run_tool("dbus-update-activation-environment", names, self.cfg.grace);
+    }
+
+    /// Takes an X display limen announced on its output for the parts
+    /// started from now on, and imports it.
+    fn take_display(&mut self) {
+        let heard = self.parts[self.index(PartId::Limen)]
+            .watch
+            .as_ref()
+            .and_then(|w| w.heard.lock().ok()?.display.clone());
+        if let Some(display) = heard
+            && self.env_value("DISPLAY") != Some(display.as_str())
+        {
+            log!("limen serves X clients on DISPLAY={display}");
+            self.set_env("DISPLAY", &display);
+            if self.cfg.env_import && self.started.len() > 1 {
+                self.import_environment(&["DISPLAY"]);
             }
         }
     }
@@ -273,12 +492,24 @@ impl Session<'_> {
 
     fn build(&self, id: PartId) -> Command {
         let cfg = self.cfg;
-        let mut cmd = Command::new(cfg.program(id));
+        let part = &self.parts[self.index(id)];
+        let mut cmd = Command::new(part.program.as_deref().expect("a found program"));
+        for var in LAUNCHER_VARS {
+            cmd.env_remove(var);
+        }
         cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
-        if !self.env.iter().any(|(k, _)| k == "DISPLAY") {
+        if self.env_value("DISPLAY").is_none() {
             // Not whatever X display the launcher was started under.
             cmd.env_remove("DISPLAY");
         }
+        for var in ["LIMEN_WM_DISPLAY", "METATOR_SOCKET", "WAYLAND_SOCKET"] {
+            cmd.env_remove(var);
+        }
+        let config_dir = |cmd: &mut Command| {
+            if let Some(dir) = &cfg.config_dir {
+                cmd.arg("--config-dir").arg(dir);
+            }
+        };
         match id {
             PartId::Limen => {
                 cmd.args(["--backend", &cfg.backend, "--socket", &cfg.socket])
@@ -287,27 +518,38 @@ impl Session<'_> {
                     cmd.args(["--size", size]);
                 }
                 cmd.args(&cfg.limen_args);
+                // A nested limen is a client of the compositor the launcher runs in.
+                match (&cfg.host_display, cfg.backend.as_str()) {
+                    (Some(host), "nested") => cmd.env("WAYLAND_DISPLAY", host),
+                    _ => cmd.env_remove("WAYLAND_DISPLAY"),
+                };
             }
             PartId::Metator => {
-                if let Some(dir) = &cfg.config_dir {
-                    cmd.arg("--config-dir").arg(dir);
-                }
+                config_dir(&mut cmd);
                 // The window manager is a Wayland client of limen's privileged socket.
                 cmd.env("WAYLAND_DISPLAY", cfg.wm_socket_name())
-                    .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name());
-            }
-            PartId::XwaylandSatellite => {
-                if let Some((_, display)) = self.env.iter().find(|(k, _)| k == "DISPLAY") {
-                    cmd.arg(display);
-                }
+                    .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name())
+                    .env("METATOR_SOCKET", &self.metator_socket);
             }
             PartId::Shell => {
                 cmd.arg("--scenes")
-                    .arg(&cfg.scenes)
-                    .args(["--scaena", &cfg.scaena]);
-                if let Some(dir) = &cfg.config_dir {
-                    cmd.arg("--config-dir").arg(dir);
+                    .arg(&self.scenes)
+                    .args(["--scaena", &self.scaena]);
+                config_dir(&mut cmd);
+                cmd.env("METATOR_SOCKET", &self.metator_socket);
+            }
+            PartId::Lock => {
+                match part.lock_mode {
+                    LockMode::Daemon => cmd
+                        .arg("--daemon")
+                        .args(["--idle-after", &cfg.lock_idle_after.to_string()]),
+                    LockMode::TakeOver => cmd.arg("--lock-now"),
+                };
+                let scene = self.scenes.join("lock/lock.scn");
+                if scene.is_file() {
+                    cmd.arg("--scene").arg(scene);
                 }
+                config_dir(&mut cmd);
             }
             PartId::Portal => {}
         }
@@ -317,7 +559,11 @@ impl Session<'_> {
     /// Starts the part; false if the program could not be run.
     fn spawn(&mut self, id: PartId) -> bool {
         let mut cmd = self.build(id);
+        let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
+        if watched {
+            cmd.stdout(Stdio::piped());
+        }
         // SAFETY: only prctl, which is async-signal-safe, runs between fork and exec.
         #[cfg(target_os = "linux")]
         unsafe {
@@ -328,16 +574,25 @@ impl Session<'_> {
             });
         }
         match cmd.spawn() {
-            Ok(child) => {
-                log!("started {} (pid {})", id.name(), child.id());
-                self.part(id).state = State::Running {
+            Ok(mut child) => {
+                let mode = self.part(id).lock_mode;
+                let what = match (id, mode) {
+                    (PartId::Lock, LockMode::TakeOver) => "victi-lock --lock-now".to_string(),
+                    _ => id.name().to_string(),
+                };
+                log!("started {what} (pid {})", child.id());
+                let watch = child.stdout.take().map(|out| watch_output(id, out));
+                let part = self.part(id);
+                part.watch = watch;
+                part.state = State::Running {
                     child,
                     since: Instant::now(),
                 };
                 true
             }
             Err(e) => {
-                log!("cannot start {} ({}): {e}", id.name(), self.cfg.program(id));
+                let program = self.part(id).program.clone().unwrap_or_default();
+                log!("cannot start {} ({}): {e}", id.name(), program.display());
                 false
             }
         }
@@ -382,6 +637,73 @@ impl Session<'_> {
         }
     }
 
+    /// A part other than limen exited after running for `ran`.
+    fn exited(&mut self, id: PartId, how: &str, ok: bool, ran: Duration, now: Instant) {
+        log!("{} exited ({how}) after {ran:?}", id.name());
+        if id == PartId::Lock {
+            self.lock_exited(ok, ran, now);
+        } else if ran >= self.cfg.policy.stable_after {
+            // It ran fine for a while: start over with the shortest delay.
+            let until = now + self.cfg.policy.base_delay;
+            let part = self.part(id);
+            part.failures = 0;
+            part.state = State::Waiting { until };
+        } else {
+            self.record_failure(id, now);
+        }
+    }
+
+    /// The lock is not restarted blindly. If its program dies while it holds
+    /// the lock, the compositor keeps the session locked, and a new
+    /// `victi-lock --lock-now` is started at once to take the lock over (it
+    /// is the only way back in). After a take-over ends in an unlock, the
+    /// daemon is started again.
+    fn lock_exited(&mut self, ok: bool, ran: Duration, now: Instant) {
+        let policy = self.cfg.policy.clone();
+        let part = self.part(PartId::Lock);
+        // The program has gone, so its output ends: read what it said last.
+        let held = part.watch.take().is_some_and(|w| {
+            let _ = w.done.recv_timeout(Duration::from_millis(500));
+            w.heard.lock().is_ok_and(|h| h.lock_held)
+        });
+        let previous = part.lock_mode;
+        if !ok && held {
+            let quick = previous == LockMode::TakeOver && ran < policy.stable_after;
+            part.failures = if quick { part.failures + 1 } else { 0 };
+            // Never given up: without a lock program the session cannot be unlocked.
+            let delay = if quick {
+                policy.delay_after(part.failures)
+            } else {
+                Duration::ZERO
+            };
+            log!(
+                "victi-lock died holding the lock; the session stays locked; \
+                 starting victi-lock --lock-now to take it over{}",
+                if delay.is_zero() {
+                    String::new()
+                } else {
+                    format!(" in {delay:?}")
+                }
+            );
+            part.lock_mode = LockMode::TakeOver;
+            part.state = State::Waiting { until: now + delay };
+            return;
+        }
+        part.lock_mode = LockMode::Daemon;
+        if previous == LockMode::TakeOver && ok {
+            log!("the lock was taken over and released; starting the lock daemon again");
+            part.failures = 0;
+            part.state = State::Waiting { until: now };
+        } else if ran >= policy.stable_after {
+            part.failures = 0;
+            part.state = State::Waiting {
+                until: now + policy.base_delay,
+            };
+        } else {
+            self.record_failure(PartId::Lock, now);
+        }
+    }
+
     // ---- supervision ----------------------------------------------------
 
     fn supervise(&mut self) -> End {
@@ -395,30 +717,19 @@ impl Session<'_> {
                 self.part(PartId::Limen).state = State::Stopped;
                 return End::LimenExited(how, ok);
             }
-            for id in [
-                PartId::Metator,
-                PartId::XwaylandSatellite,
-                PartId::Shell,
-                PartId::Portal,
-            ] {
+            if limen_runs {
+                self.take_display();
+            }
+            for id in [PartId::Metator, PartId::Shell, PartId::Lock, PartId::Portal] {
                 let since = match &self.part(id).state {
                     State::Running { since, .. } => Some(*since),
                     _ => None,
                 };
                 if let Some(since) = since
-                    && let Some((how, _)) = self.poll_exit(id)
+                    && let Some((how, ok)) = self.poll_exit(id)
                 {
                     let ran = now.saturating_duration_since(since);
-                    log!("{} exited ({how}) after {ran:?}", id.name());
-                    if ran >= self.cfg.policy.stable_after {
-                        // It ran fine for a while: start over with the shortest delay.
-                        let until = now + self.cfg.policy.base_delay;
-                        let part = self.part(id);
-                        part.failures = 0;
-                        part.state = State::Waiting { until };
-                    } else {
-                        self.record_failure(id, now);
-                    }
+                    self.exited(id, &how, ok, ran, now);
                 } else if let State::Waiting { until } = self.part(id).state
                     && now >= until
                     && !self.spawn(id)
@@ -440,8 +751,12 @@ impl Session<'_> {
 
     // ---- shutdown -------------------------------------------------------
 
-    /// Stops every part in the reverse of the start order.
+    /// Stops the user services, then every part in the reverse of the start
+    /// order, then takes the session's variables out of the user manager.
     fn shutdown(&mut self) {
+        if self.target_started {
+            self.run_tool("systemctl", &["--user", "stop", TARGET], self.cfg.grace);
+        }
         for index in self.started.clone().into_iter().rev() {
             let grace = self.cfg.grace;
             let part = &mut self.parts[index];
@@ -472,7 +787,46 @@ impl Session<'_> {
                 part.state = State::Stopped;
             }
         }
+        if !self.imported.is_empty() {
+            let mut args = vec!["--user", "unset-environment"];
+            let names = self.imported.clone();
+            args.extend(names.iter().map(String::as_str));
+            self.run_tool("systemctl", &args, self.cfg.grace);
+        }
     }
+}
+
+/// Forwards a part's standard output to the launcher's and notes what
+/// matters to the session in it.
+fn watch_output(id: PartId, out: ChildStdout) -> Watch {
+    let heard = Arc::new(Mutex::new(Heard::default()));
+    let (tx, done) = mpsc::channel();
+    let shared = heard.clone();
+    let prefix = if id == PartId::Lock {
+        "victi-lock: "
+    } else {
+        ""
+    };
+    std::thread::spawn(move || {
+        for line in BufReader::new(out).lines() {
+            let Ok(line) = line else { break };
+            // A launcher whose own output is gone keeps reading, so the part never blocks.
+            let _ = writeln!(std::io::stdout(), "{prefix}{line}");
+            let Ok(mut h) = shared.lock() else { break };
+            match (id, line.trim()) {
+                (PartId::Lock, "locking" | "locked") => h.lock_held = true,
+                (PartId::Lock, "unlocked") => h.lock_held = false,
+                (PartId::Limen, l) => {
+                    if let Some(d) = l.strip_prefix("DISPLAY=").filter(|d| !d.is_empty()) {
+                        h.display = Some(d.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let _ = tx.send(());
+    });
+    Watch { heard, done }
 }
 
 fn describe(status: ExitStatus) -> String {
@@ -484,13 +838,24 @@ fn describe(status: ExitStatus) -> String {
     }
 }
 
-/// The first X display number nobody uses, as `:N`.
-fn free_x_display() -> String {
-    let n = (0..64)
-        .find(|n| {
-            !std::path::Path::new(&format!("/tmp/.X11-unix/X{n}")).exists()
-                && !std::path::Path::new(&format!("/tmp/.X{n}-lock")).exists()
-        })
-        .unwrap_or(0);
-    format!(":{n}")
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metator_socket_follows_the_display_name() {
+        let run = Path::new("/run/user/1000");
+        assert_eq!(
+            metator_socket("wayland-victi", Some(run)),
+            Path::new("/run/user/1000/metator-wayland-victi.sock")
+        );
+        assert_eq!(
+            metator_socket("/tmp/x/limen-0", Some(run)),
+            Path::new("/run/user/1000/metator-limen-0.sock")
+        );
+        assert_eq!(
+            metator_socket("/tmp/x/limen-0", None),
+            Path::new("/tmp/x/metator-limen-0.sock")
+        );
+    }
 }

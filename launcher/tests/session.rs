@@ -22,6 +22,7 @@ use std::{
 
 const SOCK: &str = "sock-test";
 const WM_SOCK: &str = "sock-test-wm";
+const METATOR_SOCK: &str = "metator-sock-test.sock";
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -29,6 +30,9 @@ struct Harness {
     dir: PathBuf,
     launcher: Option<Child>,
     sockets: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
+    /// How long after metator's start the fake metator socket is bound.
+    metator_delay: Duration,
+    _bus: Option<UnixListener>,
 }
 
 impl Harness {
@@ -54,7 +58,23 @@ impl Harness {
             dir,
             launcher: None,
             sockets: None,
+            metator_delay: Duration::ZERO,
+            _bus: None,
         }
+    }
+
+    /// Something that accepts connections at `$XDG_RUNTIME_DIR/bus`: a
+    /// session bus as far as the launcher can tell.
+    fn with_bus(mut self) -> Harness {
+        self._bus = Some(UnixListener::bind(self.dir.join("run/bus")).unwrap());
+        self
+    }
+
+    /// Installs an executable file named `name` with exactly this content.
+    fn raw_fake(&self, name: &str, content: &str) {
+        let path = self.dir.join("bin").join(name);
+        fs::write(&path, content).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     fn log_path(&self) -> PathBuf {
@@ -104,18 +124,20 @@ impl Harness {
         fs::read_to_string(self.dir.join("stderr")).unwrap_or_default()
     }
 
+    fn stdout(&self) -> String {
+        fs::read_to_string(self.dir.join("stdout")).unwrap_or_default()
+    }
+
     /// Binds limen's two sockets 200 ms after the fake limen has logged its start.
     fn serve_sockets(&mut self) {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let log = self.log_path();
         let run = self.dir.join("run");
+        let metator_delay = self.metator_delay;
         let handle = thread::spawn(move || {
-            let started = || {
-                fs::read_to_string(&log)
-                    .unwrap_or_default()
-                    .contains("start limen")
-            };
+            let logged = |what: &str| fs::read_to_string(&log).unwrap_or_default().contains(what);
+            let started = || logged("start limen");
             while !started() {
                 if flag.load(Ordering::SeqCst) {
                     return;
@@ -123,21 +145,33 @@ impl Harness {
                 sleep(Duration::from_millis(10));
             }
             sleep(Duration::from_millis(200));
-            let listeners: Vec<UnixListener> = [SOCK, WM_SOCK]
-                .iter()
-                .map(|n| {
-                    let l = UnixListener::bind(run.join(n)).unwrap();
-                    l.set_nonblocking(true).unwrap();
-                    l
-                })
-                .collect();
-            use std::io::Write;
-            let mut f = fs::OpenOptions::new().append(true).open(&log).unwrap();
-            writeln!(f, "SOCKETS-BOUND").unwrap();
-            drop(f);
+            let bind = |n: &str| {
+                let l = UnixListener::bind(run.join(n)).unwrap();
+                l.set_nonblocking(true).unwrap();
+                l
+            };
+            let note = |what: &str| {
+                use std::io::Write;
+                let mut f = fs::OpenOptions::new().append(true).open(&log).unwrap();
+                writeln!(f, "{what}").unwrap();
+            };
+            let mut listeners: Vec<UnixListener> =
+                [SOCK, WM_SOCK].iter().map(|n| bind(n)).collect();
+            note("SOCKETS-BOUND");
+            // metator's socket, once a metator has started (and a while after).
+            let mut metator_at: Option<Instant> = None;
             while !flag.load(Ordering::SeqCst) {
                 for l in &listeners {
                     let _ = l.accept(); // connections are only the launcher's readiness probe
+                }
+                if listeners.len() == 2 {
+                    if metator_at.is_none() && logged("start metator") {
+                        metator_at = Some(Instant::now() + metator_delay);
+                    }
+                    if metator_at.is_some_and(|t| Instant::now() >= t) {
+                        listeners.push(bind(METATOR_SOCK));
+                        note("METATOR-BOUND");
+                    }
                 }
                 sleep(Duration::from_millis(10));
             }
@@ -150,20 +184,30 @@ impl Harness {
     }
 
     fn start_with(&mut self, extra: &[&str], no_env_import: bool) {
+        let mut args = vec!["--backend", "headless"];
+        if no_env_import {
+            args.push("--no-env-import");
+        }
+        args.extend_from_slice(extra);
+        self.launch(&args, &[]);
+    }
+
+    /// Starts the launcher with only PATH and XDG_RUNTIME_DIR set (and
+    /// `env`), the fakes' socket and directories, short delays, and `args`.
+    fn launch(&mut self, args: &[&str], env: &[(&str, &str)]) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_victi-session"));
         cmd.env_clear()
             .env("PATH", self.dir.join("bin"))
             .env("XDG_RUNTIME_DIR", self.dir.join("run"))
-            .args(["--backend", "headless", "--socket", SOCK])
+            .envs(env.iter().copied())
+            .args(["--socket", SOCK])
             .args(["--config-dir", "/cfg", "--scenes", "/scenes"])
-            .args(["--x-display", ":77"])
             .args(["--grace-ms", "500", "--restart-delay-ms", "100"])
-            .args(extra)
+            .args(["--wm-ready-timeout-ms", "3000"])
+            .args(args)
             .stdin(Stdio::null())
+            .stdout(fs::File::create(self.dir.join("stdout")).unwrap())
             .stderr(fs::File::create(self.dir.join("stderr")).unwrap());
-        if no_env_import {
-            cmd.arg("--no-env-import");
-        }
         self.launcher = Some(cmd.spawn().unwrap());
     }
 
@@ -253,7 +297,7 @@ impl Drop for Harness {
 
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=$WAYLAND_DISPLAY DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}}" >> "$LOG"
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} BIN=$0" >> "$LOG"
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
 while :; do sleep 0.05; done"#
@@ -263,8 +307,8 @@ while :; do sleep 0.05; done"#
 const ALL: [&str; 5] = [
     "limen",
     "metator",
-    "xwayland-satellite",
     "victi-shell",
+    "victi-lock",
     "victi-portal",
 ];
 
@@ -277,7 +321,7 @@ fn index_of(lines: &[String], prefix: &str) -> usize {
 
 #[test]
 fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
-    let mut h = Harness::new();
+    let mut h = Harness::new().with_bus();
     h.services(&ALL);
     // Never to be called with --no-env-import.
     h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
@@ -306,12 +350,7 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
             .and_then(|p| p.parse().ok())
             .expect("a pid")
     };
-    let rest = [
-        "metator",
-        "xwayland-satellite",
-        "victi-shell",
-        "victi-portal",
-    ];
+    let rest = ["metator", "victi-shell", "victi-lock", "victi-portal"];
     assert!(
         rest.iter()
             .all(|p| index_of(&lines, &format!("start {p} ")) > bound),
@@ -323,6 +362,8 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     );
     assert!(h.lines_with("systemctl").is_empty() && h.lines_with("dbus").is_empty());
 
+    let run = h.dir.join("run");
+    let metator_sock = format!("MS={}", run.join(METATOR_SOCK).display());
     let line = |p: &str| lines[index_of(&lines, p)].clone();
     let limen = line("start limen");
     assert!(
@@ -331,23 +372,40 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
         )),
         "{limen}"
     );
+    // A headless limen is nobody's client.
+    assert!(
+        limen.contains("WD=unset ") && limen.contains("MS=unset"),
+        "{limen}"
+    );
     let metator = line("start metator");
     assert!(metator.contains("ARGS=--config-dir /cfg"), "{metator}");
     assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
     assert!(metator.contains(&format!("LWD={WM_SOCK}")), "{metator}");
+    assert!(metator.contains(&metator_sock), "{metator}");
     assert!(metator.contains("DISPLAY=unset"), "{metator}");
-    let satellite = line("start xwayland-satellite");
-    assert!(satellite.contains("ARGS=:77"), "{satellite}");
     let shell = line("start victi-shell");
     assert!(
         shell.contains("ARGS=--scenes /scenes --scaena scaena --config-dir /cfg"),
         "{shell}"
     );
     assert!(shell.contains(&format!("WD={SOCK} ")), "{shell}");
-    assert!(shell.contains("DISPLAY=:77"), "{shell}");
-    for l in [&metator, &shell, &line("start victi-portal")] {
+    assert!(
+        shell.contains("LWD=unset") && shell.contains(&metator_sock),
+        "{shell}"
+    );
+    let lock = line("start victi-lock");
+    assert!(
+        lock.contains("ARGS=--daemon --idle-after 300 --config-dir /cfg"),
+        "{lock}"
+    );
+    let portal = line("start victi-portal");
+    for l in [&lock, &portal] {
+        assert!(l.contains(&format!("WD={SOCK} ")), "{l}");
+        assert!(l.contains("LWD=unset") && l.contains("MS=unset"), "{l}");
+    }
+    for l in [&metator, &shell, &lock, &portal] {
         assert!(
-            l.contains("DESK=VictiDE") && l.contains("TYPE=wayland"),
+            l.contains("DESK=victi ") && l.contains("TYPE=wayland"),
             "{l}"
         );
     }
@@ -359,8 +417,8 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
         stops,
         [
             "stop victi-portal",
+            "stop victi-lock",
             "stop victi-shell",
-            "stop xwayland-satellite",
             "stop metator",
             "stop limen"
         ]
@@ -369,58 +427,133 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
 }
 
 #[test]
-fn imports_the_environment_after_limen_is_ready_unless_told_not_to() {
+fn imports_the_environment_and_starts_the_target_unless_told_not_to() {
     let mut h = Harness::new();
-    h.services(&["limen", "metator"]);
+    h.services(&["limen", "metator", "victi-shell"]);
     h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
     h.fake(
         "dbus-update-activation-environment",
         r#"echo "dbus $*" >> "$LOG""#,
     );
     h.serve_sockets();
-    h.start_with(&["--only", "limen,metator"], false);
-    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    h.start_with(&["--only", "limen,metator,shell"], false);
+    h.wait_for("the target", |h| {
+        h.stderr().contains("ran systemctl --user start")
+    });
     let lines = h.lines();
     let bound = index_of(&lines, "SOCKETS-BOUND");
     let systemctl = index_of(&lines, "systemctl");
     let dbus = index_of(&lines, "dbus");
     assert!(bound < systemctl && systemctl < index_of(&lines, "start metator"));
-    assert!(
-        lines[systemctl]
-            .starts_with("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    assert_eq!(
+        lines[systemctl],
+        "systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP \
+         XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION"
     );
     assert!(lines[dbus].starts_with("dbus WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"));
-    h.terminate();
+    // The target comes after every part.
+    let target = index_of(&lines, "systemctl --user start");
+    assert_eq!(
+        lines[target],
+        "systemctl --user start --no-block victi-session.target"
+    );
+    // (The fakes log their own starts, a moment after exec: the launcher's
+    // log has the order it started things in.)
+    let stderr = h.stderr();
+    let started_shell = stderr.find("started victi-shell").expect("shell started");
+    let ran_target = stderr
+        .find("ran systemctl --user start")
+        .expect("target started");
+    assert!(started_shell < ran_target, "{stderr}");
+
+    assert!(h.terminate().success());
+    let lines = h.lines();
+    // On the way out: the target first, then the parts, then the variables.
+    let stop_target = index_of(&lines, "systemctl --user stop victi-session.target");
+    let unset = index_of(&lines, "systemctl --user unset-environment");
+    assert!(
+        stop_target < index_of(&lines, "stop victi-shell"),
+        "{lines:#?}"
+    );
+    assert!(index_of(&lines, "stop limen") < unset, "{lines:#?}");
+    assert!(lines[unset].ends_with("unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION"));
+    h.assert_nothing_left();
 }
 
 #[test]
-fn only_starts_a_subset_and_missing_optional_parts_are_skipped() {
+fn only_starts_a_subset_and_missing_parts_are_skipped() {
     let mut h = Harness::new();
-    // No xwayland-satellite and no victi-portal installed.
-    h.services(&["limen", "metator", "victi-shell"]);
+    // No victi-lock installed; victi-portal installed but no session bus.
+    h.services(&["limen", "metator", "victi-shell", "victi-portal"]);
     h.serve_sockets();
     h.start(&[]);
     h.wait_for("the shell", |h| {
         !h.lines_with("start victi-shell").is_empty()
     });
+    sleep(Duration::from_millis(300));
     let stderr = h.stderr();
-    assert!(
-        stderr.contains("xwayland-satellite is not installed"),
+    assert_eq!(
+        stderr
+            .matches("victi-lock is not installed; skipping it")
+            .count(),
+        1,
         "{stderr}"
     );
+    assert!(
+        stderr.contains("no session bus; not starting victi-portal"),
+        "{stderr}"
+    );
+    assert!(h.lines_with("start victi-portal").is_empty());
     assert!(!stderr.contains("giving up"), "{stderr}");
     assert!(h.running());
     let status = h.terminate();
     assert!(status.success());
     h.assert_nothing_left();
 
-    let mut h = Harness::new();
+    let mut h = Harness::new().with_bus();
     h.services(&ALL);
     h.serve_sockets();
     h.start(&["--only", "limen,metator"]);
     h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
     sleep(Duration::from_millis(300));
     assert_eq!(h.lines_with("start ").len(), 2);
+    h.terminate();
+}
+
+#[test]
+fn the_shell_waits_for_metators_socket() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator", "victi-shell"]);
+    h.metator_delay = Duration::from_millis(400);
+    h.serve_sockets();
+    h.start(&[]);
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    let lines = h.lines();
+    assert!(
+        index_of(&lines, "METATOR-BOUND") < index_of(&lines, "start victi-shell"),
+        "{lines:#?}"
+    );
+    assert!(h.stderr().contains("metator is ready"));
+    h.terminate();
+
+    // A metator that never answers holds the shell up only so long.
+    let mut h = Harness::new();
+    h.services(&["limen", "metator", "victi-shell"]);
+    h.metator_delay = Duration::from_secs(1000);
+    h.serve_sockets();
+    let begun = Instant::now();
+    h.start(&["--wm-ready-timeout-ms", "300"]);
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    assert!(begun.elapsed() < Duration::from_secs(5));
+    assert!(
+        h.stderr().contains("did not answer within"),
+        "{}",
+        h.stderr()
+    );
     h.terminate();
 }
 
@@ -512,6 +645,8 @@ fn a_long_enough_run_resets_the_failure_count() {
 fn a_program_that_cannot_be_started_is_retried_then_given_up() {
     let mut h = Harness::new();
     h.services(&["limen"]);
+    // Installed, but exec fails: its interpreter does not exist.
+    h.raw_fake("metator", "#!/nonexistent/interpreter\n");
     h.serve_sockets();
     h.start(&[
         "--only",
@@ -527,14 +662,246 @@ fn a_program_that_cannot_be_started_is_retried_then_given_up() {
 }
 
 #[test]
-fn the_session_ends_and_everything_stops_when_limen_exits() {
+fn a_lock_that_dies_holding_the_lock_is_taken_over() {
     let mut h = Harness::new();
-    h.services(&[
-        "metator",
-        "xwayland-satellite",
-        "victi-shell",
-        "victi-portal",
-    ]);
+    h.services(&["limen", "metator"]);
+    // The first daemon locks and is killed while locked; the take-over
+    // unlocks after a moment and exits; the second daemon stays.
+    h.fake(
+        "victi-lock",
+        r#"echo "start victi-lock $$ ARGS=$*" >> "$LOG"
+case " $* " in
+*" --lock-now "*)
+    echo locking; echo locked; sleep 0.3; echo checking; echo unlocked
+    echo "unlocked by $$" >> "$LOG"; exit 0 ;;
+esac
+n=0; [ -f "$DIR/daemons" ] && read n < "$DIR/daemons"; n=$((n+1)); echo $n > "$DIR/daemons"
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+if [ $n -eq 1 ]; then echo locking; echo locked; sleep 0.2; kill -9 $$; fi
+while :; do sleep 0.05; done"#,
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator,lock"]);
+    h.wait_for("the second daemon", |h| {
+        h.lines_with("start victi-lock").len() == 3
+    });
+    let starts: Vec<String> = h
+        .lines_with("start victi-lock")
+        .iter()
+        .map(|l| l.split("ARGS=").nth(1).unwrap_or("").to_string())
+        .collect();
+    assert!(
+        starts[0].starts_with("--daemon --idle-after 300"),
+        "{starts:?}"
+    );
+    assert!(starts[1].starts_with("--lock-now"), "{starts:?}");
+    assert!(starts[2].starts_with("--daemon"), "{starts:?}");
+    assert_eq!(h.lines_with("unlocked by").len(), 1);
+    let stderr = h.stderr();
+    assert!(
+        stderr.contains("victi-lock died holding the lock"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("taken over and released"), "{stderr}");
+    // What the lock says reaches the launcher's output.
+    assert!(h.stdout().contains("victi-lock: locked"), "{}", h.stdout());
+    assert!(h.running());
+    h.terminate();
+    h.assert_nothing_left();
+}
+
+#[test]
+fn a_lock_daemon_that_fails_unlocked_is_restarted_not_taken_over() {
+    let mut h = Harness::new();
+    h.services(&["limen"]);
+    h.fake(
+        "victi-lock",
+        r#"echo "start victi-lock $$ ARGS=$*" >> "$LOG"
+n=0; [ -f "$DIR/daemons" ] && read n < "$DIR/daemons"; n=$((n+1)); echo $n > "$DIR/daemons"
+# The first one locks, unlocks, and only then fails.
+if [ $n -eq 1 ]; then echo locking; echo locked; echo unlocked; exit 1; fi
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+while :; do sleep 0.05; done"#,
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,lock", "--lock-idle-after", "42"]);
+    h.wait_for("two daemons", |h| {
+        h.lines_with("start victi-lock").len() == 2
+    });
+    sleep(Duration::from_millis(300));
+    let starts = h.lines_with("start victi-lock");
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(
+        starts
+            .iter()
+            .all(|l| l.contains("ARGS=--daemon --idle-after 42")),
+        "{starts:?}"
+    );
+    assert!(
+        h.stderr().contains("restarting victi-lock in"),
+        "{}",
+        h.stderr()
+    );
+    h.terminate();
+    h.assert_nothing_left();
+}
+
+#[test]
+fn the_lock_gets_the_scene_of_the_shell() {
+    let mut h = Harness::new();
+    h.services(&["limen", "victi-lock"]);
+    let scenes = h.dir.join("scenes");
+    fs::create_dir_all(scenes.join("lock")).unwrap();
+    fs::write(scenes.join("lock/lock.scn"), "").unwrap();
+    h.serve_sockets();
+    let scenes_arg = scenes.display().to_string();
+    h.start(&["--only", "limen,lock", "--scenes", &scenes_arg]);
+    h.wait_for("the lock", |h| !h.lines_with("start victi-lock").is_empty());
+    let line = &h.lines_with("start victi-lock")[0];
+    assert!(
+        line.contains(&format!(
+            "--scene {scenes_arg}/lock/lock.scn --config-dir /cfg"
+        )),
+        "{line}"
+    );
+    h.terminate();
+}
+
+#[test]
+fn programs_are_found_by_variable_then_path_then_source_tree() {
+    let mut h = Harness::new();
+    h.services(&["limen"]);
+    // metator named by its variable, outside PATH.
+    let other = h.dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    h.service("metator-elsewhere");
+    fs::rename(h.dir.join("bin/metator-elsewhere"), other.join("metator")).unwrap();
+    // The shell only in a source tree.
+    let tree = h.dir.join("tree");
+    let shell = tree.join("victi-shell/supervisor/target/release");
+    fs::create_dir_all(&shell).unwrap();
+    h.service("victi-shell");
+    fs::rename(h.dir.join("bin/victi-shell"), shell.join("victi-shell")).unwrap();
+    h.serve_sockets();
+    let metator = other.join("metator").display().to_string();
+    let tree_s = tree.display().to_string();
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--no-env-import",
+            "--dev",
+            "--only",
+            "limen,metator,shell",
+        ],
+        &[
+            ("VICTI_METATOR", &metator),
+            ("VICTI_DEV_ROOT", &tree_s),
+            ("VICTI_SHELL", ""),
+        ],
+    );
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    let m = &h.lines_with("start metator-elsewhere")[0];
+    assert!(m.contains(&format!("BIN={metator}")), "{m}");
+    let s = &h.lines_with("start victi-shell")[0];
+    assert!(s.contains(&format!("BIN={tree_s}/victi-shell")), "{s}");
+    h.terminate();
+
+    // Without --dev the source tree is not looked at; the launcher's own
+    // variables do not reach the parts.
+    let mut h = Harness::new();
+    h.services(&["limen", "metator"]);
+    h.serve_sockets();
+    h.launch(
+        &["--backend", "headless", "--no-env-import"],
+        &[
+            ("VICTI_DEV_ROOT", &tree_s),
+            ("VICTI_LIMEN", "limen"),
+            ("VICTI_SHELL", "/nonexistent/victi-shell"),
+        ],
+    );
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    sleep(Duration::from_millis(200));
+    assert!(
+        h.stderr().contains("victi-shell is not installed"),
+        "{}",
+        h.stderr()
+    );
+    let m = &h.lines_with("start metator")[0];
+    assert!(m.contains("VS=unset"), "{m}");
+    h.terminate();
+}
+
+#[test]
+fn a_nested_limen_is_a_client_of_the_launchers_display() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator"]);
+    h.serve_sockets();
+    // No --backend: inside a Wayland session that means nested.
+    h.launch(&["--no-env-import"], &[("WAYLAND_DISPLAY", "host-0")]);
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let limen = &h.lines_with("start limen")[0];
+    assert!(limen.contains("ARGS=--backend nested "), "{limen}");
+    assert!(limen.contains("WD=host-0 "), "{limen}");
+    let metator = &h.lines_with("start metator")[0];
+    assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
+    h.terminate();
+
+    // Outside one, drm; limen gets no WAYLAND_DISPLAY at all.
+    let mut h = Harness::new();
+    h.services(&["limen"]);
+    h.serve_sockets();
+    h.launch(
+        &[
+            "--no-env-import",
+            "--only",
+            "limen",
+            "--limen-arg",
+            "--drm-connector",
+            "--limen-arg",
+            "DP-1",
+        ],
+        &[],
+    );
+    h.wait_for("limen", |h| !h.lines_with("start limen").is_empty());
+    let limen = &h.lines_with("start limen")[0];
+    assert!(limen.contains("ARGS=--backend drm "), "{limen}");
+    assert!(limen.contains(" --drm-connector DP-1 "), "{limen}");
+    assert!(limen.contains("WD=unset "), "{limen}");
+    h.terminate();
+}
+
+#[test]
+fn an_x_display_announced_by_limen_reaches_the_parts() {
+    let mut h = Harness::new();
+    h.services(&["metator", "victi-shell"]);
+    h.fake(
+        "limen",
+        &service_body("limen", "echo WAYLAND_DISPLAY=sock-test; echo DISPLAY=:5"),
+    );
+    h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+    h.serve_sockets();
+    h.start_with(&["--only", "limen,metator,shell"], false);
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    for part in ["metator", "victi-shell"] {
+        let l = &h.lines_with(&format!("start {part} "))[0];
+        assert!(l.contains("DISPLAY=:5 "), "{l}");
+    }
+    let import = &h.lines_with("systemctl --user import-environment")[0];
+    assert!(import.ends_with(" DISPLAY"), "{import}");
+    // limen's own output is passed on.
+    assert!(h.stdout().contains("WAYLAND_DISPLAY=sock-test"));
+    h.terminate();
+}
+
+#[test]
+fn the_session_ends_and_everything_stops_when_limen_exits() {
+    let mut h = Harness::new().with_bus();
+    h.services(&["metator", "victi-shell", "victi-lock", "victi-portal"]);
     h.fake(
         "limen",
         &format!(
@@ -552,8 +919,8 @@ fn the_session_ends_and_everything_stops_when_limen_exits() {
         h.lines_with("stop "),
         [
             "stop victi-portal",
+            "stop victi-lock",
             "stop victi-shell",
-            "stop xwayland-satellite",
             "stop metator"
         ]
     );
@@ -592,6 +959,20 @@ fn nothing_else_starts_if_limen_dies_before_it_is_ready() {
     assert!(
         h.lines_with("start metator").is_empty() && h.lines_with("start victi-shell").is_empty()
     );
+}
+
+#[test]
+fn without_limen_there_is_no_session() {
+    let mut h = Harness::new();
+    h.services(&["metator"]);
+    h.start(&[]);
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert!(
+        h.stderr().contains("limen is not installed"),
+        "{}",
+        h.stderr()
+    );
+    assert!(h.lines_with("start ").is_empty());
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! Design: docs/session.md.
 
 mod config;
+mod find;
 mod session;
 mod sys;
 

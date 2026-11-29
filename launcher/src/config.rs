@@ -6,34 +6,46 @@ use std::{path::PathBuf, time::Duration};
 pub const USAGE: &str = "\
 usage: victi-session [options]
 
-Starts the VictiDE session: limen, then metator, xwayland-satellite, victi-shell
-and victi-portal, and keeps them running. The session ends when limen exits or
-when victi-session gets SIGTERM or SIGINT.
+Starts the VictiDE session: limen, then metator, victi-shell, victi-lock --daemon
+and victi-portal, keeps them running, and starts victi-session.target in the
+systemd user manager. The session ends when limen exits or when victi-session
+gets SIGTERM, SIGINT or SIGHUP.
 
-Programs (default: the name, found on PATH; environment variable in brackets):
+Programs. Each is found as: the option, else the environment variable in
+brackets, else its name on PATH, else (victi-portal) PREFIX/lib/victi-portal,
+else, with --dev, the release build in the source tree. A part that is not
+found is skipped (limen is required):
   --limen PATH                 [VICTI_LIMEN]
   --metator PATH               [VICTI_METATOR]
-  --xwayland-satellite PATH    [VICTI_XWAYLAND_SATELLITE]  (skipped if not installed)
-  --shell PATH                 [VICTI_SHELL]   the supervisor binary `victi-shell`
-  --portal PATH                [VICTI_PORTAL]  (skipped if not installed)
+  --shell PATH                 [VICTI_SHELL]   the shell's supervisor, victi-shell
+  --lock PATH                  [VICTI_LOCK]    the screen lock, victi-lock
+  --portal PATH                [VICTI_PORTAL]  started only if a session bus exists
   --scaena PATH                [VICTI_SCAENA]  passed on to the shell
+  --dev                        also look in a source tree: the repositories side by
+                               side (limen/, metator/, ... with target/release), found
+                               above this binary or named by VICTI_DEV_ROOT
 
 Session:
-  --backend headless|drm|nested  limen's backend (default: drm)       [VICTI_BACKEND]
+  --backend headless|drm|nested  limen's backend (default: nested when WAYLAND_DISPLAY
+                                 is set, else drm)                   [VICTI_BACKEND]
   --socket NAME                  limen's Wayland socket in $XDG_RUNTIME_DIR, or an
                                  absolute path (default: wayland-victi) [VICTI_SOCKET]
   --wm-socket NAME               the window manager's socket (default: SOCKET-wm)
   --size WxH                     output size, passed to limen when given
   --limen-arg ARG                one more argument for limen (repeatable), for
-                                 example --limen-arg --debug-socket --limen-arg NAME
-  --scenes DIR                   the shell's scenes (default: /usr/share/victi/scenes)
-                                                                       [VICTI_SCENES]
-  --config-dir DIR               passed to metator and the shell       [VICTI_CONFIG_DIR]
-  --x-display :N                 X display for xwayland-satellite (default: first free)
-  --only a,b,c                   start only these parts: limen, metator,
-                                 xwayland-satellite, shell, portal
-  --no-env-import                do not import the environment into the systemd user
-                                 manager and the D-Bus activation environment
+                                 example --limen-arg --drm-connector --limen-arg DP-1
+  --scenes DIR                   the shell's scenes (default: PREFIX/share/victi/scenes,
+                                 else /usr/share/victi/scenes, else with --dev the
+                                 victi-shell checkout)                 [VICTI_SCENES]
+  --config-dir DIR               passed to metator, the shell and the lock
+                                                                       [VICTI_CONFIG_DIR]
+  --lock-idle-after SECONDS      idle time before the lock engages (default 300)
+                                                               [VICTI_LOCK_IDLE_AFTER]
+  --only a,b,c                   start only these parts: limen, metator, shell, lock,
+                                 portal
+  --no-env-import                do not touch the systemd user manager or the D-Bus
+                                 activation environment: no environment import and no
+                                 victi-session.target
 
 Supervision:
   --restart-delay-ms N           first restart delay, doubled per quick failure (500)
@@ -41,14 +53,15 @@ Supervision:
   --stable-ms N                  a part that ran this long starts counting again (10000)
   --max-quick-failures N         give up on a part after this many in a row (5)
   --grace-ms N                   SIGTERM to SIGKILL grace period (5000)
-  --ready-timeout-ms N           how long limen may take to open its sockets (30000)";
+  --ready-timeout-ms N           how long limen may take to open its sockets (30000)
+  --wm-ready-timeout-ms N        how long the shell waits for metator's socket (5000)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartId {
     Limen,
     Metator,
-    XwaylandSatellite,
     Shell,
+    Lock,
     Portal,
 }
 
@@ -57,18 +70,42 @@ impl PartId {
     pub const ALL: [PartId; 5] = [
         PartId::Limen,
         PartId::Metator,
-        PartId::XwaylandSatellite,
         PartId::Shell,
+        PartId::Lock,
         PartId::Portal,
     ];
 
+    /// The program's name, which is also how the part is called in the log.
     pub fn name(self) -> &'static str {
         match self {
             PartId::Limen => "limen",
             PartId::Metator => "metator",
-            PartId::XwaylandSatellite => "xwayland-satellite",
             PartId::Shell => "victi-shell",
+            PartId::Lock => "victi-lock",
             PartId::Portal => "victi-portal",
+        }
+    }
+
+    /// The variable that names the program.
+    pub fn env_var(self) -> &'static str {
+        match self {
+            PartId::Limen => "VICTI_LIMEN",
+            PartId::Metator => "VICTI_METATOR",
+            PartId::Shell => "VICTI_SHELL",
+            PartId::Lock => "VICTI_LOCK",
+            PartId::Portal => "VICTI_PORTAL",
+        }
+    }
+
+    /// Where `cargo build --release` puts the program, below the root of a
+    /// source tree with the repositories side by side.
+    pub fn dev_path(self) -> &'static str {
+        match self {
+            PartId::Limen => "limen/target/release/limen",
+            PartId::Metator => "metator/target/release/metator",
+            PartId::Shell => "victi-shell/supervisor/target/release/victi-shell",
+            PartId::Lock => "victi-shell/lock/target/release/victi-lock",
+            PartId::Portal => "victi-portal/target/release/victi-portal",
         }
     }
 
@@ -76,13 +113,31 @@ impl PartId {
         Some(match s {
             "limen" => PartId::Limen,
             "metator" => PartId::Metator,
-            "xwayland-satellite" | "xwayland" | "satellite" => PartId::XwaylandSatellite,
             "victi-shell" | "shell" => PartId::Shell,
+            "victi-lock" | "lock" => PartId::Lock,
             "victi-portal" | "portal" => PartId::Portal,
             _ => return None,
         })
     }
 }
+
+/// The variables through which the launcher is told where things are. They
+/// are the launcher's: the parts do not get them (victi-lock, for one, reads
+/// `VICTI_SHELL` as the shell's directory, not as a program).
+pub const LAUNCHER_VARS: [&str; 12] = [
+    "VICTI_LIMEN",
+    "VICTI_METATOR",
+    "VICTI_SHELL",
+    "VICTI_LOCK",
+    "VICTI_PORTAL",
+    "VICTI_SCAENA",
+    "VICTI_SCENES",
+    "VICTI_BACKEND",
+    "VICTI_SOCKET",
+    "VICTI_CONFIG_DIR",
+    "VICTI_LOCK_IDLE_AFTER",
+    "VICTI_DEV_ROOT",
+];
 
 /// When and how often a part that exits is started again.
 #[derive(Clone, Debug)]
@@ -118,31 +173,38 @@ impl Policy {
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    pub limen: String,
-    pub metator: String,
-    pub satellite: String,
-    pub shell: String,
-    pub portal: String,
-    pub scaena: String,
+    /// Programs named by an option or a variable, by part (`PartId::ALL` order).
+    pub programs: [Option<String>; 5],
+    pub scaena: Option<String>,
+    pub dev: bool,
+    /// The root of a source tree for `--dev` (`VICTI_DEV_ROOT`).
+    pub dev_root: Option<PathBuf>,
     pub backend: String,
     pub socket: String,
     pub wm_socket: Option<String>,
     pub size: Option<String>,
     /// Extra arguments for limen, after the ones the launcher sets.
     pub limen_args: Vec<String>,
-    pub scenes: PathBuf,
+    pub scenes: Option<PathBuf>,
     pub config_dir: Option<PathBuf>,
-    pub x_display: Option<String>,
+    pub lock_idle_after: u64,
     pub only: Option<Vec<PartId>>,
     pub env_import: bool,
     pub policy: Policy,
     pub grace: Duration,
     pub ready_timeout: Duration,
+    pub wm_ready_timeout: Duration,
+    /// `WAYLAND_DISPLAY` the launcher was started with: the host of a nested limen.
+    pub host_display: Option<String>,
 }
 
 pub enum Parsed {
     Run(Box<Config>),
     Help,
+}
+
+fn index(id: PartId) -> usize {
+    PartId::ALL.iter().position(|&p| p == id).unwrap()
 }
 
 impl Config {
@@ -156,14 +218,9 @@ impl Config {
             .unwrap_or_else(|| format!("{}-wm", self.socket))
     }
 
-    pub fn program(&self, id: PartId) -> &str {
-        match id {
-            PartId::Limen => &self.limen,
-            PartId::Metator => &self.metator,
-            PartId::XwaylandSatellite => &self.satellite,
-            PartId::Shell => &self.shell,
-            PartId::Portal => &self.portal,
-        }
+    /// The program named for a part by an option or a variable, if any.
+    pub fn program(&self, id: PartId) -> Option<&str> {
+        self.programs[index(id)].as_deref()
     }
 
     pub fn parse(
@@ -171,54 +228,53 @@ impl Config {
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Parsed, String> {
         let e = |name: &str| env(name).filter(|v| !v.is_empty());
+        let host_display = e("WAYLAND_DISPLAY");
         let mut c = Config {
-            limen: e("VICTI_LIMEN").unwrap_or_else(|| "limen".into()),
-            metator: e("VICTI_METATOR").unwrap_or_else(|| "metator".into()),
-            satellite: e("VICTI_XWAYLAND_SATELLITE").unwrap_or_else(|| "xwayland-satellite".into()),
-            shell: e("VICTI_SHELL").unwrap_or_else(|| "victi-shell".into()),
-            portal: e("VICTI_PORTAL").unwrap_or_else(|| "victi-portal".into()),
-            scaena: e("VICTI_SCAENA").unwrap_or_else(|| "scaena".into()),
-            backend: e("VICTI_BACKEND").unwrap_or_else(|| "drm".into()),
+            programs: PartId::ALL.map(|id| e(id.env_var())),
+            scaena: e("VICTI_SCAENA"),
+            dev: false,
+            dev_root: e("VICTI_DEV_ROOT").map(PathBuf::from),
+            backend: String::new(),
             socket: e("VICTI_SOCKET").unwrap_or_else(|| "wayland-victi".into()),
             wm_socket: None,
             size: None,
             limen_args: Vec::new(),
-            scenes: e("VICTI_SCENES")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("/usr/share/victi/scenes")),
+            scenes: e("VICTI_SCENES").map(PathBuf::from),
             config_dir: e("VICTI_CONFIG_DIR").map(PathBuf::from),
-            x_display: None,
+            lock_idle_after: 300,
             only: None,
             env_import: true,
             policy: Policy::default(),
             grace: Duration::from_secs(5),
             ready_timeout: Duration::from_secs(30),
+            wm_ready_timeout: Duration::from_secs(5),
+            host_display: host_display.clone(),
         };
+        let mut backend = e("VICTI_BACKEND");
+        if let Some(v) = e("VICTI_LOCK_IDLE_AFTER") {
+            c.lock_idle_after = seconds(&v)?;
+        }
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
+            let mut set = |id: PartId, v: String| c.programs[index(id)] = Some(v);
             match arg.as_str() {
                 "-h" | "--help" => return Ok(Parsed::Help),
-                "--limen" => c.limen = value("--limen")?,
-                "--metator" => c.metator = value("--metator")?,
-                "--xwayland-satellite" => c.satellite = value("--xwayland-satellite")?,
-                "--shell" => c.shell = value("--shell")?,
-                "--portal" => c.portal = value("--portal")?,
-                "--scaena" => c.scaena = value("--scaena")?,
-                "--backend" => {
-                    let b = value("--backend")?;
-                    if !["headless", "drm", "nested"].contains(&b.as_str()) {
-                        return Err(format!("unknown backend {b:?}"));
-                    }
-                    c.backend = b;
-                }
+                "--limen" => set(PartId::Limen, value("--limen")?),
+                "--metator" => set(PartId::Metator, value("--metator")?),
+                "--shell" => set(PartId::Shell, value("--shell")?),
+                "--lock" => set(PartId::Lock, value("--lock")?),
+                "--portal" => set(PartId::Portal, value("--portal")?),
+                "--scaena" => c.scaena = Some(value("--scaena")?),
+                "--dev" => c.dev = true,
+                "--backend" => backend = Some(value("--backend")?),
                 "--socket" => c.socket = value("--socket")?,
                 "--wm-socket" => c.wm_socket = Some(value("--wm-socket")?),
                 "--size" => c.size = Some(value("--size")?),
                 "--limen-arg" => c.limen_args.push(value("--limen-arg")?),
-                "--scenes" => c.scenes = value("--scenes")?.into(),
+                "--scenes" => c.scenes = Some(value("--scenes")?.into()),
                 "--config-dir" => c.config_dir = Some(value("--config-dir")?.into()),
-                "--x-display" => c.x_display = Some(value("--x-display")?),
+                "--lock-idle-after" => c.lock_idle_after = seconds(&value("--lock-idle-after")?)?,
                 "--only" => {
                     let list = value("--only")?;
                     let mut ids = Vec::new();
@@ -244,9 +300,31 @@ impl Config {
                 }
                 "--grace-ms" => c.grace = millis(&value("--grace-ms")?)?,
                 "--ready-timeout-ms" => c.ready_timeout = millis(&value("--ready-timeout-ms")?)?,
+                "--wm-ready-timeout-ms" => {
+                    c.wm_ready_timeout = millis(&value("--wm-ready-timeout-ms")?)?
+                }
                 other => return Err(format!("unknown argument {other:?}")),
             }
         }
+        // Like limen itself: inside a Wayland session, a window in it.
+        let backend = backend.unwrap_or_else(|| {
+            if host_display.is_some() {
+                "nested".into()
+            } else {
+                "drm".into()
+            }
+        });
+        if !["headless", "drm", "nested"].contains(&backend.as_str()) {
+            return Err(format!("unknown backend {backend:?}"));
+        }
+        if backend == "nested" && c.selected(PartId::Limen) && host_display.is_none() {
+            return Err(
+                "--backend nested runs limen as a window of another Wayland compositor: \
+                 WAYLAND_DISPLAY must name it"
+                    .into(),
+            );
+        }
+        c.backend = backend;
         Ok(Parsed::Run(Box::new(c)))
     }
 }
@@ -255,6 +333,13 @@ fn millis(s: &str) -> Result<Duration, String> {
     s.parse::<u64>()
         .map(Duration::from_millis)
         .map_err(|_| format!("{s:?} is not a number of milliseconds"))
+}
+
+fn seconds(s: &str) -> Result<u64, String> {
+    match s.parse::<u64>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err(format!("{s:?} is not a number of seconds (at least 1)")),
+    }
 }
 
 #[cfg(test)]
@@ -277,9 +362,10 @@ mod tests {
     fn defaults() {
         let c = parse(&[], &[]).unwrap();
         assert_eq!(c.backend, "drm");
-        assert_eq!(c.limen, "limen");
+        assert_eq!(c.program(PartId::Limen), None);
         assert_eq!(c.wm_socket_name(), "wayland-victi-wm");
-        assert!(c.env_import);
+        assert_eq!(c.lock_idle_after, 300);
+        assert!(c.env_import && !c.dev);
         assert!(c.selected(PartId::Portal));
     }
 
@@ -290,16 +376,53 @@ mod tests {
             &[("VICTI_LIMEN", "/y/limen"), ("VICTI_METATOR", "/y/m")],
         )
         .unwrap();
-        assert_eq!(c.limen, "/x/limen");
-        assert_eq!(c.metator, "/y/m");
+        assert_eq!(c.program(PartId::Limen), Some("/x/limen"));
+        assert_eq!(c.program(PartId::Metator), Some("/y/m"));
+        let c = parse(
+            &["--lock-idle-after", "60"],
+            &[("VICTI_LOCK_IDLE_AFTER", "120"), ("VICTI_LOCK", "/l")],
+        )
+        .unwrap();
+        assert_eq!(c.lock_idle_after, 60);
+        assert_eq!(c.program(PartId::Lock), Some("/l"));
+    }
+
+    #[test]
+    fn the_backend_is_chosen_like_limen_does() {
+        assert_eq!(
+            parse(&[], &[("WAYLAND_DISPLAY", "wayland-1")])
+                .unwrap()
+                .backend,
+            "nested"
+        );
+        assert_eq!(
+            parse(&[], &[("WAYLAND_DISPLAY", "")]).unwrap().backend,
+            "drm"
+        );
+        let c = parse(
+            &["--backend", "headless"],
+            &[("WAYLAND_DISPLAY", "wayland-1")],
+        )
+        .unwrap();
+        assert_eq!(c.backend, "headless");
+        assert_eq!(c.host_display.as_deref(), Some("wayland-1"));
+        assert_eq!(
+            parse(&[], &[("VICTI_BACKEND", "headless")])
+                .unwrap()
+                .backend,
+            "headless"
+        );
+        // nested needs a host.
+        assert!(parse(&["--backend", "nested"], &[]).is_err());
     }
 
     #[test]
     fn only_takes_names_and_aliases() {
-        let c = parse(&["--only", "limen,shell"], &[]).unwrap();
-        assert!(c.selected(PartId::Limen) && c.selected(PartId::Shell));
+        let c = parse(&["--only", "limen,shell,lock"], &[]).unwrap();
+        assert!(c.selected(PartId::Limen) && c.selected(PartId::Shell) && c.selected(PartId::Lock));
         assert!(!c.selected(PartId::Metator));
         assert!(parse(&["--only", "nope"], &[]).is_err());
+        assert!(parse(&["--only", "xwayland-satellite"], &[]).is_err());
     }
 
     #[test]
@@ -318,6 +441,8 @@ mod tests {
         assert!(parse(&["--backend", "x11"], &[]).is_err());
         assert!(parse(&["--socket"], &[]).is_err());
         assert!(parse(&["--bogus"], &[]).is_err());
+        assert!(parse(&["--lock-idle-after", "0"], &[]).is_err());
+        assert!(parse(&["--lock-idle-after", "soon"], &[]).is_err());
     }
 
     #[test]
