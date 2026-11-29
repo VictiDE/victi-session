@@ -18,6 +18,8 @@ dir="${VICTI_BUILD_DIR:-victi}"
 root=$(cd "$(dirname "$0")/../.." && pwd)
 repo=$1; shift
 [ -d "$root/$repo" ] || { echo "no repository $repo in $root" >&2; exit 2; }
+# shellcheck disable=SC2029
+ssh $ssh_opts "$VICTI_BUILD_HOST" "mkdir -p '$dir'"
 for r in limen-protocols victi-config "$repo"; do
     [ -d "$root/$r" ] || continue
     rsync -az --delete --exclude target --exclude .git --exclude repos \
