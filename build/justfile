@@ -5,6 +5,8 @@
 #                                    part and limen-protocols, and the scenes
 #   just try                         the whole session as a window of the desktop you are in
 #   just scenario                    the end-to-end scenarios against the built binaries
+#   just soak MINUTES                a seeded random walk of the whole session for MINUTES,
+#                                    with a report of leaks, drift and failures (tests/soak)
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try):
@@ -185,6 +187,30 @@ scenario *args: build-test-lock
     export VICTI_PORTAL_DATA="$r/victi-portal/data"
     cd "{{here}}/tests/scenarios"
     cargo test --release --no-fail-fast -- --nocapture {{args}}
+
+# a long randomised run of the whole session (tests/soak): `just soak 120`, `seed=7 just soak 120`, `gpu=1 just soak 120`; report in tests/soak/target/soak/run-SEED/report.md
+soak minutes="2" *args: build-test-lock
+    #!/bin/sh
+    set -eu
+    r="{{root}}"
+    export VICTI_SESSION="{{here}}/launcher/target/release/victi-session"
+    export VICTI_LIMEN="$r/limen/target/release/limen"
+    export VICTI_STUB_CLIENT="$r/limen/target/release/stub-client"
+    export VICTI_METATOR="$r/metator/target/release/metator"
+    export VICTI_SHELL="$r/victi-shell/supervisor/target/release/victi-shell"
+    export VICTI_SCAENA="$r/scaena/target/release/scaena"
+    export VICTI_SCENES="$r/victi-shell"
+    export VICTI_LOCK="$r/victi-shell/lock/target/test-auth/release/victi-lock"
+    export VICTI_CONFIG="$r/victi-config/target/release/victi-config"
+    portal="$r/victi-portal/target/release/victi-portal"
+    if [ -x "$portal" ]; then export VICTI_PORTAL="$portal"; fi
+    export VICTI_PORTAL_DATA="$r/victi-portal/data"
+    cd "{{here}}/tests/soak"
+    cargo build --release
+    set -- run --minutes "{{minutes}}" {{args}}
+    if [ -n "${seed:-}" ]; then set -- "$@" --seed "$seed"; fi
+    if [ -n "${gpu:-}" ]; then set -- "$@" --gpu; fi
+    exec nice -n 10 target/release/victi-soak "$@"
 
 # the whole session as a window of the Wayland session you are in (run it from a terminal there, not over ssh)
 try *args:

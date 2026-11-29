@@ -1,0 +1,102 @@
+# Soak
+
+The whole session for a long time under randomised use: leaks, slow degradation and rare failures. `victi-soak` starts every part of VictiDE headless (limen with X11, metator, the shell, the lock daemon, the portal, `xdg-desktop-portal` on a private bus with its own PipeWire) through the scenario harness (`tests/scenarios`, same private runtime directory, same cleanup), then walks: a seeded random sequence of realistic actions, each checked, with every process of the session sampled as it goes. At the end it writes a report.
+
+```
+just soak 120                       # 120 minutes, a random seed, lavapipe
+seed=7 gpu=1 just soak 120          # seed 7 on the GPU
+just soak 2 --steps 50              # a smoke run
+```
+
+or directly, with the environment `just scenario` sets (`VICTI_SESSION`, `VICTI_LIMEN`, `VICTI_STUB_CLIENT`, `VICTI_METATOR`, `VICTI_SHELL`, `VICTI_SCAENA`, `VICTI_SCENES`, `VICTI_LOCK` = victi-lock built with `test-auth`, `VICTI_PORTAL`, `VICTI_PORTAL_DATA`) and `VICTI_CONFIG` (victi-config, which checks every generated settings file before it is written):
+
+```
+victi-soak run --minutes 120 --seed 7 [--gpu] [--out DIR] [--steps N] [--outputs SPECS]
+               [--sample-every SECONDS] [--warmup MINUTES] [--no-gdb]
+victi-soak loop CLASS COUNT --seed 7 [--minutes M] ...    # one class only, COUNT times
+victi-soak report DIR [--warmup MINUTES]                   # the report again
+victi-soak classes                                          # the classes and their weights
+```
+
+Rendering is lavapipe unless `--gpu` (or `VICTI_SCENARIO_GPU=hardware`). The soak never touches the caller's display, bus, PipeWire or systemd; the lock daemon gets `--no-lock-before-sleep` (no sleep inhibitor on the machine's logind) and only the test password (`victi`) is ever typed. Run it under `nice`; `just soak` does.
+
+## The walk
+
+Every step draws two numbers from the walk's generator (xoshiro256** seeded with `--seed`): which class, and the step's own seed, from which the class draws its parameters. The order of classes and their parameters follow from the seed alone, whatever the session answered, so a seed and a step number name the same action on every machine (`--steps N` stops right after step N, for a look at the state it left; what the session does in between can still differ with timing). In a loop the class is fixed and only the parameters come from the seed.
+
+| class | weight | what |
+|---|---|---|
+| `window-open` | 120 | a stub window (`stub-client`): shm, or dmabuf in a random format on the GPU; stripes or the showcase pattern; translucent with glass; a subsurface (offset); a popup; waited for until shown (`first-frame` latency) |
+| `window-close` | 90 | Super+Q or `close-window` on the focused window, its frame's close button, or a stub killed (TERM or KILL); the window must go and a stub must exit |
+| `window-fast` | 30 | stubs killed 0 to 300 ms after they started, before or right after they map |
+| `window-real` | 40 | foot printing thousands of lines, zenity (info, question, warning, entry, pulsing progress, calendar), Qt Designer (its main window and the transient "New Form" dialog), glxgears and xterm through X11, vkcube; each for 5 to 60 s, at most four at once and two drawing continuously |
+| `window-burst` | 3 | 50 windows at once, all waited for, all closed |
+| `focus-keys` | 90 | Super+arrows, Super+Shift+arrows, consume, expel, grow, shrink; swaps, column widths, tabbed columns, masters, rotation through `metator msg`; sometimes the key latency probe (below) |
+| `pointer` | 50 | title bars dragged, frame corners dragged, Super+drag (move) and Super+right drag (resize), clicks and scrolls into windows, the wheel over the bar's workspaces, relative motion |
+| `layout` | 40 | tiling and stacking (Super+Space, `toggle-mode`), `set-layout` (columns, master-stack, monocle, grid, spiral, dwindle), next and previous layout |
+| `mode-burst` | 4 | 50 mode toggles without waiting; the mode must end where it started |
+| `workspace` | 60 | Super+1..5, `focus-workspace`, Super+Page_Up/Down, windows and columns moved up and down, between outputs, the previous workspace |
+| `window-state` | 50 | fullscreen, maximize (the flag must flip, and back), float, the minimize button, snaps, always on top, all workspaces, the scratchpad |
+| `overview` | 40 | Super+Tab or `toggle-overview`; both surfaces must show; arrows; left by Escape, Enter, a click on a window or the key again; must go within 10 s |
+| `switcher` | 40 | Alt held, Tab and Shift+Tab, Escape while held, Alt released; must go |
+| `launcher` | 35 | Super+D or `victi-shell msg launcher`; typed into; Enter on "Stub Window" (a window must come) or Escape or `close`; its surface must go within 5 s |
+| `notify` | 50 | `notify-send` with icons (names and files), an image hint, long marked-up text, low and critical urgency, timeouts, two actions (waiting `notify-send`, ended later), replaced (`-r`) and closed by id over the bus; do not disturb; cleared (the surface must go within 10 s) |
+| `notify-burst` | 3 | 100 to 500 `Notify` calls over the bus (500 in a loop), then cleared |
+| `bar-popups` | 25 | the clock's calendar, a tray item's menu (`victi-shell/tests/e2e/sni_item.py`), the notification centre (Super+N), the bar from the keyboard (Super+B) |
+| `lock` | 15 | Super+L (the daemon locks), sometimes a wrong password, the test password; a quarter of the time the daemon is killed while locked and the take-over must come, draw and unlock, and the daemon must come back |
+| `screenshot` | 15 | `Screenshot` of the portal (the file must be there; it is removed) and limen's `screenshot` and `screenshot-layout` |
+| `screencast` | 10 | a `ScreenCast` session on the portal backend (monitor, window or both; hidden, embedded or metadata cursor), its PipeWire node read by `gst-launch-1.0 pipewiresrc` for 1.5 to 6 s, `Session.Close`; limen must have had a capture session and must have none left |
+| `clipboard` | 20 | `wl-copy --foreground` of 16 B to 8 MB, clipboard or primary, and `wl-paste`: the bytes must be the same |
+| `output` | 15 | outputs added (800x600 to 1920x1080, scale 1 to 2, rotated, flipped; up to three), removed (HEADLESS-1 too), resized, rescaled, rotated; limen, metator and the bars must agree within 30 s and no window may be lost |
+| `config` | 20 | `victi.toml`, `metator.toml`, `shell.toml`, `limen.toml` rewritten with random valid settings (scheme, accent, font, size, motion, contrast; mode, gaps, widths, focus follows mouse, frames; bar position, height, modules, clock, notifications; key repeat, cursor, springs), or removed; checked by `victi-config check` first; no part may restart |
+| `kill-part` | 10 | SIGKILL or SIGTERM to metator (windows, focus and mode must be where they were, frames back), the supervisor (a new bar on every output), a scene (bar, notifications, launcher: started again), the portal (its bus name back). Never limen; never a part younger than 12 s, which the launcher would count as a quick failure |
+| `idle` | 15 | nothing for 15 to 60 s: limen's frames, and CPU time and context switches (wake-ups) of every process; frames while nothing animates are a failure above 6 a minute |
+| `open-close`, `output-cycle`, `metator-restart` | 0 | for loops: one window opened and closed, an output added and removed, metator restarted (waiting out the 12 s) |
+| `selftest-hang` | 0 | the soak's own test: limen stopped with SIGSTOP, so the watchdog fires |
+
+Window counts are kept between a few and 24: the weights of opening and closing shift with how many stubs run.
+
+## What is checked as it goes
+
+- After every third step (every step in a loop), limen's debug `state` against `metator msg state`, when limen is settled, unlocked and no overview or switcher is up (retried four times over two seconds before it counts): every mapped window known to metator and no window of metator's unknown to limen, no window listed twice, each on exactly one workspace (or the scratchpad), one shown workspace per output, the empty one at the end and no other empty one left behind, `occupied` true exactly when a workspace has windows, metator's focus the focus limen was told, limen's keyboard on that window, shown or hidden the same on both sides, the same outputs; and every stub that has run 20 s has its window. Both states are kept in `violations/` when this fails.
+- Each action's own expectations (above), with time limits: a failed one is a *violation*; the step is logged, keys and buttons are let go, Escape, an unlock if needed, and the walk goes on.
+- The watchdog: limen's debug socket not answering for 30 s, `metator msg` or `victi-shell msg` not answering, `notify-send`, `Screenshot`, `wl-paste` hanging, or eight failed steps in a row end the run. First `hang.txt` (the reason, the end of the log) and `threads.txt` (each thread's state, wait channel and system call from `/proc`), then stacks: the host's Yama `ptrace_scope` of 1 lets only an ancestor attach, so the soak forks, the child goes on to stop the session and write the report, and the soak itself (the session's ancestor) becomes `gdb`, which attaches to every process in turn (`stacks.txt`). victi-lock is not dumpable and has no stacks. `--no-gdb` leaves this out.
+
+## What is sampled
+
+After every step, cheaply: resident memory, open files and threads of every part (`q` in `steps.jsonl`). Every 10 s (`--sample-every`), every 25 steps and in a loop some 200 times over the loop (`samples.jsonl`): for every process of the session (found by the pids the launcher logs and by the runtime directory in their environment) RSS, PSS, anonymous PSS and swap (`smaps_rollup`), threads, open files, files open under `/tmp` and deleted ones, CPU time, voluntary and involuntary context switches, GPU memory (`nvidia-smi`, every 30 s, GPU runs); limen's windows, layer surfaces (mapped and not), shell surfaces, views, outputs, frames, capture sessions, lock take-overs; zombies whose parent is a process of the session; files, sockets and bytes in the runtime directory; the size of the output directory and of the log; the launcher's start count per part; the load average. The log is read as it grows: every new kind of panic, protocol error, error and warning (numbers, ids and paths folded) with its first step, and the most frequent other lines.
+
+## The output
+
+`tests/soak/target/soak/run-SEED/` (or `loop-CLASS-COUNT-SEED/`, or `--out`):
+
+| file | what |
+|---|---|
+| `report.md` | the report, below |
+| `summary.json` | the report's numbers |
+| `steps.jsonl` | one line per step: class, step seed, outcome (`ok`, `skip`, `violation`, `hang`, `crash`), message, what it did, latencies, new log kinds, the cheap sample |
+| `samples.jsonl` | the full samples |
+| `events.jsonl` | violations with what the step did, idle measurements, clients that wrote errors, hangs, what the machine has (`caps`) |
+| `logkinds.json` | every log kind with counts and first and last step; the launcher's starts and its lines about exits |
+| `session.log` | the launcher's log: its lines and every part's |
+| `clients/` | the output of clients that wrote errors (the rest are removed) |
+| `violations/` | limen's and metator's states when a check failed |
+| `hang.txt`, `threads.txt`, `stacks.txt` | after the watchdog |
+| `config.json`, `end.json`, `pids.txt` | the run's settings and binaries; how it ended; the pids of the session (for a cleanup by hand if the soak itself is killed: each is checked against the runtime directory in its environment first) |
+
+## Reading the report
+
+1. **Verdicts**: hangs and crashes, then failed checks grouped by their folded message, most frequent first, with the first step. Run the seed again with `--steps N` (N the first step) to stop there, or the class in a loop.
+2. **Processes**: for every part (by role: `limen`, `metator`, `scaena:victi-bar-HEADLESS-1`, ...; `pids` counts restarts) RSS, PSS, open files and threads at the first sample, after the warm-up (`--warmup`, default 10 minutes, at most a quarter of the run) and at the end, and the slope after the warm-up with Kendall's τ. A part is flagged when τ > 0.5 (it grows nearly monotonically) and it grew by more than noise: 4 MB and 5 % of memory, 5 files, 3 threads. A restarted part's longest stretch after the warm-up stands for it.
+3. **What grows with what**: the mean change of each part's resident memory and open files across one step of each class (with a t value), largest first. A class that keeps adding memory is the one to loop: `victi-soak loop CLASS 2000`.
+4. **Steps by class**, with skips and why.
+5. **Latencies**: first frame of a new window, key to metator's state and to limen settled, overview, switcher, launcher, mode and flag toggles, lock, unlock, take-over, restarts, outputs, screencast, paste; median and p95 overall, the medians of the first and last quarter of the run and their ratio (drift; above 1.5 is marked).
+6. **Idle**: frames per minute while nothing animated, CPU ms/s and wake-ups/s per part.
+7. **The log**: its growth, every kind of panic, protocol error, error and warning, the chattiest lines, errors in clients' own output.
+8. **Restarts, files, zombies**: starts per part (and give-ups), the runtime directory and limen's surface counts from start to end with slopes, zombies, files left open under `/tmp` or deleted.
+
+## Limits
+
+- What a machine lacks is skipped and listed at the top of the report ("Not available here"): dmabuf on lavapipe, a portal without `dbus-daemon`/`pipewire`, programs that are not installed.
+- Wayland object counts per client are not exposed by limen; its counts of windows, layer surfaces, shell surfaces and views stand in for them.
+- The parts' log lines carry no name of the part that wrote them; a kind's source is the tracing target, which usually tells (`limen::`, `metator::`, `scaena::`, `calloop::` is anyone's event loop).
