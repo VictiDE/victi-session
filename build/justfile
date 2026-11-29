@@ -8,7 +8,9 @@
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
 #   just package-arch [ARGS]         Arch packages (makepkg) of the working set; see packaging/README.md
-#   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try):
+#   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default
+#                                    $XDG_RUNTIME_DIR/victi-try, else /tmp/victi-try-UID; a mode
+#                                    0700 directory of yours, never one somebody else made):
 #                                    bin/, share/victi/scenes/, share/xdg-desktop-portal/,
 #                                    config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
@@ -81,6 +83,27 @@ scene_files() { (cd "$root/victi-shell/$1" && find . \( -name target -o -name sr
 # The default settings as files: victi-config's defaults/*.toml, which are
 # also the parts' built-in defaults (the whole bar, the session's keys, frames).
 default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
+# A directory that only the caller can have made, for what is staged in it and
+# run afterwards: made now with mode 0700 (mkdir fails if it is there already),
+# or an existing one that is a real directory (not a link) owned by the caller,
+# which is then closed to everybody else. Anything else is refused: another
+# local user could have made it, with links in it, to have the caller run or
+# overwrite what they chose.
+private_dir() {
+    d="$1"
+    mkdir -p "$(dirname "$d")"
+    if mkdir -m 0700 "$d" 2>/dev/null; then return 0; fi
+    if [ ! -e "$d" ] && [ ! -L "$d" ]; then
+        mkdir -m 0700 "$d" # not there, so the reason is in its message
+        exit 1
+    fi
+    if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]; then
+        echo "$d exists and is not a directory of yours (not a link, owned by you): not using it;" >&2
+        echo "remove it, or name another directory: just stage-try DIR" >&2
+        exit 1
+    fi
+    chmod 0700 "$d"
+}
 # Where a part's release binary is: its own target/, or the shared CARGO_TARGET_DIR.
 bin_path() { echo "${CARGO_TARGET_DIR:-$(crate_dir "$1")/target}/release/$(bin_name "$1")"; }
 # Whether a part is held to fmt and clippy.
@@ -207,12 +230,21 @@ try *args:
     sh "{{here}}/dev/try.sh" --dev-root "{{root}}" {{args}}
 
 # a ready-to-run tree for trying the session: release binaries, scenes, default settings and try.sh
-stage-try dir="/tmp/victi-try":
+stage-try dir="":
     #!/bin/sh
     set -eu
     root="{{root}}"; here="{{here}}"; dir="{{dir}}"
     {{lib}}
     r="$root"
+    if [ -z "$dir" ]; then
+        # Not a name anybody can predict in a directory everybody can write to.
+        if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+            dir="$XDG_RUNTIME_DIR/victi-try"
+        else
+            dir="${TMPDIR:-/tmp}/victi-try-$(id -u)"
+        fi
+    fi
+    private_dir "$dir"
     mkdir -p "$dir/bin" "$dir/share/victi/scenes"
     for b in limen/target/release/limen limen/target/release/stub-client \
              metator/target/release/metator scaena/target/release/scaena \
@@ -262,9 +294,12 @@ install prefix:
     manifest="$dest/share/victi/install-manifest"
     mkdir -p "$dest/share/victi"
     : > "$manifest.new"
+    # The manifest lists the files as they are on the installed system, not
+    # where this run put them: with DESTDIR set (a package's staging tree) the
+    # staging directory is not part of the names, and `uninstall` puts it back.
     put() { # put MODE SOURCE TARGET
         install -D -m "$1" "$2" "$3"
-        echo "$3" >> "$manifest.new"
+        echo "${3#"${DESTDIR:-}"}" >> "$manifest.new"
         echo "installed $3"
     }
     for p in {{parts}}; do
@@ -320,7 +355,11 @@ uninstall prefix:
     manifest="$dest/share/victi/install-manifest"
     [ -f "$manifest" ] || { echo "no $manifest: nothing installed there" >&2; exit 1; }
     list=$(mktemp)
-    cp "$manifest" "$list"
+    # The manifest has the names of the installed system; with DESTDIR, the
+    # files are below it.
+    while IFS= read -r f; do
+        printf '%s%s\n' "${DESTDIR:-}" "$f"
+    done < "$manifest" > "$list"
     while IFS= read -r f; do
         rm -f "$f" && echo "removed $f"
     done < "$list"
@@ -328,7 +367,7 @@ uninstall prefix:
     # The directories that held those files, if nothing else is in them now.
     while IFS= read -r f; do
         d=$(dirname "$f")
-        while [ "$d" != "$dest" ] && [ "$d" != / ] && rmdir "$d" 2>/dev/null; do
+        while [ "$d" != "$dest" ] && [ "$d" != "${DESTDIR:-}" ] && [ "$d" != / ] && rmdir "$d" 2>/dev/null; do
             d=$(dirname "$d")
         done
     done < "$list"
