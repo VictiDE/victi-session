@@ -12,7 +12,7 @@
 //! | `VICTI_METATOR` | `metator` |
 //! | `VICTI_SHELL` | the shell's supervisor, `victi-shell` |
 //! | `VICTI_SCAENA` | `scaena` |
-//! | `VICTI_SCENES` | the `victi-shell` checkout (its `bar/`, `lib/`, `wm/`) |
+//! | `VICTI_SCENES` | the `victi-shell` checkout (its `bar/`, `lib/`, `wm/`, `launcher/`, ...) |
 //! | `VICTI_STUB_CLIENT` | limen's `stub-client` |
 //! | `VICTI_LOCK` | optional: `victi-lock` built with its `test-auth` feature |
 //! | `VICTI_PORTAL` | optional: `victi-portal` |
@@ -23,7 +23,8 @@
 //!
 //! Each session gets a private runtime directory (`/tmp/victi-test-slice-*`,
 //! mode 700) and never sees the caller's `WAYLAND_DISPLAY`, `DISPLAY` or
-//! session bus.
+//! session bus. Its applications (`XDG_DATA_HOME`, `XDG_DATA_DIRS`) are one
+//! desktop entry of the scenario's, which opens a stub window ([`LAUNCHED`]).
 //! Everything started is stopped when the [`Session`] is dropped, and
 //! [`Session::stop`] checks that no process of the session is left.
 
@@ -47,8 +48,12 @@ pub const LAVAPIPE_ICD: &str = "/usr/share/vulkan/icd.d/lvp_icd.json";
 /// Linux key codes the scenarios press.
 pub mod key {
     pub const LEFTMETA: u32 = 125;
+    pub const LEFTALT: u32 = 56;
     pub const SPACE: u32 = 57;
     pub const Q: u32 = 16;
+    pub const D: u32 = 32;
+    pub const TAB: u32 = 15;
+    pub const ESC: u32 = 1;
     pub const ENTER: u32 = 28;
 
     /// The code of a lower-case letter on a US keyboard.
@@ -59,6 +64,9 @@ pub mod key {
             .unwrap_or_else(|| panic!("no key for {c:?}"))
     }
 }
+
+/// Linux button codes.
+pub const BTN_LEFT: u32 = 0x110;
 
 /// The binaries under test.
 #[derive(Debug, Clone)]
@@ -176,6 +184,12 @@ fn session_command(program: &Path, runtime: &Path) -> Command {
             "DBUS_SESSION_BUS_ADDRESS",
             format!("unix:path={}/no-session-bus", runtime.display()),
         )
+        // The session's applications are the scenario's own (see
+        // `desktop_entry`), and what scenes save stays in the runtime directory.
+        .env("XDG_DATA_HOME", runtime.join("data"))
+        .env("XDG_DATA_DIRS", runtime.join("data-dirs"))
+        // scaena asks no portal for the colour scheme.
+        .env("PLEAMAR_NO_PORTAL", "1")
         .env(
             "RUST_LOG",
             std::env::var("VICTI_SCENARIO_LOG").unwrap_or_else(|_| "info".into()),
@@ -242,6 +256,9 @@ pub struct Session {
 pub const SOCKET: &str = "slice";
 pub const DEBUG_SOCKET: &str = "slice-debug";
 
+/// The window the launcher's one application opens (`app_id=rrggbb`).
+pub const LAUNCHED: &str = "launched=4a7fd0";
+
 /// The password the test build of victi-lock accepts.
 pub const TEST_PASSWORD: &str = "victi";
 
@@ -256,6 +273,8 @@ pub struct Options<'a> {
     pub xwayland: bool,
     /// A private session bus and PipeWire, so the launcher starts the portal.
     pub bus: bool,
+    /// More settings files for the configuration directory (`shell.toml`, ...).
+    pub files: &'a [(&'a str, &'a str)],
 }
 
 /// The services a session's portal needs, started by the scenario: a
@@ -370,6 +389,7 @@ impl Session {
                 lock_idle_after: 3600,
                 xwayland: false,
                 bus: false,
+                files: &[],
             },
         )
     }
@@ -382,6 +402,22 @@ impl Session {
         let config = runtime.path().join("config");
         fs::create_dir_all(&config).unwrap();
         fs::write(config.join("metator.toml"), options.metator_toml).unwrap();
+        for (name, text) in options.files {
+            fs::write(config.join(name), text).unwrap();
+        }
+        // The one application the launcher lists.
+        let apps = runtime.path().join("data/applications");
+        fs::create_dir_all(&apps).unwrap();
+        fs::write(
+            apps.join("victi-scenario-stub.desktop"),
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Stub Window\n\
+                 GenericName=A window for the scenario\nExec={} --window {LAUNCHED}\n",
+                bin.stub_client.display()
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(runtime.path().join("data-dirs")).unwrap();
 
         let services = if options.bus {
             let s = Services::start(runtime.path(), out);
@@ -577,13 +613,27 @@ impl Session {
 
     /// Types lower-case letters and Enter through limen's debug socket.
     pub fn type_line(&mut self, text: &str) {
+        self.type_text(text);
+        self.debug(&format!("key {} press", key::ENTER));
+        self.debug(&format!("key {} release", key::ENTER));
+    }
+
+    /// Types lower-case letters through limen's debug socket.
+    pub fn type_text(&mut self, text: &str) {
         for c in text.chars() {
             let code = key::letter(c);
             self.debug(&format!("key {code} press"));
             self.debug(&format!("key {code} release"));
         }
-        self.debug(&format!("key {} press", key::ENTER));
-        self.debug(&format!("key {} release", key::ENTER));
+    }
+
+    /// Moves the pointer to a point, waits until limen has settled there,
+    /// and clicks the left button.
+    pub fn click(&mut self, x: f64, y: f64) {
+        self.debug(&format!("pointer {x} {y}"));
+        self.wait_for("the pointer to settle", |_| true);
+        self.debug(&format!("button {BTN_LEFT} press"));
+        self.debug(&format!("button {BTN_LEFT} release"));
     }
 
     /// Starts a program of the scenario's own as a client of the session
@@ -900,6 +950,68 @@ pub fn rect(value: &Value) -> [i32; 4] {
     let a = value.as_array().expect("a rectangle is an array");
     let n = |i: usize| a[i].as_f64().expect("a number").round() as i32;
     [n(0), n(1), n(2), n(3)]
+}
+
+/// metator's frames are part of a window's box (its slot or its free
+/// geometry), so the content is inset by them: a tiled window has a 2 px
+/// border on every side (metator's `Look::Border`), a free one a 32 px title
+/// bar and 2 px sides (`Look::Full` at the default font size). `framed` and
+/// `titled` turn a box into its content.
+pub fn framed(r: [i32; 4]) -> [i32; 4] {
+    [r[0] + 2, r[1] + 2, r[2] - 4, r[3] - 4]
+}
+
+/// See [`framed`].
+pub fn titled(r: [i32; 4]) -> [i32; 4] {
+    [r[0] + 2, r[1] + 32, r[2] - 4, r[3] - 34]
+}
+
+/// How far a frame's decoration surface reaches past the visible frame on
+/// every side (metator's resize edges).
+pub const FRAME_REACH: i32 = 8;
+
+/// The centre of the close button of a titled frame, on screen, from the
+/// decoration's box (`decoration`): the rightmost button of the default
+/// layout (`:minimize,maximize,close`), 24 px, 6 px from the frame's side,
+/// 4 px below its top (metator's `chrome::geometry::buttons`).
+pub fn close_button(decoration: [i32; 4]) -> (f64, f64) {
+    let [x, y, w, _] = decoration;
+    let right = x + w - FRAME_REACH;
+    (
+        f64::from(right - 6 - 12),
+        f64::from(y + FRAME_REACH + 4 + 12),
+    )
+}
+
+/// The first mapped layer surface whose namespace starts with `prefix`
+/// (the bar is `victi-bar-OUTPUT`).
+pub fn layer_named<'a>(state: &'a Value, prefix: &str) -> Option<&'a Value> {
+    state["layers"].as_array()?.iter().find(|l| {
+        l["mapped"] == true
+            && l["namespace"]
+                .as_str()
+                .is_some_and(|n| n.starts_with(prefix))
+    })
+}
+
+/// The shell surfaces of the window manager (menu, switcher, overview).
+pub fn shells(state: &Value) -> &[Value] {
+    state["shells"].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// The window's decoration (its frame) on screen, `[x, y, w, h]`: the
+/// decoration surface's box, which includes the frame's invisible reach.
+pub fn decoration(state: &Value, app_id: &str) -> Option<[i32; 4]> {
+    let w = window(state, app_id)?;
+    let d = w["decorations"].as_array()?.first()?;
+    let [x, y, _, _] = rect(&w["rect"]);
+    let n = |v: &Value| v.as_f64().map(|f| f.round() as i32);
+    Some([
+        x + n(&d["offset"][0])?,
+        y + n(&d["offset"][1])?,
+        n(&d["size"][0])?,
+        n(&d["size"][1])?,
+    ])
 }
 
 /// The app id of the window with keyboard focus.

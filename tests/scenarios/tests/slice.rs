@@ -1,13 +1,16 @@
 //! The first-milestone slice, headless: `victi-session` starts limen,
 //! metator and the shell (the bar); stub clients open one, two and three
-//! windows; the toggle-mode binding switches to stacking and back; the
+//! windows, each in metator's frame (a thin border while tiled, a title bar
+//! when stacked); the toggle-mode binding switches to stacking and back; the
 //! close binding closes the focused window.
 //!
 //! Every step checks the geometry limen reports on its debug socket and
 //! the picture of the last frame. Pictures (`NN-step.png`) and scene dumps
 //! (`NN-step.json`) are kept in the output directory for people to look at.
 
-use victi_scenarios::{Image, Session, focused, key, layer, output_dir, rect, window};
+use victi_scenarios::{
+    Image, Session, focused, framed, key, layer, output_dir, rect, titled, window,
+};
 
 /// The columns layout made explicit, so the expected geometry below does
 /// not depend on metator's defaults. The bindings are the defaults.
@@ -207,18 +210,18 @@ fn thin_slice() {
     // 2. One window: the first column, focused.
     s.open_window("a", RED.0);
     let state = s.wait_for("one window in the first column", |st| {
-        window(st, "a").is_some_and(|w| rect(&w["rect"]) == tile(0))
+        window(st, "a").is_some_and(|w| rect(&w["rect"]) == framed(tile(0)))
             && focused(st).as_deref() == Some("a")
     });
     let image = s.snapshot("02-one-window");
     assert_bar(&state, &image);
-    assert_windows(&state, &image, &[("a", tile(0), RED.1)]);
+    assert_windows(&state, &image, &[("a", framed(tile(0)), RED.1)]);
     image.assert_color(900, 400, BACKGROUND, 2, "right of the only column");
 
     // 3. Two windows: side by side, the newest focused, a gap between.
     s.open_window("b", GREEN.0);
     let state = s.wait_for("two columns", |st| {
-        window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(1))
+        window(st, "b").is_some_and(|w| rect(&w["rect"]) == framed(tile(1)))
             && focused(st).as_deref() == Some("b")
     });
     let image = s.snapshot("03-two-windows");
@@ -226,16 +229,19 @@ fn thin_slice() {
     assert_windows(
         &state,
         &image,
-        &[("a", tile(0), RED.1), ("b", tile(1), GREEN.1)],
+        &[
+            ("a", framed(tile(0)), RED.1),
+            ("b", framed(tile(1)), GREEN.1),
+        ],
     );
     image.assert_color(640, 400, BACKGROUND, 2, "the gap between the columns");
 
     // 4. Three windows: the strip scrolls so the newest column is whole.
     s.open_window("c", BLUE.0);
     let three = [
-        ("a", tile(-1), RED.1),
-        ("b", tile(0), GREEN.1),
-        ("c", tile(1), BLUE.1),
+        ("a", framed(tile(-1)), RED.1),
+        ("b", framed(tile(0)), GREEN.1),
+        ("c", framed(tile(1)), BLUE.1),
     ];
     let state = s.wait_for("three columns, scrolled", |st| {
         three
@@ -260,14 +266,22 @@ fn thin_slice() {
             h,
         ]
     };
+    // Stacked, every window gets a title bar inside the box it had.
+    let stacked = [
+        ("a", titled(gathered)),
+        ("b", titled(tile(0))),
+        ("c", titled(tile(1))),
+    ];
     let state = s.wait_for("stacking mode", |st| {
-        window(st, "a").is_some_and(|w| rect(&w["rect"]) == gathered)
+        stacked
+            .iter()
+            .all(|(id, r)| window(st, id).is_some_and(|w| rect(&w["rect"]) == *r))
     });
     let image = s.snapshot("05-stacking");
     assert_bar(&state, &image);
-    assert_geometry(&state, &[("a", gathered), ("b", tile(0)), ("c", tile(1))]);
-    image.assert_filled(tile(0), GREEN.1, "window b");
-    image.assert_filled(tile(1), BLUE.1, "window c");
+    assert_geometry(&state, &stacked);
+    image.assert_filled(titled(tile(0)), GREEN.1, "window b");
+    image.assert_filled(titled(tile(1)), BLUE.1, "window c");
     // a is gathered but stays below b and c: only its middle strip, in the
     // gap between them, shows.
     image.assert_color(640, 400, RED.1, 3, "window a between b and c");
@@ -293,8 +307,8 @@ fn thin_slice() {
     s.chord(&[key::LEFTMETA], key::Q);
     let state = s.wait_for("c closed and the rest laid out again", |st| {
         window(st, "c").is_none()
-            && window(st, "a").is_some_and(|w| rect(&w["rect"]) == tile(0))
-            && window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(1))
+            && window(st, "a").is_some_and(|w| rect(&w["rect"]) == framed(tile(0)))
+            && window(st, "b").is_some_and(|w| rect(&w["rect"]) == framed(tile(1)))
             && focused(st).as_deref() == Some("b")
     });
     let image = s.snapshot("07-closed");
@@ -302,7 +316,10 @@ fn thin_slice() {
     assert_windows(
         &state,
         &image,
-        &[("a", tile(0), RED.1), ("b", tile(1), GREEN.1)],
+        &[
+            ("a", framed(tile(0)), RED.1),
+            ("b", framed(tile(1)), GREEN.1),
+        ],
     );
     image.assert_color(640, 400, BACKGROUND, 2, "the gap between the columns");
     let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
@@ -317,11 +334,12 @@ fn thin_slice() {
     // 8. A client going away closes its window too.
     s.stub("a").kill();
     let state = s.wait_for("a gone, b alone", |st| {
-        window(st, "a").is_none() && window(st, "b").is_some_and(|w| rect(&w["rect"]) == tile(0))
+        window(st, "a").is_none()
+            && window(st, "b").is_some_and(|w| rect(&w["rect"]) == framed(tile(0)))
     });
     let image = s.snapshot("08-last-window");
     assert_bar(&state, &image);
-    assert_windows(&state, &image, &[("b", tile(0), GREEN.1)]);
+    assert_windows(&state, &image, &[("b", framed(tile(0)), GREEN.1)]);
 
     s.stop();
 }

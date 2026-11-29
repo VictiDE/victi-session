@@ -1,28 +1,36 @@
 //! The whole session, headless: `victi-session` starts every part it is
 //! given (limen, metator, the shell, the lock daemon, the portal); windows
-//! open and tile; workspaces change through metator's socket; the bar has
-//! the compositor's glass; the lock engages and lets the session back;
-//! metator and the shell's supervisor are killed and come back with the
-//! windows where they were; SIGTERM ends everything.
+//! open and tile in metator's frames; workspaces change through metator's
+//! socket; the bar has the compositor's glass; the lock engages and lets the
+//! session back; the launcher opens by its key binding and starts an
+//! application by typing; a click on a frame's close button closes a window;
+//! a notification appears; Alt+Tab and the overview move the focus; metator
+//! and the shell's supervisor are killed and come back with the windows
+//! where they were; SIGTERM ends everything.
 //!
 //! What the parts on main cannot do yet is skipped with a line saying why
 //! (`skipped: ...` on stderr), so the scenario runs today and checks more
 //! as the parts grow.
 
 use serde_json::Value;
-use victi_scenarios::{Image, Options, Session, TEST_PASSWORD, focused, output_dir, rect, window};
+use victi_scenarios::{
+    Image, Options, Session, TEST_PASSWORD, close_button, decoration, focused, framed, key,
+    layer_named, output_dir, rect, shells, titled, window,
+};
 
-const METATOR_TOML: &str = "\
-version = 1
-mode = \"tiling\"
-[columns]
-default_width = 0.5
-gap = 8.0
-outer_gap = 8.0
-";
+/// The session's own settings (`data/defaults`, what `try.sh` and `just
+/// install` use): the whole bar, frames, the launcher on Super+D. Their
+/// columns are written out there (width 0.5, gaps of 8), which [`tile`]
+/// follows.
+const METATOR_TOML: &str = include_str!("../../../data/defaults/metator.toml");
+const SHELL_TOML: &str = include_str!("../../../data/defaults/shell.toml");
+const METATOR_EXTRA_TOML: &str = include_str!("../../../data/defaults/metator-extra.toml");
 
 const BAR_HEIGHT: i32 = 40;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
+
+/// limen's background, where nothing is drawn.
+const BACKGROUND: [u8; 3] = [0x20, 0x28, 0x38];
 
 const RED: (&str, [u8; 3]) = ("c03030", [0xc0, 0x30, 0x30]);
 const GREEN: (&str, [u8; 3]) = ("30c030", [0x30, 0xc0, 0x30]);
@@ -46,11 +54,9 @@ fn skip(what: &str, why: &str) {
     eprintln!("skipped: {what}: {why}");
 }
 
+/// The bar: its namespace is `victi-bar-OUTPUT`.
 fn bar(state: &Value) -> Option<&Value> {
-    state["layers"]
-        .as_array()?
-        .iter()
-        .find(|l| l["namespace"] == "victi-bar" && l["mapped"] == true)
+    layer_named(state, "victi-bar")
 }
 
 /// The bar is there, reserves its height and has compositor glass across it.
@@ -89,8 +95,40 @@ fn not_color(image: &Image, x: i32, y: i32, color: [u8; 3], what: &str) {
     );
 }
 
-fn at(state: &Value, app_id: &str, r: [i32; 4], visible: bool) -> bool {
-    window(state, app_id).is_some_and(|w| rect(&w["rect"]) == r && w["visible"] == visible)
+/// The window is tiled in this slot, in its frame, and shown or not.
+fn at(state: &Value, app_id: &str, slot: [i32; 4], visible: bool) -> bool {
+    window(state, app_id)
+        .is_some_and(|w| rect(&w["rect"]) == framed(slot) && w["visible"] == visible)
+}
+
+/// The window's frame is drawn round it: its decoration is the slot plus the
+/// frame's reach on every side, and the content lies inside the frame.
+fn in_frame(state: &Value, app_id: &str, outer: [i32; 4]) -> bool {
+    let r = victi_scenarios::FRAME_REACH;
+    let Some(d) = decoration(state, app_id) else {
+        return false;
+    };
+    let Some(c) = window(state, app_id).map(|w| rect(&w["rect"])) else {
+        return false;
+    };
+    d == [
+        outer[0] - r,
+        outer[1] - r,
+        outer[2] + 2 * r,
+        outer[3] + 2 * r,
+    ] && c[0] > outer[0]
+        && c[1] > outer[1]
+        && c[0] + c[2] < outer[0] + outer[2]
+        && c[1] + c[3] < outer[1] + outer[3]
+}
+
+/// The number of metator's shell surfaces on screen (menu, switcher, the
+/// overview's two).
+fn shown_shells(state: &Value) -> usize {
+    shells(state)
+        .iter()
+        .filter(|s| s["visible"] == true)
+        .count()
 }
 
 /// The index of the workspace metator shows on the (only) output.
@@ -131,6 +169,44 @@ fn which(program: &str) -> bool {
         .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
 }
 
+/// Every shown window that is wholly on screen is drawn in its colour in
+/// the picture (a, b and c are red, green and blue).
+fn assert_windows_drawn(image: &Image, state: &Value) {
+    let mut drawn = 0;
+    for (id, color) in [("a", RED.1), ("b", GREEN.1), ("c", BLUE.1)] {
+        let Some(w) = window(state, id).filter(|w| w["visible"] == true) else {
+            continue;
+        };
+        let r = rect(&w["rect"]);
+        if r[0] >= 0 && r[0] + r[2] <= 1280 {
+            image.assert_filled(r, color, &format!("window {id}"));
+            drawn += 1;
+        }
+    }
+    assert!(
+        drawn >= 2,
+        "two windows on screen in {}",
+        image.path.display()
+    );
+}
+
+/// Snapshots until two pictures in a row are the same (a scene's own fade
+/// or spring has ended), at most for the scenario timeout; keeps the last.
+fn settle_picture(s: &mut Session, name: &str) -> Image {
+    let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+    let mut last = std::fs::read(s.snapshot(name).path).unwrap_or_default();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        s.wait_for("limen to settle", |_| true);
+        let image = s.snapshot(name);
+        let now = std::fs::read(&image.path).unwrap_or_default();
+        if now == last || std::time::Instant::now() > deadline {
+            return image;
+        }
+        last = now;
+    }
+}
+
 fn centre(r: [i32; 4]) -> (i32, i32) {
     (r[0] + r[2] / 2, r[1] + r[3] / 2)
 }
@@ -147,6 +223,10 @@ fn full_session() {
             lock_idle_after: 3600,
             xwayland: true,
             bus: true,
+            files: &[
+                ("shell.toml", SHELL_TOML),
+                ("metator-extra.toml", METATOR_EXTRA_TOML),
+            ],
         },
     );
 
@@ -192,6 +272,8 @@ fn full_session() {
         log.contains("metator is ready"),
         "the shell waited for metator"
     );
+    // metator draws with the shell's scenes (the launcher passed them on).
+    assert!(log.contains("scenes from"), "metator found no scenes");
     // limen serves X11 and the launcher took the display it printed.
     let x_display = log
         .lines()
@@ -222,20 +304,19 @@ fn full_session() {
             && focused(st).as_deref() == Some("b")
     });
     let image = s.snapshot("02-two-windows");
-    image.assert_filled(tile(0), RED.1, "window a");
-    image.assert_filled(tile(1), GREEN.1, "window b");
+    image.assert_filled(framed(tile(0)), RED.1, "window a");
+    image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_bar_picture(&image);
-    let frames = state["windows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|w| w["decorations"].as_array().is_some_and(|d| !d.is_empty()));
-    if !frames {
-        skip(
-            "window frames",
-            "metator on main draws none (metator and victi-shell branch frames)",
-        );
-    }
+    // Each in metator's frame: a border round the content, inside the slot.
+    assert!(
+        in_frame(&state, "a", tile(0)) && in_frame(&state, "b", tile(1)),
+        "frames round a and b: {:?} {:?}",
+        decoration(&state, "a"),
+        decoration(&state, "b")
+    );
+    // The frame is drawn: the focused window's border is not the desktop.
+    let [x, y, _, h] = tile(1);
+    not_color(&image, x, y + h / 2, BACKGROUND, "the frame round b");
 
     // 4. Another workspace through metator's socket, a window there, and back.
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
@@ -249,7 +330,7 @@ fn full_session() {
         at(st, "c", tile(0), true) && focused(st).as_deref() == Some("c")
     });
     let image = s.snapshot("03-workspace-2");
-    image.assert_filled(tile(0), BLUE.1, "window c");
+    image.assert_filled(framed(tile(0)), BLUE.1, "window c");
     let reply = s.metator(&["state"]);
     assert_eq!(reply["state"]["focus"]["app_id"], "c");
     assert_eq!(reply["state"]["focus"]["workspace"], 2);
@@ -260,8 +341,8 @@ fn full_session() {
             && window(st, "c").is_some_and(|w| w["visible"] == false)
     });
     let image = s.snapshot("04-workspace-1");
-    image.assert_filled(tile(0), RED.1, "window a");
-    image.assert_filled(tile(1), GREEN.1, "window b");
+    image.assert_filled(framed(tile(0)), RED.1, "window a");
+    image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
 
     // 5. The lock engages (as a key binding would start it) and lets the session back.
@@ -322,14 +403,141 @@ fn full_session() {
                 "focus after the unlock"
             );
             let image = s.snapshot("06-unlocked");
-            image.assert_filled(tile(0), RED.1, "window a after the unlock");
-            image.assert_filled(tile(1), GREEN.1, "window b after the unlock");
+            image.assert_filled(framed(tile(0)), RED.1, "window a after the unlock");
+            image.assert_filled(framed(tile(1)), GREEN.1, "window b after the unlock");
             assert_bar_picture(&image);
         }
     }
 
-    // 6. metator killed: the launcher starts it again, the session goes on,
-    // the windows stay where they are.
+    // 6. The launcher, by its key binding (Super+D spawns `victi-shell msg
+    // launcher toggle` from metator, with the session's programs first on
+    // its PATH): typing filters the applications, Enter starts one.
+    s.chord(&[key::LEFTMETA], key::D);
+    s.wait_for("the launcher with the keyboard", |st| {
+        layer_named(st, "victi-launcher")
+            .is_some_and(|l| l["keyboard_interactivity"] == "exclusive")
+    });
+    s.type_text("stub");
+    // The typed text and the match are drawn before Enter: wait until the
+    // picture stops changing, then keep it.
+    settle_picture(&mut s, "07-launcher");
+    s.debug(&format!("key {} press", key::ENTER));
+    s.debug(&format!("key {} release", key::ENTER));
+    let state = s.wait_for(
+        "the launched window, in a frame, and the launcher gone",
+        |st| {
+            window(st, "launched").is_some_and(|w| w["visible"] == true)
+                && decoration(st, "launched").is_some()
+                && focused(st).as_deref() == Some("launched")
+                && layer_named(st, "victi-launcher").is_none()
+        },
+    );
+    assert!(
+        at(&state, "a", tile(-1), true) || at(&state, "a", tile(0), true),
+        "a still tiled: {:?}",
+        window(&state, "a").map(|w| &w["rect"])
+    );
+
+    // 7. A click on a frame's close button closes its window. Stacked, every
+    // frame has a title bar with the buttons; the launched window is on top.
+    s.chord(&[key::LEFTMETA], key::SPACE);
+    let state = s.wait_for("stacking, the launched window titled", |st| {
+        decoration(st, "launched").is_some_and(|d| {
+            let c = rect(&window(st, "launched").unwrap()["rect"]);
+            // The content sits below a title bar, inside the frame.
+            c[1] - (d[1] + victi_scenarios::FRAME_REACH) == 32
+        })
+    });
+    assert_eq!(s.metator(&["state"])["state"]["mode"], "stacking");
+    let d = decoration(&state, "launched").unwrap();
+    let outer = [
+        d[0] + victi_scenarios::FRAME_REACH,
+        d[1] + victi_scenarios::FRAME_REACH,
+        d[2] - 2 * victi_scenarios::FRAME_REACH,
+        d[3] - 2 * victi_scenarios::FRAME_REACH,
+    ];
+    assert_eq!(
+        rect(&window(&state, "launched").unwrap()["rect"]),
+        titled(outer),
+        "the content inside the titled frame"
+    );
+    s.snapshot("08-stacking-titled");
+    let (x, y) = close_button(d);
+    s.click(x, y);
+    s.wait_for("the launched window closed by its close button", |st| {
+        window(st, "launched").is_none()
+    });
+    s.chord(&[key::LEFTMETA], key::SPACE);
+    let state = s.wait_for("tiling again, a and b in their columns", |st| {
+        at(st, "a", tile(0), true) && at(st, "b", tile(1), true)
+    });
+    assert_eq!(focused(&state).as_deref(), Some("b"), "focus back on b");
+
+    // 8. A notification, sent on the session's bus, shows a card.
+    if s.bus_address().is_some() && which("notify-send") {
+        let sent = s.run(
+            "notify-send",
+            &[
+                "-a",
+                "Scenario",
+                "Hello from the scenario",
+                "A notification card",
+            ],
+        );
+        assert!(
+            sent.status.success(),
+            "notify-send: {}",
+            String::from_utf8_lossy(&sent.stderr)
+        );
+        s.wait_for("the notification card", |st| {
+            layer_named(st, "victi-notifications").is_some()
+        });
+        settle_picture(&mut s, "09-notification");
+    } else {
+        skip(
+            "the notification",
+            "no private bus (dbus-daemon, pipewire) or no notify-send",
+        );
+    }
+
+    // 9. Alt+Tab: the switcher lists the windows; letting Alt go focuses the
+    // one selected, the window focused before (a).
+    s.debug(&format!("key {} press", key::LEFTALT));
+    s.debug(&format!("key {} press", key::TAB));
+    s.debug(&format!("key {} release", key::TAB));
+    s.wait_for("the switcher", |st| shown_shells(st) == 1);
+    settle_picture(&mut s, "10-switcher");
+    s.debug(&format!("key {} release", key::LEFTALT));
+    s.wait_for("a focused by the switcher", |st| {
+        shells(st).is_empty() && focused(st).as_deref() == Some("a")
+    });
+
+    // 10. The overview (Super+Tab): the live windows scaled onto a grid; a
+    // click on b picks it and leaves.
+    let before = window(&s.state(), "b").map(|w| rect(&w["rect"]));
+    s.chord(&[key::LEFTMETA], key::TAB);
+    let state = s.wait_for("the overview", |st| {
+        shown_shells(st) == 2
+            && window(st, "b").map(|w| rect(&w["rect"])) != before
+            && window(st, "b")
+                .is_some_and(|w| rect(&w["rect"])[2] < w["content"][0].as_i64().unwrap_or(0) as i32)
+    });
+    settle_picture(&mut s, "11-overview");
+    let [x, y, w, h] = rect(&window(&state, "b").unwrap()["rect"]);
+    s.click(f64::from(x + w / 2), f64::from(y + h / 2));
+    s.wait_for("b picked, back in its column", |st| {
+        shells(st).is_empty()
+            && focused(st).as_deref() == Some("b")
+            && at(st, "a", tile(0), true)
+            && at(st, "b", tile(1), true)
+    });
+
+    // 11. metator killed: the launcher starts it again, the session goes on,
+    // the windows stay tiled in their frames and b keeps the focus and its
+    // place. A restarted metator learns where windows are, not the columns
+    // or the workspaces (metator's docs/architecture.md): every window comes
+    // to the shown workspace, in columns in stacking order, which the
+    // switcher and the overview have changed .
     let old = s.kill_part("metator");
     s.wait_log("metator started again", |l| {
         l.contains("metator exited (signal 9)")
@@ -340,28 +548,25 @@ fn full_session() {
                 == 2
     });
     assert_ne!(s.pid_of("metator"), old);
-    let state = s.wait_for("the new metator bound, windows in place", |st| {
-        st["wm"]["bound"] == true && at(st, "a", tile(0), true) && at(st, "b", tile(1), true)
+    let tiled = |st: &Value, id: &str| (-3..=3).any(|k| at(st, id, tile(k), true));
+    let state = s.wait_for("the new metator bound, the windows tiled in frames", |st| {
+        st["wm"]["bound"] == true
+            && at(st, "b", tile(1), true)
+            && ["a", "b", "c"]
+                .iter()
+                .all(|id| tiled(st, id) && decoration(st, id).is_some())
     });
     assert_eq!(focused(&state).as_deref(), Some("b"), "focus taken over");
-    let image = s.snapshot("07-metator-restarted");
-    image.assert_filled(tile(0), RED.1, "window a after the restart");
-    image.assert_filled(tile(1), GREEN.1, "window b after the restart");
-    // A restarted metator learns where windows are, not which workspace they
-    // were on (metator's docs/architecture.md): c comes to the shown one.
-    if let Some(c) = window(&state, "c") {
-        eprintln!(
-            "note: after the restart c is at {:?}, visible {} (it was on workspace 2)",
-            rect(&c["rect"]),
-            c["visible"]
-        );
-    } else {
-        panic!("window c is gone after the metator restart");
+    let image = s.snapshot("12-metator-restarted");
+    assert_windows_drawn(&image, &state);
+    for id in ["a", "c"] {
+        let w = window(&state, id).unwrap();
+        eprintln!("note: after the restart {id} is at {:?}", rect(&w["rect"]));
     }
     // The new metator answers on the same socket.
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
 
-    // 7. The shell's supervisor killed: it comes back with a new bar.
+    // 12. The shell's supervisor killed: it comes back with a new bar.
     let old = s.kill_part("victi-shell");
     s.wait_log("the shell started again", |l| {
         victi_scenarios::started_in(l)
@@ -379,24 +584,30 @@ fn full_session() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|l| l["namespace"] == "victi-bar")
+            .filter(|l| {
+                l["mapped"] == true
+                    && l["namespace"]
+                        .as_str()
+                        .is_some_and(|n| n.starts_with("victi-bar"))
+            })
             .count(),
         1,
         "one bar, the old one gone"
     );
     let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
     let image = loop {
-        let image = s.snapshot("08-shell-restarted");
+        let image = s.snapshot("13-shell-restarted");
         if image.luma(640, 0) > 100.0 || std::time::Instant::now() > deadline {
             break image;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     };
     assert_bar_picture(&image);
-    image.assert_filled(tile(0), RED.1, "window a after the shell restart");
-    assert!(s.state()["wm"]["bound"] == true);
+    let state = s.state();
+    assert_windows_drawn(&image, &state);
+    assert!(state["wm"]["bound"] == true);
 
-    // 8. The portal: a screenshot through the session's victi-portal (on
+    // 13. The portal: a screenshot through the session's victi-portal (on
     // its private bus) is what limen shows.
     if portal {
         let address = s.bus_address().unwrap();
@@ -456,7 +667,7 @@ fn full_session() {
             "the portal answered {text:?}"
         );
         let path = percent_decode(uri.strip_prefix("file://").expect("a file URI"));
-        let kept = s.out.join("09-portal-screenshot.png");
+        let kept = s.out.join("14-portal-screenshot.png");
         std::fs::copy(&path, &kept).expect("the screenshot file");
         let shot = Image::load(&kept);
         assert_eq!(
@@ -464,8 +675,8 @@ fn full_session() {
             (1280, 720),
             "the screenshot's size"
         );
-        shot.assert_filled(tile(0), RED.1, "window a in the portal's screenshot");
-        shot.assert_filled(tile(1), GREEN.1, "window b in the portal's screenshot");
+        let state = s.state();
+        assert_windows_drawn(&shot, &state);
         assert_bar_picture(&shot);
         assert!(
             !s.log().contains("victi-portal exited"),
@@ -473,7 +684,7 @@ fn full_session() {
         );
     }
 
-    // 9. X11 through limen: an X program on the display the launcher was told.
+    // 14. X11 through limen: an X program on the display the launcher was told.
     match (&x_display, which("xmessage")) {
         (None, _) => skip(
             "X11 clients",
@@ -516,11 +727,11 @@ fn full_session() {
                 w["app_id"].as_str(),
                 "the new X window has focus"
             );
-            s.snapshot("10-x11");
+            s.snapshot("15-x11");
         }
     }
 
-    // 10. SIGTERM to the launcher: everything goes, nothing is left.
+    // 15. SIGTERM to the launcher: everything goes, nothing is left.
     s.stop();
 }
 
@@ -548,6 +759,7 @@ fn lock_take_over() {
             lock_idle_after: 2,
             xwayland: false,
             bus: false,
+            files: &[],
         },
     );
     if !s.state()["lock"].is_object() {
@@ -559,7 +771,7 @@ fn lock_take_over() {
         return;
     }
     // Without the bar the columns take the whole height.
-    let full = [8, 8, 628, 704];
+    let full = framed([8, 8, 628, 704]);
     s.open_window("a", RED.0);
     s.wait_for("a placed", |st| {
         window(st, "a").is_some_and(|w| rect(&w["rect"]) == full)
