@@ -74,7 +74,7 @@ ACTIONS = {
     "shrink-column": ("Arranging tiled windows", "The opposite of grow-column.", "tiling"),
     "cycle-column-width": ("Arranging tiled windows", "Columns: the next preset width (a third, a half, two thirds, full).", "tiling"),
     "cycle-column-width-back": ("Arranging tiled windows", "Columns: the previous preset width.", "tiling"),
-    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again.", "tiling"),
+    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again. The shipped frame scene draws no tab labels yet.", "tiling"),
     "centre-column": ("Arranging tiled windows", "Columns: scroll so that the focused column is in the middle.", "tiling"),
     "increase-masters": ("Arranging tiled windows", "Master and stack: one more window in the master area.", "tiling"),
     "decrease-masters": ("Arranging tiled windows", "Master and stack: one fewer window in the master area.", "tiling"),

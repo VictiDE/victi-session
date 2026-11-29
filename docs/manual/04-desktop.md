@@ -53,7 +53,7 @@ What you can do:
 - `Super+Shift+Left` / `Super+Shift+Right` move the column. `Super+Shift+Up` / `Super+Shift+Down` move the window up or down in its column.
 - `Super+[` and `Super+]` put the window at the bottom of the column on its left or right. `Super+.` takes it out into a new column on the right.
 - `Super+=` and `Super+-` grow and shrink the column by a tenth of the width. `Super+R` / `Super+Shift+R` step through preset widths (a third, a half, two thirds, the whole width).
-- `Super+W` shows a column's windows as tabs: one shown, its title bar naming all of them. `Super+C` scrolls the focused column to the middle.
+- `Super+W` shows a column's windows as tabs: one window shown at the size of the column, the others hidden; `Super+Up` and `Super+Down` go from tab to tab. metator gives the shown window a title bar, but the frame scene that ships with victi-shell does not draw the list of tabs yet (a scene that does is in `metator/scenes-proposed/`), so you see an ordinary title bar. `Super+C` scrolls the focused column to the middle.
 - `Super+M` maximizes: the column takes the full width of the strip; its neighbours stay one column away.
 
 ### Master and stack (`master-stack`)
@@ -209,8 +209,8 @@ None of the three can be set from a rule on `main` (the `always_on_top` and `all
 | `Return`, or a click | Pick the window: leave the overview and focus it |
 | `Escape`, or a click on nothing | Leave. If you have typed a filter, the first `Escape` clears it |
 | `1` to `9`, or a click on the strip | Show that workspace, without leaving |
-| Drag a window (more than 8 px) onto a workspace of the strip | Move the window there. Let go anywhere else and it goes back |
-| Type | Filter the grid to windows whose title or app id contains what you typed (case ignored). While you type, digits and space are text |
+| Drag a window (more than 8 px) onto a workspace of the strip | Move the window there. Let go anywhere else and it goes back. The shipped scene does not light the workspace you are over |
+| Type | Filter the grid to windows whose title or app id contains what you typed (case ignored). While you type, digits and space are text. The shipped overview scene does not show what you have typed; the grid just shrinks |
 | Middle click on a window, or `Delete` | Ask the window to close |
 
 With reduced motion the windows jump to the grid and back.

@@ -81,7 +81,7 @@ The last column says: **both modes**; **tiling mode, tiled windows** (the key is
 | `Super+O` | `rotate-layout` (built in) | Master and stack: turn the master area a quarter turn. Spiral and dwindle: turn the first split. | tiling mode, tiled windows |
 | `Super+R` | `cycle-column-width` (built in) | Columns: the next preset width (a third, a half, two thirds, full). | tiling mode, tiled windows |
 | `Super+Shift+R` | `cycle-column-width-back` (built in) | Columns: the previous preset width. | tiling mode, tiled windows |
-| `Super+W` | `toggle-tabbed-column` (built in) | Columns: show the column's windows as tabs, or stacked again. | tiling mode, tiled windows |
+| `Super+W` | `toggle-tabbed-column` (built in) | Columns: show the column's windows as tabs, or stacked again. The shipped frame scene draws no tab labels yet. | tiling mode, tiled windows |
 | `Super+C` | `centre-column` (built in) | Columns: scroll so that the focused column is in the middle. | tiling mode, tiled windows |
 
 ### Mode and layout
