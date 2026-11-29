@@ -24,7 +24,6 @@ use victi_scenarios::{
 /// follows.
 const METATOR_TOML: &str = include_str!("../../../data/defaults/metator.toml");
 const SHELL_TOML: &str = include_str!("../../../data/defaults/shell.toml");
-const METATOR_EXTRA_TOML: &str = include_str!("../../../data/defaults/metator-extra.toml");
 
 const BAR_HEIGHT: i32 = 40;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
@@ -223,10 +222,7 @@ fn full_session() {
             lock_idle_after: 3600,
             xwayland: true,
             bus: true,
-            files: &[
-                ("shell.toml", SHELL_TOML),
-                ("metator-extra.toml", METATOR_EXTRA_TOML),
-            ],
+            files: &[("shell.toml", SHELL_TOML)],
         },
     );
 
@@ -554,11 +550,9 @@ fn full_session() {
     });
 
     // 11. metator killed: the launcher starts it again, the session goes on,
-    // the windows stay tiled in their frames and b keeps the focus and its
-    // place. A restarted metator learns where windows are, not the columns
-    // or the workspaces (metator's docs/architecture.md): every window comes
-    // to the shown workspace, in columns in stacking order, which the
-    // switcher and the overview have changed .
+    // the windows stay where they are, in their frames: a and b in their
+    // columns with the focus on b, c back on workspace 2 (metator keeps each
+    // window's workspace with the window in limen and reads it back).
     let old = s.kill_part("metator");
     s.wait_log("metator started again", |l| {
         l.contains("metator exited (signal 9)")
@@ -569,21 +563,20 @@ fn full_session() {
                 == 2
     });
     assert_ne!(s.pid_of("metator"), old);
-    let tiled = |st: &Value, id: &str| (-3..=3).any(|k| at(st, id, tile(k), true));
-    let state = s.wait_for("the new metator bound, the windows tiled in frames", |st| {
+    let state = s.wait_for("the new metator bound, the windows in place", |st| {
         st["wm"]["bound"] == true
+            && at(st, "a", tile(0), true)
             && at(st, "b", tile(1), true)
+            && at(st, "c", tile(0), false)
             && ["a", "b", "c"]
                 .iter()
-                .all(|id| tiled(st, id) && decoration(st, id).is_some())
+                .all(|id| decoration(st, id).is_some())
     });
     assert_eq!(focused(&state).as_deref(), Some("b"), "focus taken over");
     let image = s.snapshot("12-metator-restarted");
     assert_windows_drawn(&image, &state);
-    for id in ["a", "c"] {
-        let w = window(&state, id).unwrap();
-        eprintln!("note: after the restart {id} is at {:?}", rect(&w["rect"]));
-    }
+    image.assert_filled(framed(tile(0)), RED.1, "window a after the restart");
+    image.assert_filled(framed(tile(1)), GREEN.1, "window b after the restart");
     // The new metator answers on the same socket.
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
 
