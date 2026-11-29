@@ -444,7 +444,7 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     }
     for l in [&metator, &shell, &lock, &portal] {
         assert!(
-            l.contains("DESK=victi ") && l.contains("TYPE=wayland"),
+            l.contains("DESK=victi:X-victi ") && l.contains("TYPE=wayland"),
             "{l}"
         );
     }

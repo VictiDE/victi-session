@@ -104,7 +104,7 @@ They follow the **Settings portal**, which `victi-portal` serves.
 
 - `victi-portal` must run and `xdg-desktop-portal` must be installed. The portal connects to PipeWire only when a program first asks for a screen cast, so the colour scheme and screenshots work without PipeWire; screen sharing needs PipeWire (and WirePlumber) in your session.
 - A mistake in `portal.toml` (an unknown key, a bad value) makes `victi-portal` exit; the launcher restarts it five times and gives up (`giving up on victi-portal`).
-- `XDG_CURRENT_DESKTOP` must be `victi` for `xdg-desktop-portal` to read `victi-portals.conf`. The session sets it; a program started from outside the session may not have it.
+- `XDG_CURRENT_DESKTOP` must start with `victi` for `xdg-desktop-portal` to read `victi-portals.conf`. The session sets it; a program started from outside the session may not have it.
 - **Qt 6** programs need `QT_QPA_PLATFORMTHEME=xdgdesktopportal`. The session sets it, unless you started the launcher with a Qt theme of your own.
 - GTK 3 programs, and programs with their own theme, do not ask the portal.
 

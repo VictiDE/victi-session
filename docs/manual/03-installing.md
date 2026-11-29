@@ -94,7 +94,7 @@ With no Wayland display in the environment, the launcher uses the DRM backend. C
 
 ### Environment the session sets
 
-The launcher gives every part `XDG_CURRENT_DESKTOP=victi`, `XDG_SESSION_DESKTOP=victi`, `XDG_SESSION_TYPE=wayland`, `DESKTOP_SESSION=victi`, `MOZ_ENABLE_WAYLAND=1`, `ELECTRON_OZONE_HINT=auto`, and `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (unless you set your own Qt theme), plus `WAYLAND_DISPLAY` and, when X11 is on, `DISPLAY`. It imports them into your systemd user manager and the D-Bus activation environment, and starts `victi-session.target`. That target pulls in `graphical-session.target` and XDG autostart (`~/.config/autostart/*.desktop` and `/etc/xdg/autostart/*.desktop`, with `OnlyShowIn=` checked against `victi`).
+The launcher gives every part `XDG_CURRENT_DESKTOP=victi:X-victi`, `XDG_SESSION_DESKTOP=victi`, `XDG_SESSION_TYPE=wayland`, `DESKTOP_SESSION=victi`, `MOZ_ENABLE_WAYLAND=1`, `ELECTRON_OZONE_HINT=auto`, and `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (unless you set your own Qt theme), plus `WAYLAND_DISPLAY` and, when X11 is on, `DISPLAY`. It imports them into your systemd user manager and the D-Bus activation environment, and starts `victi-session.target`. That target pulls in `graphical-session.target` and XDG autostart (`~/.config/autostart/*.desktop` and `/etc/xdg/autostart/*.desktop`, with `OnlyShowIn=` checked against `victi` and `X-victi`).
 
 So services and autostart entries that follow the usual graphical-session rules start with VictiDE. There is no VictiDE-specific autostart. To start a program with the session, give it an XDG autostart entry or a systemd user unit `WantedBy=graphical-session.target`.
 

@@ -299,7 +299,9 @@ fn session_env(qt_theme_given: bool) -> Vec<(String, String)> {
     [
         // xdg-desktop-portal picks victi-portals.conf by this name, and
         // systemd's autostart condition matches OnlyShowIn= against it.
-        ("XDG_CURRENT_DESKTOP", "victi"),
+        // X-victi is the name desktop entries can use and still pass
+        // desktop-file-validate (victi is not a registered name).
+        ("XDG_CURRENT_DESKTOP", "victi:X-victi"),
         ("XDG_SESSION_DESKTOP", "victi"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("DESKTOP_SESSION", "victi"),
