@@ -1,0 +1,20 @@
+[package]
+name = "victi-soak"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Long randomised runs of the whole VictiDE session: leaks, slow degradation, rare failures"
+publish = false
+
+# Not part of any workspace: like the scenarios, it builds none of the parts;
+# it runs the binaries it is given and starts the session through the
+# scenario harness.
+[workspace]
+
+[dependencies]
+victi-scenarios = { path = "../scenarios" }
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+debug = 1
