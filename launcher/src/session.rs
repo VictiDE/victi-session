@@ -139,7 +139,7 @@ pub fn run(cfg: &Config) -> u8 {
     let metator_socket = metator_socket(&cfg.socket, runtime_dir.as_deref());
     let mut s = Session {
         cfg,
-        env: session_env(),
+        env: session_env(std::env::var_os("QT_QPA_PLATFORMTHEME").is_some_and(|v| !v.is_empty())),
         parts: PartId::ALL
             .iter()
             .map(|&id| Part {
@@ -186,7 +186,11 @@ pub fn run(cfg: &Config) -> u8 {
 }
 
 /// The environment of the session, without `WAYLAND_DISPLAY`, which depends on the part.
-fn session_env() -> Vec<(String, String)> {
+/// Qt programs are told to take their colour scheme and fonts from the
+/// Settings portal (victi-portal answers from victi.toml), unless the
+/// launcher was given a Qt platform theme of the user's own.
+fn session_env(qt_theme_given: bool) -> Vec<(String, String)> {
+    let qt = (!qt_theme_given).then_some(("QT_QPA_PLATFORMTHEME", "xdgdesktopportal"));
     [
         // xdg-desktop-portal picks victi-portals.conf by this name, and
         // systemd's autostart condition matches OnlyShowIn= against it.
@@ -197,7 +201,8 @@ fn session_env() -> Vec<(String, String)> {
         ("MOZ_ENABLE_WAYLAND", "1"),
         ("ELECTRON_OZONE_HINT", "auto"),
     ]
-    .iter()
+    .into_iter()
+    .chain(qt)
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect()
 }
@@ -986,6 +991,17 @@ fn describe(status: ExitStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qt_follows_the_portal_unless_told_otherwise() {
+        let qt = |env: Vec<(String, String)>| {
+            env.into_iter()
+                .find(|(k, _)| k == "QT_QPA_PLATFORMTHEME")
+                .map(|(_, v)| v)
+        };
+        assert_eq!(qt(session_env(false)).as_deref(), Some("xdgdesktopportal"));
+        assert_eq!(qt(session_env(true)), None);
+    }
 
     #[test]
     fn metator_socket_follows_the_display_name() {
