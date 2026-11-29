@@ -7,6 +7,7 @@
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
+#   just package-arch [ARGS]         Arch packages (makepkg) of the working set; see packaging/README.md
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try):
 #                                    bin/, share/victi/scenes/, share/xdg-desktop-portal/,
 #                                    config/, try.sh
@@ -16,6 +17,11 @@
 #                                    repositories next to this one
 #
 # Variables can be set on the command line: `just layout=repos build`.
+#
+# Environment, for packaging:
+#   CARGO_TARGET_DIR    one shared cargo target directory for every part (build and install
+#                       look for the binaries there instead of in each part's target/)
+#   VICTI_CARGO_FLAGS   extra cargo arguments for build and test (the packages pass --frozen)
 
 # "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
 # "repos": the submodules in repos/, at the recorded revisions.
@@ -26,6 +32,8 @@ libs := "protocols"
 # Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
 # upstream writes it; its tests still run.
 unlinted := "scaena"
+# Extra cargo arguments for `build` and `test` (--locked, --frozen: see the header).
+cargo_flags := env_var_or_default("VICTI_CARGO_FLAGS", "")
 
 here := justfile_directory()
 root := if layout == "repos" { here / "repos" } else { parent_directory(here) }
@@ -67,6 +75,8 @@ scene_files() { (cd "$root/victi-shell/$1" && find . -path '*/target' -prune -o 
 # The default settings as files: victi-config's defaults/*.toml, which are
 # also the parts' built-in defaults (the whole bar, the session's keys, frames).
 default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
+# Where a part's release binary is: its own target/, or the shared CARGO_TARGET_DIR.
+bin_path() { echo "${CARGO_TARGET_DIR:-$(crate_dir "$1")/target}/release/$(bin_name "$1")"; }
 # Whether a part is held to fmt and clippy.
 linted() { case " $unlinted " in *" $1 "*) return 1 ;; *) return 0 ;; esac; }
 '''
@@ -82,7 +92,7 @@ build:
     {{lib}}
     for p in {{parts}}; do
         echo "== build $p"
-        (cd "$(crate_dir "$p")" && cargo build --release)
+        (cd "$(crate_dir "$p")" && cargo build --release {{cargo_flags}})
     done
 
 # cargo test in every part and in limen-protocols
@@ -93,7 +103,7 @@ test:
     {{lib}}
     for p in {{parts}} {{libs}}; do
         echo "== test $p"
-        (cd "$(crate_dir "$p")" && cargo test)
+        (cd "$(crate_dir "$p")" && cargo test {{cargo_flags}})
     done
 
 # cargo clippy, warnings are errors, in every part but scaena (and the scenario crate)
@@ -251,7 +261,7 @@ install prefix:
     }
     for p in {{parts}}; do
         bin=$(bin_name "$p")
-        src="$(crate_dir "$p")/target/release/$bin"
+        src=$(bin_path "$p")
         [ -x "$src" ] || { echo "$src is missing; run 'just build' first" >&2; exit 1; }
         if [ "$p" = portal ]; then
             # victi-portal is started by D-Bus activation, not from PATH.
@@ -318,3 +328,7 @@ run-headless *args:
     VICTI_DEV_ROOT="{{root}}" exec "{{here}}/launcher/target/release/victi-session" --dev \
         --backend headless --socket victi-dev --no-env-import \
         --scenes "{{root}}/victi-shell" {{args}}
+
+# Arch Linux packages of the working set (PKGBUILD in packaging/arch); ARGS go to makepkg, e.g. `just package-arch -s`
+package-arch *args:
+    sh "{{here}}/packaging/arch/build-local.sh" --layout "{{layout}}" {{args}}
