@@ -235,6 +235,7 @@ pub struct Session {
     launcher: Option<Child>,
     debug: Option<BufReader<UnixStream>>,
     stubs: Vec<Stub>,
+    services: Option<Services>,
 }
 
 /// limen's socket names inside the runtime directory.
@@ -251,6 +252,108 @@ pub struct Options<'a> {
     pub metator_toml: &'a str,
     /// `--lock-idle-after`.
     pub lock_idle_after: u64,
+    /// X11 through limen (`--xwayland`); `--no-xwayland` otherwise.
+    pub xwayland: bool,
+    /// A private session bus and PipeWire, so the launcher starts the portal.
+    pub bus: bool,
+}
+
+/// The services a session's portal needs, started by the scenario: a
+/// private `dbus-daemon` and `pipewire` in the runtime directory.
+struct Services {
+    address: String,
+    children: Vec<Child>,
+}
+
+impl Services {
+    /// None if `dbus-daemon` or `pipewire` cannot be run here.
+    fn start(runtime: &Path, out: &Path) -> Option<Services> {
+        let config = runtime.join("bus.conf");
+        fs::write(
+            &config,
+            format!(
+                r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path={}/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"#,
+                runtime.display()
+            ),
+        )
+        .unwrap();
+        let mut daemon = session_command(Path::new("dbus-daemon"), runtime)
+            .arg(format!("--config-file={}", config.display()))
+            .args(["--nofork", "--nopidfile", "--print-address=1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?;
+        let mut line = String::new();
+        BufReader::new(daemon.stdout.take().unwrap())
+            .read_line(&mut line)
+            .ok()?;
+        let mut services = Services {
+            address: line.trim().to_string(),
+            children: vec![daemon],
+        };
+        if !services.address.starts_with("unix:") {
+            return None;
+        }
+        let mut pipewire = session_command(Path::new("pipewire"), runtime);
+        services.private_env(&mut pipewire, runtime);
+        let (stdout, stderr) = log_file(out, "pipewire.log");
+        let child = pipewire
+            .stdin(Stdio::null())
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()
+            .ok()?;
+        services.children.push(child);
+        let deadline = Instant::now() + TIMEOUT;
+        while !runtime.join("pipewire-0").exists() {
+            if Instant::now() > deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Some(services)
+    }
+
+    /// What a process needs to use these services and nothing of the caller's.
+    fn private_env(&self, command: &mut Command, runtime: &Path) {
+        command
+            .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
+            .env("PIPEWIRE_RUNTIME_DIR", runtime)
+            .env_remove("PIPEWIRE_REMOTE")
+            .env("XDG_CONFIG_HOME", runtime.join("xdg-config"))
+            .env("XDG_STATE_HOME", runtime.join("xdg-state"))
+            .env("GIO_USE_VFS", "local")
+            .env("GVFS_DISABLE_FUSE", "1")
+            .env("GSETTINGS_BACKEND", "memory");
+    }
+
+    fn stop(&mut self) {
+        for child in self.children.iter_mut().rev() {
+            unsafe {
+                libc::kill(child.id() as i32, libc::SIGTERM);
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !matches!(child.try_wait(), Ok(Some(_))) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.children.clear();
+    }
 }
 
 impl Session {
@@ -265,6 +368,8 @@ impl Session {
                 only: Some(parts),
                 metator_toml,
                 lock_idle_after: 3600,
+                xwayland: false,
+                bus: false,
             },
         )
     }
@@ -278,10 +383,26 @@ impl Session {
         fs::create_dir_all(&config).unwrap();
         fs::write(config.join("metator.toml"), options.metator_toml).unwrap();
 
+        let services = if options.bus {
+            let s = Services::start(runtime.path(), out);
+            if s.is_none() {
+                eprintln!("note: no private dbus-daemon and pipewire here; the session has no bus");
+            }
+            s
+        } else {
+            None
+        };
         let mut command = session_command(&bin.session, runtime.path());
         command.args(["--backend", "headless", "--no-env-import"]);
         if let Some(parts) = options.only {
             command.args(["--only", parts]);
+        }
+        if !options.xwayland {
+            command.arg("--no-xwayland");
+        }
+        if let Some(services) = &services {
+            services.private_env(&mut command, runtime.path());
+            command.env("VICTI_PORTAL_SCREENSHOT_DIR", runtime.path().join("shots"));
         }
         // The launcher looks up what it is not told on PATH: tell it
         // everything, and name what is missing so it is skipped.
@@ -324,6 +445,7 @@ impl Session {
             launcher: Some(launcher),
             debug: None,
             stubs: Vec::new(),
+            services,
         };
         let socket = session.runtime.path().join(DEBUG_SOCKET);
         let deadline = Instant::now() + TIMEOUT;
@@ -345,6 +467,45 @@ impl Session {
 
     pub fn runtime_dir(&self) -> &Path {
         self.runtime.path()
+    }
+
+    /// The address of the session's private bus, if it has one.
+    pub fn bus_address(&self) -> Option<String> {
+        self.services.as_ref().map(|s| s.address.clone())
+    }
+
+    /// Starts a program with the session's environment (its runtime
+    /// directory, its display and X display, its bus) and waits for it.
+    pub fn run(&self, program: &str, args: &[&str]) -> std::process::Output {
+        let mut command = session_command(Path::new(program), self.runtime.path());
+        if let Some(services) = &self.services {
+            services.private_env(&mut command, self.runtime.path());
+        }
+        command
+            .env("WAYLAND_DISPLAY", SOCKET)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap_or_else(|e| self.fail(&format!("running {program}: {e}")))
+    }
+
+    /// Starts an X11 program on limen's X display as a client of the
+    /// session; it is stopped with the session.
+    pub fn open_x_window(&mut self, display: &str, app_id: &str, program: &str, args: &[&str]) {
+        let mut command = session_command(Path::new(program), self.runtime.path());
+        command
+            .env("DISPLAY", display)
+            .args(args)
+            .stdin(Stdio::null());
+        let (stdout, stderr) = log_file(&self.out, &format!("x-{app_id}.log"));
+        command.stdout(stdout).stderr(stderr);
+        let child = command
+            .spawn()
+            .unwrap_or_else(|e| self.fail(&format!("starting {program}: {e}")));
+        self.stubs.push(Stub {
+            app_id: app_id.to_string(),
+            child,
+        });
     }
 
     /// The launcher's log (its own lines and those of every part).
@@ -588,6 +749,9 @@ impl Session {
         if !status.success() {
             self.fail(&format!("victi-session exited with {status}"));
         }
+        if let Some(services) = &mut self.services {
+            services.stop();
+        }
         // victi-lock is not dumpable, so its environment cannot be read:
         // every process the launcher started is checked by its pid too.
         let pids: Vec<(String, i32)> = self.started();
@@ -622,6 +786,9 @@ impl Drop for Session {
         // Only after a failure: stop everything, as hard as needed.
         for stub in &mut self.stubs {
             stub.kill();
+        }
+        if let Some(services) = &mut self.services {
+            services.stop();
         }
         if let Some(mut launcher) = self.launcher.take() {
             unsafe {

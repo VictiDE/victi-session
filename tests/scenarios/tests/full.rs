@@ -102,6 +102,35 @@ fn active_workspace(reply: &Value) -> i64 {
         .unwrap_or(-1)
 }
 
+const PORTAL_NAME: &str = "org.freedesktop.impl.portal.desktop.victi";
+
+/// `%20` and the like in a file URI's path.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(b) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(b);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether a program is on PATH.
+fn which(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+}
+
 fn centre(r: [i32; 4]) -> (i32, i32) {
     (r[0] + r[2] / 2, r[1] + r[3] / 2)
 }
@@ -116,13 +145,33 @@ fn full_session() {
             only: None,
             metator_toml: METATOR_TOML,
             lock_idle_after: 3600,
+            xwayland: true,
+            bus: true,
         },
     );
 
     // 1. The parts, in order.
     let have_lock = s.bin.lock.is_some();
+    let portal = match (&s.bin.portal, s.bus_address()) {
+        (None, _) => {
+            skip("the portal", "VICTI_PORTAL is not set");
+            false
+        }
+        (Some(_), None) => {
+            skip(
+                "the portal",
+                "no dbus-daemon and pipewire to give it a private bus",
+            );
+            false
+        }
+        (Some(_), Some(_)) => true,
+    };
     s.wait_log("the last part", |l| {
-        l.contains("victi-portal") && (!have_lock || l.contains("started victi-lock"))
+        (if portal {
+            l.contains("started victi-portal")
+        } else {
+            l.contains("victi-portal")
+        }) && (!have_lock || l.contains("started victi-lock"))
     });
     let names: Vec<String> = s.started().into_iter().map(|(n, _)| n).collect();
     let mut expected = vec!["limen", "metator", "victi-shell"];
@@ -134,28 +183,20 @@ fn full_session() {
             "VICTI_LOCK is not set (victi-lock built with --features test-auth)",
         );
     }
+    if portal {
+        expected.push("victi-portal");
+    }
     assert_eq!(names, expected, "start order");
     let log = s.log();
     assert!(
         log.contains("metator is ready"),
         "the shell waited for metator"
     );
-    // The scenario has no session bus, so the launcher leaves the portal out.
-    if s.bin.portal.is_some() {
-        assert!(
-            log.contains("no session bus; not starting victi-portal"),
-            "{log}"
-        );
-    } else {
-        assert!(
-            log.contains("victi-portal is not installed; skipping it"),
-            "{log}"
-        );
-    }
-    skip(
-        "the portal",
-        "the scenario has no session bus; capture is tested in victi-portal's own tests",
-    );
+    // limen serves X11 and the launcher took the display it printed.
+    let x_display = log
+        .lines()
+        .find_map(|l| l.split("limen serves X clients on DISPLAY=").nth(1))
+        .map(|d| d.trim().to_string());
 
     // 2. The bar, with the compositor's glass.
     let state = s.wait_for("the bar with compositor glass", bar_ready);
@@ -355,12 +396,131 @@ fn full_session() {
     image.assert_filled(tile(0), RED.1, "window a after the shell restart");
     assert!(s.state()["wm"]["bound"] == true);
 
-    skip(
-        "X11 clients",
-        "limen on main does not start xwayland-satellite yet (limen branch clients)",
-    );
+    // 8. The portal: a screenshot through the session's victi-portal (on
+    // its private bus) is what limen shows.
+    if portal {
+        let address = s.bus_address().unwrap();
+        let bus = format!("--address={address}");
+        let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+        loop {
+            let owner = s.run(
+                "busctl",
+                &[
+                    &bus,
+                    "call",
+                    "org.freedesktop.DBus",
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "NameHasOwner",
+                    "s",
+                    PORTAL_NAME,
+                ],
+            );
+            if String::from_utf8_lossy(&owner.stdout).trim() == "b true" {
+                break;
+            }
+            if std::time::Instant::now() > deadline {
+                s.fail("victi-portal never took its bus name");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let reply = s.run(
+            "busctl",
+            &[
+                &bus,
+                "call",
+                PORTAL_NAME,
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.impl.portal.Screenshot",
+                "Screenshot",
+                "ossa{sv}",
+                "/org/freedesktop/portal/desktop/request/1_1/scenario",
+                "victi-scenario",
+                "",
+                "0",
+            ],
+        );
+        let text = String::from_utf8_lossy(&reply.stdout).into_owned();
+        assert!(
+            reply.status.success(),
+            "Screenshot failed: {text}{}",
+            String::from_utf8_lossy(&reply.stderr)
+        );
+        // ua{sv} 0 1 "uri" s "file:///..."
+        let uri = text
+            .split('"')
+            .nth(3)
+            .unwrap_or_else(|| panic!("no uri in {text:?}"));
+        assert!(
+            text.starts_with("ua{sv} 0 "),
+            "the portal answered {text:?}"
+        );
+        let path = percent_decode(uri.strip_prefix("file://").expect("a file URI"));
+        let kept = s.out.join("09-portal-screenshot.png");
+        std::fs::copy(&path, &kept).expect("the screenshot file");
+        let shot = Image::load(&kept);
+        assert_eq!(
+            (shot.width, shot.height),
+            (1280, 720),
+            "the screenshot's size"
+        );
+        shot.assert_filled(tile(0), RED.1, "window a in the portal's screenshot");
+        shot.assert_filled(tile(1), GREEN.1, "window b in the portal's screenshot");
+        assert_bar_picture(&shot);
+        assert!(
+            !s.log().contains("victi-portal exited"),
+            "the portal kept running"
+        );
+    }
 
-    // 8. SIGTERM to the launcher: everything goes, nothing is left.
+    // 9. X11 through limen: an X program on the display the launcher was told.
+    match (&x_display, which("xmessage")) {
+        (None, _) => skip(
+            "X11 clients",
+            "limen printed no DISPLAY (is xwayland-satellite installed?)",
+        ),
+        (Some(_), false) => skip("X11 clients", "xmessage is not installed"),
+        (Some(display), true) => {
+            let display = display.clone();
+            s.open_x_window(
+                &display,
+                "xmessage",
+                "xmessage",
+                &["-center", "X11 through limen"],
+            );
+            let state = s.wait_for("the X window", |st| {
+                st["windows"].as_array().is_some_and(|ws| {
+                    ws.iter().any(|w| {
+                        let id = format!("{} {}", w["app_id"], w["title"]).to_lowercase();
+                        id.contains("xmessage") && w["visible"] == true
+                    })
+                })
+            });
+            let w = state["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|w| {
+                    format!("{} {}", w["app_id"], w["title"])
+                        .to_lowercase()
+                        .contains("xmessage")
+                })
+                .unwrap();
+            eprintln!(
+                "note: the X window is {} at {:?}",
+                w["app_id"],
+                rect(&w["rect"])
+            );
+            assert_eq!(
+                focused(&state).as_deref(),
+                w["app_id"].as_str(),
+                "the new X window has focus"
+            );
+            s.snapshot("10-x11");
+        }
+    }
+
+    // 10. SIGTERM to the launcher: everything goes, nothing is left.
     s.stop();
 }
 
@@ -386,6 +546,8 @@ fn lock_take_over() {
             only: Some("limen,metator,lock"),
             metator_toml: METATOR_TOML,
             lock_idle_after: 2,
+            xwayland: false,
+            bus: false,
         },
     );
     if !s.state()["lock"].is_object() {
