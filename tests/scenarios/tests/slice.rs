@@ -80,10 +80,15 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     // The glass is limen's (limen_materials_v1): the bar declares material
     // regions across its whole width, and the scene leaves their pixels to
     // the compositor.
-    let glass = bar["glass"].as_array().ok_or("limen reports no glass for the bar")?;
+    let glass = bar["glass"]
+        .as_array()
+        .ok_or("limen reports no glass for the bar")?;
     let spans = |g: &serde_json::Value| {
         let r = &g["rect"];
-        let (x, w) = (r[0].as_f64().unwrap_or(f64::NAN), r[2].as_f64().unwrap_or(f64::NAN));
+        let (x, w) = (
+            r[0].as_f64().unwrap_or(f64::NAN),
+            r[2].as_f64().unwrap_or(f64::NAN),
+        );
         x <= 1.0 && x + w >= f64::from(OUTPUT[2]) - 1.0
     };
     ensure!(

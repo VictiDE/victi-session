@@ -14,6 +14,8 @@
 //! | `VICTI_SCAENA` | `scaena` |
 //! | `VICTI_SCENES` | the `victi-shell` checkout (its `bar/`, `lib/`, `wm/`) |
 //! | `VICTI_STUB_CLIENT` | limen's `stub-client` |
+//! | `VICTI_LOCK` | optional: `victi-lock` built with its `test-auth` feature |
+//! | `VICTI_PORTAL` | optional: `victi-portal` |
 //!
 //! `VICTI_SCENARIO_OUT` is where pictures, scene dumps and logs go (default:
 //! `target/scenarios/` of this crate). Rendering uses software Vulkan
@@ -47,6 +49,15 @@ pub mod key {
     pub const LEFTMETA: u32 = 125;
     pub const SPACE: u32 = 57;
     pub const Q: u32 = 16;
+    pub const ENTER: u32 = 28;
+
+    /// The code of a lower-case letter on a US keyboard.
+    pub fn letter(c: char) -> u32 {
+        const ROWS: [(&str, u32); 3] = [("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)];
+        ROWS.iter()
+            .find_map(|(row, first)| row.find(c).map(|i| first + i as u32))
+            .unwrap_or_else(|| panic!("no key for {c:?}"))
+    }
 }
 
 /// The binaries under test.
@@ -59,6 +70,18 @@ pub struct Binaries {
     pub scaena: PathBuf,
     pub scenes: PathBuf,
     pub stub_client: PathBuf,
+    /// `victi-lock` with the `test-auth` feature, if given.
+    pub lock: Option<PathBuf>,
+    /// `victi-portal`, if given.
+    pub portal: Option<PathBuf>,
+}
+
+/// A path from the environment that may be left out, if it exists.
+fn optional(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
 }
 
 impl Binaries {
@@ -87,6 +110,8 @@ impl Binaries {
             scaena: get("VICTI_SCAENA"),
             scenes: get("VICTI_SCENES"),
             stub_client: get("VICTI_STUB_CLIENT"),
+            lock: optional("VICTI_LOCK"),
+            portal: optional("VICTI_PORTAL"),
         };
         assert!(
             missing.is_empty(),
@@ -216,20 +241,63 @@ pub struct Session {
 pub const SOCKET: &str = "slice";
 pub const DEBUG_SOCKET: &str = "slice-debug";
 
+/// The password the test build of victi-lock accepts.
+pub const TEST_PASSWORD: &str = "victi";
+
+/// How a scenario starts the session.
+pub struct Options<'a> {
+    /// `--only`, or every part.
+    pub only: Option<&'a str>,
+    pub metator_toml: &'a str,
+    /// `--lock-idle-after`.
+    pub lock_idle_after: u64,
+}
+
 impl Session {
     /// Starts `victi-session --backend headless --only PARTS` with limen's
     /// debug socket, and waits until the socket answers and a window
     /// manager is bound.
     pub fn start(name: &str, parts: &str, out: &Path, metator_toml: &str) -> Session {
+        Session::start_with(
+            name,
+            out,
+            Options {
+                only: Some(parts),
+                metator_toml,
+                lock_idle_after: 3600,
+            },
+        )
+    }
+
+    /// Starts the session as [`Session::start`] does, with every part the
+    /// environment names (the lock and the portal when given).
+    pub fn start_with(name: &str, out: &Path, options: Options) -> Session {
         let bin = Binaries::from_env();
         let runtime = RuntimeDir::new(name);
         let config = runtime.path().join("config");
         fs::create_dir_all(&config).unwrap();
-        fs::write(config.join("metator.toml"), metator_toml).unwrap();
+        fs::write(config.join("metator.toml"), options.metator_toml).unwrap();
 
         let mut command = session_command(&bin.session, runtime.path());
+        command.args(["--backend", "headless", "--no-env-import"]);
+        if let Some(parts) = options.only {
+            command.args(["--only", parts]);
+        }
+        // The launcher looks up what it is not told on PATH: tell it
+        // everything, and name what is missing so it is skipped.
+        let missing = runtime.path().join("not-installed");
         command
-            .args(["--backend", "headless", "--only", parts, "--no-env-import"])
+            .arg("--lock")
+            .arg(bin.lock.as_deref().unwrap_or(&missing.join("victi-lock")))
+            .arg("--portal")
+            .arg(
+                bin.portal
+                    .as_deref()
+                    .unwrap_or(&missing.join("victi-portal")),
+            )
+            .args(["--lock-idle-after", &options.lock_idle_after.to_string()])
+            .env("VICTI_LOCK_TEST_PASSWORD", TEST_PASSWORD);
+        command
             .args(["--socket", SOCKET, "--size", "1280x720"])
             .args(["--limen-arg", "--debug-socket", "--limen-arg", DEBUG_SOCKET])
             .arg("--limen")
@@ -277,6 +345,98 @@ impl Session {
 
     pub fn runtime_dir(&self) -> &Path {
         self.runtime.path()
+    }
+
+    /// The launcher's log (its own lines and those of every part).
+    pub fn log(&self) -> String {
+        fs::read_to_string(self.out.join("session.log")).unwrap_or_default()
+    }
+
+    /// Waits until the launcher's log satisfies `ready`.
+    pub fn wait_log(&mut self, what: &str, ready: impl Fn(&str) -> bool) {
+        let deadline = Instant::now() + TIMEOUT;
+        while !ready(&self.log()) {
+            self.check_alive();
+            if Instant::now() > deadline {
+                self.fail(&format!("timed out waiting for {what} in the log"));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// The processes the launcher says it started, as `(what, pid)`, in
+    /// order; `what` is the program's name, with `--lock-now` for a lock
+    /// take-over.
+    pub fn started(&self) -> Vec<(String, i32)> {
+        started_in(&self.log())
+    }
+
+    /// The pid of the latest start of `what` (see [`Session::started`]).
+    pub fn pid_of(&self, what: &str) -> i32 {
+        self.started()
+            .into_iter()
+            .rev()
+            .find(|(w, _)| w == what)
+            .map(|(_, pid)| pid)
+            .unwrap_or_else(|| self.fail(&format!("the launcher never started {what}")))
+    }
+
+    /// SIGKILLs the latest `what` the launcher started; returns its pid.
+    pub fn kill_part(&mut self, what: &str) -> i32 {
+        let pid = self.pid_of(what);
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+        }
+        pid
+    }
+
+    /// Sends one request to metator through `metator msg`; fails on an error.
+    pub fn metator(&mut self, request: &[&str]) -> Value {
+        let output = Command::new(&self.bin.metator)
+            .arg("msg")
+            .args(request)
+            .env(
+                "METATOR_SOCKET",
+                self.runtime.path().join(format!("metator-{SOCKET}.sock")),
+            )
+            .stdin(Stdio::null())
+            .output()
+            .expect("running metator msg");
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        if !output.status.success() {
+            self.fail(&format!(
+                "metator msg {request:?} failed: {}{}",
+                text,
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        serde_json::from_str(text.trim())
+            .unwrap_or_else(|e| self.fail(&format!("metator's reply is not JSON: {e}: {text}")))
+    }
+
+    /// Types lower-case letters and Enter through limen's debug socket.
+    pub fn type_line(&mut self, text: &str) {
+        for c in text.chars() {
+            let code = key::letter(c);
+            self.debug(&format!("key {code} press"));
+            self.debug(&format!("key {code} release"));
+        }
+        self.debug(&format!("key {} press", key::ENTER));
+        self.debug(&format!("key {} release", key::ENTER));
+    }
+
+    /// Starts a program of the scenario's own as a client of the session
+    /// (for example `victi-lock --lock-now`, as a key binding would).
+    pub fn spawn_client(&mut self, program: &Path, args: &[&str], log: &str) -> Child {
+        let mut command = session_command(program, self.runtime.path());
+        command
+            .env("WAYLAND_DISPLAY", SOCKET)
+            .env("VICTI_LOCK_TEST_PASSWORD", TEST_PASSWORD)
+            .args(args)
+            .stdin(Stdio::null());
+        let (stdout, stderr) = log_file(&self.out, log);
+        command.stdout(stdout).stderr(stderr);
+        command.spawn().expect("starting a client")
     }
 
     /// Panics, with the logs, if the launcher has exited.
@@ -428,9 +588,17 @@ impl Session {
         if !status.success() {
             self.fail(&format!("victi-session exited with {status}"));
         }
+        // victi-lock is not dumpable, so its environment cannot be read:
+        // every process the launcher started is checked by its pid too.
+        let pids: Vec<(String, i32)> = self.started();
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            let left = processes_with_runtime_dir(self.runtime.path());
+            let mut left = processes_with_runtime_dir(self.runtime.path());
+            for (what, pid) in &pids {
+                if alive(*pid) && !left.iter().any(|(p, _)| p == pid) {
+                    left.push((*pid, what.clone()));
+                }
+            }
             if left.is_empty() {
                 break;
             }
@@ -469,11 +637,38 @@ impl Drop for Session {
             let _ = launcher.kill();
             let _ = launcher.wait();
         }
-        for (pid, _) in processes_with_runtime_dir(self.runtime.path()) {
+        let logged =
+            started_in(&fs::read_to_string(self.out.join("session.log")).unwrap_or_default());
+        let pids = processes_with_runtime_dir(self.runtime.path())
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .chain(logged.into_iter().map(|(_, pid)| pid).filter(|p| alive(*p)));
+        for pid in pids {
             unsafe {
                 libc::kill(pid, libc::SIGKILL);
             }
         }
+    }
+}
+
+/// Parses the launcher's `started NAME (pid N)` lines.
+pub fn started_in(log: &str) -> Vec<(String, i32)> {
+    log.lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("victi-session: started ")?;
+            let (what, pid) = rest.split_once(" (pid ")?;
+            Some((what.to_string(), pid.trim_end_matches(')').parse().ok()?))
+        })
+        .collect()
+}
+
+/// Whether a process runs (exists and is not a zombie).
+pub fn alive(pid: i32) -> bool {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    // The state follows the command name in parentheses.
+    match stat.rsplit_once(')') {
+        Some((_, rest)) => rest.split_whitespace().next() != Some("Z"),
+        None => false,
     }
 }
 
