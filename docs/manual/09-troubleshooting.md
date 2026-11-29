@@ -21,6 +21,8 @@ RUST_LOG=info,limen=debug METATOR_LOG=debug victi-session --backend drm 2> ~/vic
 
 `RUST_LOG` is limen's filter, `METATOR_LOG` metator's, `VICTI_PORTAL_LOG` the portal's.
 
+Who writes what: limen's lines and the launcher's are in the launcher's output; metator's, the shell's, the lock's (each line prefixed `victi-lock: `) and the portal's follow in the same stream. An error in one of your Luau scripts is in metator's lines, as `script NAME: NAME.luau:LINE: ...`, and `metator msg script list` shows each script's last error (chapter 8). An error in a settings file is in the log of the part that reads the file, never on the screen (chapter 6.1). The Settings app prints one line per step on its own standard output.
+
 Parts that keep failing: a part that stops is started again after 0.5 s, doubling up to 30 s. After five quick failures in a row (it ran less than 10 s each time) the launcher gives it up and the session goes on without it; the log says `giving up on ...`. If **limen** stops, the session ends. If the lock program dies while the screen is locked, the launcher starts a new one at once, which takes over.
 
 What each part is doing:
@@ -61,13 +63,14 @@ If limen runs but the screen shows only the glass bar's background, or nothing b
 
 - **On a console**: limen logs `NO INPUT DEVICE` three seconds after the session becomes active, with the reason: which device could not be opened through logind, or that none exists. Look at `loginctl session-status`: the session must be active and on a seat. Input devices may come up a few seconds after the start (limen's notes saw 3 to 8 seconds, and say it was fixed; it has not been run again on hardware). `Ctrl+Alt+F2` and `Ctrl+Alt+Backspace` work without any window, but not without input devices.
 - **In a window**: your desktop keeps the Super keys until you press **`Ctrl+Alt+G`**. The window's title says `[input grabbed: Ctrl+Alt+G releases]` when it has them.
-- **A key does nothing**: a typo in `metator.toml` makes metator refuse the file, and it keeps the last good bindings; run `victi-config check`. A key you bound in a file that is also a built-in chord replaces the built-in one.
+- **A key does nothing**: a typo in `metator.toml` makes metator refuse the file, and it keeps the last good bindings; run `victi-config check`. If you wrote any `[[bindings]]`, the default keys are gone (see "After an upgrade, or after writing your own bindings" below). A script's binding of a chord that `metator.toml` also binds is not registered; the metator log says so.
 
 ## I locked the screen and cannot unlock it
 
 - Type your account password (the same as for login). With a wrong layout the field may be getting other letters; the screen names the active layout.
 - On a console, `Ctrl+Alt+Backspace` does **not** work while locked. Use `Ctrl+Alt+F2`, log in, and `pkill -TERM -u "$USER" victi-session` (this also ends the session).
 - In a window: close the window.
+- If `Super+L` does nothing: `victi-lock` asks the session's lock daemon, then the launcher. Only a lock program the launcher started can lock, so a `victi-lock` started by hand in a session that has the launcher channel cannot lock by itself and says why on its standard error. Check that the daemon runs (look for `victi-lock --daemon` in the process list and `giving up on victi-lock` in the log).
 - If PAM refuses a correct password: the PAM service is `victi-lock` (`/etc/pam.d/victi-lock`); where it is missing, `login` is used. Check the file exists and that your PAM setup allows it. `pam_service` in `shell.toml` names another one.
 
 ## The bar, or something else, has disappeared
@@ -99,8 +102,8 @@ metator draws them with the shell's scenes (`wm/`). Its log says which folder it
 
 They follow the **Settings portal**, which `victi-portal` serves.
 
-- `victi-portal` must run and `xdg-desktop-portal` must be installed. **`victi-portal` does not start without a PipeWire** (it connects to PipeWire before it takes its name on the bus, so the Settings portal goes too). Without PipeWire the launcher restarts it five times and gives up. Start PipeWire (and WirePlumber) in your session. This is a known issue of the portal.
-- A mistake in `portal.toml` (an unknown key, a bad value) makes `victi-portal` exit the same way.
+- `victi-portal` must run and `xdg-desktop-portal` must be installed. The portal connects to PipeWire only when a program first asks for a screen cast, so the colour scheme and screenshots work without PipeWire; screen sharing needs PipeWire (and WirePlumber) in your session.
+- A mistake in `portal.toml` (an unknown key, a bad value) makes `victi-portal` exit; the launcher restarts it five times and gives up (`giving up on victi-portal`).
 - `XDG_CURRENT_DESKTOP` must be `victi` for `xdg-desktop-portal` to read `victi-portals.conf`. The session sets it; a program started from outside the session may not have it.
 - **Qt 6** programs need `QT_QPA_PLATFORMTHEME=xdgdesktopportal`. The session sets it, unless you started the launcher with a Qt theme of your own.
 - GTK 3 programs, and programs with their own theme, do not ask the portal.
@@ -111,9 +114,10 @@ X11 programs run through `xwayland-satellite`, which limen starts and which must
 
 ## Screenshots or screen sharing do not work
 
-- Both need `xdg-desktop-portal` and `victi-portal` (see above).
-- A screenshot asks `xdg-desktop-portal`, which may need `xdg-desktop-portal-gtk` for its confirmation dialog.
-- Screen sharing needs PipeWire and shares what `source` of `portal.toml` names (chapter 4). There is no picker.
+- **The key does nothing** (`Print`, `Super+Shift+S`): the shell's screenshot tool needs the shell running (`victi-shell msg status`). `victi-shell msg screenshot region` from a terminal says more. It is turned off by `[screenshot] enabled = false`. The tool also needs limen's capture protocols, which limen serves. The picture goes to `~/Pictures/Screenshots` (or the folder `[screenshot] folder` names); a failure is announced in a notification.
+- **A program's screenshot or screen share** needs `xdg-desktop-portal` and `victi-portal` (see above). A screenshot that needs no choice shows an "Allow ... to take a screenshot?" dialog first, which comes from VictiDE's portal; if the permission store says no, the program is refused without a dialog. Screen sharing shows a picker and needs PipeWire.
+- Nothing is captured while the screen is locked: the portal refuses at once.
+- A program that asks for remote control (`RemoteDesktop`) gets nothing: it is not done.
 
 ## Slow, stuttering, or fans spinning
 
@@ -127,29 +131,37 @@ scaena --report --seconds 30 --out ~/scaena-report.txt
 
 Run it from a terminal of the session (it finds the scenes of that terminal's display).
 
+## After an upgrade, or after writing your own bindings
+
+**Upgrade every part together.** limen, metator, victi-shell, scaena, victi-portal, victi-config and limen-protocols are built against each other. Until the first release, the protocol between limen and metator (and the settings schema) changes between revisions in ways the older side does not understand: each revision of `limen-protocols` is incompatible with the one before, though the interface still says version 1. A part built for a newer revision than the one it talks to can fail to start or end with a protocol error in the log (limen then has no window manager, or the session ends), and a settings file written for newer parts can be refused. So build all of them from one set of revisions (`just build` with the repositories side by side, or the recorded working set; chapter 3), install all of them, and do not mix.
+
+**Log out and in after an upgrade.** A running session keeps the programs it started, but the launcher starts a part again from whatever is installed when that part exits. If you install new programs under a running session, the next restart of metator, the shell or the portal can bring a new part up against the old limen. End the session first, install, and start a new one.
+
+**A `[[bindings]]` list in `metator.toml` replaces all the default keys**, not only the ones you write. If you added one binding and lost `Super+Q`, `Super+D`, `Super+Return` and the rest, that is why. The same is true of `[[pointer_bindings]]`. Copy the default list into your file first (`victi-config defaults metator > ~/.config/victi/metator.toml`), or use the Settings app's Shortcuts page, and add yours at the end. For the same reason, a key that a new version adds to the defaults does not reach you while your file has its own list: compare with `victi-config defaults metator` after an upgrade and add what you want.
+
+**A settings file a new version refuses.** An unknown key is an error in the whole file. After an upgrade, run `victi-config check`; a key renamed or removed by the new version is named, with its line.
+
 ## Known issues you can run into
 
 From the project's the integration tests and READMEs, checked against `main` on 2026-11-29. Several older notes in the notes describe problems that have since been fixed; they are not listed.
 
 | Issue | What you see | What to do |
 |---|---|---|
-| `victi-portal` needs PipeWire | Settings portal missing; GTK and Qt programs light | Run PipeWire; see above |
 | `follows_mouse` is late | With `[focus] follows_mouse = true`, focus changes only when something else makes metator update | Leave it off |
-| The capture mark is never lit by a screen share | No mark on the bar | `victi-shell msg bar capture on` by hand |
 | Errors in settings show only in the log | A file seems ignored | `victi-config check` |
 | Libinput devices late on a console | Keyboard and mouse a few seconds late | Wait; report if they never come |
 | Several real monitors not tried | A monitor dark, wrong order, or a flicker on hot-plug | The table under "The screen is black"; report |
-| The default 10-bit path | Worked on one machine at 60 Hz and 240 Hz | `--drm-format xrgb8888` if it does not |
-| Window rules cannot set layout, on top, all workspaces, snap | Keys are rejected as unknown | Use the keys of chapter 5 on the window |
+| Variable refresh rate, direct scan-out, the hardware cursor plane | Not tried on a real monitor | Leave them off |
 | Battery and Wi-Fi never tried with real data | A module blank or wrong | Report |
 | No screen-reader support for frames, switcher, overview, lock, login | | Not usable with a screen reader today |
 | The login screen never ran with real `greetd` | | Chapter 3 |
+| `victi-shell` hosts scenes in two shared processes | A crash in one takes its scenes down for a second or so | `[shell] host = false` runs one process per scene |
 
 ## How to report a problem
 
 Open an issue in the repository of the part you think is at fault (`https://github.com/VictiDE/<name>`), or in `victi-session` when you cannot tell. Say what you did, what you expected, and what happened. Then attach, as far as they apply:
 
-1. **The revisions** you built: `git -C PATH rev-parse --short HEAD` for each of the eight repositories. Say whether you used `just build` (the repositories side by side) or the submodules.
+1. **The revisions** you built: `git -C PATH rev-parse --short HEAD` for each of the repositories (the eight of `just build`, and victi-settings if you use it). Say whether you used `just build` (the repositories side by side) or the submodules.
 2. **The machine**: GPU and driver (`nvidia-smi`, or `vulkaninfo --summary`), kernel (`uname -r`), distribution, monitors and how they are connected, and whether you were nested or on a console.
 3. **The log** of the session (see the start of this chapter), from the start until the problem, with `RUST_LOG=info,limen=debug` and `METATOR_LOG=debug` set.
 4. **The kernel log** for graphics problems: `journalctl -k -b`.

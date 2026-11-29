@@ -28,7 +28,7 @@ metator msg action next-layout
 
 The layout names are `columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`. When a workspace changes layout, its tiled windows go along in the same order with the same window active. What only the old layout knew (a column's width, tabs) is not kept.
 
-The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings (the master area's size, the number of masters, which layouts the cycle visits, which layout new workspaces get) are fixed in metator today and cannot be set in a file.
+The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings are in the file too: `[layout]` (which layout new workspaces get, and which layouts the cycle visits), `[layout.master_stack]` (the master area's share, the number of masters, the side), `[layout.spiral]` (the split ratio) and `[columns]` (centring, the preset widths). Chapter 6 has them all; they apply live. A workspace that exists keeps the layout it has when you change `[layout] default`.
 
 ### Scrolling columns (`columns`)
 
@@ -53,7 +53,7 @@ What you can do:
 - `Super+Shift+Left` / `Super+Shift+Right` move the column. `Super+Shift+Up` / `Super+Shift+Down` move the window up or down in its column.
 - `Super+[` and `Super+]` put the window at the bottom of the column on its left or right. `Super+.` takes it out into a new column on the right.
 - `Super+=` and `Super+-` grow and shrink the column by a tenth of the width. `Super+R` / `Super+Shift+R` step through preset widths (a third, a half, two thirds, the whole width).
-- `Super+W` shows a column's windows as tabs: one window shown at the size of the column, the others hidden; `Super+Up` and `Super+Down` go from tab to tab. metator gives the shown window a title bar, but the frame scene that ships with victi-shell does not draw the list of tabs yet (a scene that does is in `metator/scenes-proposed/`), so you see an ordinary title bar. `Super+C` scrolls the focused column to the middle.
+- `Super+W` shows a column's windows as tabs: one window shown at the size of the column, the others hidden; `Super+Up` and `Super+Down` go from tab to tab. The shown window gets a title bar that is split into one tab for each window of the column (the shipped frame scene draws it); a click on a tab shows that window. `Super+C` scrolls the focused column to the middle.
 - `Super+M` maximizes: the column takes the full width of the strip; its neighbours stay one column away.
 
 ### Master and stack (`master-stack`)
@@ -125,7 +125,8 @@ metator draws a frame round each window: a border, and sometimes a title bar. Th
 | Tiled, `tiled = "border"` (the default) | A 2 px border that is lit when the window has focus. |
 | Tiled, `tiled = "title"` | Border and title bar. |
 | Floating, or any window in stacking mode | Border and title bar. |
-| Maximized or fullscreen | None. |
+| Maximized | The frame stays, with square corners: a free window keeps its title bar (the frame is part of the box that fills the usable area), so there is always something to double click or drag. |
+| Fullscreen | None. |
 
 A window that would rather draw its own title bar (many GTK programs) is left alone as a free window, unless a `[[frames.rules]]` entry says `frame = true` for it. A tiled window of that kind keeps its own bar and still gets the border round it, so that focus looks the same everywhere. A window that can only draw its own decorations cannot be given a frame at all. `frame = false` in a rule removes the frame; `enabled = false` in `[frames]` removes every frame (recipe 11).
 
@@ -159,13 +160,13 @@ Focus, move, grow and shrink keys are in chapter 5. For free windows, `Super+Alt
 
 ## Snapping, magnetic edges, and memory (free windows)
 
-These apply to free windows: stacking mode and floating windows. Their numbers are fixed in metator today.
+These apply to free windows: stacking mode and floating windows. The numbers below are the defaults of `[stacking]` in `metator.toml` (`snap`, `snap_edge`, `snap_corner`, `magnet`, `remember`, `state_file`, chapter 6) and change live.
 
 - **Snapping by dragging.** Drag a free window until the pointer is within 8 px of the left or right edge of its monitor: it takes that half of the usable area. In the top or bottom quarter of the edge's height, it takes a quarter (a corner). At the top edge it maximizes. A hint shows the zone while you are in it. Drag it away and it takes its old size back under the pointer.
 - **Snapping by keyboard.** `Super+Alt+Left` and `Super+Alt+Right` go to the left and right halves. `Super+Alt+Up` goes from a half to its top quarter, or from nothing to maximized. `Super+Alt+Down` goes back down. The arrow away from the side it is on puts the window back to the rectangle it had.
 - **Magnetic edges.** While you move a free window, an edge within 12 px of the usable area's edge, or of another window's edge, sticks to it. While you resize it, the edges you drag do the same.
 - **Cascade.** New free windows open centred; each next one 32 px down and right of the last.
-- **Memory.** When a free window with an app id closes (not a dialog, not maximized or fullscreen), its size and place are kept, and the next window of the same app opens there, unless a rule says otherwise. This lasts until metator restarts; there is no setting for a file today.
+- **Memory.** When a free window with an app id closes (not a dialog, not maximized or fullscreen), its size and place are kept, and the next window of the same app opens there, unless a rule says otherwise. This lasts until metator restarts, unless `state_file` in `[stacking]` (or the environment variable `METATOR_STATE_FILE`) names a file to keep them in. `remember = false` turns it off.
 - **Staying on screen.** If a monitor's size changes, or a bar appears, free windows that no longer fit are moved back, and shrunk if too big.
 
 ## Maximize, fullscreen, minimize
@@ -180,7 +181,7 @@ These apply to free windows: stacking mode and floating windows. Their numbers a
 - **On all workspaces** (`Super+Shift+A`, or the menu): the window follows you to whichever workspace of its monitor you show. It becomes a free window; tile it again to end this.
 - **Scratchpad** (`Super+Shift+minus` puts the focused window away, `Super+S` brings it back): the window is hidden. `Super+S` shows the scratchpad's last window centred on the focused monitor, on top and focused, and hides it again when you press it once more. It is not listed in the switcher or the overview. Tile the window to take it out of the scratchpad.
 
-None of the three can be set from a rule on `main` (the `always_on_top` and `all_workspaces` rule keys are in metator but victi-config does not read them yet).
+A rule can set the first two when a window opens (`always_on_top = true`, `all_workspaces = true`, chapter 6.7), and a rule can also open a window snapped (`snap = "left"` and the other zones).
 
 ## Workspaces
 
@@ -189,11 +190,13 @@ None of the three can be set from a rule on `main` (the `always_on_top` and `all
 - **Switching.** `Super+1` to `Super+9` show workspace 1 to 9 of the focused monitor; one past the last shows the empty one. `Super+Page_Up` and `Super+Page_Down` go up and down. `Super+grave` (the key above Tab) goes back to the workspace you were on before. In the bar, a click on a workspace shows it, and the wheel cycles.
 - **Moving windows.** `Super+Shift+Page_Up` and `Super+Shift+Page_Down` send the focused window to the workspace above or below, and the view follows. `Super+Ctrl+Page_Up` / `Super+Ctrl+Page_Down` send its whole column. In the overview, drag a window onto a workspace in the strip.
 - **Between monitors.** `Super+Alt+Shift+Left` and `Super+Alt+Shift+Right` move the shown workspace, with its windows, to the monitor on that side.
-- **Named workspaces.** metator can keep named workspaces that stay when empty, and `metator msg action focus-workspace NAME` shows one. A file cannot name any yet (no setting is read for it), so on `main` this is only for people who patch the code.
+- **Named workspaces.** `[[workspaces]]` in `metator.toml` names workspaces that stay when empty, each on a monitor of your choice and with a layout of its own if you like. A binding of `focus-workspace` with `workspace = "name"`, or `metator msg action focus-workspace NAME`, shows one. A name is a word, not a number.
 
 ## Several monitors
 
 - Each monitor is an output. limen places them left to right unless `limen.toml` gives positions (`[[output]]`, recipe 5). New windows open on the **focused** monitor.
+- One monitor is the **primary** one: where a window goes before metator has placed it, and where the first workspace starts. It is the monitor whose `[[output]]` says `primary = true`, else the one at the origin of the layout (0, 0).
+- A workspace's scrolling strip stays on its own monitor: columns scrolled out of one monitor's edge are not drawn on its neighbour.
 - `Super+Ctrl+Left` and `Super+Ctrl+Right` move focus to the monitor on that side. `Super+Ctrl+Shift+Left` and `Right` send the focused window there.
 - A bar shows on every monitor (`[bar] outputs` can limit that).
 - Monitors are known by connector name (`DP-1`) and by make, model and serial. Unplug one and its workspaces move to the focused monitor, with their windows; plug it back in and they return, even on another port.
@@ -240,7 +243,7 @@ A glass bar on each monitor, top or bottom, 40 px high by default. The default h
 | Right | `volume` | The sound volume. The wheel changes it; a click mutes. Needs PipeWire or PulseAudio. |
 | Right | `battery` | The charge. Only on a machine with a battery. (Not tested with real battery data.) |
 | Far right | the bell | Notifications. A click opens the notification centre. |
-| Far right | capture mark | A mark for screen capture. It is switched by `victi-shell msg bar capture on` and `off`; the portal does not do that yet, so it does not light up when a program shares your screen. |
+| Far right | capture mark | A mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
 
 A module whose data is missing takes no room, so the same file works on a desktop and a laptop. The list of modules and their order are `modules_left`, `modules_center` and `modules_right` in `shell.toml` (recipe, chapter 6). Hover a module for half a second to see its tooltip.
 
@@ -277,27 +280,53 @@ From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
 - `victi-lock --daemon`, which the session starts, also locks after `idle_after` seconds without input (300 by default; 0 never) and before the system suspends (`lock_before_sleep`).
 - The password is checked by PAM through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`). Where that file is missing, `login` is used.
 - The compositor holds the lock: while it is locked, limen draws nothing but the lock and gives input to nothing else. If the lock program crashes, the screen stays locked and black, and the session launcher starts a new lock program at once, which takes over and shows the password box again.
+- **Only the session's own lock program can lock.** limen hides the lock interface from every other program, so a `victi-lock` you start by hand, or a program that tries to lock the screen by itself, cannot. `Super+L` runs `victi-lock`, which asks the lock daemon the session started; if none answers it asks the session launcher, which starts the lock program through its private channel to limen. Only when neither answers (a session without the channel, another compositor) does it try on its own, and under the channel that fails with a message on its standard error.
+- On a console, if limen stops while the screen is locked, the launcher ends your login session, so no open shell is left behind the lock. Start the session with `exec` (chapter 2).
 
-## Screenshots and screen sharing
+## Screenshots
 
-VictiDE has no screenshot key and no screenshot program of its own. There are two ways:
+The shell has its own screenshot tool. It saves a PNG, puts the picture on the clipboard, and says so in a notification with "Open" and "Copy path".
 
-- **Programs that ask the portal.** A program (a browser's share button, OBS, a screenshot tool that uses `xdg-desktop-portal`) asks `victi-portal`.
-  - **Screenshots**: saves a PNG of one monitor (the first one, or the one `source` names) as `Screenshot from YYYY-MM-DD HH-MM-SS.png` (the time is UTC) in `~/Pictures/Screenshots`, and tells the program. An `interactive` screenshot (choose a region) is answered like a plain one. `xdg-desktop-portal` may first show a dialog from `xdg-desktop-portal-gtk` asking whether to allow it.
-  - **Screen sharing** (ScreenCast, through PipeWire; whole monitors and single windows, with dmabuf where possible): there is **no picker** yet. What is shared comes from the setting `source`, below. `RemoteDesktop` (remote control) is not done.
-- **Command-line tools.** limen serves the standard capture protocols, so tools such as `grim` (screenshots) and `wf-recorder` work against it, according to limen's README. This manual has not tried them.
+| Keys | What it does |
+|---|---|
+| `Print`, or `Super+Shift+S` | Take a region: the screen freezes, drag a rectangle (or press an arrow for one in the middle; `Shift` moves by ten, `Ctrl` with an arrow resizes), `Enter` takes it, `Escape` cancels. `Tab` switches to picking a window. |
+| `Shift+Print` | The whole focused monitor, at once. |
+| `Super+Shift+W` | One window: the one under the pointer lights up, a click takes it. The window is captured as its program drew it, without VictiDE's frame. |
 
-The portal's own settings are in `~/.config/victi/portal.toml`. This file is **not** part of victi-config: `victi-config check` does not look at it, and a typo makes the portal refuse the file.
+From a terminal: `victi-shell msg screenshot [region|window|output]`. Pictures go to `~/Pictures/Screenshots` (or the pictures folder of `user-dirs.dirs`), named `Screenshot_YYYY-MM-DD_HH-MM-SS.png` in local time. `[screenshot]` in `shell.toml` changes the folder, the name, whether the picture is copied and whether you are told (chapter 6.9). The cursor is not in the picture.
+
+## Clipboard history
+
+`Super+V` opens a list of what you copied lately, text and pictures: type to filter, `Up` and `Down`, `Enter` puts the entry back on the clipboard, `Delete` removes it, `Shift+Delete` forgets everything, `Escape` closes. The history is kept in memory only (50 entries and 64 MiB at most), never holds what a password manager marks secret, and is cleared when the screen locks. What you copied stays on the clipboard after the program that copied it quits. `[clipboard]` in `shell.toml` changes the limits or turns it off.
+
+## The session menu
+
+`Super+Escape`, or the bar's power button, opens a menu: lock, log out, suspend, hibernate (where the system can), restart and power off. Log out, restart and power off count down (10 seconds by default) before they go ahead, and the menu says who holds an inhibitor and asks before going past it. `[session]` in `shell.toml` changes the countdown and which actions are offered. Log out ends the VictiDE session. The actions after Log out ask the system's logind (`org.freedesktop.login1`), so they act on the computer: inside the trial window of chapter 2 that is your real computer.
+
+## The wallpaper
+
+The shell draws a wallpaper on every monitor: a soft gradient in the accent's colours by default, or a plain colour, or a picture (`[wallpaper]` in `shell.toml`, recipe 15). Programs can also set it through the portal's Wallpaper interface.
+
+## The on-screen display
+
+The volume, microphone and backlight keys show a small card with the new level; it also shows the keyboard layout when you switch it, and Caps Lock and Num Lock. The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
+
+## Screen sharing, and screenshots from other programs
+
+Programs that ask `xdg-desktop-portal` (a browser's share button, OBS, other screenshot tools) are served by `victi-portal`. It asks you first, every time, in a VictiDE dialog:
+
+- **Screen sharing** (ScreenCast, through PipeWire; whole monitors and single windows, with dmabuf where possible): a picker shows the monitors (a picture taken as it opened) and the windows (live miniatures), with "Show the pointer" and "Remember this choice" when the program allows them. Choices you asked to remember are listed, and can be taken back, in the Settings app's Privacy page. While a program is sharing, the bar shows the capture mark. `RemoteDesktop` (remote control) is not done.
+- **Screenshots** from a program: an interactive one (the program wants you to choose) shows the same picker, with an area to drag as well; one without a choice first shows an "Allow ... to take a screenshot?" dialog and then saves a PNG of one monitor as `Screenshot from YYYY-MM-DD HH-MM-SS.png` (the time is UTC) in the portal's `screenshot_dir`, and tells the program.
+- Nothing is shared or saved while the screen is locked.
+- **Command-line tools.** limen serves the standard capture protocols, so tools such as `grim` and `wf-recorder` work against it, according to limen's README. This manual has not tried them.
+
+The portal's own settings are in `~/.config/victi/portal.toml`. This file is **not** part of victi-config: `victi-config check` does not look at it, and a typo makes the portal refuse the file (chapter 6.10).
 
 ```toml
-# what a screen cast shares: output[:NAME], window[:APP_ID], comma-separated
-source = "output:HDMI-A-1"
 screenshot_dir = "~/Pictures/Screenshots"
 max_framerate = 60
 dmabuf = true
 ```
-
-The same through the environment: `VICTI_PORTAL_SOURCE`, `VICTI_PORTAL_SCREENSHOT_DIR`, `VICTI_PORTAL_MAX_FRAMERATE`, `VICTI_PORTAL_NO_DMABUF=1`. The file is read when `victi-portal` starts; the project does not say it reloads.
 
 The portal also tells GTK 4 and Qt 6 programs about the colour scheme, accent colour, contrast, reduced motion, font and cursor from `victi.toml` and `limen.toml`, and they follow changes while running.
 

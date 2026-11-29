@@ -1,6 +1,6 @@
 # 8. Controlling it from scripts
 
-Three programs of the session answer to scripts: `metator msg` (windows, workspaces, layouts), `victi-shell msg` (bar, launcher, notifications), and `victi-lock` (the lock). A fourth, `limen debug`, is a tool for tests and bug reports and is off by default.
+Three programs of the session answer to scripts: `metator msg` (windows, workspaces, layouts), `victi-shell msg` (bar, launcher, notifications, wallpaper, screenshots, the session menu and more), and `victi-lock` (the lock). metator also runs scripts of your own (below). A fourth, `limen debug`, is a tool for tests and bug reports and is off by default.
 
 All of them find the running session through the environment of the program that starts them. A program started from a key binding, from the launcher or from a terminal of the session has the right one. From anywhere else (ssh, a program from another session) set `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY` to the session's: `wayland-victi` when `victi-session` runs it (its default `--socket`), else whatever limen printed.
 
@@ -68,46 +68,43 @@ A reader that is too slow does not hold metator up: events queue for it.
 
 `action NAME [ARGS...]` queues an action. It is applied in the next update. An unknown name or a wrong argument gives `{"ok":false,"error":...}`.
 
-Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3), and arguments as words:
+Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3, 58 of them), and arguments as words:
 
 ```
 metator msg action toggle-mode
 metator msg action focus-workspace 2
+metator msg action focus-workspace web
+metator msg action set-layout grid
 metator msg action spawn foot --title scratch
 ```
 
-Two more exist only here, for monitors by name:
+Three exist only here:
 
 ```
 metator msg action focus-workspace 2 DP-1
 metator msg action focus-output DP-1
+metator msg action switch-layout next
 ```
 
-And metator's own actions, which cannot be bound in the file yet. They have built-in keys (chapter 5); from a script, by name:
+`focus-workspace N OUTPUT` and `focus-output OUTPUT` name a monitor by its connector. `switch-layout next` (or `switch-layout N`, counting from 0) switches the keyboard to the next layout of `[input.keyboard] layout` (after the last, the first), for every program; a number one past the last is ignored.
 
-| Action | What it does |
-|---|---|
-| `set-layout NAME` | The focused workspace takes the layout (`columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`) |
-| `next-layout`, `previous-layout` | The next or previous layout of the cycle |
-| `swap-left`, `swap-right`, `swap-up`, `swap-down` | Swap the focused window with its neighbour |
-| `increase-masters`, `decrease-masters` | Master and stack: one more or fewer master windows |
-| `rotate-layout` | Master and stack, spiral, dwindle: turn |
-| `cycle-column-width`, `cycle-column-width-back` | Columns: the next or previous preset width |
-| `toggle-tabbed-column` | Columns: tabs or stacked |
-| `centre-column` | Columns: scroll the focused column to the middle |
-| `move-column-to-workspace-up`, `move-column-to-workspace-down` | The focused column (other layouts: the window) to the workspace above or below |
-| `move-column-to-output-left`, `move-column-to-output-right` | The same to the monitor on that side |
-| `snap-left`, `snap-right`, `snap-up`, `snap-down` | The focused free window to a half, a quarter, maximized, or back |
-| `toggle-always-on-top` | Keep the window above the others, or not |
-| `toggle-on-all-workspaces` | Show it on every workspace of its monitor, or not |
-| `focus-workspace NAME` | A word that is not a number: the workspace with that name |
-| `focus-workspace-previous` | Back to the workspace the output showed before |
-| `move-workspace-to-output-left`, `move-workspace-to-output-right` | The shown workspace to the monitor on that side |
-| `move-to-scratchpad`, `toggle-scratchpad` | Put the focused window away; bring back the last one |
+A script's own actions (below) run the same way, when no built-in action has the name.
 
 Calling the switcher from a script (`switcher-next`) holds no key, so it stays open until `Return`, `Escape` or a click.
 
-A key for any of these goes in `metator.toml` as a command (recipe 10).
+A key for an action goes in `metator.toml` as a `[[bindings]]` entry (chapter 6.3, recipe 10). A key for `switch-layout` or for a script's action has to go through `spawn`: `command = ["metator", "msg", "action", "switch-layout", "next"]`.
+
+### Scripts in Luau
+
+metator also runs your own scripts, in [Luau](https://luau.org): layouts, window rules, hooks on what happens, key bindings and actions. Settings stay in `metator.toml`; scripts are for what a setting cannot say.
+
+- Every `*.luau` file in `~/.config/victi/metator/` is a script (`init.luau` first, then the others by name). They are loaded at start and again whenever a file in the folder changes.
+- A script can register a layout (`metator.layout`), rules after `[[rules]]` (`metator.rule`), hooks (`metator.on("window-opened", ...)`), key bindings (`metator.bind`), actions for `metator msg action` (`metator.action`) and timers. It can read the state (`metator.state()`) and ask for focus, closing, moving, floating, sizes, layouts and any action.
+- A script runs in a sandbox: no files, no processes of its own, a memory cap and a time budget per call. A script that fails three calls in a row is switched off and its layouts use their fallback (`grid` unless the layout names another); it comes back when its file changes.
+- A `[[bindings]]` entry of `metator.toml` wins over a script's binding of the same chord. Since the default list uses many chords, a script can take only the ones it does not use, unless your own `[[bindings]]` list frees them.
+- `metator msg script list` shows each script, its status and its last error; `script reload`, `script enable NAME` and `script disable NAME` do what they say. `script eval` is off, and there is no key for it in `metator.toml` yet.
+
+The reference is metator's `docs/scripting.md`, the types for an editor are in `scripts/metator.d.luau`, and there are examples in `scripts/examples/` (a centred-master layout, a floating rule, a workspace for each app).
 
 ## `victi-shell msg`
 
@@ -128,6 +125,16 @@ The full list:
 | `notifications dnd [on\|off\|toggle]` | Do not disturb |
 | `notifications centre` | Open or close the notification centre |
 | `notifications clear` | Dismiss every notification |
+| `wallpaper set PATH [cover\|contain\|center\|tile] [OUTPUT]` | A picture as the wallpaper, of every monitor or one |
+| `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]` | A plain colour; the shell's own gradient |
+| `wallpaper span on\|off` | One picture across every monitor |
+| `wallpaper reset`, `wallpaper` | Back to `[wallpaper]` of `shell.toml`; what each monitor shows |
+| `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |
+| `osd layout NAME`, `osd caps on\|off`, `osd num on\|off` | Show a keyboard change |
+| `session [toggle\|open\|close]` | The session menu |
+| `session lock`, `session logout`, `session suspend`, `session hibernate`, `session reboot`, `session poweroff` | Lock now; or the menu, asking before it does that |
+| `screenshot [region\|window\|output]` | Pick a region or a window over a frozen picture, or take the whole focused monitor now |
+| `clipboard [toggle\|open\|close]`, `clipboard clear` | The clipboard history; forget it |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, or a component of `shell.toml` |
 | `status` | What runs: the groups and their process ids |
 

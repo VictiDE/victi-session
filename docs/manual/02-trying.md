@@ -78,6 +78,7 @@ A window titled `limen` opens. Inside it you see:
 - The glass bar along the top.
 - A terminal (`foot`) and a GTK program in scrolling columns, if you have them.
 - A thin frame round each tiled window, lit in the accent colour for the focused one.
+- The shell's own wallpaper behind everything.
 
 The script prints the path of the settings copy and of the log, the X11 `DISPLAY`, and the keys.
 
@@ -98,8 +99,12 @@ Your desktop keeps its own shortcuts until you give VictiDE the keyboard.
 | `Super+Tab` | The overview |
 | `Alt+Tab` | The window switcher |
 | `Super+L` | Lock (your own password unlocks) |
+| `Super+Shift+S` | A screenshot of a region (chapter 4) |
+| `Super+Escape` | The session menu (see the warning below) |
 
 The rest is in chapter 5.
+
+**Do not use Suspend, Hibernate, Restart or Power off of the session menu in the trial window.** The trial gives the session a private session bus but not a private system bus, so the menu asks your computer's own logind, and what it allows, it does. The project has not tried it, and does not know that the countdown or the menu stops it. Lock and Log out are safe: Log out ends the trial.
 
 The lock also engages after 5 minutes without input. The trial does not lock before your machine sleeps (your desktop does that).
 
@@ -111,7 +116,7 @@ If the lock is showing and you cannot unlock it, close the window.
 
 ## On a console
 
-On a console, limen drives the monitors directly (DRM/KMS) and VictiDE replaces the desktop. This has been done on one machine only (chapter 1). Do it in steps, and keep another way in: a second computer with ssh, or a desktop session on another console.
+On a console, limen drives the monitors directly (DRM/KMS) and VictiDE replaces the desktop. This has been done on one machine only (chapter 1): limen alone, and a whole session, ran there on a console (an RTX 4060, one monitor). Do it in steps, and keep another way in: a second computer with ssh, or a desktop session on another console.
 
 You need a console login (not ssh, not a terminal in another desktop). limen gets the screen and the input devices through logind (`libseat`). If you have neither logind nor seatd, it exits with a message.
 
@@ -141,7 +146,7 @@ Switch to a free console with `Ctrl+Alt+F3`, log in, and run limen's first-run s
 LIMEN_BIN=/path/to/limen/target/release /path/to/limen/tools/drm-first-run.sh ~/limen-run-1 --drm-format xrgb8888
 ```
 
-`--drm-format xrgb8888` asks for ordinary 8-bit output, the most common path. Move the mouse: the cursor must follow. When it works, run it again with the defaults (10-bit output, which has also worked on the test machine):
+`--drm-format xrgb8888` asks for ordinary 8-bit output, the most common path. Move the mouse: the cursor must follow. When it works, run it again with the defaults (10-bit output, which has also worked on the test machine, at 60 Hz and at 240 Hz):
 
 ```
 LIMEN_BIN=/path/to/limen/target/release /path/to/limen/tools/drm-first-run.sh ~/limen-run-2
@@ -192,6 +197,6 @@ limen reads these keys itself, before any program or key binding sees them, so t
 | From another computer | `ssh` in and run `pkill -TERM -u "$USER" victi-session`. If the launcher itself is stuck, `pkill -TERM limen`, then `pkill -KILL limen`. If the screen was locked, the launcher then ends your login session on that console (`loginctl terminate-session`): you are logged out there, and nothing of yours is left open on it. |
 | From another console | Log in on `Ctrl+Alt+F2` and run the same `pkill` as above. |
 
-Ending the session is also how you log out: there is no log-out button (chapter 1). After `Ctrl+Alt+Backspace` the screen goes back to the text console.
+Ending the session is also how you log out. The session menu (`Super+Escape` or the bar's power button) has a Log out entry that does the same as stopping the launcher; `Ctrl+Alt+Backspace` is the way out when nothing responds. Either way the screen goes back to the text console.
 
 If the screen is black, see chapter 9, "Black screen".

@@ -30,7 +30,11 @@ options = "grp:alt_shift_toggle"
 
 `layout` is a comma-separated list of xkb layouts, and `options` is any xkb option string: `grp:alt_shift_toggle` switches between the layouts when you press `Alt` and `Shift` together; `grp:caps_toggle` uses Caps Lock. Do not use a switch key that VictiDE already uses (`Super+Space` is the tiling switch). Variants go in `variant`, one per layout, with an empty entry for a layout without one: `variant = ",nodeadkeys"`. The new keymap reaches running programs at once.
 
-The lock and login screens say which layout is active. The bar has no layout indicator. Multiple layouts have not been tried by the project on real hardware; the mechanism is xkb's own. `localectl set-x11-keymap` does not affect the session, only the login screen.
+**Key bindings follow the first layout.** A binding stays on the same physical key whichever layout is active: `Super+Shift+S` is on the `S` key of the first layout (here `us`) also while `de` is active, and `Super+period` is on the key that types a full stop in `us`. A key that only a later layout has (a letter of a Cyrillic layout, say) is bound on the key where that layout has it. A keymap with only one non-Latin layout uses US key positions. So put the layout your bindings are written for first.
+
+The lock and login screens say which layout is active, and so does the on-screen display when you switch (with Caps Lock and Num Lock). The bar has no layout indicator. `metator msg action switch-layout next` (or `switch-layout N`, from 0) switches from a terminal or a script; a binding cannot name it, so bind the xkb option instead, or a `spawn` of that command. Multiple layouts have not been tried by the project on real hardware; the mechanism is xkb's own.
+
+Without a `layout` in `limen.toml`, limen takes the system's keyboard layouts from the files systemd-localed keeps (`/etc/X11/xorg.conf.d/00-keyboard.conf`, else the `XKB*` lines of `/etc/vconsole.conf`, which `localectl set-x11-keymap` writes), and `us` when there are none. A `layout` in the file wins over them.
 
 ## 2. A 240 Hz monitor mode
 
@@ -92,7 +96,7 @@ action = "spawn"
 command = ["alacritty"]
 ```
 
-(In the copied file this replaces the existing `foot` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults. Built-in chords (chapter 5) are not affected.
+(In the copied file this replaces the existing `foot` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults, and a key a newer version adds is not there until you copy it in.
 
 ## 5. Two monitors side by side
 
@@ -142,7 +146,7 @@ metator msg state | jq '.state.windows[] | {app_id, title}'
 
 Rules apply when a window opens. A rule written now does not move windows that are already open. Patterns are explained in section 6.4. A rule that opens on another workspace does not take you there; add `focus = false` if you also do not want the window to take focus.
 
-Keeping a window **on top** or **on all workspaces** by rule is not possible yet; use `Super+Shift+T` and `Super+Shift+A` on the window.
+To keep a window **on top** or **on all workspaces**, add `always_on_top = true` or `all_workspaces = true` to the rule. For a window that is already open, use `Super+Shift+T` and `Super+Shift+A`.
 
 ## 7. Change the accent and the scheme
 
@@ -187,21 +191,21 @@ reduced_motion = true
 
 ## 10. Bind a key to a command
 
-`spawn` runs a program directly, not through a shell. Start from the default list and add your entries at the end:
+`spawn` runs a program directly, not through a shell. Start from the default list and add your entries at the end (the chord of each must be one the default list does not use; chapter 5 lists them):
 
 ```
 victi-config defaults metator > ~/.config/victi/metator.toml
 cat >> ~/.config/victi/metator.toml <<'EOT'
 
 [[bindings]]
-chord = "XF86AudioRaiseVolume"
+chord = "XF86AudioPlay"
 action = "spawn"
-command = ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"]
+command = ["playerctl", "play-pause"]
 
 [[bindings]]
 chord = "Super+E"
 action = "spawn"
-command = ["sh", "-c", "grim - | wl-copy"]
+command = ["sh", "-c", "notify-send \"$(date)\""]
 EOT
 victi-config check
 ```
@@ -210,25 +214,25 @@ The two entries on their own, as a file:
 
 ```toml metator.toml
 [[bindings]]
-chord = "XF86AudioRaiseVolume"
+chord = "XF86AudioPlay"
 action = "spawn"
-command = ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"]
+command = ["playerctl", "play-pause"]
 
 [[bindings]]
 chord = "Super+E"
 action = "spawn"
-command = ["sh", "-c", "grim - | wl-copy"]
+command = ["sh", "-c", "notify-send \"$(date)\""]
 ```
 
-`wpctl` (PipeWire's), `grim` and `wl-copy` are separate programs; the commands are examples and have not been run on VictiDE. Use `["sh", "-c", "..."]` when you need pipes or variables. Programs started this way get the session's `PATH` and its normal Wayland socket. A chord bound twice in the file is an error. A chord of the file that is also a built-in chord of chapter 5 wins over the built-in one. Look at the table in chapter 5 before you choose.
+`playerctl` is a separate program; the commands are examples and have not been run on VictiDE. Use `["sh", "-c", "..."]` when you need pipes or variables. Programs started this way get the session's `PATH` and its normal Wayland socket. A chord bound twice in the file is an error, and that includes a default chord you copied: if you want `Super+E` for something else, delete the default entry of that chord first (there is none for `Super+E`). The volume, backlight, screenshot and clipboard keys are in the default list already (chapter 5).
 
-To run an action of metator that has no name in the file (a layout, snapping), bind a command that calls `metator msg`:
+Every action of chapter 6.3 can be bound, with its arguments. A key for the grid layout:
 
 ```toml metator.toml
 [[bindings]]
 chord = "Super+Alt+G"
-action = "spawn"
-command = ["metator", "msg", "action", "set-layout", "grid"]
+action = "set-layout"
+layout = "grid"
 ```
 
 ## 11. Turn off the frame of one app, or of all
@@ -311,3 +315,59 @@ modules_left = ["workspaces", "title"]
 modules_center = []
 modules_right = ["tray", "volume", "network", "battery", "clock"]
 ```
+
+## 15. A wallpaper
+
+`shell.toml`:
+
+```toml shell.toml
+version = 1
+
+[wallpaper]
+mode = "picture"
+path = "~/Pictures/wall.jpg"
+fit = "cover"
+```
+
+`fit` is `cover` (the whole monitor, the picture cut to its shape), `contain`, `center` or `tile`. A picture that is missing or cannot be read is reported in the shell's log when it is shown; `victi-config check` only checks the key. With `mode = "color"` and `color = "#1e2127"` you get a plain colour; with no `[wallpaper]` at all, the shell's own soft gradient in the accent's family. One monitor can have its own choice:
+
+```toml shell.toml
+[wallpaper]
+mode = "picture"
+path = "~/Pictures/wall.jpg"
+
+[wallpaper.outputs.DP-2]
+mode = "color"
+color = "#101418"
+```
+
+`span = true` lays one picture across all monitors that have no choice of their own. For a quick try from a terminal: `victi-shell msg wallpaper set ~/Pictures/wall.jpg` (and `victi-shell msg wallpaper reset` to go back to the file).
+
+## 16. Another default layout, and a named workspace
+
+`metator.toml`:
+
+```toml metator.toml
+version = 1
+
+[layout]
+default = "master-stack"
+cycle = ["master-stack", "columns", "monocle"]
+
+[layout.master_stack]
+ratio = 0.6
+masters = 1
+orientation = "left"
+
+[[workspaces]]
+name = "chat"
+layout = "monocle"
+```
+
+New workspaces get `master-stack`; `Super+Shift+Space` goes through the three layouts of `cycle`. The workspace `chat` is made at the top of the first monitor and stays when it is empty. Show it with a binding of `focus-workspace` with `workspace = "chat"` (recipe 10 shows how to add one), or from a terminal:
+
+```
+metator msg action focus-workspace chat
+```
+
+Workspaces that exist when you save the file keep the layout they have.

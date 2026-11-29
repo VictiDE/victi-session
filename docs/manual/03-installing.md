@@ -1,6 +1,6 @@
 # 3. Installing
 
-VictiDE has no package yet. Packaging is being worked on in another branch and is not described here. This chapter describes what `victi-session`'s `just` recipes do on `main`: build, install, uninstall. Read chapter 2 first: do not install a desktop you have not seen run.
+This chapter describes what `victi-session`'s `just` recipes do on `main`: build, install, uninstall, from source. (`packaging/` in the repository has recipes for Arch Linux packages and notes for other distributions; see its README. They are not described here.) Read chapter 2 first: do not install a desktop you have not seen run.
 
 ## What you need
 
@@ -22,12 +22,12 @@ sh dev/setup.sh
 just build
 ```
 
-`just build` runs `cargo build --release` in limen, metator, scaena, victi-shell's supervisor (`victi-shell`) and lock (`victi-lock`), victi-portal, victi-config and the launcher (`victi-session`).
+`just build` runs `cargo build --release` in limen, metator, scaena, victi-shell's supervisor (`victi-shell`), lock (`victi-lock`) and greeter (`victi-greeter`, `victi-greeter-session`), victi-portal, victi-config and the launcher (`victi-session`). It does not build victi-settings, the Settings app (chapter 6.12).
 
 Two things to know:
 
 - It builds what is in the sibling directories. They should all be on `main`. The submodules in `repos/` record an older set; `just layout=repos build` builds that, and this manual does not describe it.
-- The login screen (`victi-greeter`) is not built or installed by `just build` or `just install` yet. See "The login screen" below.
+- The login screen's files are installed, but nothing switches your display manager to it. See "The login screen" below.
 
 `just check` runs formatting, lints and tests everywhere. You do not need it to install.
 
@@ -48,11 +48,13 @@ DESTDIR=/tmp/pkg just install /usr
 
 | What | Where (under `PREFIX`; `/etc` for `/usr`, `PREFIX/etc` otherwise) |
 |---|---|
-| `limen`, `metator`, `scaena`, `victi-shell`, `victi-lock`, `victi-config`, `victi-session` | `bin/` |
+| `limen`, `metator`, `scaena`, `victi-shell`, `victi-lock`, `victi-greeter`, `victi-greeter-session`, `victi-config`, `victi-session` | `bin/` |
 | `victi-portal` | `lib/victi-portal` (it is started by D-Bus or by the session, not from `PATH`) |
 | Every scene directory of victi-shell (bar, lib, wm, notifications, launcher, lock, wallpaper, osd, session, screenshot, clipboard, greeter: whatever has a scene in it) | `share/victi/scenes/` |
 | The session entry for display managers | `share/wayland-sessions/victi.desktop` |
 | The default settings as files | `share/victi/defaults/*.toml` |
+| The greeter's system user and state directory (`victi-greeter.sysusers.conf`, `victi-greeter.tmpfiles.conf`) | `lib/sysusers.d/`, `lib/tmpfiles.d/` |
+| An example `greetd` configuration, for you to read and copy; it is never put in `/etc/greetd` | `share/victi/greeter/greetd-config.toml` |
 | The portal's files | `share/xdg-desktop-portal/portals/victi.portal`, `share/xdg-desktop-portal/victi-portals.conf`, `share/dbus-1/services/org.freedesktop.impl.portal.desktop.victi.service` |
 | `victi-portal.service` and `victi-session.target` | `lib/systemd/user/` |
 | The PAM service of the lock | `/etc/pam.d/victi-lock` |
@@ -76,7 +78,7 @@ You can also copy only the file you want to change, and delete everything in it 
 
 `just install` puts `victi.desktop` in `share/wayland-sessions/`. Any display manager that lists Wayland sessions will then offer "VictiDE". It runs `victi-session`, which starts limen on DRM, then metator, the shell, the lock daemon and the portal.
 
-The project has not tried any display manager yet, and has not chosen a reference one. If your display manager does not list the session, check that the file is where it looks (`/usr/share/wayland-sessions/`). The session needs a logind session with a seat, which a display manager gives it.
+On the test machine, a login through SDDM worked. The project has not chosen a reference display manager, and has not tried others. If your display manager does not list the session, check that the file is where it looks (`/usr/share/wayland-sessions/`). The session needs a logind session with a seat, which a display manager gives it.
 
 ### From a console
 
@@ -102,9 +104,7 @@ VictiDE has its own login screen, `victi-greeter`, a greeter for [greetd](https:
 
 - It exists on victi-shell's `main`, with tests against a fake `greetd`.
 - It has **not** been run with a real `greetd` on a real machine. victi-shell's `greeter/README.md` ends with a checklist of what only such a machine can show.
-- `just install` does not install it. Its README describes installing it by hand, written for Arch Linux.
-
-In short, what that README has you do, as root: install `greetd`; copy `limen`, `victi-greeter` and `victi-greeter-session` to `/usr/bin`; copy the greeter's scene and the shell's library scenes to `/usr/share/victi/scenes`; create the `greeter` user and its state directory with the sysusers and tmpfiles snippets; put the sample `greetd` configuration in `/etc/greetd/config.toml`; then switch your display manager to `greetd`. Read that README in full before you do any of it. A wrong display manager switch can leave you at a text console; know how to switch back (`systemctl disable greetd; systemctl enable <your old display manager>`).
+- `just install` installs its programs, its scene, and the sysusers and tmpfiles snippets (table above), but not `greetd` itself, its configuration, or the switch of your display manager. That is what is left to do by hand, as root: install `greetd`; run `systemd-sysusers` and `systemd-tmpfiles --create` for the two snippets, which make the `greeter` user and its state directory; put a `greetd` configuration in `/etc/greetd/config.toml` (the sample is `share/victi/greeter/greetd-config.toml`); then switch your display manager to `greetd`. Read the greeter's README in full before you do any of it: it is written for Arch Linux and its install section lists the same steps as copy commands. A wrong display manager switch can leave you at a text console; know how to switch back (`systemctl disable greetd; systemctl enable <your old display manager>`).
 
 What the screen does, from its README: lists the users (picture or initials), asks the questions PAM asks, lists the Wayland and X sessions (VictiDE first), has suspend, restart and power off, an accessibility menu (high contrast, large text, reduced motion, light appearance), works on every monitor, and remembers the last user and session.
 
@@ -112,4 +112,4 @@ Its settings are the system's `/etc/victi/victi.toml` (the `[appearance]` table)
 
 ## Updating and removing
 
-To update, pull the repositories, `just build`, and `just install` again. A running session keeps the programs it started; log out and in to get the new ones. To remove: `sudo just uninstall /usr`.
+To update, pull the repositories, `just build`, and `just install` again. A running session keeps the programs it started; log out and in to get the new ones, and do not install over a running session (chapter 9, "After an upgrade"). All parts must come from one set of revisions. To remove: `sudo just uninstall /usr`.

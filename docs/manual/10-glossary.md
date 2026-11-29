@@ -66,6 +66,8 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **output**: A monitor, as limen and `[[output]]` see it.
 
+**primary output**: The monitor where things go that belong to no monitor yet; set with `primary = true` in `[[output]]`, else the one at the origin of the layout.
+
 **overview**: The screen that shows every window of a workspace scaled on a grid. `Super+Tab`.
 
 **pattern**: A glob or a `/regular expression/` used in rules.
@@ -76,9 +78,13 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **rule**: A `[[rules]]` entry that decides what happens to a window when it opens.
 
+**Settings app**: `victi-settings`, a window that edits the four settings files (chapter 6.12).
+
 **scaena**: The scene runtime: the program (and library) that draws and animates the shell's scenes and runs their logic in Luau.
 
 **scene**: A `.scn` file that describes something on screen (the bar, the lock, a window frame) and how it reacts. Scenes live in `share/victi/scenes/`. A scene draws what the program tells it; it does not read your keys or passwords itself.
+
+**script**: A `.luau` file in `~/.config/victi/metator/` that adds a layout, rules, hooks, key bindings or actions to metator (chapter 8). Not the same as a *scene*.
 
 **scratchpad**: A hidden place for one or more windows, shown with `Super+S`.
 
@@ -106,8 +112,12 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **VT**: A virtual terminal: a text console, `Ctrl+Alt+F1` to `F12`.
 
-**window manager socket**: The socket on which limen offers `limen_window_manager_v1`. Only metator may use it. Not the same as the ordinary client socket (`wayland-victi`).
+**wallpaper**: What the shell draws on the background layer of each monitor (`[wallpaper]` in `shell.toml`).
 
-**workspace**: A list of windows shown together on one monitor. Workspaces are per monitor and dynamic: there is always one empty at the end. Not the same as the *virtual desktops* of other systems, which are shared by all monitors.
+**window manager socket**: The socket on which limen offers `limen_window_manager_v1`. Only metator may use it. Not the same as the ordinary client socket (`wayland-victi`). Under the launcher channel (chapter 4, the lock) there is no such socket: the launcher hands metator its connection.
+
+**launcher channel**: A private socket between `victi-session` and limen. Through it the launcher hands metator and the lock program their connections, so that no other program can be the window manager or lock the screen.
+
+**workspace**: A list of windows shown together on one monitor. Workspaces are per monitor and dynamic: there is always one empty at the end (named workspaces from `[[workspaces]]` stay when empty). Not the same as the *virtual desktops* of other systems, which are shared by all monitors.
 
 **xwayland-satellite**: The program that serves X11 programs on limen.
