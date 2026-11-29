@@ -18,7 +18,10 @@
 # surface is up; no password is typed: a wrong one would count against the account in
 # pam_faillock). It saves state.json, screenshot.png (foot), launcher.png, settings.png,
 # shell-screenshot.png and lock.png in OUTDIR, and prints the REVISION of every package
-# found in ROOT. With the headless backend and --on-locked-exit return, ending the
+# found in ROOT. The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
+# state must list both and `switch-layout` must make the second active (bar-layout.png shows
+# the bar's layout module); `victi-shell msg settings` must open the settings window.
+# With the headless backend and --on-locked-exit return, ending the
 # session while it is locked never ends a login session.
 # Needs: python3, foot, a Vulkan loader and lavapipe (VK_ICD_FILENAMES to override).
 set -u
@@ -30,8 +33,10 @@ icd=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 [ -x "$root/usr/bin/victi-session" ] || { echo "no $root/usr/bin/victi-session" >&2; exit 2; }
 rt=$(mktemp -d /tmp/victi-smoke.XXXXXX)
 chmod 700 "$rt"
-mkdir -p "$rt/run" "$rt/home/.config" "$rt/home/.local/share" "$rt/pictures"
+mkdir -p "$rt/run" "$rt/home/.config/victi" "$rt/home/.local/share" "$rt/pictures"
 chmod 700 "$rt/run"
+# Two keyboard layouts, so that the bar shows its layout module and switch-layout has somewhere to go.
+printf '[input.keyboard]\nlayout = "us,ru"\n' > "$rt/home/.config/victi/limen.toml"
 pid=
 spid=
 cleanup() {
@@ -48,7 +53,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-env -i PATH=/usr/bin:/bin HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
+# ROOT/usr/bin first: as on an installed system, what the parts look up on PATH (victi-settings
+# for `msg settings`, victi-shell in key bindings) is the packages', not the build host's.
+env -i PATH="$root/usr/bin:/usr/bin:/bin" HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$rt/run" XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_HOME="$rt/home/.local/share" \
     XDG_DATA_DIRS="$root/usr/share:/usr/share" XDG_PICTURES_DIR="$rt/pictures" \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
@@ -187,6 +194,33 @@ else
 fi
 kill -TERM "$spid" 2>/dev/null; for _ in $(seq 1 30); do kill -0 "$spid" 2>/dev/null || break; sleep 0.2; done
 kill -0 "$spid" 2>/dev/null && kill -KILL "$spid"; spid=
+# 5b. the same window through the shell: `victi-shell msg settings PAGE` (the bar's and the session menu's way)
+echo "--- victi-shell msg settings"
+if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg settings keyboard > "$out/settings-msg.log" 2>&1; then
+    sw=
+    for _ in $(seq 1 120); do
+        sw=$(dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+w=[w for w in json.load(sys.stdin)["windows"] if w.get("app_id")=="victi-settings" and w.get("visible")]
+print(w[0].get("pid") or "?" if w else "")') && [ -n "$sw" ] && break
+        sleep 0.5
+    done
+    if [ -n "$sw" ]; then
+        echo "victi-shell msg settings keyboard: the settings window is mapped (pid $sw)"
+        sleep 1; dbg screenshot "$out/settings-msg.png" > /dev/null
+        # Closed as a person would (it has the focus): metator's close-window; by its pid only if that fails
+        # and the pid is a victi-settings of this root.
+        "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg action close-window > /dev/null 2>&1
+        gone=0; for _ in $(seq 1 30); do dbg state 2>/dev/null | grep -q '"app_id": *"victi-settings"' || { gone=1; break; }; sleep 0.5; done
+        if [ $gone = 0 ] && [ "$sw" != "?" ] && [ "$(readlink "/proc/$sw/exe")" = "$root/usr/bin/victi-settings" ]; then
+            kill -TERM "$sw"; echo "(closed by its pid $sw)"
+        fi
+    else
+        fail "victi-shell msg settings: no settings window"; cat "$out/settings-msg.log"
+    fi
+else
+    fail "victi-shell msg settings: $(cat "$out/settings-msg.log")"
+fi
 # 6. metator's socket: state with the output (and whether it is the primary one), and set-layout
 echo "--- metator msg"
 mmsg() { "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg "$@"; }
@@ -215,6 +249,22 @@ if mmsg action set-layout grid > "$out/set-layout.log" 2>&1; then
     [ "$l" = grid ] && echo "metator msg action set-layout grid: layout is now $l" || fail "set-layout grid: layout is $l"
 else
     fail "metator msg action set-layout grid: $(cat "$out/set-layout.log")"
+fi
+# 6b. the keyboard layouts: metator's state has the two of limen.toml (what the bar's layout module
+# shows), and switch-layout makes the next one active
+k0=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); k=r.get("state", r).get("keyboard") or {}; print(k.get("layout"), len(k.get("layouts") or []), "|".join(k.get("layouts") or []))')
+echo "metator keyboard: active, count, layouts: $k0"
+case "$k0" in "0 2 "*) ;; *) fail "metator's state does not have the two layouts of limen.toml with the first active: $k0" ;; esac
+if mmsg action switch-layout > "$out/switch-layout.log" 2>&1; then
+    k1=
+    for _ in $(seq 1 20); do
+        k1=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); k=r.get("state", r).get("keyboard") or {}; print(k.get("layout"), k.get("name"))')
+        case "$k1" in "1 "*) break ;; esac; sleep 0.5
+    done
+    case "$k1" in "1 "*) echo "metator msg action switch-layout: keyboard.layout is now $k1" ;; *) fail "switch-layout: keyboard.layout is $k1" ;; esac
+    sleep 1; dbg screenshot "$out/bar-layout.png" > /dev/null
+else
+    fail "metator msg action switch-layout: $(cat "$out/switch-layout.log")"
 fi
 # 7. limen knows the launcher channel; victi-config accepts its own defaults
 echo "--- limen --help, victi-config check"

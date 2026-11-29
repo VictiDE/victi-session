@@ -36,9 +36,9 @@ echo "  $(find "$root" -type f | wc -l) files"
 echo "== host paths in files"
 leak=0
 # Known leaks, reported to their parts (CARGO_MANIFEST_DIR as the last candidate for the scenes:
-# victi-shell lock/src/main.rs and greeter/src/main.rs, victi-settings src/main.rs, victi-portal
-# src/picker/scene.rs): listed, not failed. KNOWN_LEAKS is an extended regex.
-known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn|victi-settings/scenes/settings/settings\.scn|src/victi-portal(/?data/scenes)?}
+# victi-shell lock/src/main.rs and greeter/src/main.rs, victi-portal src/picker/scene.rs; victi-settings
+# keeps it to debug builds since ff5fc18): listed, not failed. KNOWN_LEAKS is an extended regex.
+known=${KNOWN_LEAKS:-victi-shell/(lock/lock|greeter/greeter)\.scn|src/victi-portal(/?data/scenes)?}
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
         m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$known" | head -3)
@@ -112,10 +112,8 @@ echo "== desktop files"
 a=$root/usr/share/applications/victi-settings.desktop
 if [ -f "$a" ]; then
     if command -v desktop-file-validate >/dev/null; then
-        # OnlyShowIn=victi is what the session's DesktopNames (XDG_CURRENT_DESKTOP) says; the
-        # specification wants unregistered names as X-...: reported to victi-settings, listed here.
-        v=$(desktop-file-validate "$a" 2>&1 | grep -v 'value "victi;" for key "OnlyShowIn"')
-        [ -z "$v" ] && echo "  victi-settings.desktop: valid (but OnlyShowIn=victi, not X-victi: known)" || { echo "$v"; bad "victi-settings.desktop"; }
+        v=$(desktop-file-validate "$a" 2>&1)
+        [ -z "$v" ] && echo "  victi-settings.desktop: valid ($(grep '^OnlyShowIn=' "$a"))" || { echo "$v"; bad "victi-settings.desktop"; }
     fi
     e=$(sed -n 's/^Exec=//p' "$a" | head -1); i=$(sed -n 's/^Icon=//p' "$a")
     [ -x "$root/usr/bin/${e%% *}" ] && echo "  victi-settings.desktop Exec=$e: in usr/bin" || bad "victi-settings.desktop Exec $e"

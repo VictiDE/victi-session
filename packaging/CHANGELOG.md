@@ -2,6 +2,57 @@
 
 What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
 
+## 0.2.1 (2026-11-29)
+
+Revisions: limen 0948d5d, limen-protocols 12a442d (both as in 0.2.0), metator 4fc67b2, scaena 8f6c7bf, victi-shell 215c415, victi-portal 325f563, victi-config ade5ec6, victi-settings e29c4e7, victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 93d49e9). Upgrading: [UPGRADE-0.2.1.md](UPGRADE-0.2.1.md) (from 0.1.0 or from 0.2.0). As with 0.2.0, install every package together and restart the session.
+
+### victi-shell
+
+- **The keyboard layout in the bar** (when limen.toml has more than one): its name, and a click switches to the next; the on-screen display shows a layout change.
+- **Settings from the shell**: a Settings tile in the session menu, and `victi-shell msg settings [PAGE]`.
+- One-monitor overlays (launcher, session menu, screenshot tool, clipboard) open on the primary monitor; a bar's button opens them on its own monitor.
+- The volume keys step from what the last key asked, not from the last report.
+- `victi-shell msg wallpaper set` takes the portal's `background`/`both` target, so an application's "set as wallpaper" (Wallpaper portal) works.
+- Security: the lock takes a PAM service from shell.toml only from a fixed list (`victi-lock`, `login`, `system-auth`, `system-local-login`, `common-auth`; anything else falls back to `victi-lock`); sockets and state only in a runtime directory that is the user's alone.
+
+### metator
+
+- **Touchpad gestures**: three fingers scroll the strip and switch workspaces, four open the overview.
+- **`switch-layout`** binding action (next layout, or one by number); not bound by default (xkb options such as `grp:alt_shift_toggle` already switch).
+- Programs started from bindings inherit no descriptor of metator's.
+- Fixes: a frame no longer redraws out of step with its window; a closed window leaves the switcher at once; the switcher, overview and menus give the keyboard back; windows report their pid.
+
+### victi-settings
+
+- Displays: place a display beside another or swap two, mark the primary on the arrangement, and the compositor tests a configuration before it is applied.
+- Shortcuts and Keyboard say which layout shortcuts follow; removing a rule or a workspace no longer writes the default shortcuts into metator.toml.
+- The desktop entry is `OnlyShowIn=X-victi` (valid); a release binary no longer contains the build path.
+
+### victi-config
+
+- metator.toml: the `switch-layout` action (`keyboard_layout = "next"` or a number).
+
+### scaena, victi-portal
+
+- scaena checks a dmabuf's planes, layout, sizes and format before importing or exporting it; window thumbnails only in a private runtime folder.
+- The portal's picker keeps its pictures in a new private folder, never a guessable `/tmp` name.
+
+### victi-session
+
+- The session is `XDG_CURRENT_DESKTOP=victi:X-victi` (`DesktopNames=victi;X-victi`), so entries with `OnlyShowIn=X-victi` show.
+- Without `XDG_SESSION_ID`, the launcher finds its login session through logind by its pid (to end it when limen stops while locked).
+- The manual brought up to these revisions.
+
+### Known issues
+
+- Upgrading from 0.1.0: everything in 0.2.0's notes applies (all packages together, restart, regenerate a metator.toml that copies the old defaults).
+- victi-lock, victi-greeter and victi-portal still contain the build directory as a last-resort scene path (`env!("CARGO_MANIFEST_DIR")`); victi-settings no longer does.
+- The parts' own `Cargo.lock` still do not hold for the working set for limen, metator (now also missing `libc`), victi-portal and victi-shell's lock and greeter; the packages use `packaging/arch/locks/`. victi-settings's holds.
+- Tests that can fail in `check()`:
+  - victi-shell's greeter test `sessions::tests::victi_sessions_entry_is_read` compares a copy of victi-session's `data/victi.desktop`, which now says `DesktopNames=victi;X-victi;`: the test's copy (and its expected `XDG_CURRENT_DESKTOP=victi`) needs updating in victi-shell. Test drift, not a fault of the greeter.
+  - scaena's `logic_luau::tests::timers_and_programs_are_bounded` (a handler's 2 s budget) can fail under heavy load; it passes alone and in the whole suite again, parallel and single-threaded. scaena's other test targets, which cargo skipped after it, pass when run.
+  - metator's `sandbox::a_script_that_takes_too_much_memory_fails_alone` is load-sensitive (see 0.2.0).
+
 ## 0.2.0 (2026-11-29)
 
 Revisions: limen 0948d5d, limen-protocols 12a442d, metator a4b5da2, scaena c78f7a8, victi-shell d7ebc3b, victi-portal 9ae2b8f, victi-config ac2d797, victi-settings 4e276c3 (new), victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION` (main 439f268 merged). Compared with 0.1.0: limen 3d84abd, limen-protocols e073160, metator 51995a8, scaena 5401f85, victi-shell 0bc30ef, victi-portal dc3f8db, victi-config 9a3ef9a.
