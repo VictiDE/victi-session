@@ -655,7 +655,11 @@ impl Session<'_> {
                 if self.scenes.join("wm/frame/frame.scn").is_file() {
                     cmd.arg("--scenes").arg(&self.scenes);
                 }
-                // The window manager is a Wayland client of limen's privileged socket.
+                // The window manager is a Wayland client of limen's privileged
+                // socket. It gets that connection as WAYLAND_SOCKET (see
+                // `spawn`) and the ordinary display as WAYLAND_DISPLAY, which
+                // the programs its key bindings start inherit; without the
+                // connection it is given the privileged socket's name.
                 cmd.env("WAYLAND_DISPLAY", cfg.wm_socket_name())
                     .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name())
                     .env("METATOR_SOCKET", &self.metator_socket);
@@ -689,6 +693,10 @@ impl Session<'_> {
     /// Starts the part; false if the program could not be run.
     fn spawn(&mut self, id: PartId) -> bool {
         let mut cmd = self.build(id);
+        // Kept open until the child has it.
+        let _wm_connection = (id == PartId::Metator)
+            .then(|| self.wm_connection(&mut cmd))
+            .flatten();
         let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
         if watched {
@@ -726,6 +734,29 @@ impl Session<'_> {
                 false
             }
         }
+    }
+
+    /// Connects to limen's window-manager socket for metator and hands it
+    /// the connection as `WAYLAND_SOCKET`, with `WAYLAND_DISPLAY` set to the
+    /// ordinary socket. metator spawns the programs of its key bindings with
+    /// its own environment (`foot` for Super+Return); with the privileged
+    /// socket in `WAYLAND_DISPLAY` they would connect there and get every
+    /// privileged global . The descriptor is made
+    /// inheritable only for this one start; the caller drops the stream once
+    /// the child runs. None (and the plain socket name stays) if the socket
+    /// does not answer.
+    fn wm_connection(&self, cmd: &mut Command) -> Option<std::os::unix::net::UnixStream> {
+        use std::os::fd::AsRawFd;
+        let path = self.socket_path(&self.cfg.wm_socket_name());
+        let stream = std::os::unix::net::UnixStream::connect(&path).ok()?;
+        let fd = stream.as_raw_fd();
+        // SAFETY: plain fcntl on a descriptor this function owns.
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } != 0 {
+            return None;
+        }
+        cmd.env("WAYLAND_SOCKET", fd.to_string())
+            .env("WAYLAND_DISPLAY", &self.cfg.socket);
+        Some(stream)
     }
 
     /// If the part has exited, reaps it and describes how.

@@ -303,7 +303,7 @@ impl Drop for Harness {
 
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} WS=${{WAYLAND_SOCKET-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
 while :; do sleep 0.05; done"#
@@ -386,8 +386,18 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
     );
     let metator = line("start metator");
     assert!(metator.contains("ARGS=--config-dir /cfg"), "{metator}");
-    assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
+    // The privileged socket comes as a connection; WAYLAND_DISPLAY is the
+    // ordinary one, for the programs metator starts.
+    assert!(metator.contains(&format!("WD={SOCK} ")), "{metator}");
     assert!(metator.contains(&format!("LWD={WM_SOCK}")), "{metator}");
+    let ws = metator
+        .split(" WS=")
+        .nth(1)
+        .and_then(|w| w.split(' ').next());
+    assert!(
+        ws.is_some_and(|w| w.parse::<u32>().is_ok()),
+        "WAYLAND_SOCKET: {metator}"
+    );
     assert!(metator.contains(&metator_sock), "{metator}");
     assert!(metator.contains("DISPLAY=unset"), "{metator}");
     let shell = line("start victi-shell");
@@ -406,7 +416,9 @@ fn starts_in_order_with_the_right_environment_and_stops_in_reverse() {
         "{lock}"
     );
     let portal = line("start victi-portal");
+    assert!(shell.contains("WS=unset"), "{shell}");
     for l in [&lock, &portal] {
+        assert!(l.contains("WS=unset"), "{l}");
         assert!(l.contains(&format!("WD={SOCK} ")), "{l}");
         assert!(l.contains("LWD=unset") && l.contains("MS=unset"), "{l}");
     }
@@ -862,7 +874,8 @@ fn a_nested_limen_is_a_client_of_the_launchers_display() {
     assert!(limen.contains("ARGS=--backend nested "), "{limen}");
     assert!(limen.contains("WD=host-0 "), "{limen}");
     let metator = &h.lines_with("start metator")[0];
-    assert!(metator.contains(&format!("WD={WM_SOCK} ")), "{metator}");
+    assert!(metator.contains(&format!("WD={SOCK} ")), "{metator}");
+    assert!(!metator.contains("WS=unset"), "{metator}");
     h.terminate();
 
     // Outside one, drm; limen gets no WAYLAND_DISPLAY at all.
