@@ -284,7 +284,15 @@ fn thin_slice() {
     image.assert_filled(titled(tile(1)), BLUE.1, "window c");
     // a is gathered but stays below b and c: only its middle strip, in the
     // gap between them, shows.
-    image.assert_color(640, 400, RED.1, 3, "window a between b and c");
+    // (The frames of b and c cast a soft shadow into the gap, so a is
+    // darkened there a little.)
+    let [r, g, b] = image.pixel(640, 400);
+    assert!(
+        (150..=200).contains(&r) && g < 70 && b < 70,
+        "window a between b and c: pixel (640, 400) of {} is {:?}",
+        image.path.display(),
+        [r, g, b]
+    );
     assert_eq!(
         focused(&state).as_deref(),
         Some("c"),

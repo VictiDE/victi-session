@@ -23,8 +23,9 @@
 //!
 //! Each session gets a private runtime directory (`/tmp/victi-test-slice-*`,
 //! mode 700) and never sees the caller's `WAYLAND_DISPLAY`, `DISPLAY` or
-//! session bus. Its applications (`XDG_DATA_HOME`, `XDG_DATA_DIRS`) are one
-//! desktop entry of the scenario's, which opens a stub window ([`LAUNCHED`]).
+//! session bus. Its `XDG_DATA_HOME` is in the runtime directory and holds
+//! one desktop entry of the scenario's, `Stub Window`, which opens a stub
+//! window ([`LAUNCHED`]).
 //! Everything started is stopped when the [`Session`] is dropped, and
 //! [`Session::stop`] checks that no process of the session is left.
 
@@ -184,10 +185,11 @@ fn session_command(program: &Path, runtime: &Path) -> Command {
             "DBUS_SESSION_BUS_ADDRESS",
             format!("unix:path={}/no-session-bus", runtime.display()),
         )
-        // The session's applications are the scenario's own (see
-        // `desktop_entry`), and what scenes save stays in the runtime directory.
+        // The scenario's application comes first (see `start_with`), and
+        // what scenes save stays in the runtime directory. The system's data
+        // directories stay: the Vulkan loader finds the GPU's driver there.
         .env("XDG_DATA_HOME", runtime.join("data"))
-        .env("XDG_DATA_DIRS", runtime.join("data-dirs"))
+        .env("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
         // scaena asks no portal for the colour scheme.
         .env("PLEAMAR_NO_PORTAL", "1")
         .env(
@@ -417,7 +419,6 @@ impl Session {
             ),
         )
         .unwrap();
-        fs::create_dir_all(runtime.path().join("data-dirs")).unwrap();
 
         let services = if options.bus {
             let s = Services::start(runtime.path(), out);

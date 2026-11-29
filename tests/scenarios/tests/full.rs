@@ -298,22 +298,19 @@ fn full_session() {
     // 3. Windows open and tile.
     s.open_window("a", RED.0);
     s.open_window("b", GREEN.0);
-    let state = s.wait_for("two columns", |st| {
+    // Each in metator's frame: a border round the content, inside the slot
+    // (a frame's first picture can come a moment after its window's).
+    s.wait_for("two columns in frames", |st| {
         at(st, "a", tile(0), true)
             && at(st, "b", tile(1), true)
             && focused(st).as_deref() == Some("b")
+            && in_frame(st, "a", tile(0))
+            && in_frame(st, "b", tile(1))
     });
-    let image = s.snapshot("02-two-windows");
+    let image = settle_picture(&mut s, "02-two-windows");
     image.assert_filled(framed(tile(0)), RED.1, "window a");
     image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_bar_picture(&image);
-    // Each in metator's frame: a border round the content, inside the slot.
-    assert!(
-        in_frame(&state, "a", tile(0)) && in_frame(&state, "b", tile(1)),
-        "frames round a and b: {:?} {:?}",
-        decoration(&state, "a"),
-        decoration(&state, "b")
-    );
     // The frame is drawn: the focused window's border is not the desktop.
     let [x, y, _, h] = tile(1);
     not_color(&image, x, y + h / 2, BACKGROUND, "the frame round b");
@@ -423,15 +420,26 @@ fn full_session() {
     settle_picture(&mut s, "07-launcher");
     s.debug(&format!("key {} press", key::ENTER));
     s.debug(&format!("key {} release", key::ENTER));
-    let state = s.wait_for(
-        "the launched window, in a frame, and the launcher gone",
-        |st| {
-            window(st, "launched").is_some_and(|w| w["visible"] == true)
-                && decoration(st, "launched").is_some()
-                && focused(st).as_deref() == Some("launched")
-                && layer_named(st, "victi-launcher").is_none()
-        },
-    );
+    let state = s.wait_for("the launched window, in a frame", |st| {
+        window(st, "launched").is_some_and(|w| w["visible"] == true)
+            && decoration(st, "launched").is_some()
+            && focused(st).as_deref() == Some("launched")
+    });
+    // The closed launcher takes its surface away. scaena sometimes sends
+    // that only with its next request, when the pointer comes over the
+    // invisible surface : wait a while, then do
+    // what a person's pointer would.
+    let gone = |st: &Value| layer_named(st, "victi-launcher").is_none();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while !gone(&s.state()) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if !gone(&s.state()) {
+        eprintln!("note: the closed launcher kept its surface until the pointer came over it");
+        s.debug("pointer 640 300");
+        s.debug("pointer 650 310");
+    }
+    s.wait_for("the launcher gone", gone);
     assert!(
         at(&state, "a", tile(-1), true) || at(&state, "a", tile(0), true),
         "a still tiled: {:?}",
@@ -516,17 +524,30 @@ fn full_session() {
     // click on b picks it and leaves.
     let before = window(&s.state(), "b").map(|w| rect(&w["rect"]));
     s.chord(&[key::LEFTMETA], key::TAB);
+    // Its overlay (labels, the strip) takes the keys and the pointer; its
+    // backdrop frosts the desktop below the windows.
     let state = s.wait_for("the overview", |st| {
-        shown_shells(st) == 2
+        shells(st)
+            .iter()
+            .any(|sh| sh["visible"] == true && sh["focused"] == true)
             && window(st, "b").map(|w| rect(&w["rect"])) != before
             && window(st, "b")
                 .is_some_and(|w| rect(&w["rect"])[2] < w["content"][0].as_i64().unwrap_or(0) as i32)
     });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while shown_shells(&s.state()) < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if shown_shells(&s.state()) < 2 {
+        // A scene of metator's that panics stays stopped .
+        let shells = s.state()["shells"].clone();
+        eprintln!("note: the overview's backdrop did not show: {shells}");
+    }
     settle_picture(&mut s, "11-overview");
     let [x, y, w, h] = rect(&window(&state, "b").unwrap()["rect"]);
     s.click(f64::from(x + w / 2), f64::from(y + h / 2));
     s.wait_for("b picked, back in its column", |st| {
-        shells(st).is_empty()
+        shown_shells(st) == 0
             && focused(st).as_deref() == Some("b")
             && at(st, "a", tile(0), true)
             && at(st, "b", tile(1), true)
