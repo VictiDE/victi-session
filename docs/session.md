@@ -33,12 +33,14 @@ victi-session/
                        install, uninstall, run-headless
   tests/
     scenarios/         end-to-end runs of the real parts (a test crate; `just scenario`)
+    soak/              long randomised runs of the whole session (`just soak MINUTES`)
   docs/
     architecture.md    the whole-DE design
     session.md         this file
     trying.md          how to see the desktop
     working-set.md     how the submodules are moved
     the notes  what running the parts together showed about them
+    the notes   what long randomised runs showed
     milestones/        one plan per milestone
 ```
 
@@ -152,6 +154,8 @@ A change that crosses repositories lands in order: protocols or config first, th
 ## Tests
 
 `launcher/tests/` runs the launcher against fake programs (shell scripts standing in for limen and the rest): start order, environment (metator's `METATOR_CLIENT_DISPLAY`, `VICTI_SCENES`, the links on `PATH`), the configuration directory for every part (the portal too), the lock's options as overrides of its own settings, readiness, the lock rule, program discovery (next to the launcher first), backends, `DISPLAY` from limen, the target and the environment import, restarts, giving up, session end, clean shutdown.
+
+`tests/soak/` (`just soak MINUTES`) runs the whole session headless for a long time under a seeded random walk of realistic use, samples every process and writes a report of growth, drift and failures ([tests/soak/README.md](../tests/soak/README.md)).
 
 `tests/scenarios/` runs the real parts headless through limen's debug socket (see its README): the first-milestone slice (in frames), the full session with the built-in settings (parts, tiling in frames, workspaces through `metator msg`, the bar's glass, the lock on Super+L through the daemon and its take-over when the daemon is killed while locked, the launcher by its key binding starting an application, a frame's close button, a notification and its place after the bar restarted, Alt+Tab, the overview, metator and shell restarts, the portal's screenshot and Settings on a private bus, a GTK program coming up dark, an X11 window, shutdown), the lock take-over on idle, and two outputs (a bar on each, a window moved over, an output unplugged and plugged in again).
 

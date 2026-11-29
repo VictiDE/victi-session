@@ -29,7 +29,7 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `window-open` | 120 | a stub window (`stub-client`): shm, or dmabuf in a random format on the GPU; stripes or the showcase pattern; translucent with glass; a subsurface (offset); a popup; waited for until shown (`first-frame` latency) |
 | `window-close` | 90 | Super+Q or `close-window` on the focused window, its frame's close button, or a stub killed (TERM or KILL); the window must go and a stub must exit |
 | `window-fast` | 30 | stubs killed 0 to 300 ms after they started, before or right after they map |
-| `window-real` | 40 | foot printing thousands of lines, zenity (info, question, warning, entry, pulsing progress, calendar), Qt Designer (its main window and the transient "New Form" dialog), glxgears and xterm through X11, vkcube; each for 5 to 60 s, at most four at once and two drawing continuously |
+| `window-real` | 40 | (`VICTI_SOAK_REAL=zenity` and the like keeps to one program, for a loop) foot printing thousands of lines, zenity (info, question, warning, entry, pulsing progress, calendar), Qt Designer (its main window and the transient "New Form" dialog), glxgears and xterm through X11, vkcube; each for 5 to 60 s, at most four at once and two drawing continuously |
 | `window-burst` | 3 | 50 windows at once, all waited for, all closed |
 | `focus-keys` | 90 | Super+arrows, Super+Shift+arrows, consume, expel, grow, shrink; swaps, column widths, tabbed columns, masters, rotation through `metator msg`; sometimes the key latency probe (below) |
 | `pointer` | 50 | title bars dragged, frame corners dragged, Super+drag (move) and Super+right drag (resize), clicks and scrolls into windows, the wheel over the bar's workspaces, relative motion |
@@ -55,6 +55,8 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `output-lock` | 0 | an output change, then a lock and unlock: every output must have a lock surface |
 | `x11-grow` | 0 | an X11 window (glxgears, xterm) through layouts, maximize, fullscreen, the mode; it must not grow past four times the largest output (run it with `--outputs` of mixed scales) |
 | `settle` | 0 | a stub maximized, fullscreen, in monocle or a column; limen must settle within 15 s (run it with `--outputs` at a fractional scale) |
+| `notify-output` | 0 | an output added and focused, a notification there, the output removed, a notification again: both cards must show |
+| `shell-notify` | 0 | the supervisor killed and back, then a notification: its card must show |
 | `close-button` | 0 | a stub closed by its frame's close button, pressed 0, 16, 60 or 200 ms after the pointer came; the latency names say which closed |
 | `selftest-hang` | 0 | the soak's own test: limen stopped with SIGSTOP, so the watchdog fires |
 
@@ -87,6 +89,7 @@ After every step, cheaply: resident memory, open files and threads of every part
 | `clients/` | the output of clients that wrote errors (the rest are removed) |
 | `violations/` | limen's and metator's states when a check failed |
 | `hang.txt`, `threads.txt`, `stacks.txt` | after the watchdog |
+| `fds-at-end.txt` | every part's open files by kind (`/dmabuf:`, `anon_inode:syncobj_file`, `memfd:NAME`, sockets) at the last sample; a loop ends its clients first, so what is left there is what the parts kept |
 | `config.json`, `end.json`, `pids.txt` | the run's settings and binaries; how it ended; the pids of the session (for a cleanup by hand if the soak itself is killed: each is checked against the runtime directory in its environment first) |
 
 ## Reading the report
