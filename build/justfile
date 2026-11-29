@@ -1,15 +1,17 @@
 # Build, test, try and install every part of VictiDE.
 #
 #   just build                       release build of every part
-#   just check                       fmt, clippy and tests in every part, and the scenes
+#   just check                       fmt and clippy (every part but scaena), tests in every
+#                                    part and limen-protocols, and the scenes
 #   just try                         the whole session as a window of the desktop you are in
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default /tmp/victi-try):
-#                                    bin/, share/victi/scenes/, config/, try.sh
+#                                    bin/, share/victi/scenes/, share/xdg-desktop-portal/,
+#                                    config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
-#                                    config launcher)
+#                                    config launcher; protocols for limen-protocols)
 #   just layout=repos build          use the submodules in repos/ instead of the
 #                                    repositories next to this one
 #
@@ -19,6 +21,11 @@
 # "repos": the submodules in repos/, at the recorded revisions.
 layout := "side"
 parts := "limen metator scaena shell lock portal config launcher"
+# Crates that are checked and tested but are no programs of their own.
+libs := "protocols"
+# Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
+# upstream writes it; its tests still run.
+unlinted := "scaena"
 
 here := justfile_directory()
 root := if layout == "repos" { here / "repos" } else { parent_directory(here) }
@@ -28,6 +35,7 @@ root := if layout == "repos" { here / "repos" } else { parent_directory(here) }
 lib := '''
 crate_dir() { case "$1" in
     limen) echo "$root/limen" ;;
+    protocols) echo "$root/limen-protocols" ;;
     metator) echo "$root/metator" ;;
     scaena) echo "$root/scaena" ;;
     shell) echo "$root/victi-shell/supervisor" ;;
@@ -59,6 +67,8 @@ scene_files() { (cd "$root/victi-shell/$1" && find . -path '*/target' -prune -o 
 # The default settings as files: victi-config's defaults/*.toml, which are
 # also the parts' built-in defaults (the whole bar, the session's keys, frames).
 default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
+# Whether a part is held to fmt and clippy.
+linted() { case " $unlinted " in *" $1 "*) return 1 ;; *) return 0 ;; esac; }
 '''
 
 default:
@@ -68,58 +78,69 @@ default:
 build:
     #!/bin/sh
     set -eu
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
     for p in {{parts}}; do
         echo "== build $p"
         (cd "$(crate_dir "$p")" && cargo build --release)
     done
 
-# cargo test in every part
+# cargo test in every part and in limen-protocols
 test:
     #!/bin/sh
     set -eu
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
-    for p in {{parts}}; do
+    for p in {{parts}} {{libs}}; do
         echo "== test $p"
         (cd "$(crate_dir "$p")" && cargo test)
     done
 
-# cargo clippy, warnings are errors
+# cargo clippy, warnings are errors, in every part but scaena (and the scenario crate)
 clippy:
     #!/bin/sh
     set -eu
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
-    for p in {{parts}}; do
+    for p in {{parts}} {{libs}}; do
+        linted "$p" || { echo "== clippy $p: not held to it (upstream code)"; continue; }
         echo "== clippy $p"
         (cd "$(crate_dir "$p")" && cargo clippy --all-targets -- -D warnings)
     done
+    echo "== clippy scenarios"
+    (cd "$here/tests/scenarios" && cargo clippy --all-targets -- -D warnings)
 
-# cargo fmt --check in every part (and the scenario crate)
+# cargo fmt --check in every part but scaena (and the scenario crate)
 fmt-check:
     #!/bin/sh
     set -eu
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
-    for p in {{parts}}; do
+    for p in {{parts}} {{libs}}; do
+        linted "$p" || { echo "== fmt $p: not held to it (upstream code)"; continue; }
         echo "== fmt $p"
         (cd "$(crate_dir "$p")" && cargo fmt --check)
     done
     echo "== fmt scenarios"
     (cd "$here/tests/scenarios" && cargo fmt --check)
 
-# fmt, clippy and tests in every part, then the scenes; goes on after a failure and lists them
+# fmt and clippy (every part but scaena), tests in every part, then the scenes; goes on after a failure and lists them
 check:
     #!/bin/sh
     set -u
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
     failed=""
-    for p in {{parts}}; do
+    for p in {{parts}} {{libs}}; do
         dir=$(crate_dir "$p")
-        for step in "fmt --check" "clippy --all-targets -- -D warnings" "test"; do
+        if linted "$p"; then
+            steps="fmt.--check clippy.--all-targets.--.-D.warnings test"
+        else
+            echo "== $p: fmt and clippy are not gates (upstream code)"
+            steps="test"
+        fi
+        for step in $steps; do
+            step=$(echo "$step" | tr . ' ')
             echo "== $p: cargo $step"
             # shellcheck disable=SC2086
             (cd "$dir" && cargo $step) || failed="$failed\n  $p: cargo $step"
@@ -160,8 +181,10 @@ scenario *args: build-test-lock
     export VICTI_LOCK="$r/victi-shell/lock/target/test-auth/release/victi-lock"
     portal="$r/victi-portal/target/release/victi-portal"
     if [ -x "$portal" ]; then export VICTI_PORTAL="$portal"; fi
+    # victi.portal and victi-portals.conf, for xdg-desktop-portal on the scenario's bus.
+    export VICTI_PORTAL_DATA="$r/victi-portal/data"
     cd "{{here}}/tests/scenarios"
-    cargo test --release -- --nocapture {{args}}
+    cargo test --release --no-fail-fast -- --nocapture {{args}}
 
 # the whole session as a window of the Wayland session you are in (run it from a terminal there, not over ssh)
 try *args:
@@ -179,19 +202,27 @@ stage-try dir="/tmp/victi-try":
              metator/target/release/metator scaena/target/release/scaena \
              victi-shell/supervisor/target/release/victi-shell \
              victi-shell/lock/target/release/victi-lock \
+             victi-portal/target/release/victi-portal \
              victi-config/target/release/victi-config; do
         [ -x "$r/$b" ] || { echo "$r/$b is missing; run 'just build' first" >&2; exit 1; }
         install -m 755 "$r/$b" "$dir/bin/"
     done
     install -m 755 "$here/launcher/target/release/victi-session" "$dir/bin/"
-    # Everything of an earlier staging goes: scenes and settings are copied whole.
-    rm -rf "$dir/share/victi/scenes" "$dir/config"
+    # Everything of an earlier staging goes: scenes, portal files and
+    # settings are copied whole.
+    rm -rf "$dir/share/victi/scenes" "$dir/share/xdg-desktop-portal" "$dir/config"
     mkdir -p "$dir/share/victi/scenes" "$dir/config"
     for d in $(scene_dirs); do
         for f in $(scene_files "$d"); do
             install -D -m 644 "$r/victi-shell/$d/$f" "$dir/share/victi/scenes/$d/$f"
         done
     done
+    # For xdg-desktop-portal on the trial's own bus (try.sh): which backend
+    # serves which interface (Settings, ScreenCast, Screenshot: victi).
+    install -D -m 644 "$r/victi-portal/data/victi.portal" \
+        "$dir/share/xdg-desktop-portal/portals/victi.portal"
+    install -D -m 644 "$r/victi-portal/data/victi-portals.conf" \
+        "$dir/share/xdg-desktop-portal/victi-portals.conf"
     for f in $(default_files); do
         install -m 644 "$f" "$dir/config/"
     done
@@ -204,7 +235,7 @@ stage-try dir="/tmp/victi-try":
 install prefix:
     #!/bin/sh
     set -eu
-    root="{{root}}"; here="{{here}}"
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
     {{lib}}
     prefix="{{prefix}}"
     dest="${DESTDIR:-}$prefix"
