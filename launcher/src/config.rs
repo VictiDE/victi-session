@@ -12,9 +12,12 @@ systemd user manager. The session ends when limen exits or when victi-session
 gets SIGTERM, SIGINT or SIGHUP.
 
 Programs. Each is found as: the option, else the environment variable in
-brackets, else its name on PATH, else (victi-portal) PREFIX/lib/victi-portal,
-else, with --dev, the release build in the source tree. A part that is not
-found is skipped (limen is required):
+brackets, else the program of that name next to this launcher, else its name
+on PATH, else (victi-portal) PREFIX/lib/victi-portal, else, with --dev, the
+release build in the source tree. A part that is not found is skipped (limen
+is required). The parts get a PATH that starts with links to these programs
+($XDG_RUNTIME_DIR/victi-session-SOCKET/bin), so key bindings that name them
+run the session's own:
   --limen PATH                 [VICTI_LIMEN]
   --metator PATH               [VICTI_METATOR]
   --shell PATH                 [VICTI_SHELL]   the shell's supervisor, victi-shell
@@ -34,9 +37,11 @@ Session:
   --size WxH                     output size, passed to limen when given
   --limen-arg ARG                one more argument for limen (repeatable), for
                                  example --limen-arg --drm-connector --limen-arg DP-1
-  --scenes DIR                   the shell's scenes (default: PREFIX/share/victi/scenes,
-                                 else /usr/share/victi/scenes, else with --dev the
-                                 victi-shell checkout)                 [VICTI_SCENES]
+  --scenes DIR                   the shell's scenes: bar/, lib/, wm/, lock/, ... for the
+                                 shell, metator (--scenes, when DIR/wm is there) and the
+                                 lock; the parts get it as VICTI_SCENES (default:
+                                 PREFIX/share/victi/scenes, else /usr/share/victi/scenes,
+                                 else with --dev the victi-shell checkout) [VICTI_SCENES]
   --config-dir DIR               passed to limen, metator, the shell and the lock
                                                                        [VICTI_CONFIG_DIR]
   --lock-idle-after SECONDS      idle time before the lock engages (default 300)
@@ -128,8 +133,10 @@ impl PartId {
 }
 
 /// The variables through which the launcher is told where things are. They
-/// are the launcher's: the parts do not get them (victi-lock, for one, reads
-/// `VICTI_SHELL` as the shell's directory, not as a program).
+/// are the launcher's: the parts do not get them as the launcher got them
+/// (victi-lock, for one, reads `VICTI_SHELL` as the shell's directory, not as
+/// a program). `VICTI_SCENES` is then set again for the parts, to the scene
+/// directory the session uses.
 pub const LAUNCHER_VARS: [&str; 12] = [
     "VICTI_LIMEN",
     "VICTI_METATOR",

@@ -108,6 +108,11 @@ struct Session<'a> {
     scaena: String,
     scenes: PathBuf,
     metator_socket: PathBuf,
+    /// A directory of links to the session's own programs, first on the
+    /// parts' `PATH` (see [`Session::link_programs`]); removed at the end.
+    programs_dir: Option<PathBuf>,
+    /// `victi-config`, if found, for that directory.
+    victi_config: Option<PathBuf>,
     /// Variables imported into the user manager, to be unset at the end.
     imported: Vec<String>,
     target_started: bool,
@@ -150,6 +155,8 @@ pub fn run(cfg: &Config) -> u8 {
         scaena: finder.scaena(cfg),
         scenes: finder.scenes(cfg),
         metator_socket,
+        programs_dir: None,
+        victi_config: finder.tool("victi-config", "victi-config/target/release/victi-config"),
         imported: Vec::new(),
         target_started: false,
         runtime_dir,
@@ -172,6 +179,9 @@ pub fn run(cfg: &Config) -> u8 {
         },
     };
     s.shutdown();
+    if let Some(dir) = s.programs_dir.as_ref().and_then(|d| d.parent()) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
     code
 }
 
@@ -236,6 +246,63 @@ impl Session<'_> {
             .map(|(_, v)| v.as_str())
     }
 
+    /// Makes `$XDG_RUNTIME_DIR/victi-session-SOCKET/bin` with a link to
+    /// every program the session runs (and `scaena`, `victi-config` and this
+    /// launcher), and puts it first on the parts' `PATH`. Key bindings in
+    /// `metator.toml` name programs (`victi-shell msg launcher toggle`,
+    /// `victi-lock`), and metator starts them with its own `PATH`: this way
+    /// they are the session's programs wherever those were found (a staged
+    /// tree, a source tree, options), not whatever `PATH` holds. The scenes
+    /// directory the session uses goes to the parts as `VICTI_SCENES` for
+    /// the same reason (a `victi-lock` started by a key binding finds its
+    /// scene there).
+    fn link_programs(&mut self) {
+        let scenes = self.scenes.to_string_lossy().into_owned();
+        self.set_env("VICTI_SCENES", &scenes);
+        let Some(runtime) = &self.runtime_dir else {
+            return;
+        };
+        let name = Path::new(&self.cfg.socket)
+            .file_name()
+            .map_or_else(|| "session".into(), |n| n.to_string_lossy().into_owned());
+        let dir = runtime.join(format!("victi-session-{name}")).join("bin");
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            log!(
+                "cannot make {}: {e}; key bindings use PATH as it is",
+                dir.display()
+            );
+            return;
+        }
+        let mut links: Vec<(String, PathBuf)> = self
+            .parts
+            .iter()
+            .filter_map(|p| Some((p.id.name().to_string(), p.program.clone()?)))
+            .collect();
+        if let Some(scaena) = sys::resolve(&self.scaena) {
+            links.push(("scaena".into(), scaena));
+        }
+        if let Some(config) = &self.victi_config {
+            links.push(("victi-config".into(), config.clone()));
+        }
+        if let Ok(me) = std::env::current_exe() {
+            links.push(("victi-session".into(), me));
+        }
+        for (name, target) in links {
+            let target = std::fs::canonicalize(&target).unwrap_or(target);
+            if let Err(e) = std::os::unix::fs::symlink(&target, dir.join(&name)) {
+                log!("cannot link {name} in {}: {e}", dir.display());
+            }
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let joined =
+            std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&path)))
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+        self.set_env("PATH", &joined);
+        self.programs_dir = Some(dir);
+    }
+
     // ---- start-up -------------------------------------------------------
 
     fn start(&mut self) -> Result<(), u8> {
@@ -262,6 +329,7 @@ impl Session<'_> {
                     return Err(1);
                 }
             }
+            self.link_programs();
             log!("backend {}, socket {}", cfg.backend, cfg.socket);
             self.started.push(self.index(PartId::Limen));
             if !self.spawn(PartId::Limen) {
@@ -272,6 +340,7 @@ impl Session<'_> {
             self.wait_announced()?;
             self.take_display();
         } else {
+            self.link_programs();
             self.part(PartId::Limen).state = State::Skipped;
         }
 
@@ -582,6 +651,10 @@ impl Session<'_> {
             }
             PartId::Metator => {
                 config_dir(&mut cmd);
+                // Frames, the switcher and the overview are the shell's scenes (wm/).
+                if self.scenes.join("wm/frame/frame.scn").is_file() {
+                    cmd.arg("--scenes").arg(&self.scenes);
+                }
                 // The window manager is a Wayland client of limen's privileged socket.
                 cmd.env("WAYLAND_DISPLAY", cfg.wm_socket_name())
                     .env("LIMEN_WM_DISPLAY", cfg.wm_socket_name())

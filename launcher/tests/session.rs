@@ -303,7 +303,7 @@ impl Drop for Harness {
 
 fn service_body(name: &str, before_loop: &str) -> String {
     format!(
-        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} BIN=$0" >> "$LOG"
+        r#"echo "start {name} $$ ARGS=$* WD=${{WAYLAND_DISPLAY-unset}} DESK=$XDG_CURRENT_DESKTOP TYPE=$XDG_SESSION_TYPE DISPLAY=${{DISPLAY-unset}} LWD=${{LIMEN_WM_DISPLAY-unset}} MS=${{METATOR_SOCKET-unset}} VS=${{VICTI_SHELL-unset}} SC=${{VICTI_SCENES-unset}} BIN=$0 PATH=$PATH" >> "$LOG"
 {before_loop}
 trap 'echo "stop {name}" >> "$LOG"; exit 0' TERM
 while :; do sleep 0.05; done"#
@@ -1086,4 +1086,89 @@ fn needs_a_runtime_directory_for_relative_socket_names() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(2));
+}
+
+#[test]
+fn metator_draws_with_the_shells_scenes_and_every_part_knows_them() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator", "victi-shell"]);
+    let scenes = h.dir.join("scenes");
+    fs::create_dir_all(scenes.join("wm/frame")).unwrap();
+    fs::write(scenes.join("wm/frame/frame.scn"), "").unwrap();
+    h.serve_sockets();
+    let scenes_arg = scenes.display().to_string();
+    h.start(&["--only", "limen,metator,shell", "--scenes", &scenes_arg]);
+    h.wait_for("the shell", |h| {
+        !h.lines_with("start victi-shell").is_empty()
+    });
+    let m = &h.lines_with("start metator")[0];
+    assert!(
+        m.contains(&format!("ARGS=--config-dir /cfg --scenes {scenes_arg} ")),
+        "{m}"
+    );
+    for part in ["metator", "victi-shell"] {
+        let l = &h.lines_with(&format!("start {part} "))[0];
+        assert!(l.contains(&format!("SC={scenes_arg} ")), "{l}");
+    }
+    h.terminate();
+}
+
+#[test]
+fn programs_next_to_the_launcher_come_first_and_the_parts_path_leads_to_them() {
+    let mut h = Harness::new();
+    // A staged tree: the launcher and its parts in one bin/, which is not on PATH.
+    let staged = h.dir.join("staged/bin");
+    fs::create_dir_all(&staged).unwrap();
+    fs::copy(
+        env!("CARGO_BIN_EXE_victi-session"),
+        staged.join("victi-session"),
+    )
+    .unwrap();
+    for name in ["limen", "metator", "scaena"] {
+        h.service(name);
+        fs::rename(h.dir.join("bin").join(name), staged.join(name)).unwrap();
+    }
+    // Another metator on PATH, which must not be taken.
+    h.service("metator");
+    h.serve_sockets();
+    let mut cmd = Command::new(staged.join("victi-session"));
+    cmd.env_clear()
+        .env("PATH", h.dir.join("bin"))
+        .env("XDG_RUNTIME_DIR", h.dir.join("run"))
+        .args(["--socket", SOCK, "--backend", "headless", "--no-env-import"])
+        .args(["--only", "limen,metator", "--grace-ms", "500"])
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(h.dir.join("stdout")).unwrap())
+        .stderr(fs::File::create(h.dir.join("stderr")).unwrap());
+    h.launcher = Some(cmd.spawn().unwrap());
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let m = &h.lines_with("start metator")[0];
+    assert!(
+        m.contains(&format!("BIN={}/metator ", staged.display())),
+        "{m}"
+    );
+    // The parts' PATH starts with links to the session's programs.
+    let links = h.dir.join(format!("run/victi-session-{SOCK}/bin"));
+    assert!(
+        m.contains(&format!(
+            " PATH={}:{}",
+            links.display(),
+            h.dir.join("bin").display()
+        )),
+        "{m}"
+    );
+    for name in ["limen", "metator", "scaena", "victi-session"] {
+        let target = fs::read_link(links.join(name)).unwrap();
+        assert_eq!(
+            target,
+            fs::canonicalize(staged.join(name)).unwrap(),
+            "{name}"
+        );
+    }
+    assert!(!links.join("victi-shell").exists(), "no shell was found");
+    h.terminate();
+    assert!(
+        !h.dir.join(format!("run/victi-session-{SOCK}")).exists(),
+        "the links are removed with the session"
+    );
 }
