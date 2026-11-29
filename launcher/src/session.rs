@@ -1290,14 +1290,16 @@ impl Session<'_> {
             );
             return;
         }
-        let Some(id) = self.cfg.session_id.as_deref() else {
+        let Some(id) = self.login_session() else {
             log!(
-                "limen stopped while the session was locked, and XDG_SESSION_ID is not set: \
-                 the login session cannot be ended; whatever started victi-session is back \
-                 on this VT (start it with `exec victi-session` or from a display manager)"
+                "limen stopped while the session was locked, XDG_SESSION_ID is not set and \
+                 logind names no session for this process: the login session cannot be \
+                 ended; whatever started victi-session is back on this VT (start it with \
+                 `exec victi-session` or from a display manager)"
             );
             return;
         };
+        let id = id.as_str();
         log!("limen stopped while the session was locked: ending login session {id}");
         if !self.run_tool("loginctl", &["terminate-session", id], self.cfg.grace) {
             log!(
@@ -1305,6 +1307,93 @@ impl Session<'_> {
                  on this VT"
             );
         }
+    }
+
+    /// The login session the launcher runs in: `XDG_SESSION_ID`, else the
+    /// one logind says this process belongs to (`GetSessionByPID`, through
+    /// `busctl`), for a launcher started without the variable (`env -i`, a
+    /// wrapper that clears the environment, `su`).
+    fn login_session(&self) -> Option<String> {
+        if let Some(id) = &self.cfg.session_id {
+            return Some(id.clone());
+        }
+        let pid = std::process::id().to_string();
+        let reply = self.tool_output(
+            "busctl",
+            &[
+                "--system",
+                "call",
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+                "GetSessionByPID",
+                "u",
+                &pid,
+            ],
+            self.cfg.grace,
+        )?;
+        let id = session_from_reply(&reply);
+        match &id {
+            Some(id) => {
+                log!("XDG_SESSION_ID is not set; logind says this process is in session {id}")
+            }
+            None => log!("logind's answer names no session: {}", reply.trim()),
+        }
+        id
+    }
+
+    /// Runs a tool, as `run_tool`, and gives what it wrote on standard
+    /// output if it succeeded.
+    fn tool_output(&self, tool: &str, args: &[&str], timeout: Duration) -> Option<String> {
+        let Some(path) = sys::resolve(tool) else {
+            log!("{tool} not found; not running {tool} {}", args.join(" "));
+            return None;
+        };
+        let spawned = Command::new(path)
+            .args(args)
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn();
+        let mut child = match spawned {
+            Ok(c) => c,
+            Err(e) => {
+                log!("cannot run {tool}: {e}");
+                return None;
+            }
+        };
+        // What it says is a line: read until it closes its end, then wait.
+        let reader = child.stdout.take().map(|mut o| {
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                let _ = o.read_to_string(&mut text);
+                text
+            })
+        });
+        let deadline = Instant::now() + timeout;
+        let what = format!("{tool} {}", args.join(" "));
+        let ok = loop {
+            match child.try_wait() {
+                Ok(Some(s)) if s.success() => break true,
+                Ok(Some(s)) => {
+                    log!("{what} failed ({})", describe(s));
+                    break false;
+                }
+                Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
+                Ok(None) => {
+                    log!("{what} took longer than {timeout:?}; leaving it");
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break false;
+                }
+                Err(e) => {
+                    log!("waiting for {tool}: {e}");
+                    break false;
+                }
+            }
+        };
+        let out = reader.and_then(|r| r.join().ok()).unwrap_or_default();
+        ok.then_some(out)
     }
 
     // ---- supervision ----------------------------------------------------
@@ -1466,8 +1555,57 @@ fn describe(status: ExitStatus) -> String {
     }
 }
 
+/// The session id in `busctl`'s answer to `GetSessionByPID`
+/// (`o "/org/freedesktop/login1/session/_32"`): the object path's last part,
+/// unescaped as sd-bus escapes it (`_` and two hex digits for a byte that is
+/// not a letter or digit, or a digit in first place). Only a plain id
+/// (letters and digits) is taken.
+fn session_from_reply(reply: &str) -> Option<String> {
+    let path = reply.trim().strip_prefix("o \"")?.strip_suffix('"')?;
+    let label = path.strip_prefix("/org/freedesktop/login1/session/")?;
+    let mut id = Vec::new();
+    let mut bytes = label.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'_' {
+            let hex = [bytes.next()?, bytes.next()?];
+            id.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            id.push(b);
+        }
+    }
+    let id = String::from_utf8(id).ok()?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(id)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_session_is_read_from_loginds_answer() {
+        use super::session_from_reply as id;
+        assert_eq!(
+            id("o \"/org/freedesktop/login1/session/_39964\"\n").as_deref(),
+            Some("9964")
+        );
+        assert_eq!(
+            id("o \"/org/freedesktop/login1/session/c2\"").as_deref(),
+            Some("c2")
+        );
+        assert_eq!(
+            id("o \"/org/freedesktop/login1/session/_37\"").as_deref(),
+            Some("7")
+        );
+        // Not a session, not a plain id, or not an answer.
+        assert_eq!(id("o \"/org/freedesktop/login1/user/_31000\""), None);
+        assert_eq!(id("o \"/org/freedesktop/login1/session/_2d_2d\""), None);
+        assert_eq!(id("o \"/org/freedesktop/login1/session/\""), None);
+        assert_eq!(id("o \"/org/freedesktop/login1/session/_3\""), None);
+        assert_eq!(
+            id("Call failed: PID 1 does not belong to any known session"),
+            None
+        );
+        assert_eq!(id(""), None);
+    }
+
     use super::*;
 
     #[test]

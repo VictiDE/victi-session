@@ -1911,6 +1911,59 @@ fn limen_stopping_while_locked_ends_the_login_session() {
         h.stderr()
     );
 
+    // Without XDG_SESSION_ID, the session logind names for the launcher's
+    // pid (GetSessionByPID through busctl) is ended.
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        Some(3),
+        &["--on-locked-exit", "end-login-session"],
+        &[],
+    );
+    h.fake(
+        "busctl",
+        r#"echo "busctl $*" >> "$LOG"; echo 'o "/org/freedesktop/login1/session/_37"'"#,
+    );
+    let launcher = h.launcher.as_ref().unwrap().id();
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    assert_eq!(h.wait_exit().code(), Some(1));
+    assert_eq!(
+        h.lines_with("busctl"),
+        [format!(
+            "busctl --system call org.freedesktop.login1 /org/freedesktop/login1 \
+             org.freedesktop.login1.Manager GetSessionByPID u {launcher}"
+        )]
+    );
+    assert_eq!(h.lines_with("loginctl"), ["loginctl terminate-session 7"]);
+    assert!(
+        h.stderr()
+            .contains("logind says this process is in session 7"),
+        "{}",
+        h.stderr()
+    );
+
+    // logind knows no session for it: nothing to end, and said so.
+    let mut h = Harness::new();
+    locked_session(
+        &mut h,
+        Some(3),
+        &["--on-locked-exit", "end-login-session"],
+        &[],
+    );
+    h.fake(
+        "busctl",
+        r#"echo "busctl $*" >> "$LOG"; echo "Call failed: no session" >&2; exit 1"#,
+    );
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_exit();
+    assert_eq!(h.lines_with("busctl").len(), 1);
+    assert!(h.lines_with("loginctl").is_empty());
+    assert!(
+        h.stderr().contains("logind names no session"),
+        "{}",
+        h.stderr()
+    );
+
     // headless (as nested): never, whatever XDG_SESSION_ID names.
     let mut h = Harness::new();
     locked_session(&mut h, Some(3), &[], &[("XDG_SESSION_ID", "c9")]);
