@@ -50,7 +50,8 @@ When parts have changed on their `main` branches (or a cross-repository change h
    git diff --cached --submodule=short
    ```
    (or, in a checkout with initialised submodules, `git -C repos/$r checkout <rev>` and `git add repos/$r`).
-5. Commit with the revisions and what was run in the message, for example "limen 00a251a, metator 40bf2d0, ...: slice, full session and lock take-over pass on lavapipe and the RTX 4060".
+5. Rewrite the pinned revisions of the Arch packages from the new gitlinks: `packaging/arch/update-revisions.sh` (and, if a part's `Cargo.lock` no longer holds for the set, `packaging/arch/update-locks.sh`; see packaging/release.md), then `just package-arch` builds the set as packages.
+6. Commit with the revisions and what was run in the message, for example "limen 00a251a, metator 40bf2d0, ...: slice, full session and lock take-over pass on lavapipe and the RTX 4060".
 
 A new repository joins with `git submodule add ../NAME.git repos/NAME`, a line in the table above, and its part in `build/justfile` (`crate_dir`, `bin_name`, `parts`).
 

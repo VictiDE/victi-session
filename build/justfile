@@ -26,7 +26,7 @@
 # "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
 # "repos": the submodules in repos/, at the recorded revisions.
 layout := "side"
-parts := "limen metator scaena shell lock portal config launcher"
+parts := "limen metator scaena shell lock greeter portal config launcher"
 # Crates that are checked and tested but are no programs of their own.
 libs := "protocols"
 # Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
@@ -48,6 +48,7 @@ crate_dir() { case "$1" in
     scaena) echo "$root/scaena" ;;
     shell) echo "$root/victi-shell/supervisor" ;;
     lock) echo "$root/victi-shell/lock" ;;
+    greeter) echo "$root/victi-shell/greeter" ;;
     portal) echo "$root/victi-portal" ;;
     config) echo "$root/victi-config" ;;
     launcher) echo "$here/launcher" ;;
@@ -56,6 +57,7 @@ esac; }
 bin_name() { case "$1" in
     shell) echo victi-shell ;;
     lock) echo victi-lock ;;
+    greeter) echo victi-greeter ;;
     portal) echo victi-portal ;;
     config) echo victi-config ;;
     launcher) echo victi-session ;;
@@ -68,10 +70,14 @@ scene_dirs() { for d in "$root"/victi-shell/*/; do
     [ -n "$(find "$d" -path '*/target' -prune -o -name '*.scn' -print | head -n 1)" ] \
         && basename "$d"
 done; }
-# The files of a scene directory a scene can load (no sources, no builds).
-scene_files() { (cd "$root/victi-shell/$1" && find . -path '*/target' -prune -o -type f \
-    \( -name '*.scn' -o -name '*.luau' -o -name '*.png' -o -name '*.svg' \
-       -o -name '*.ttf' -o -name '*.otf' \) -print | sed 's|^\./||' | sort); }
+# The files of a scene directory a scene can load: everything in it but the Rust
+# crate (src, tests, Cargo files), build output, documentation, the part's own data
+# and PAM files, and scripts. By exclusion, so that a new kind of scene file
+# (shaders, fonts, sounds, ...) is installed without a change here.
+scene_files() { (cd "$root/victi-shell/$1" && find . \( -name target -o -name src -o -name tests \
+    -o -name data -o -name docs -o -name examples -o -name pam.d -o -name .git \) -prune -o -type f \
+    ! -name '*.rs' ! -name 'Cargo.*' ! -name '*.md' ! -name '*.py' ! -name '*.sh' \
+    ! -name '.gitignore' -print | sed 's|^\./||' | sort); }
 # The default settings as files: victi-config's defaults/*.toml, which are
 # also the parts' built-in defaults (the whole bar, the session's keys, frames).
 default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
@@ -212,6 +218,8 @@ stage-try dir="/tmp/victi-try":
              metator/target/release/metator scaena/target/release/scaena \
              victi-shell/supervisor/target/release/victi-shell \
              victi-shell/lock/target/release/victi-lock \
+             victi-shell/greeter/target/release/victi-greeter \
+             victi-shell/greeter/target/release/victi-greeter-session \
              victi-portal/target/release/victi-portal \
              victi-config/target/release/victi-config; do
         [ -x "$r/$b" ] || { echo "$r/$b is missing; run 'just build' first" >&2; exit 1; }
@@ -270,6 +278,13 @@ install prefix:
             put 755 "$src" "$dest/bin/$bin"
         fi
     done
+    # The greeter is two programs; the wrapper greetd starts is the second.
+    put 755 "$(bin_path greeter | sed 's|/victi-greeter$|/victi-greeter-session|')" "$dest/bin/victi-greeter-session"
+    gd="$root/victi-shell/greeter/data"
+    put 644 "$gd/victi-greeter.sysusers.conf" "$dest/lib/sysusers.d/victi-greeter.conf"
+    put 644 "$gd/victi-greeter.tmpfiles.conf" "$dest/lib/tmpfiles.d/victi-greeter.conf"
+    # An example, to read and copy to /etc/greetd/config.toml: never installed there.
+    put 644 "$gd/greetd-config.toml" "$dest/share/victi/greeter/greetd-config.toml"
     scenes="$dest/share/victi/scenes"
     for d in $(scene_dirs); do
         for f in $(scene_files "$d"); do
