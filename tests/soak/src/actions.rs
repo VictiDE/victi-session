@@ -3295,6 +3295,27 @@ fn wait_start(ctx: &mut Ctx, what: &str, before: usize, limit: Duration) -> R<()
 }
 
 fn metator_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // Something to keep in place: windows on two workspaces, sometimes one
+    // floating, sometimes stacking mode, sometimes the second workspace shown.
+    while stubs_alive(ctx) < 3 {
+        open_stub(ctx, rng, true)?;
+    }
+    if rng.chance(0.5) {
+        ctx.metator(&["action", "move-window-to-workspace-down"])?;
+        ctx.did("a window to the workspace below");
+    }
+    if rng.chance(0.3) {
+        ctx.metator(&["action", "toggle-floating"])?;
+        ctx.did("one floating");
+    }
+    if rng.chance(0.3) {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.did("mode toggled");
+    }
+    let ws = rng.range(1, 2).to_string();
+    ctx.metator(&["action", "focus-workspace", &ws])?;
+    ctx.did(format!("workspace {ws} shown"));
+    ctx.settle(S(10))?;
     // In a loop: wait out the launcher's quick-failure window instead of skipping.
     let age = part_age(ctx, "metator");
     if age < 12.0 {
