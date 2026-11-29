@@ -1,0 +1,3519 @@
+//! The actions of the walk, by class. Each takes the session and a
+//! generator of its own (seeded from the walk's, so the order of classes
+//! and their parameters follow from the seed alone), does one realistic
+//! thing a person or a program does to the desktop, and checks what must
+//! follow from it.
+
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+
+use serde_json::{Value, json};
+use victi_scenarios::{TEST_PASSWORD, layer_named, rect, shells};
+
+use crate::{
+    ctx::{Ctx, Fail, R, skip, violation},
+    keys::*,
+    monitor,
+    rng::Rng,
+};
+
+/// The window of an app id: the focused one if several have it, else a
+/// shown one, else the first (the harness's `window` takes the first, and
+/// the launcher's windows all say `launched`).
+fn window<'a>(st: &'a Value, app: &str) -> Option<&'a Value> {
+    let all: Vec<&Value> = arr(&st["windows"])
+        .iter()
+        .filter(|w| w["app_id"] == app)
+        .collect();
+    all.iter()
+        .find(|w| w["focused"] == true)
+        .or_else(|| all.iter().find(|w| w["visible"] == true))
+        .or_else(|| all.first())
+        .copied()
+}
+
+/// That window's decoration on screen, `[x, y, w, h]`, with the frame's reach
+/// (as the harness's `decoration`).
+fn decoration(st: &Value, app: &str) -> Option<[i32; 4]> {
+    let w = window(st, app)?;
+    let d = w["decorations"].as_array()?.first()?;
+    let [x, y, _, _] = rect(&w["rect"]);
+    let n = |v: &Value| v.as_f64().map(|f| f.round() as i32);
+    Some([
+        x + n(&d["offset"][0])?,
+        y + n(&d["offset"][1])?,
+        n(&d["size"][0])?,
+        n(&d["size"][1])?,
+    ])
+}
+
+pub type Action = fn(&mut Ctx, &mut Rng) -> R<()>;
+
+pub struct Class {
+    pub name: &'static str,
+    /// Weight in the mixed walk (0: only in a loop of its own).
+    pub weight: u32,
+    pub run: Action,
+    pub what: &'static str,
+}
+
+pub const CLASSES: &[Class] = &[
+    Class {
+        name: "window-open",
+        weight: 120,
+        run: window_open,
+        what: "a stub window: shm or dmabuf, a pattern, glass, a subsurface or a popup",
+    },
+    Class {
+        name: "window-close",
+        weight: 90,
+        run: window_close,
+        what: "a window closed: Super+Q, close-window, its close button, or its client killed",
+    },
+    Class {
+        name: "window-fast",
+        weight: 30,
+        run: window_fast,
+        what: "a stub killed 0 to 300 ms after it started (before or right after it maps)",
+    },
+    Class {
+        name: "window-real",
+        weight: 40,
+        run: window_real,
+        what: "a real program: foot scrolling output, zenity dialogs, Qt Designer, glxgears and xterm through X11, vkcube",
+    },
+    Class {
+        name: "window-burst",
+        weight: 3,
+        run: window_burst,
+        what: "50 windows at once, then all closed",
+    },
+    Class {
+        name: "open-close",
+        weight: 0,
+        run: open_close,
+        what: "one stub opened, waited for, closed (loop: open/close)",
+    },
+    Class {
+        name: "focus-keys",
+        weight: 90,
+        run: focus_keys,
+        what: "focus, move, swap, consume, expel, grow, shrink, column widths, by keys and by metator msg",
+    },
+    Class {
+        name: "pointer",
+        weight: 50,
+        run: pointer,
+        what: "drags of title bars and edges, Super+drag move and resize, motion, wheel, clicks",
+    },
+    Class {
+        name: "layout",
+        weight: 40,
+        run: layout,
+        what: "tiling/stacking and the layouts (columns, master-stack, monocle, grid, spiral, dwindle)",
+    },
+    Class {
+        name: "mode-burst",
+        weight: 4,
+        run: mode_burst,
+        what: "50 mode toggles without waiting",
+    },
+    Class {
+        name: "workspace",
+        weight: 60,
+        run: workspace,
+        what: "workspace switches by key and socket, windows and columns moved between workspaces",
+    },
+    Class {
+        name: "window-state",
+        weight: 50,
+        run: window_state,
+        what: "maximize, fullscreen, float, minimize button, snap, always on top, all workspaces, scratchpad",
+    },
+    Class {
+        name: "overview",
+        weight: 40,
+        run: overview,
+        what: "the overview: opened, navigated, left by Escape, Enter, a click or its key",
+    },
+    Class {
+        name: "switcher",
+        weight: 40,
+        run: switcher,
+        what: "Alt+Tab held, Tab and Shift+Tab, released or escaped",
+    },
+    Class {
+        name: "launcher",
+        weight: 35,
+        run: launcher,
+        what: "the launcher: opened, typed into, an entry started or escaped",
+    },
+    Class {
+        name: "notify",
+        weight: 50,
+        run: notify,
+        what: "notifications: plain, icons, images, long text, actions, critical, replaced, closed, cleared",
+    },
+    Class {
+        name: "notify-burst",
+        weight: 3,
+        run: notify_burst,
+        what: "a burst of 100 to 500 notifications",
+    },
+    Class {
+        name: "bar-popups",
+        weight: 25,
+        run: bar_popups,
+        what: "the calendar, the tray menu, the notification centre, the bar from the keyboard",
+    },
+    Class {
+        name: "lock",
+        weight: 15,
+        run: lock,
+        what: "Super+L, a wrong password, the right one; sometimes the daemon killed while locked",
+    },
+    Class {
+        name: "screenshot",
+        weight: 15,
+        run: screenshot,
+        what: "a Screenshot through the portal and limen's own",
+    },
+    Class {
+        name: "screencast",
+        weight: 10,
+        run: screencast,
+        what: "a ScreenCast session through the portal, consumed by GStreamer, then closed",
+    },
+    Class {
+        name: "clipboard",
+        weight: 20,
+        run: clipboard,
+        what: "wl-copy and wl-paste of 16 B to 8 MB, clipboard and primary selection",
+    },
+    Class {
+        name: "output",
+        weight: 15,
+        run: output,
+        what: "an output added, removed, resized, rescaled or rotated",
+    },
+    Class {
+        name: "output-cycle",
+        weight: 0,
+        run: output_cycle,
+        what: "an output added, then removed (loop)",
+    },
+    Class {
+        name: "config",
+        weight: 20,
+        run: config,
+        what: "victi.toml, metator.toml, shell.toml, limen.toml rewritten with valid random settings, or removed",
+    },
+    Class {
+        name: "kill-part",
+        weight: 10,
+        run: kill_part,
+        what: "metator, the supervisor, a scene or the portal killed (never limen)",
+    },
+    Class {
+        name: "metator-restart",
+        weight: 0,
+        run: metator_restart,
+        what: "metator killed and back, windows checked in place (loop)",
+    },
+    Class {
+        name: "idle",
+        weight: 15,
+        run: idle,
+        what: "nothing at all for 15 to 60 s: frames drawn and wake-ups counted",
+    },
+    Class {
+        name: "close-button",
+        weight: 0,
+        run: close_button_loop,
+        what: "a stub in stacking mode closed by its frame's close button, the press 0 to 200 ms after the pointer came (loop)",
+    },
+    Class {
+        name: "x11-grow",
+        weight: 0,
+        run: x11_grow,
+        what: "an X11 window (glxgears, xterm) through the layouts, maximize and fullscreen; its size watched for runaway growth (loop)",
+    },
+    Class {
+        name: "settle",
+        weight: 0,
+        run: settle_loop,
+        what: "a stub maximized, fullscreen, in monocle or a column, then limen must settle within 15 s (loop; with --outputs at a fractional scale)",
+    },
+    Class {
+        name: "notify-output",
+        weight: 0,
+        run: notify_output,
+        what: "an output added and focused, a notification there, the output removed, a notification again: it must show (loop)",
+    },
+    Class {
+        name: "shell-notify",
+        weight: 0,
+        run: shell_notify,
+        what: "the supervisor killed and back, then a notification: its card must show (loop)",
+    },
+    Class {
+        name: "output-lock",
+        weight: 0,
+        run: output_lock,
+        what: "an output change, then lock and unlock (loop)",
+    },
+    Class {
+        name: "selftest-hang",
+        weight: 0,
+        run: selftest_hang,
+        what: "the soak's own test of its watchdog: limen stopped (SIGSTOP), the debug socket times out, stacks are dumped",
+    },
+];
+
+fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+        return violation(format!("{app} has no title bar in stacking mode"));
+    };
+    let (x, y) = title_button(&st, &app, d, 0);
+    let delay = *rng.pick(&[0u64, 16, 60, 200]);
+    // Come from elsewhere, as a hand does.
+    ctx.pointer(x - 120.0, y + 200.0)?;
+    sleep(50);
+    ctx.pointer(x, y)?;
+    sleep(delay);
+    ctx.button(BTN_LEFT, true)?;
+    sleep(30);
+    ctx.button(BTN_LEFT, false)?;
+    ctx.did(format!(
+        "close button of {app} at {x:.0},{y:.0}, pressed {delay} ms after the pointer came"
+    ));
+    let closed = ctx.wait(
+        &format!("{app} closed by its close button {delay} ms after the pointer came"),
+        S(5),
+        |s| window(s, &app).is_none(),
+    );
+    ctx.latency(
+        &format!(
+            "close-button-{delay}ms-{}",
+            if closed.is_ok() { "closed" } else { "missed" }
+        ),
+        delay as f64,
+    );
+    if let Some(i) = ctx.client_of(&app) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    closed.map(|_| ())
+}
+
+fn x11_grow(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let prog = if rng.chance(0.5) { "glxgears" } else { "xterm" };
+    let Some(cmd) = ctx.env.x_command(prog) else {
+        return skip("no X display");
+    };
+    let before: Vec<String> = mapped_windows(&ctx.state()?)
+        .iter()
+        .filter_map(|w| w["identifier"].as_str().map(String::from))
+        .collect();
+    let i = ctx.spawn(&format!("x11-{prog}"), cmd, None, Some(S(60)), true)?;
+    let id = ctx.clients[i].id;
+    let (st, _) = ctx.wait(&format!("{prog}'s window"), S(30), |s| {
+        mapped_windows(s).iter().any(|w| {
+            w["identifier"]
+                .as_str()
+                .is_some_and(|x| !before.iter().any(|b| b == x))
+        })
+    })?;
+    let ident = mapped_windows(&st)
+        .iter()
+        .find_map(|w| {
+            w["identifier"]
+                .as_str()
+                .filter(|x| !before.iter().any(|b| b == x))
+                .map(String::from)
+        })
+        .unwrap_or_default();
+    let largest = arr(&st["outputs"])
+        .iter()
+        .map(|o| rect(&o["rect"]))
+        .fold(0, |m, r| m.max(r[2]).max(r[3]));
+    let size = |st: &Value| -> [i64; 2] {
+        arr(&st["windows"])
+            .iter()
+            .find(|w| w["identifier"] == ident.as_str())
+            .map(|w| {
+                [
+                    w["content"][0].as_i64().unwrap_or(0),
+                    w["content"][1].as_i64().unwrap_or(0),
+                ]
+            })
+            .unwrap_or([0, 0])
+    };
+    let mut seen = vec![size(&st)];
+    let mut result = Ok(());
+    for _ in 0..rng.range(3, 8) {
+        let a = *rng.pick(&[
+            "set-layout monocle",
+            "set-layout columns",
+            "set-layout grid",
+            "set-layout spiral",
+            "toggle-maximize",
+            "toggle-fullscreen",
+            "toggle-floating",
+            "toggle-mode",
+        ]);
+        let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+        ctx.metator(&args)?;
+        sleep(1500);
+        let st = ctx.state()?;
+        let sz = size(&st);
+        seen.push(sz);
+        ctx.did(format!("{a}: {}x{}", sz[0], sz[1]));
+        if sz[0] > 4 * largest as i64 || sz[1] > 4 * largest as i64 {
+            let path = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-x11-limen.json", ctx.step));
+            let _ = fs::write(&path, serde_json::to_string_pretty(&st).unwrap_or_default());
+            if let Ok(met) = ctx.metator_state() {
+                let path = ctx
+                    .out
+                    .join("violations")
+                    .join(format!("step-{}-x11-metator.json", ctx.step));
+                let _ = fs::write(
+                    &path,
+                    serde_json::to_string_pretty(&met).unwrap_or_default(),
+                );
+            }
+            result = violation(format!(
+                "{prog}'s X11 window ({ident}) grew to {}x{} after {a} (largest output {largest} logical px; sizes {seen:?})",
+                sz[0], sz[1]
+            ));
+            break;
+        }
+    }
+    if let Some(i) = ctx.clients.iter().position(|c| c.id == id) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    result
+}
+
+fn settle_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if stubs_alive(ctx) > 3 {
+        close_some(ctx, rng)?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    let a = *rng.pick(&[
+        "toggle-maximize",
+        "toggle-fullscreen",
+        "set-layout monocle",
+        "set-layout columns",
+        "toggle-mode",
+        "cycle-column-width",
+    ]);
+    let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+    ctx.metator(&args)?;
+    ctx.did(format!("{app}: {a}"));
+    let st0 = ctx.state()?;
+    match ctx.wait(&format!("settled after {a}"), S(15), |s| {
+        s["settled"] == true
+    }) {
+        Ok((_, ms)) => {
+            ctx.latency("settle", ms);
+            Ok(())
+        }
+        Err(Fail::Violation(m)) => {
+            let st = ctx.state()?;
+            let frames = st["frames"]
+                .as_u64()
+                .unwrap_or(0)
+                .saturating_sub(st0["frames"].as_u64().unwrap_or(0));
+            let moving: Vec<Value> = arr(&st["windows"])
+                .iter()
+                .filter(|w| w["moving"] == true)
+                .map(|w| json!([w["app_id"], w["rect"], w["content"], w["proposed"]]))
+                .collect();
+            violation(format!(
+                "{m}: {frames} frames drawn meanwhile, wm {}, moving {moving:?}",
+                st["wm"]
+            ))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn notify_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.notify_send {
+        return skip("no notify-send");
+    }
+    let card = |ctx: &mut Ctx, what: &str| -> R<()> {
+        let r = ctx.run(
+            "notify-send",
+            &["-a", "Soak", what, "where does it go"],
+            S(15),
+        );
+        if !r.ok {
+            return violation(format!("notify-send: {}", r.text()));
+        }
+        ctx.wait(&format!("the card of {what:?}"), S(15), |s| {
+            layer_named(s, "victi-notifications").is_some()
+        })?;
+        ctx.shell_msg(&["notifications", "clear"])?;
+        ctx.wait("the cards cleared", S(15), |s| {
+            layer_named(s, "victi-notifications").is_none()
+        })
+        .map(|_| ())
+    };
+    let st = ctx.state()?;
+    ctx.outputs_added += 1;
+    let name = format!("SOAK-{}", ctx.outputs_added);
+    let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+    ctx.debug(&format!("output-add {spec}"))?;
+    wait_outputs_agree(ctx, "after output-add")?;
+    ctx.metator(&["action", "focus-output", &name])?;
+    ctx.did(format!("added and focused {name}"));
+    sleep(500);
+    card(ctx, "on the new output")?;
+    ctx.debug(&format!("output-remove {name}"))?;
+    wait_outputs_agree(ctx, "after output-remove")?;
+    ctx.did(format!("removed {name}"));
+    card(ctx, "after its output went")
+}
+
+fn shell_notify(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.notify_send {
+        return skip("no notify-send");
+    }
+    let age = part_age(ctx, "victi-shell");
+    if age < 12.0 {
+        sleep(((12.0 - age) * 1000.0) as u64 + 100);
+    }
+    let Some(pid) = ctx.part_pid("victi-shell") else {
+        return violation("no victi-shell running");
+    };
+    let starts = ctx.log.start_count("victi-shell");
+    crate::env::kill_pid(
+        pid,
+        if rng.chance(0.5) {
+            libc::SIGKILL
+        } else {
+            libc::SIGTERM
+        },
+    );
+    ctx.killed("victi-shell");
+    wait_start(ctx, "victi-shell", starts, S(30))?;
+    ctx.wait("a bar again", S(40), |s| {
+        layer_named(s, "victi-bar").is_some()
+    })?;
+    sleep(rng.range(0, 3000) as u64);
+    let r = ctx.run(
+        "notify-send",
+        &["-a", "Soak", "After the shell came back", "a card"],
+        S(15),
+    );
+    if !r.ok {
+        return violation(format!("notify-send: {}", r.text()));
+    }
+    ctx.did("supervisor restarted, notification sent");
+    let (_, ms) = ctx.wait("the card after the supervisor came back", S(15), |s| {
+        layer_named(s, "victi-notifications").is_some()
+    })?;
+    ctx.latency("card-after-shell-restart", ms);
+    ctx.shell_msg(&["notifications", "clear"])?;
+    ctx.wait("the card cleared", S(15), |s| {
+        layer_named(s, "victi-notifications").is_none()
+    })
+    .map(|_| ())
+}
+
+fn output_lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    output(ctx, rng)?;
+    lock(ctx, rng)
+}
+
+fn selftest_hang(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
+    let Some(pid) = ctx.part_pid("limen") else {
+        return violation("no limen");
+    };
+    crate::env::kill_pid(pid, libc::SIGSTOP);
+    ctx.did(format!("limen {pid} stopped"));
+    ctx.state().map(|_| ())
+}
+
+pub fn class(name: &str) -> Option<&'static Class> {
+    CLASSES.iter().find(|c| c.name == name)
+}
+
+const S: fn(u64) -> Duration = Duration::from_secs;
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+fn arr(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn sleep(ms: u64) {
+    std::thread::sleep(MS(ms));
+}
+
+fn visible_shells(st: &Value) -> usize {
+    shells(st).iter().filter(|s| s["visible"] == true).count()
+}
+
+fn bar_names(st: &Value) -> Vec<String> {
+    arr(&st["layers"])
+        .iter()
+        .filter(|l| l["mapped"] == true)
+        .filter_map(|l| l["namespace"].as_str())
+        .filter(|n| n.starts_with("victi-bar"))
+        .map(String::from)
+        .collect()
+}
+
+fn output_names(st: &Value) -> Vec<String> {
+    arr(&st["outputs"])
+        .iter()
+        .filter_map(|o| o["name"].as_str().map(String::from))
+        .collect()
+}
+
+fn mapped_windows(st: &Value) -> Vec<&Value> {
+    arr(&st["windows"])
+        .iter()
+        .filter(|w| w["mapped"] == true)
+        .collect()
+}
+
+fn focused_window(st: &Value) -> Option<&Value> {
+    arr(&st["windows"]).iter().find(|w| w["focused"] == true)
+}
+
+fn capture_sessions(st: &Value) -> u64 {
+    fn sum(v: &Value) -> u64 {
+        match v {
+            Value::Number(n) => n.as_u64().unwrap_or(0),
+            Value::Object(m) => m.values().map(sum).sum(),
+            Value::Array(a) => a.iter().map(sum).sum(),
+            _ => 0,
+        }
+    }
+    sum(&st["capture"]["outputs"]) + sum(&st["capture"]["windows"])
+}
+
+/// Before every step: nothing modal left over from the step before (it is
+/// that step's failure if it is), modifiers up.
+pub fn ensure_normal(ctx: &mut Ctx) -> R<()> {
+    let st = ctx.state()?;
+    if st["lock"]["locked"] == true {
+        ctx.did("still locked: unlocking first");
+        unlock(ctx, &mut Rng::new(ctx.step))?;
+    }
+    let st = ctx.state()?;
+    if visible_shells(&st) > 0 {
+        ctx.key(ESC)?;
+        let gone = |ctx: &mut Ctx, what: &str| -> R<bool> {
+            match ctx.wait(what, S(5), |s| visible_shells(s) == 0) {
+                Ok(_) => Ok(true),
+                Err(Fail::Violation(_)) => Ok(false),
+                Err(e) => Err(e),
+            }
+        };
+        if !gone(ctx, "the overview or switcher gone after Escape")? {
+            // The switcher's own way out (Escape while Alt is held), then
+            // the overview's key twice.
+            ctx.press(LEFTALT)?;
+            ctx.key(TAB)?;
+            sleep(300);
+            ctx.key(ESC)?;
+            ctx.release(LEFTALT)?;
+            if !gone(ctx, "the switcher gone after Alt+Tab, Escape")? {
+                ctx.metator(&["action", "toggle-overview"])?;
+                sleep(1000);
+                ctx.metator(&["action", "toggle-overview"])?;
+                if !gone(
+                    ctx,
+                    "the shell surfaces gone after the overview's key twice",
+                )? {
+                    let st = ctx.state()?;
+                    let stuck: Vec<Value> = shells(&st)
+                        .iter()
+                        .filter(|s| s["visible"] == true)
+                        .cloned()
+                        .collect();
+                    let first = ctx
+                        .unexpected_seen
+                        .insert("stuck-shell".into(), 1)
+                        .is_none();
+                    ctx.did(format!("a shell surface stays on screen: {stuck:?}"));
+                    if first {
+                        let path = ctx
+                            .out
+                            .join("violations")
+                            .join(format!("step-{}-stuck-shell.json", ctx.step));
+                        let _ =
+                            fs::write(&path, serde_json::to_string_pretty(&st).unwrap_or_default());
+                        return violation(format!(
+                            "a shell surface of metator's stays on screen ({stuck:?}): Escape, Alt+Tab Escape and the overview's key twice do not take it away"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if layer_named(&st, "victi-launcher").is_some() {
+        ctx.key(ESC)?;
+        let _ = ctx.wait("the launcher gone after Escape", S(5), |s| {
+            layer_named(s, "victi-launcher").is_none()
+        });
+    }
+    Ok(())
+}
+
+/// After a failed step: every key and button up, Escape.
+pub fn recover(ctx: &mut Ctx) -> R<()> {
+    for m in MODIFIERS {
+        ctx.release(m)?;
+    }
+    ctx.button(BTN_LEFT, false)?;
+    ctx.button(BTN_RIGHT, false)?;
+    ctx.key(ESC)?;
+    sleep(200);
+    match ensure_normal(ctx) {
+        Err(Fail::Violation(_)) | Err(Fail::Skip(_)) | Ok(()) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+// ---------------------------------------------------------------- windows
+
+fn stub_args(ctx: &Ctx, rng: &mut Rng, app_id: &str) -> Vec<String> {
+    let mut args = vec!["--window".to_string(), format!("{app_id}={}", rng.color())];
+    match rng.below(10) {
+        0 | 1 => args.extend(["--pattern".into(), "stripes".into()]),
+        2 => args.extend(["--pattern".into(), "showcase".into()]),
+        3 => {
+            // Translucent with glass.
+            args[1] = format!("{app_id}=80{}", rng.color());
+            args.extend([
+                "--material".into(),
+                format!(
+                    "inset=0;radius={};blur={};frost=0.{}",
+                    rng.range(0, 16),
+                    rng.range(2, 24),
+                    rng.range(1, 9)
+                ),
+            ]);
+        }
+        _ => {}
+    }
+    if rng.chance(0.15) {
+        args.extend(["--subsurface".into(), rng.color()]);
+        if rng.chance(0.5) {
+            args.extend([
+                "--subsurface-offset".into(),
+                format!("{},{}", rng.range(-8, 8), rng.range(-8, 8)),
+            ]);
+        }
+    }
+    if rng.chance(0.1) {
+        args.extend(["--popup".into(), rng.color()]);
+    }
+    if ctx.gpu && rng.chance(0.3) {
+        args.push("--dmabuf".into());
+        if rng.chance(0.4) {
+            args.extend([
+                "--dmabuf-format".into(),
+                rng.pick(&["AR24", "XR24", "AB24", "XB24", "AB30", "XB30"])
+                    .to_string(),
+            ]);
+        }
+    }
+    args
+}
+
+/// Starts a stub window; with `wait`, waits until limen shows it and
+/// records the time to its first frame on screen.
+fn open_stub(ctx: &mut Ctx, rng: &mut Rng, wait: bool) -> R<String> {
+    ctx.next_id += 1;
+    let app_id = format!("s{}", ctx.next_id);
+    let args = stub_args(ctx, rng, &app_id);
+    let stub = ctx.bin.stub_client.clone();
+    let mut c = ctx.env.command(&stub);
+    c.args(&args);
+    let started = Instant::now();
+    ctx.spawn("stub", c, Some(app_id.clone()), None, false)?;
+    ctx.did(format!("open {app_id} {}", args[2..].join(" ")));
+    if wait {
+        let id = app_id.clone();
+        match ctx.wait(&format!("window {app_id} shown"), S(30), move |st| {
+            window(st, &id).is_some_and(|w| w["visible"] == true && w["mapped"] == true)
+        }) {
+            Ok(_) => {
+                let ms = started.elapsed().as_secs_f64() * 1000.0;
+                ctx.latency("first-frame", ms);
+            }
+            Err(Fail::Violation(m)) => {
+                // Did the client die?
+                if let Some(i) = ctx.client_of(&app_id)
+                    && let Ok(Some(status)) = ctx.clients[i].child.try_wait()
+                {
+                    let log = fs::read_to_string(&ctx.clients[i].log).unwrap_or_default();
+                    return violation(format!(
+                        "{m}; stub-client exited {status}: {}",
+                        log.lines().rev().take(3).collect::<Vec<_>>().join(" | ")
+                    ));
+                }
+                return violation(m);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(app_id)
+}
+
+fn stubs_alive(ctx: &mut Ctx) -> usize {
+    ctx.reap();
+    ctx.clients.iter().filter(|c| c.kind == "stub").count()
+}
+
+fn window_open(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if stubs_alive(ctx) >= 24 {
+        return close_some(ctx, rng);
+    }
+    open_stub(ctx, rng, true).map(|_| ())
+}
+
+/// Closes a window of the soak's: one of the ways a person does it.
+fn close_some(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let focused = focused_window(&st).and_then(|w| w["app_id"].as_str().map(String::from));
+    let way = rng.below(10);
+    match (way, focused) {
+        (0..=2, Some(app)) => {
+            ctx.did(format!("Super+Q on {app}"));
+            ctx.chord(&[LEFTMETA], Q)?;
+            wait_window_gone(ctx, &app, &st)
+        }
+        (3..=4, Some(app)) => {
+            ctx.did(format!("close-window on {app}"));
+            ctx.metator(&["action", "close-window"])?;
+            wait_window_gone(ctx, &app, &st)
+        }
+        (5, Some(app)) if decoration(&st, &app).is_some() && is_titled(&st, &app) => {
+            let d = decoration(&st, &app).unwrap();
+            let (x, y) = title_button(&st, &app, d, 0);
+            ctx.did(format!("close button of {app} at {x:.0},{y:.0}"));
+            ctx.click(x, y, BTN_LEFT)?;
+            ctx.pointer(10.0, 300.0)?;
+            wait_window_gone(ctx, &app, &st)
+        }
+        _ => {
+            let stubs: Vec<usize> = (0..ctx.clients.len())
+                .filter(|i| ctx.clients[*i].kind == "stub")
+                .collect();
+            if stubs.is_empty() {
+                return skip("no stub window to close");
+            }
+            let i = *rng.pick(&stubs);
+            let app = ctx.clients[i].app_id.clone().unwrap_or_default();
+            let sig = if rng.chance(0.3) {
+                libc::SIGKILL
+            } else {
+                libc::SIGTERM
+            };
+            ctx.did(format!(
+                "kill {app} ({})",
+                if sig == libc::SIGKILL { "KILL" } else { "TERM" }
+            ));
+            ctx.end_client(i, sig);
+            ctx.wait(
+                &format!("{app} gone after its client was killed"),
+                S(10),
+                |s| window(s, &app).is_none(),
+            )
+            .map(|_| ())
+        }
+    }
+}
+
+fn is_titled(st: &Value, app: &str) -> bool {
+    let (Some(w), Some(d)) = (window(st, app), decoration(st, app)) else {
+        return false;
+    };
+    let c = rect(&w["rect"]);
+    c[1] - (d[1] + victi_scenarios::FRAME_REACH) > 16
+}
+
+/// The centre of a title bar button: `index` 0 is the outermost on the
+/// right (close in the default layout), 1 maximize, 2 minimize.
+fn title_button(st: &Value, app: &str, d: [i32; 4], index: i32) -> (f64, f64) {
+    let reach = victi_scenarios::FRAME_REACH;
+    let c = window(st, app)
+        .map(|w| rect(&w["rect"]))
+        .unwrap_or([0, 0, 0, 0]);
+    let title = (c[1] - (d[1] + reach)).max(16);
+    let button = (title - 8).max(12);
+    let outer_w = d[2] - 2 * reach;
+    let x = d[0] + reach + outer_w - 6 - button - index * (button + 4);
+    let y = d[1] + reach + (title - button) / 2;
+    (f64::from(x + button / 2), f64::from(y + button / 2))
+}
+
+/// Waits until the window is gone, if it is one that goes when asked.
+fn wait_window_gone(ctx: &mut Ctx, app: &str, before: &Value) -> R<()> {
+    let ours = ctx
+        .client_of(app)
+        .is_some_and(|i| ctx.clients[i].kind == "stub");
+    let launched = app == "launched";
+    // The focused one of that app id (there can be several "launched").
+    let id = arr(&before["windows"])
+        .iter()
+        .find(|w| w["focused"] == true && w["app_id"] == app)
+        .or_else(|| window(before, app))
+        .and_then(|w| w["identifier"].as_str().map(String::from));
+    let Some(id) = id else { return Ok(()) };
+    let res = ctx.wait(&format!("{app} ({id}) closed"), S(10), |s| {
+        !arr(&s["windows"])
+            .iter()
+            .any(|w| w["identifier"] == id.as_str())
+    });
+    match res {
+        Ok(_) => {
+            if ours {
+                // The stub exits once its window is closed.
+                let deadline = Instant::now() + S(5);
+                loop {
+                    ctx.reap();
+                    if ctx.client_of(app).is_none() {
+                        break;
+                    }
+                    if Instant::now() > deadline {
+                        return violation(format!(
+                            "{app}'s window closed but stub-client did not exit within 5 s"
+                        ));
+                    }
+                    sleep(50);
+                }
+            }
+            Ok(())
+        }
+        Err(Fail::Violation(m)) if ours || launched => violation(m),
+        // A real program may ask before it closes (or not close at all).
+        Err(Fail::Violation(m)) => {
+            ctx.did(format!("not closed (a real program): {m}"));
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn window_close(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if stubs_alive(ctx) == 0 && mapped_windows(&ctx.state()?).is_empty() {
+        return skip("no window to close");
+    }
+    close_some(ctx, rng)
+}
+
+fn window_fast(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let n = rng.range(1, 4);
+    let mut gone = Vec::new();
+    for _ in 0..n {
+        ctx.next_id += 1;
+        let app_id = format!("f{}", ctx.next_id);
+        let args = stub_args(ctx, rng, &app_id);
+        let stub = ctx.bin.stub_client.clone();
+        let mut c = ctx.env.command(&stub);
+        c.args(&args);
+        let i = ctx.spawn("stub", c, Some(app_id.clone()), None, false)?;
+        let wait = rng.range(0, 300) as u64;
+        sleep(wait);
+        let sig = if rng.chance(0.5) {
+            libc::SIGKILL
+        } else {
+            libc::SIGTERM
+        };
+        ctx.did(format!("{app_id} killed after {wait} ms"));
+        ctx.end_client(i, sig);
+        gone.push(app_id);
+    }
+    ctx.wait("the fast windows gone", S(10), move |s| {
+        gone.iter().all(|a| window(s, a).is_none())
+    })
+    .map(|_| ())
+}
+
+fn open_close(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let app = open_stub(ctx, rng, true)?;
+    if rng.chance(0.5) {
+        ctx.settle(S(5))?;
+    }
+    let st = ctx.state()?;
+    let focused = focused_window(&st).and_then(|w| w["app_id"].as_str()) == Some(app.as_str());
+    match rng.below(3) {
+        0 if focused => {
+            ctx.chord(&[LEFTMETA], Q)?;
+            ctx.did("Super+Q");
+            wait_window_gone(ctx, &app, &st)
+        }
+        1 if focused => {
+            ctx.metator(&["action", "close-window"])?;
+            ctx.did("close-window");
+            wait_window_gone(ctx, &app, &st)
+        }
+        _ => {
+            let i = ctx.client_of(&app).unwrap();
+            ctx.end_client(i, libc::SIGTERM);
+            ctx.did("SIGTERM");
+            ctx.wait(&format!("{app} gone"), S(10), |s| window(s, &app).is_none())
+                .map(|_| ())
+        }
+    }
+}
+
+fn window_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let n = 50;
+    let mut ids = Vec::new();
+    for _ in 0..n {
+        ids.push(open_stub(ctx, rng, false)?);
+    }
+    ctx.detail.clear();
+    ctx.did(format!("{n} stubs started"));
+    let want = ids.clone();
+    let (_, ms) = ctx.wait("50 windows mapped", S(120), move |s| {
+        want.iter()
+            .all(|a| window(s, a).is_some_and(|w| w["mapped"] == true))
+    })?;
+    ctx.latency("burst-50-mapped", ms);
+    ctx.settle(S(30))?;
+    for a in &ids {
+        if let Some(i) = ctx.client_of(a) {
+            let pid = ctx.clients[i].pid();
+            crate::env::kill_group(pid, libc::SIGTERM);
+        }
+    }
+    let want = ids.clone();
+    let (_, ms) = ctx.wait("50 windows gone", S(60), move |s| {
+        want.iter().all(|a| window(s, a).is_none())
+    })?;
+    ctx.latency("burst-50-gone", ms);
+    ctx.reap();
+    Ok(())
+}
+
+/// What the real programs are and how they run.
+fn window_real(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    ctx.reap();
+    let real = ctx
+        .clients
+        .iter()
+        .filter(|c| c.kind.starts_with("real-"))
+        .count();
+    let busy = ctx.clients.iter().filter(|c| c.busy).count();
+    if real >= 4 {
+        // End the oldest instead.
+        let i = ctx
+            .clients
+            .iter()
+            .position(|c| c.kind.starts_with("real-"))
+            .unwrap();
+        ctx.did(format!("ended {}", ctx.clients[i].kind));
+        ctx.end_client(i, libc::SIGTERM);
+        return Ok(());
+    }
+    let caps = ctx.caps.clone();
+    let mut options: Vec<&str> = Vec::new();
+    if caps.foot {
+        options.extend(["foot", "foot"]);
+    }
+    if caps.zenity {
+        options.extend(["zenity", "zenity"]);
+    }
+    if caps.designer {
+        options.push("designer");
+    }
+    if busy < 2 {
+        if caps.glxgears {
+            options.push("glxgears");
+        }
+        if caps.vkcube {
+            options.push("vkcube");
+        }
+    }
+    if caps.xterm {
+        options.push("xterm");
+    }
+    // VICTI_SOAK_REAL=zenity (foot, designer, glxgears, vkcube, xterm): only that one.
+    if let Ok(only) = std::env::var("VICTI_SOAK_REAL") {
+        options.retain(|o| *o == only.as_str());
+    }
+    if options.is_empty() {
+        return skip("no real programs installed");
+    }
+    let which = *rng.pick(&options);
+    let before = mapped_windows(&ctx.state()?).len();
+    ctx.next_id += 1;
+    let n = ctx.next_id;
+    let (cmd, life, busy, kind) = match which {
+        "foot" => {
+            let lines = rng.range(2000, 40000);
+            let mut c = ctx.env.command("foot");
+            c.args([
+                "--app-id",
+                &format!("soak-foot-{n}"),
+                "sh",
+                "-c",
+                &format!(
+                    "i=0; while [ $i -lt {lines} ]; do echo \"line $i $(date +%s%N) the quick brown fox\"; i=$((i+1)); done; sleep 600"
+                ),
+            ]);
+            (c, rng.range(10, 60), true, "real-foot")
+        }
+        "zenity" => {
+            let mut c = ctx.env.command("zenity");
+            let kind = *rng.pick(&[
+                "--info",
+                "--question",
+                "--warning",
+                "--entry",
+                "--progress",
+                "--calendar",
+            ]);
+            c.arg(kind);
+            match kind {
+                "--progress" => {
+                    c.arg("--pulsate");
+                }
+                "--entry" => {
+                    c.arg("--entry-text=soak");
+                }
+                _ => {}
+            }
+            c.arg(format!(
+                "--text=Soak dialog {n}: {}",
+                "lorem ipsum ".repeat(rng.range(1, 20) as usize)
+            ));
+            if !ctx.gpu {
+                c.env("GSK_RENDERER", "cairo");
+            }
+            c.env("GTK_A11Y", "none")
+                .env("XDG_CURRENT_DESKTOP", "victi");
+            (c, rng.range(5, 30), kind == "--progress", "real-zenity")
+        }
+        "designer" => {
+            let mut c = ctx.env.command("designer6");
+            c.env("QT_QPA_PLATFORM", "wayland")
+                .env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
+                .env("XDG_CURRENT_DESKTOP", "victi");
+            (c, rng.range(15, 45), false, "real-designer")
+        }
+        "glxgears" => {
+            let Some(c) = ctx.env.x_command("glxgears") else {
+                return skip("no X display");
+            };
+            (c, rng.range(8, 25), true, "real-glxgears")
+        }
+        "vkcube" => {
+            let mut c = ctx.env.command("vkcube");
+            c.args(["--wsi", "wayland"]);
+            (c, rng.range(5, 15), true, "real-vkcube")
+        }
+        _ => {
+            let Some(mut c) = ctx.env.x_command("xterm") else {
+                return skip("no X display");
+            };
+            c.args(["-e", "sh", "-c", "seq 1 20000; sleep 600"]);
+            (c, rng.range(8, 30), true, "real-xterm")
+        }
+    };
+    let started = Instant::now();
+    let i = ctx.spawn(kind, cmd, None, Some(S(life as u64)), busy)?;
+    ctx.did(format!("{kind} for {life} s"));
+    let res = ctx.wait(&format!("{kind}'s window"), S(45), |s| {
+        mapped_windows(s).len() > before
+    });
+    match res {
+        Ok(_) => {
+            ctx.latency(
+                &format!("first-frame-{}", &kind[5..]),
+                started.elapsed().as_secs_f64() * 1000.0,
+            );
+            Ok(())
+        }
+        Err(Fail::Violation(m)) => {
+            let exited = ctx.clients.get(i).map(|c| {
+                let log = fs::read_to_string(&c.log).unwrap_or_default();
+                log.lines().rev().take(4).collect::<Vec<_>>().join(" | ")
+            });
+            violation(format!("{m} (log: {})", exited.unwrap_or_default()))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+// ---------------------------------------------------------------- input
+
+const FOCUS_CHORDS: &[(&[u32], u32, &str)] = &[
+    (&[LEFTMETA], LEFT, "Super+Left"),
+    (&[LEFTMETA], RIGHT, "Super+Right"),
+    (&[LEFTMETA], UP, "Super+Up"),
+    (&[LEFTMETA], DOWN, "Super+Down"),
+    (&[LEFTMETA, LEFTSHIFT], LEFT, "Super+Shift+Left"),
+    (&[LEFTMETA, LEFTSHIFT], RIGHT, "Super+Shift+Right"),
+    (&[LEFTMETA], LEFTBRACE, "Super+["),
+    (&[LEFTMETA], RIGHTBRACE, "Super+]"),
+    (&[LEFTMETA], DOT, "Super+."),
+    (&[LEFTMETA], EQUAL, "Super+="),
+    (&[LEFTMETA], MINUS, "Super+-"),
+];
+
+const FOCUS_ACTIONS: &[&str] = &[
+    "swap-left",
+    "swap-right",
+    "swap-up",
+    "swap-down",
+    "cycle-column-width",
+    "cycle-column-width-back",
+    "centre-column",
+    "toggle-tabbed-column",
+    "increase-masters",
+    "decrease-masters",
+    "rotate-layout",
+    "focus-left",
+    "focus-right",
+    "consume-into-column-left",
+    "expel-from-column",
+];
+
+fn focus_keys(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let n = rng.range(1, 6);
+    for _ in 0..n {
+        if rng.chance(0.6) {
+            let (mods, key, name) = *rng.pick(FOCUS_CHORDS);
+            ctx.chord(mods, key)?;
+            ctx.did(name);
+        } else {
+            let a = *rng.pick(FOCUS_ACTIONS);
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+        }
+        if rng.chance(0.5) {
+            sleep(rng.range(0, 150) as u64);
+        }
+    }
+    // A key to a state change: Super+Left/Right and the focus moving.
+    if rng.chance(0.3) {
+        key_latency(ctx)?;
+    }
+    if !ctx.settle(S(10))? {
+        ctx.did("not settled 10 s after");
+    }
+    Ok(())
+}
+
+/// The time from an injected key to metator's state saying it happened:
+/// Super+2 then Super+1 (or back), each waited for in metator's state.
+fn key_latency(ctx: &mut Ctx) -> R<()> {
+    let st = ctx.metator_state()?;
+    let active = |st: &Value| -> Option<i64> {
+        let focused = arr(&st["outputs"])
+            .iter()
+            .find(|o| o["focused"] == true)
+            .or_else(|| arr(&st["outputs"]).first())?;
+        arr(&focused["workspaces"])
+            .iter()
+            .find(|w| w["active"] == true)
+            .and_then(|w| w["index"].as_i64())
+    };
+    let count = arr(&st["outputs"])
+        .iter()
+        .find(|o| o["focused"] == true)
+        .or_else(|| arr(&st["outputs"]).first())
+        .map_or(0, |o| arr(&o["workspaces"]).len());
+    if count < 2 {
+        // One (empty) workspace: Super+2 rightly stays on it.
+        return Ok(());
+    }
+    let from = active(&st).unwrap_or(1);
+    let to = if from == 1 { 2 } else { 1 };
+    let start = Instant::now();
+    ctx.chord(&[LEFTMETA], digit(to as u32))?;
+    loop {
+        let now = ctx.metator_state()?;
+        if active(&now) == Some(to) {
+            break;
+        }
+        if start.elapsed() > S(10) {
+            return violation(format!(
+                "Super+{to}: metator still shows workspace {:?} after 10 s",
+                active(&now)
+            ));
+        }
+        sleep(5);
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    ctx.latency("key-to-wm-state", ms);
+    // And until limen has drawn it.
+    let (_, settle_ms) = ctx.wait("settled after the workspace key", S(15), |s| {
+        s["settled"] == true
+    })?;
+    ctx.latency("key-to-settled", ms + settle_ms);
+    ctx.chord(&[LEFTMETA], digit(from as u32))?;
+    ctx.did(format!("key latency {ms:.0} ms"));
+    Ok(())
+}
+
+fn pointer(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let out = rect(&st["output"]["rect"]);
+    let (ox, oy, ow, oh) = (out[0] as f64, out[1] as f64, out[2] as f64, out[3] as f64);
+    let wins: Vec<String> = mapped_windows(&st)
+        .iter()
+        .filter(|w| w["visible"] == true)
+        .filter_map(|w| w["app_id"].as_str().map(String::from))
+        .collect();
+    match rng.below(6) {
+        0 | 1 if !wins.is_empty() => {
+            // A title bar dragged (or the content with Super held).
+            let app = rng.pick(&wins).clone();
+            let Some(d) = decoration(&st, &app) else {
+                return skip("no frame to drag");
+            };
+            let reach = f64::from(victi_scenarios::FRAME_REACH);
+            let titled = is_titled(&st, &app);
+            let with_super = !titled || rng.chance(0.3);
+            let (x, y) = if with_super {
+                let c = rect(&window(&st, &app).unwrap()["rect"]);
+                (f64::from(c[0] + c[2] / 2), f64::from(c[1] + c[3] / 2))
+            } else {
+                (
+                    f64::from(d[0]) + reach + f64::from(d[2]) * 0.3,
+                    f64::from(d[1]) + reach + 10.0,
+                )
+            };
+            let (dx, dy) = (rng.range(-300, 300) as f64, rng.range(-200, 200) as f64);
+            ctx.did(format!(
+                "drag {app} by {dx},{dy}{}",
+                if with_super { " with Super" } else { "" }
+            ));
+            drag(ctx, x, y, dx, dy, with_super, BTN_LEFT, rng.range(3, 12))?;
+        }
+        2 if !wins.is_empty() => {
+            // Resize: a frame's corner, or Super+right drag.
+            let app = rng.pick(&wins).clone();
+            let Some(d) = decoration(&st, &app) else {
+                return skip("no frame to resize");
+            };
+            let (dx, dy) = (rng.range(-150, 200) as f64, rng.range(-150, 200) as f64);
+            if rng.chance(0.5) {
+                let x = f64::from(d[0] + d[2]) - 4.0;
+                let y = f64::from(d[1] + d[3]) - 4.0;
+                ctx.did(format!("corner of {app} by {dx},{dy}"));
+                drag(ctx, x, y, dx, dy, false, BTN_LEFT, rng.range(3, 10))?;
+            } else {
+                let c = rect(&window(&st, &app).unwrap()["rect"]);
+                let (x, y) = (
+                    f64::from(c[0] + c[2] * 3 / 4),
+                    f64::from(c[1] + c[3] * 3 / 4),
+                );
+                ctx.did(format!("Super+right drag {app} by {dx},{dy}"));
+                drag(ctx, x, y, dx, dy, true, BTN_RIGHT, rng.range(3, 10))?;
+            }
+        }
+        3 => {
+            // Wander, and the wheel over the bar's workspaces.
+            for _ in 0..rng.range(3, 20) {
+                ctx.pointer(ox + rng.float() * ow, oy + rng.float() * oh)?;
+            }
+            if let Some(bar) = layer_named(&st, "victi-bar") {
+                let r = rect(&bar["rect"]);
+                ctx.pointer(f64::from(r[0] + 30), f64::from(r[1] + r[3] / 2))?;
+                sleep(100);
+                let v = if rng.chance(0.5) { 15 } else { -15 };
+                ctx.debug(&format!("axis vertical {v}"))?;
+                ctx.did(format!("wheel {v} over the workspaces"));
+            }
+        }
+        4 if !wins.is_empty() => {
+            // Clicks into windows (focus by click), scrolls in them.
+            for _ in 0..rng.range(1, 4) {
+                let app = rng.pick(&wins).clone();
+                if let Some(w) = window(&st, &app) {
+                    let c = rect(&w["rect"]);
+                    let x = f64::from(c[0]) + rng.float() * f64::from(c[2].max(1));
+                    let y = f64::from(c[1]) + rng.float() * f64::from(c[3].max(1));
+                    ctx.click(x, y, BTN_LEFT)?;
+                    ctx.debug(&format!("scroll 0 {}", rng.range(-40, 40)))?;
+                    ctx.did(format!("click in {app}"));
+                }
+            }
+        }
+        _ => {
+            ctx.pointer(ox + rng.float() * ow, oy + oh * 0.6)?;
+            ctx.debug(&format!(
+                "motion {} {}",
+                rng.range(-50, 50),
+                rng.range(-50, 50)
+            ))?;
+            ctx.did("motion");
+        }
+    }
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn drag(
+    ctx: &mut Ctx,
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+    with_super: bool,
+    button: u32,
+    steps: i64,
+) -> R<()> {
+    ctx.pointer(x, y)?;
+    sleep(50);
+    if with_super {
+        ctx.press(LEFTMETA)?;
+    }
+    ctx.button(button, true)?;
+    for i in 1..=steps {
+        let f = i as f64 / steps as f64;
+        ctx.pointer(x + dx * f, y + dy * f)?;
+        sleep(16);
+    }
+    ctx.button(button, false)?;
+    if with_super {
+        ctx.release(LEFTMETA)?;
+    }
+    Ok(())
+}
+
+const LAYOUTS: &[&str] = &[
+    "columns",
+    "master-stack",
+    "monocle",
+    "grid",
+    "spiral",
+    "dwindle",
+];
+
+fn layout(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    match rng.below(5) {
+        0 | 1 => {
+            let before = ctx.metator_state()?["mode"].clone();
+            if rng.chance(0.5) {
+                ctx.chord(&[LEFTMETA], SPACE)?;
+                ctx.did("Super+Space");
+            } else {
+                ctx.metator(&["action", "toggle-mode"])?;
+                ctx.did("toggle-mode");
+            }
+            let start = Instant::now();
+            loop {
+                let now = ctx.metator_state()?["mode"].clone();
+                if now != before {
+                    ctx.did(format!("mode {before} -> {now}"));
+                    break;
+                }
+                if start.elapsed() > S(10) {
+                    return violation(format!("the mode is still {before} 10 s after toggling it"));
+                }
+                sleep(10);
+            }
+            ctx.latency("mode-toggle", start.elapsed().as_secs_f64() * 1000.0);
+        }
+        2 | 3 => {
+            let l = *rng.pick(LAYOUTS);
+            ctx.metator(&["action", "set-layout", l])?;
+            ctx.did(format!("set-layout {l}"));
+            let start = Instant::now();
+            loop {
+                let st = ctx.metator_state()?;
+                if st["layout"] == l {
+                    break;
+                }
+                if start.elapsed() > S(10) {
+                    return violation(format!(
+                        "layout is {} 10 s after set-layout {l}",
+                        st["layout"]
+                    ));
+                }
+                sleep(10);
+            }
+        }
+        _ => {
+            let a = if rng.chance(0.5) {
+                "next-layout"
+            } else {
+                "previous-layout"
+            };
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+        }
+    }
+    if !ctx.settle(S(15))? {
+        ctx.did("not settled 15 s after");
+    }
+    Ok(())
+}
+
+fn mode_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let before = ctx.metator_state()?["mode"].clone();
+    let n = 50;
+    let by_key = rng.chance(0.5);
+    for _ in 0..n {
+        if by_key {
+            ctx.chord(&[LEFTMETA], SPACE)?;
+        } else {
+            ctx.metator(&["action", "toggle-mode"])?;
+        }
+    }
+    ctx.did(format!(
+        "{n} toggles by {}",
+        if by_key { "key" } else { "socket" }
+    ));
+    let (_, ms) = ctx.wait("settled after 50 mode toggles", S(60), |s| {
+        s["settled"] == true
+    })?;
+    ctx.latency("mode-burst-settled", ms);
+    let after = ctx.metator_state()?["mode"].clone();
+    if after != before {
+        return violation(format!(
+            "after {n} toggles the mode is {after}, was {before}"
+        ));
+    }
+    Ok(())
+}
+
+fn workspace(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    match rng.below(8) {
+        0 | 1 => {
+            let n = rng.range(1, 5) as u32;
+            ctx.chord(&[LEFTMETA], digit(n))?;
+            ctx.did(format!("Super+{n}"));
+        }
+        2 => {
+            let n = rng.range(1, 5);
+            ctx.metator(&["action", "focus-workspace", &n.to_string()])?;
+            ctx.did(format!("focus-workspace {n}"));
+        }
+        3 => {
+            let up = rng.chance(0.5);
+            ctx.chord(&[LEFTMETA], if up { PAGEUP } else { PAGEDOWN })?;
+            ctx.did(if up {
+                "Super+Page_Up"
+            } else {
+                "Super+Page_Down"
+            });
+        }
+        4 => {
+            let up = rng.chance(0.5);
+            ctx.chord(&[LEFTMETA, LEFTSHIFT], if up { PAGEUP } else { PAGEDOWN })?;
+            ctx.did(if up {
+                "move window up"
+            } else {
+                "move window down"
+            });
+        }
+        5 => {
+            let a = *rng.pick(&[
+                "move-column-to-workspace-up",
+                "move-column-to-workspace-down",
+                "focus-workspace-previous",
+            ]);
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+        }
+        6 => {
+            let a = *rng.pick(&[
+                "focus-output-left",
+                "focus-output-right",
+                "move-window-to-output-left",
+                "move-window-to-output-right",
+                "move-column-to-output-left",
+                "move-workspace-to-output-right",
+            ]);
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+        }
+        _ => key_latency(ctx)?,
+    }
+    if !ctx.settle(S(15))? {
+        ctx.did("not settled 15 s after");
+    }
+    Ok(())
+}
+
+fn window_state(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.metator_state()?;
+    if st["focus"].is_null() {
+        return skip("no focused window");
+    }
+    let flag = |st: &Value, f: &str| st["focus"][f] == true;
+    match rng.below(9) {
+        0 | 1 => {
+            let before = flag(&st, "fullscreen");
+            if rng.chance(0.5) {
+                ctx.chord(&[LEFTMETA, LEFTSHIFT], F)?;
+            } else {
+                ctx.metator(&["action", "toggle-fullscreen"])?;
+            }
+            ctx.did(format!("fullscreen {before} -> {}", !before));
+            wait_flag(ctx, "fullscreen", !before)?;
+            if rng.chance(0.7) {
+                ctx.settle(S(10))?;
+                ctx.metator(&["action", "toggle-fullscreen"])?;
+                wait_flag(ctx, "fullscreen", before)?;
+                ctx.did("and back");
+            }
+        }
+        2 | 3 => {
+            let before = flag(&st, "maximized");
+            if rng.chance(0.5) {
+                ctx.chord(&[LEFTMETA], M)?;
+            } else {
+                ctx.metator(&["action", "toggle-maximize"])?;
+            }
+            ctx.did(format!("maximize {before} -> {}", !before));
+            wait_flag(ctx, "maximized", !before)?;
+            if rng.chance(0.6) {
+                ctx.settle(S(10))?;
+                ctx.metator(&["action", "toggle-maximize"])?;
+                wait_flag(ctx, "maximized", before)?;
+                ctx.did("and back");
+            }
+        }
+        4 => {
+            ctx.chord(&[LEFTMETA], F)?;
+            ctx.did("Super+F (float)");
+        }
+        5 => {
+            // The minimize button of a titled frame.
+            let lst = ctx.state()?;
+            let Some(app) =
+                focused_window(&lst).and_then(|w| w["app_id"].as_str().map(String::from))
+            else {
+                return skip("no keyboard focus");
+            };
+            let Some(d) = decoration(&lst, &app).filter(|_| is_titled(&lst, &app)) else {
+                return skip("the focused window has no title bar");
+            };
+            let (x, y) = title_button(&lst, &app, d, 2);
+            ctx.click(x, y, BTN_LEFT)?;
+            ctx.pointer(10.0, 300.0)?;
+            ctx.did(format!("minimize button of {app}"));
+            sleep(500);
+            let after = ctx.metator_state()?;
+            let minimized = arr(&after["windows"])
+                .iter()
+                .any(|w| w["app_id"] == app.as_str() && w["minimized"] == true);
+            ctx.did(format!("minimized: {minimized}"));
+        }
+        6 => {
+            let a = *rng.pick(&["snap-left", "snap-right", "snap-up", "snap-down"]);
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+        }
+        7 => {
+            let a = *rng.pick(&["toggle-always-on-top", "toggle-on-all-workspaces"]);
+            ctx.metator(&["action", a])?;
+            ctx.did(a);
+            if rng.chance(0.7) {
+                ctx.settle(S(5))?;
+                ctx.metator(&["action", a])?;
+                ctx.did("and back");
+            }
+        }
+        _ => {
+            ctx.metator(&["action", "move-to-scratchpad"])?;
+            ctx.did("move-to-scratchpad");
+            ctx.settle(S(5))?;
+            ctx.metator(&["action", "toggle-scratchpad"])?;
+            ctx.did("toggle-scratchpad");
+        }
+    }
+    if !ctx.settle(S(15))? {
+        ctx.did("not settled 15 s after");
+    }
+    Ok(())
+}
+
+fn wait_flag(ctx: &mut Ctx, f: &str, want: bool) -> R<()> {
+    let start = Instant::now();
+    loop {
+        let st = ctx.metator_state()?;
+        if st["focus"].is_null() {
+            return Ok(());
+        }
+        if (st["focus"][f] == true) == want {
+            ctx.latency(
+                &format!("{f}-toggle"),
+                start.elapsed().as_secs_f64() * 1000.0,
+            );
+            return Ok(());
+        }
+        if start.elapsed() > S(10) {
+            return violation(format!("focus.{f} is not {want} 10 s after toggling it"));
+        }
+        sleep(10);
+    }
+}
+
+// ---------------------------------------------------------------- shell surfaces of metator
+
+fn overview(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let start = Instant::now();
+    if rng.chance(0.6) {
+        ctx.chord(&[LEFTMETA], TAB)?;
+        ctx.did("Super+Tab");
+    } else {
+        ctx.metator(&["action", "toggle-overview"])?;
+        ctx.did("toggle-overview");
+    }
+    let (st, ms) = ctx.wait("the overview shown", S(15), |s| {
+        shells(s)
+            .iter()
+            .any(|sh| sh["visible"] == true && sh["focused"] == true)
+    })?;
+    ctx.latency("overview-open", ms);
+    let (_, both) = ctx
+        .wait("both of the overview's surfaces", S(5), |s| {
+            visible_shells(s) >= 2
+        })
+        .map_err(|e| match e {
+            Fail::Violation(m) => Fail::Violation(format!("{m}: the backdrop did not show")),
+            e => e,
+        })?;
+    let _ = both;
+    for _ in 0..rng.range(0, 6) {
+        let k = *rng.pick(&[LEFT, RIGHT, UP, DOWN, TAB]);
+        ctx.key(k)?;
+        sleep(rng.range(20, 200) as u64);
+    }
+    let _ = st;
+    // Where the windows are drawn now, on the overview's grid.
+    ctx.settle(S(5))?;
+    let st = ctx.state()?;
+    let area = shells(&st)
+        .iter()
+        .find(|sh| sh["visible"] == true && sh["focused"] == true)
+        .map(|sh| rect(&sh["rect"]))
+        .unwrap_or([0, 0, 0, 0]);
+    let inside = |r: &[i32; 4]| {
+        r[2] > 8
+            && r[3] > 8
+            && r[0] >= area[0]
+            && r[1] >= area[1]
+            && r[0] + r[2] <= area[0] + area[2]
+            && r[1] + r[3] <= area[1] + area[3]
+    };
+    let wins: Vec<(String, [i32; 4])> = mapped_windows(&st)
+        .iter()
+        .filter(|w| w["visible"] == true)
+        .map(|w| {
+            (
+                w["app_id"].as_str().unwrap_or("").to_string(),
+                rect(&w["rect"]),
+            )
+        })
+        .filter(|(_, r)| inside(r))
+        .collect();
+    match rng.below(5) {
+        0 | 1 => {
+            ctx.key(ESC)?;
+            ctx.did("Escape");
+        }
+        2 => {
+            ctx.key(ENTER)?;
+            ctx.did("Enter");
+        }
+        3 if !wins.is_empty() => {
+            let (app, r) = rng.pick(&wins).clone();
+            let (x, y) = (f64::from(r[0] + r[2] / 2), f64::from(r[1] + r[3] / 2));
+            ctx.click(x, y, BTN_LEFT)?;
+            ctx.did(format!(
+                "click on {app} at {x:.0},{y:.0} (drawn at {r:?} in the overview's {area:?})"
+            ));
+            if ctx
+                .wait("the overview gone after a click on a window", S(4), |s| {
+                    visible_shells(s) == 0
+                })
+                .is_err()
+            {
+                ctx.note(
+                    "overview-click-missed",
+                    json!({"app": app, "rect": r, "area": area, "at": [x, y]}),
+                );
+                ctx.key(ESC)?;
+                ctx.did("the click did not pick: Escape");
+            }
+        }
+        _ => {
+            ctx.chord(&[LEFTMETA], TAB)?;
+            ctx.did("Super+Tab again");
+        }
+    }
+    let (_, ms) = ctx.wait("the overview gone", S(10), |s| visible_shells(s) == 0)?;
+    ctx.latency("overview-close", ms);
+    let _ = start;
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+/// The windows of the focused output's shown workspace, by metator.
+fn on_shown_workspace(met: &Value) -> usize {
+    arr(&met["outputs"])
+        .iter()
+        .find(|o| o["focused"] == true)
+        .and_then(|o| arr(&o["workspaces"]).iter().find(|w| w["active"] == true))
+        .map_or(0, |w| arr(&w["window_ids"]).len())
+}
+
+fn switcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let met = ctx.metator_state()?;
+    let n = on_shown_workspace(&met);
+    if n < 2 {
+        // The switcher lists the shown workspace's windows (metator's
+        // architecture.md); with fewer than two there is nothing to switch.
+        return skip("fewer than two windows on the shown workspace");
+    }
+    ctx.did(format!("{n} windows on the shown workspace"));
+    ctx.press(LEFTALT)?;
+    let r = (|| -> R<()> {
+        ctx.key(TAB)?;
+        ctx.did("Alt+Tab");
+        ctx.wait("the switcher shown", S(10), |s| visible_shells(s) == 1)
+            .map(|(_, ms)| ctx.latency("switcher-open", ms))?;
+        for _ in 0..rng.range(0, 5) {
+            if rng.chance(0.3) {
+                ctx.press(LEFTSHIFT)?;
+                ctx.key(TAB)?;
+                ctx.release(LEFTSHIFT)?;
+                ctx.did("Shift+Tab");
+            } else {
+                ctx.key(TAB)?;
+                ctx.did("Tab");
+            }
+            sleep(rng.range(10, 150) as u64);
+        }
+        if rng.chance(0.2) {
+            ctx.key(ESC)?;
+            ctx.did("Escape while held");
+        }
+        Ok(())
+    })();
+    ctx.release(LEFTALT)?;
+    ctx.did("Alt released");
+    r?;
+    ctx.wait("the switcher gone after Alt", S(10), |s| {
+        visible_shells(s) == 0
+    })?;
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the shell
+
+fn launcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    match rng.below(3) {
+        0 => {
+            ctx.chord(&[LEFTMETA], D)?;
+            ctx.did("Super+D");
+        }
+        1 => {
+            ctx.shell_msg(&["launcher", "toggle"])?;
+            ctx.did("msg launcher toggle");
+        }
+        _ => {
+            ctx.shell_msg(&["launcher", "open"])?;
+            ctx.did("msg launcher open");
+        }
+    }
+    let (_, ms) = ctx.wait("the launcher with the keyboard", S(15), |s| {
+        layer_named(s, "victi-launcher").is_some_and(|l| l["keyboard_interactivity"] == "exclusive")
+    })?;
+    ctx.latency("launcher-open", ms);
+    let query = match rng.below(5) {
+        0 | 1 => "stub".to_string(),
+        2 => "st".to_string(),
+        3 => "foot".to_string(),
+        _ => (0..rng.range(1, 8))
+            .map(|_| (b'a' + rng.below(26) as u8) as char)
+            .collect(),
+    };
+    ctx.type_text(&query)?;
+    if rng.chance(0.3) {
+        ctx.key(BACKSPACE)?;
+    }
+    sleep(rng.range(100, 600) as u64);
+    let launch = query == "stub" && rng.chance(0.4);
+    let before = ctx.state()?;
+    let launched_before = arr(&before["windows"])
+        .iter()
+        .filter(|w| w["app_id"] == "launched")
+        .count();
+    if launch {
+        ctx.key(ENTER)?;
+        ctx.did(format!("typed {query:?}, Enter"));
+        let (_, ms) = ctx.wait("the launched window", S(20), move |s| {
+            arr(&s["windows"])
+                .iter()
+                .filter(|w| w["app_id"] == "launched" && w["mapped"] == true)
+                .count()
+                > launched_before
+        })?;
+        ctx.latency("launch-to-window", ms);
+    } else if rng.chance(0.85) {
+        ctx.key(ESC)?;
+        ctx.did(format!("typed {query:?}, Escape"));
+    } else {
+        ctx.shell_msg(&["launcher", "close"])?;
+        ctx.did(format!("typed {query:?}, msg launcher close"));
+    }
+    let (_, ms) = ctx.wait("the launcher's surface gone", S(5), |s| {
+        layer_named(s, "victi-launcher").is_none()
+    })?;
+    ctx.latency("launcher-close", ms);
+    // Windows the launcher started belong to the session: close the oldest
+    // ones beyond three (by pid, they carry this session's runtime directory).
+    let launched: Vec<i32> = victi_scenarios::processes_with_runtime_dir(&ctx.runtime)
+        .into_iter()
+        .map(|(p, _)| p)
+        .filter(|p| {
+            fs::read(format!("/proc/{p}/cmdline"))
+                .is_ok_and(|c| c.split(|b| *b == 0).any(|a| a.starts_with(b"launched=")))
+        })
+        .collect();
+    if launched.len() > 3 {
+        for p in &launched[..launched.len() - 3] {
+            crate::env::kill_pid(*p, libc::SIGTERM);
+        }
+        ctx.did(format!("ended {} launched stubs", launched.len() - 3));
+    }
+    Ok(())
+}
+
+fn notify_args(ctx: &Ctx, rng: &mut Rng) -> Vec<String> {
+    let mut a = vec![
+        "-a".to_string(),
+        rng.pick(&["Mail", "Builds", "Calendar", "Chat", "Soak"])
+            .to_string(),
+    ];
+    if rng.chance(0.3) && !ctx.caps.icons.is_empty() {
+        a.extend(["-i".into(), rng.pick(&ctx.caps.icons).display().to_string()]);
+    } else if rng.chance(0.3) {
+        a.extend([
+            "-i".into(),
+            rng.pick(&[
+                "dialog-information",
+                "mail-unread",
+                "x-office-calendar",
+                "nonexistent-icon",
+            ])
+            .to_string(),
+        ]);
+    }
+    if rng.chance(0.15) && !ctx.caps.icons.is_empty() {
+        a.extend([
+            "-h".into(),
+            format!("string:image-path:{}", rng.pick(&ctx.caps.icons).display()),
+        ]);
+    }
+    if rng.chance(0.1) {
+        a.extend(["-u".into(), "critical".into()]);
+    } else if rng.chance(0.2) {
+        a.extend(["-u".into(), "low".into()]);
+    }
+    if rng.chance(0.2) {
+        a.extend(["-t".into(), rng.range(500, 8000).to_string()]);
+    }
+    let summary = format!(
+        "Soak {} {}",
+        ctx.step,
+        "summary ".repeat(rng.range(0, 6) as usize)
+    );
+    let body = if rng.chance(0.2) {
+        format!(
+            "<b>long</b> {}",
+            "A rather long body of text that wraps over several lines. "
+                .repeat(rng.range(5, 60) as usize)
+        )
+    } else {
+        format!("body {} – ünïcödé ✓", rng.next_u64())
+    };
+    a.push(summary);
+    a.push(body);
+    a
+}
+
+fn notify(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.notify_send {
+        return skip("no notify-send or no bus");
+    }
+    let st = ctx.state()?;
+    let shown_before = layer_named(&st, "victi-notifications").is_some();
+    match rng.below(10) {
+        0 | 1 => {
+            // With actions: notify-send waits for one; it is ended later.
+            let mut c = ctx.env.command("notify-send");
+            c.args(["--action=default=Open", "--action=retry=Retry"]);
+            c.args(notify_args(ctx, rng));
+            ctx.spawn(
+                "notify-action",
+                c,
+                None,
+                Some(S(rng.range(2, 10) as u64)),
+                false,
+            )?;
+            ctx.did("with actions");
+        }
+        2 => {
+            // Replaced, then closed by id over the bus.
+            let mut args = vec!["-p".to_string()];
+            args.extend(notify_args(ctx, rng));
+            let a: Vec<&str> = args.iter().map(String::as_str).collect();
+            let ran = ctx.run("notify-send", &a, S(15));
+            if !ran.ok {
+                return violation(format!("notify-send -p: {}", ran.text()));
+            }
+            let id = ran.stdout.trim().to_string();
+            for _ in 0..rng.range(1, 5) {
+                let mut args = vec!["-r".to_string(), id.clone()];
+                args.extend(notify_args(ctx, rng));
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                let r = ctx.run("notify-send", &a, S(15));
+                if !r.ok {
+                    return violation(format!("notify-send -r: {}", r.text()));
+                }
+            }
+            if rng.chance(0.6) && ctx.caps.busctl {
+                let r = ctx.busctl(&[
+                    "call",
+                    "org.freedesktop.Notifications",
+                    "/org/freedesktop/Notifications",
+                    "org.freedesktop.Notifications",
+                    "CloseNotification",
+                    "u",
+                    &id,
+                ]);
+                if !r.ok {
+                    return violation(format!("CloseNotification {id}: {}", r.text()));
+                }
+            }
+            ctx.did(format!("replaced {id}"));
+        }
+        _ => {
+            let args = notify_args(ctx, rng);
+            let a: Vec<&str> = args.iter().map(String::as_str).collect();
+            let ran = ctx.run("notify-send", &a, S(15));
+            if !ran.ok {
+                return if ran.timed_out {
+                    Err(Fail::Hang(format!(
+                        "notify-send did not return in 15 s: {}",
+                        ran.text()
+                    )))
+                } else {
+                    violation(format!("notify-send: {}", ran.text()))
+                };
+            }
+            ctx.did(format!("plain ({} ms)", ran.ms));
+            ctx.latency("notify-send", ran.ms as f64);
+        }
+    }
+    if !shown_before {
+        let dnd = ctx
+            .say("victi-notifications", &["get notif.dnd"])
+            .unwrap_or_default();
+        if dnd.trim() != "true" {
+            let (_, ms) = ctx.wait("a notification card", S(15), |s| {
+                layer_named(s, "victi-notifications").is_some()
+            })?;
+            ctx.latency("notify-to-card", ms);
+        }
+    }
+    match rng.below(6) {
+        0 => {
+            ctx.shell_msg(&["notifications", "clear"])?;
+            ctx.did("cleared");
+            ctx.pointer(20.0, 600.0)?;
+            ctx.wait("the cards gone after clear", S(10), |s| {
+                layer_named(s, "victi-notifications").is_none()
+            })?;
+        }
+        1 => {
+            let on = rng.chance(0.5);
+            ctx.shell_msg(&["notifications", "dnd", if on { "on" } else { "off" }])?;
+            ctx.did(format!("dnd {on}"));
+            if on {
+                // Not left on for long.
+                ctx.shell_msg(&["notifications", "dnd", "off"])?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn notify_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.busctl {
+        return skip("no busctl or no bus");
+    }
+    let n = if ctx.looping {
+        500
+    } else {
+        rng.range(100, 500)
+    };
+    let start = Instant::now();
+    let mut failed = 0;
+    for i in 0..n {
+        let summary = format!("Burst {i} of {n}");
+        let r = ctx.busctl(&[
+            "call",
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            "susssasa{sv}i",
+            "Soak",
+            "0",
+            "",
+            &summary,
+            "a burst",
+            "0",
+            "0",
+            "5000",
+        ]);
+        if !r.ok {
+            failed += 1;
+            if r.timed_out {
+                return Err(Fail::Hang(format!(
+                    "Notify {i} of the burst did not return in 20 s"
+                )));
+            }
+        }
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    ctx.latency("notify-burst-per-call", ms / n as f64);
+    ctx.did(format!("{n} notifications in {ms:.0} ms, {failed} refused"));
+    if failed > 0 {
+        return violation(format!("{failed} of {n} Notify calls failed"));
+    }
+    ctx.shell_msg(&["notifications", "clear"])?;
+    ctx.pointer(20.0, 600.0)?;
+    let (_, ms) = ctx.wait("the cards gone after the burst was cleared", S(30), |s| {
+        layer_named(s, "victi-notifications").is_none()
+    })?;
+    ctx.latency("notify-burst-clear", ms);
+    Ok(())
+}
+
+/// A zone of a scene by name prefix or label (`scaena --say SCENE describe json`),
+/// in the surface's coordinates.
+fn zone(ctx: &Ctx, scene: &str, name: Option<&str>, label: Option<&str>) -> Option<[f64; 4]> {
+    let text = ctx.say(scene, &["describe json"])?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    fn walk(nodes: &[Value], name: Option<&str>, label: Option<&str>) -> Option<[f64; 4]> {
+        for n in nodes {
+            let ok_name = name.is_none_or(|p| n["name"].as_str().is_some_and(|s| s.starts_with(p)));
+            let ok_label = label.is_none_or(|l| n["label"] == l);
+            if ok_name && ok_label && n["role"] != "text" {
+                let b = n["box"].as_array()?;
+                return Some([
+                    b[0].as_f64()?,
+                    b[1].as_f64()?,
+                    b[2].as_f64()?,
+                    b[3].as_f64()?,
+                ]);
+            }
+            if let Some(found) = walk(arr(&n["children"]), name, label) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    for surface in arr(&v) {
+        if let Some(z) = walk(arr(&surface["nodes"]), name, label) {
+            return Some(z);
+        }
+    }
+    None
+}
+
+fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let Some(bar) = layer_named(&st, "victi-bar").cloned() else {
+        return violation("no bar");
+    };
+    let bar_ns = bar["namespace"].as_str().unwrap_or("").to_string();
+    let origin = rect(&bar["rect"]);
+    let get = |ctx: &Ctx, var: &str| {
+        ctx.say(&bar_ns, &[&format!("get {var}")])
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    match rng.below(4) {
+        0 => {
+            let Some(z) = zone(ctx, &bar_ns, Some("clock_hit"), None) else {
+                return skip("no clock in the bar");
+            };
+            let (x, y) = (
+                f64::from(origin[0]) + z[0] + z[2] / 2.0,
+                f64::from(origin[1]) + z[1] + z[3] / 2.0,
+            );
+            ctx.click(x, y, BTN_LEFT)?;
+            wait_say(ctx, &bar_ns, "cal_open", "true", S(10))?;
+            sleep(rng.range(100, 800) as u64);
+            if rng.chance(0.5) {
+                ctx.click(x, y, BTN_LEFT)?;
+            } else {
+                ctx.key(ESC)?;
+            }
+            ctx.did("calendar");
+            if wait_say(ctx, &bar_ns, "cal_open", "false", S(10)).is_err() {
+                ctx.click(x, y, BTN_LEFT)?;
+                wait_say(ctx, &bar_ns, "cal_open", "false", S(10))
+                    .map_err(|_| Fail::Violation("the calendar did not close".into()))?;
+                ctx.did("closed only by a second click");
+            }
+            let _ = get;
+        }
+        1 => {
+            let Some(script) = ctx.caps.sni.clone() else {
+                return skip("no tray item (python3 dbus/gi)");
+            };
+            let shell_toml =
+                fs::read_to_string(ctx.config_dir.join("shell.toml")).unwrap_or_default();
+            if shell_toml.contains("modules_right") && !shell_toml.contains("\"tray\"") {
+                return skip("the tray is not in the bar (shell.toml)");
+            }
+            if !ctx.clients.iter().any(|c| c.kind == "tray-item") {
+                let mut c = ctx.env.command("python3");
+                c.arg(&script).args(["applications-games", "Soak item"]);
+                ctx.spawn("tray-item", c, None, None, false)?;
+            }
+            let deadline = Instant::now() + S(20);
+            let z = loop {
+                if let Some(z) = zone(ctx, &bar_ns, None, Some("Soak item")) {
+                    break z;
+                }
+                if Instant::now() > deadline {
+                    return violation("the tray item never showed in the bar");
+                }
+                sleep(200);
+            };
+            let (x, y) = (
+                f64::from(origin[0]) + z[0] + z[2] / 2.0,
+                f64::from(origin[1]) + z[1] + z[3] / 2.0,
+            );
+            ctx.click(x, y, BTN_RIGHT)?;
+            wait_say(ctx, &bar_ns, "menu_open", "true", S(10))?;
+            sleep(rng.range(100, 600) as u64);
+            ctx.key(ESC)?;
+            if wait_say(ctx, &bar_ns, "menu_open", "false", S(5)).is_err() {
+                ctx.click(x, y, BTN_RIGHT)?;
+                wait_say(ctx, &bar_ns, "menu_open", "false", S(10)).map_err(|_| {
+                    Fail::Violation("the tray menu did not close (Escape, a second click)".into())
+                })?;
+                ctx.did("Escape did not close the tray menu; a second click did");
+            }
+            ctx.did("tray menu");
+        }
+        2 => {
+            if rng.chance(0.5) {
+                ctx.chord(&[LEFTMETA], N)?;
+            } else {
+                ctx.shell_msg(&["notifications", "centre"])?;
+            }
+            wait_say(ctx, "victi-notifications", "centre_open", "true", S(10))?;
+            sleep(rng.range(100, 800) as u64);
+            ctx.shell_msg(&["notifications", "centre"])?;
+            wait_say(ctx, "victi-notifications", "centre_open", "false", S(10))?;
+            ctx.did("notification centre");
+        }
+        _ => {
+            if rng.chance(0.5) {
+                ctx.chord(&[LEFTMETA], B)?;
+            } else {
+                ctx.shell_msg(&["bar", "focus"])?;
+            }
+            // The focused output's bar takes the keyboard.
+            let bars = bar_names(&st);
+            let start = Instant::now();
+            let taken = loop {
+                if let Some(b) = bars
+                    .iter()
+                    .find(|b| ctx.say(b, &["get kb"]).unwrap_or_default().trim() == "true")
+                {
+                    break b.clone();
+                }
+                if start.elapsed() > S(10) {
+                    let lst = ctx.state()?;
+                    return violation(format!(
+                        "no bar of {bars:?} took the keyboard within 10 s (limen's keyboard on layer {:?})",
+                        arr(&lst["layers"])
+                            .iter()
+                            .find(|l| l["focused"] == true)
+                            .map(|l| l["namespace"].clone())
+                    ));
+                }
+                sleep(100);
+            };
+            ctx.did(format!("{taken} has the keyboard"));
+            for _ in 0..rng.range(0, 6) {
+                ctx.key(*rng.pick(&[LEFT, RIGHT]))?;
+            }
+            ctx.key(ESC)?;
+            wait_say(ctx, &taken, "kb", "false", S(10))?;
+            ctx.did("bar from the keyboard");
+        }
+    }
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+fn wait_say(ctx: &mut Ctx, scene: &str, var: &str, want: &str, limit: Duration) -> R<()> {
+    let start = Instant::now();
+    loop {
+        let got = ctx.say(scene, &[&format!("get {var}")]).unwrap_or_default();
+        if got.trim() == want {
+            return Ok(());
+        }
+        if start.elapsed() > limit {
+            return violation(format!(
+                "{scene}: {var} is {:?}, not {want}, after {} s",
+                got.trim(),
+                limit.as_secs()
+            ));
+        }
+        sleep(100);
+    }
+}
+
+// ---------------------------------------------------------------- the lock
+
+fn unlock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    if st["lock"]["locked"] == true && arr(&st["lock"]["surfaces"]).is_empty() {
+        sleep(2000);
+        let st = ctx.state()?;
+        if st["lock"]["locked"] == true && arr(&st["lock"]["surfaces"]).is_empty() {
+            return lockout(ctx, &st);
+        }
+    }
+    for attempt in 0..4 {
+        if rng.chance(0.15) && attempt == 0 {
+            ctx.type_text("wrongpass")?;
+            ctx.key(ENTER)?;
+            ctx.did("a wrong password");
+            ctx.lock_password_typos += 1;
+            sleep(1500);
+        }
+        ctx.type_text(TEST_PASSWORD)?;
+        ctx.key(ENTER)?;
+        match ctx.wait("the unlock", S(10), |s| s["lock"]["locked"] == false) {
+            Ok((_, ms)) => {
+                ctx.latency("unlock", ms);
+                if attempt > 0 {
+                    return violation(format!(
+                        "the password unlocked only at the {}th try",
+                        attempt + 1
+                    ));
+                }
+                return Ok(());
+            }
+            Err(Fail::Violation(_)) => {
+                ctx.did(format!("not unlocked at try {}", attempt + 1));
+                // Clear whatever is in the field.
+                for _ in 0..16 {
+                    ctx.key(BACKSPACE)?;
+                }
+                sleep(1000);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    violation("the test password never unlocked the session (4 tries)")
+}
+
+fn lock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.bin.lock.is_none() {
+        return skip("no victi-lock (test-auth)");
+    }
+    let daemon = ctx.part_pid("victi-lock");
+    let offset = ctx.log.offset();
+    let start = Instant::now();
+    ctx.chord(&[LEFTMETA], L)?;
+    let (_, ms) = match ctx.wait("the lock", S(30), |s| {
+        s["lock"]["locked"] == true
+            && s["lock"]["confirmed"] == true
+            && !arr(&s["lock"]["surfaces"]).is_empty()
+    }) {
+        Ok(r) => r,
+        Err(Fail::Violation(m)) => {
+            let st = ctx.state()?;
+            if st["lock"]["locked"] == true && arr(&st["lock"]["surfaces"]).is_empty() {
+                return lockout(ctx, &st);
+            }
+            return violation(m);
+        }
+        Err(e) => return Err(e),
+    };
+    // Every output has a lock surface.
+    let st = ctx.state()?;
+    let outs = output_names(&st);
+    let covered: Vec<String> = arr(&st["lock"]["surfaces"])
+        .iter()
+        .filter_map(|s| s["output"].as_str().map(String::from))
+        .collect();
+    let bare: Vec<&String> = outs.iter().filter(|o| !covered.contains(o)).collect();
+    let mut uncovered = None;
+    if !bare.is_empty() {
+        ctx.note(
+            "lock-bare-outputs",
+            json!({"outputs": outs, "surfaces": st["lock"]["surfaces"]}),
+        );
+        ctx.did(format!(
+            "no lock surface on {bare:?} (surfaces on {covered:?})"
+        ));
+        uncovered = Some(format!(
+            "locked with no lock surface on {bare:?} (surfaces on {covered:?} only)"
+        ));
+    }
+    ctx.latency("lock", ms);
+    ctx.did(format!("locked in {ms:.0} ms"));
+    let deadline = Instant::now() + S(10);
+    while !ctx.log.since(offset).contains("victi-lock: locked") {
+        if Instant::now() > deadline {
+            return violation("limen is locked but the daemon never said `locked`");
+        }
+        sleep(50);
+    }
+    // Things happen meanwhile: notifications, a window (hidden by the lock).
+    if rng.chance(0.3) && ctx.caps.notify_send {
+        let _ = ctx.run(
+            "notify-send",
+            &["-a", "Soak", "While locked", "hidden"],
+            S(10),
+        );
+    }
+    sleep(rng.range(200, 2000) as u64);
+    if let Some(pid) = daemon.filter(|_| rng.chance(0.25) && part_age(ctx, "victi-lock") > 12.0) {
+        // The daemon dies holding the lock.
+        let takeovers = ctx.state()?["lock"]["takeovers"].as_u64().unwrap_or(0);
+        let starts = ctx.log.start_count("victi-lock --lock-now");
+        let off = ctx.log.offset();
+        crate::env::kill_pid(pid, libc::SIGKILL);
+        ctx.did("daemon killed while locked");
+        let t = Instant::now();
+        loop {
+            ctx.log.scan(ctx.step);
+            if ctx.log.start_count("victi-lock --lock-now") > starts {
+                break;
+            }
+            if t.elapsed() > S(20) {
+                return violation(
+                    "no take-over (victi-lock --lock-now) within 20 s of the daemon's death",
+                );
+            }
+            sleep(50);
+        }
+        ctx.wait("the lock taken over", S(30), move |s| {
+            s["lock"]["locked"] == true
+                && s["lock"]["client"] == true
+                && s["lock"]["takeovers"].as_u64().unwrap_or(0) > takeovers
+                && !arr(&s["lock"]["surfaces"]).is_empty()
+        })?;
+        let t = Instant::now();
+        loop {
+            let text = ctx.log.since(off);
+            if text
+                .split("started victi-lock --lock-now")
+                .nth(1)
+                .is_some_and(|a| a.contains("first frame"))
+            {
+                break;
+            }
+            if t.elapsed() > S(20) {
+                return violation("the take-over drew no first frame within 20 s");
+            }
+            sleep(50);
+        }
+        ctx.latency("lock-takeover", t.elapsed().as_secs_f64() * 1000.0);
+        sleep(300);
+        unlock(ctx, rng)?;
+        // The daemon again.
+        let t = Instant::now();
+        let daemons = ctx.log.start_count("victi-lock");
+        loop {
+            ctx.log.scan(ctx.step);
+            if ctx.log.start_count("victi-lock") > daemons
+                || ctx.log.since(off).contains("taken over and released")
+                    && ctx
+                        .part_pid("victi-lock")
+                        .is_some_and(|p| Some(p) != daemon)
+            {
+                break;
+            }
+            if t.elapsed() > S(20) {
+                return violation(
+                    "the daemon was not started again within 20 s of the take-over's unlock",
+                );
+            }
+            sleep(100);
+        }
+    } else {
+        sleep(300);
+        unlock(ctx, rng)?;
+    }
+    ctx.wait("the bar back after the unlock", S(15), |s| {
+        layer_named(s, "victi-bar").is_some()
+    })?;
+    ctx.latency("lock-cycle", start.elapsed().as_secs_f64() * 1000.0);
+    match uncovered {
+        Some(m) => violation(m),
+        None => Ok(()),
+    }
+}
+
+/// Locked with no lock surface on any output: nothing can take the
+/// password, the session cannot be unlocked by a person. Recorded; then, so
+/// the walk can go on, the lock program holding the lock is killed, and the
+/// launcher's take-over (a new lock program) is unlocked.
+fn lockout(ctx: &mut Ctx, st: &Value) -> R<()> {
+    let outs = output_names(st);
+    let msg = format!(
+        "LOCKED OUT: limen is locked (confirmed {}, lock client {}, take-overs {}) with no lock surface on any of {outs:?}: no password can be typed",
+        st["lock"]["confirmed"], st["lock"]["client"], st["lock"]["takeovers"]
+    );
+    let path = ctx
+        .out
+        .join("violations")
+        .join(format!("step-{}-lockout.json", ctx.step));
+    let _ = fs::write(&path, serde_json::to_string_pretty(st).unwrap_or_default());
+    ctx.note("lockout", json!({"message": msg, "outputs": outs}));
+    // Who holds it: the take-over if one runs, else the daemon.
+    let holder = ctx
+        .part_pid("victi-lock --lock-now")
+        .or_else(|| ctx.part_pid("victi-lock"));
+    if let Some(pid) = holder {
+        let off = ctx.log.offset();
+        crate::env::kill_pid(pid, libc::SIGKILL);
+        let t = Instant::now();
+        loop {
+            ctx.log.scan(ctx.step);
+            let text = ctx.log.since(off);
+            if text
+                .split("started victi-lock --lock-now")
+                .nth(1)
+                .is_some_and(|a| a.contains("first frame"))
+            {
+                break;
+            }
+            if t.elapsed() > S(30) {
+                return violation(format!(
+                    "{msg}; and no take-over drew within 30 s of killing the lock program"
+                ));
+            }
+            sleep(100);
+        }
+        sleep(300);
+        let _ = unlock(ctx, &mut Rng::new(ctx.step));
+    }
+    violation(msg)
+}
+
+fn part_age(ctx: &Ctx, what: &str) -> f64 {
+    ctx.log
+        .last_start(what)
+        .map_or(f64::MAX, |(_, t)| ctx.log.now() - t)
+}
+
+// ---------------------------------------------------------------- portal, capture, clipboard
+
+const PORTAL: &str = "org.freedesktop.impl.portal.desktop.victi";
+const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+
+fn screenshot(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if rng.chance(0.4) || !ctx.caps.portal {
+        let path = ctx.env.scratch.join(format!("shot-{}.png", ctx.step));
+        let p = path.display().to_string();
+        let start = Instant::now();
+        if rng.chance(0.5) {
+            ctx.debug(&format!("screenshot {p}"))?;
+        } else {
+            ctx.debug(&format!("screenshot-layout {p} 0.5"))?;
+        }
+        ctx.latency("limen-screenshot", start.elapsed().as_secs_f64() * 1000.0);
+        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let _ = fs::remove_file(&path);
+        ctx.did(format!("limen screenshot {size} B"));
+        if size == 0 {
+            return violation("limen's screenshot is empty");
+        }
+        return Ok(());
+    }
+    let handle = format!(
+        "/org/freedesktop/portal/desktop/request/1_1/soak{}",
+        ctx.step
+    );
+    let start = Instant::now();
+    let reply = ctx.busctl(&[
+        "call",
+        PORTAL,
+        PORTAL_PATH,
+        "org.freedesktop.impl.portal.Screenshot",
+        "Screenshot",
+        "ossa{sv}",
+        &handle,
+        "victi-soak",
+        "",
+        "0",
+    ]);
+    ctx.latency("portal-screenshot", start.elapsed().as_secs_f64() * 1000.0);
+    if !reply.ok {
+        return if reply.timed_out {
+            Err(Fail::Hang(
+                "the portal's Screenshot did not return in 20 s".into(),
+            ))
+        } else {
+            violation(format!("Screenshot: {}", reply.text()))
+        };
+    }
+    let text = reply.stdout.clone();
+    let Some(uri) = text.split('"').nth(3) else {
+        return violation(format!("Screenshot answered {text:?}"));
+    };
+    let path = uri
+        .strip_prefix("file://")
+        .unwrap_or(uri)
+        .replace("%20", " ");
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let _ = fs::remove_file(&path);
+    ctx.did(format!("portal screenshot {size} B"));
+    if size == 0 {
+        return violation(format!(
+            "the portal's screenshot {path} is missing or empty"
+        ));
+    }
+    Ok(())
+}
+
+fn screencast(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.portal || !ctx.caps.busctl {
+        return skip("no portal");
+    }
+    let base = ctx.state()?;
+    let sessions_before = capture_sessions(&base);
+    let n = ctx.step;
+    let session = format!("/org/freedesktop/portal/desktop/session/1_1/soak{n}");
+    let req = |w: &str| format!("/org/freedesktop/portal/desktop/request/1_1/soak{w}{n}");
+    let r = ctx.busctl(&[
+        "call",
+        PORTAL,
+        PORTAL_PATH,
+        "org.freedesktop.impl.portal.ScreenCast",
+        "CreateSession",
+        "oosa{sv}",
+        &req("c"),
+        &session,
+        "victi-soak",
+        "0",
+    ]);
+    if !r.ok {
+        return violation(format!("CreateSession: {}", r.text()));
+    }
+    let types = rng.pick(&["1", "1", "2", "3"]).to_string();
+    let cursor = rng.pick(&["1", "2", "4"]).to_string();
+    let r = ctx.busctl(&[
+        "call",
+        PORTAL,
+        PORTAL_PATH,
+        "org.freedesktop.impl.portal.ScreenCast",
+        "SelectSources",
+        "oosa{sv}",
+        &req("s"),
+        &session,
+        "victi-soak",
+        "2",
+        "types",
+        "u",
+        &types,
+        "cursor_mode",
+        "u",
+        &cursor,
+    ]);
+    if !r.ok {
+        return violation(format!("SelectSources: {}", r.text()));
+    }
+    let start = Instant::now();
+    let r = ctx.busctl(&[
+        "--json=short",
+        "call",
+        PORTAL,
+        PORTAL_PATH,
+        "org.freedesktop.impl.portal.ScreenCast",
+        "Start",
+        "oossa{sv}",
+        &req("t"),
+        &session,
+        "victi-soak",
+        "",
+        "0",
+    ]);
+    ctx.latency("screencast-start", start.elapsed().as_secs_f64() * 1000.0);
+    if !r.ok {
+        return violation(format!("Start: {}", r.text()));
+    }
+    let v: Value = serde_json::from_str(r.stdout.trim()).unwrap_or(Value::Null);
+    let code = v["data"][0].as_u64().unwrap_or(99);
+    let node = v["data"][1]["streams"]["data"][0][0].as_u64();
+    ctx.did(format!(
+        "Start types={types} cursor={cursor}: code {code}, node {node:?}"
+    ));
+    let close = |ctx: &mut Ctx| {
+        ctx.busctl(&[
+            "call",
+            PORTAL,
+            &session,
+            "org.freedesktop.impl.portal.Session",
+            "Close",
+        ])
+    };
+    if code != 0 || node.is_none() {
+        close(ctx);
+        // Cursor mode 4 (metadata) is refused by design when unsupported.
+        if cursor == "4" && code == 2 {
+            return Ok(());
+        }
+        return violation(format!("ScreenCast Start answered {}", r.stdout.trim()));
+    }
+    let node = node.unwrap();
+    let mut consumer = None;
+    if ctx.caps.gst {
+        let mut c = ctx.env.command("gst-launch-1.0");
+        c.args([
+            "-q",
+            "pipewiresrc",
+            &format!("path={node}"),
+            "do-timestamp=true",
+            "!",
+            "fakesink",
+            "sync=false",
+        ]);
+        consumer = Some(ctx.spawn("gst", c, None, None, true)?);
+    }
+    let watch = rng.range(1500, 6000) as u64;
+    let t = Instant::now();
+    let mut seen = 0;
+    while t.elapsed() < MS(watch) {
+        let st = ctx.state()?;
+        seen = seen.max(capture_sessions(&st));
+        // Something to send: the screen changes.
+        ctx.pointer(rng.float() * 800.0, 100.0 + rng.float() * 500.0)?;
+        sleep(150);
+    }
+    ctx.did(format!(
+        "streamed {watch} ms, limen counted {seen} capture sessions (before {sessions_before})"
+    ));
+    if let Some(i) = consumer {
+        let id = ctx.clients[i].id;
+        if let Some(i) = ctx.clients.iter().position(|c| c.id == id) {
+            ctx.end_client(i, libc::SIGINT);
+        }
+    }
+    let r = close(ctx);
+    if !r.ok {
+        return violation(format!("Session.Close: {}", r.text()));
+    }
+    let (_, ms) = ctx.wait(
+        "limen's capture sessions back to where they were",
+        S(15),
+        move |s| capture_sessions(s) <= sessions_before,
+    )?;
+    ctx.latency("screencast-stop", ms);
+    if ctx.caps.gst && seen <= sessions_before {
+        return violation(format!(
+            "a ScreenCast stream consumed for {watch} ms, but limen never had a capture session"
+        ));
+    }
+    Ok(())
+}
+
+fn clipboard(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.wl_clipboard {
+        return skip("no wl-clipboard");
+    }
+    let size = *rng.pick(&[16usize, 4096, 65536, 1 << 20, 4 << 20, 8 << 20]);
+    let primary = rng.chance(0.3);
+    let mut payload = String::with_capacity(size);
+    let alphabet = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+    let mut r = Rng::new(rng.next_u64());
+    while payload.len() < size {
+        if payload.len() % 80 == 79 {
+            payload.push('\n');
+        } else {
+            payload.push(alphabet[r.below(alphabet.len() as u64) as usize] as char);
+        }
+    }
+    let file = ctx.env.scratch.join(format!("clip-{}", ctx.step));
+    fs::write(&file, &payload).map_err(|e| Fail::Skip(format!("payload: {e}")))?;
+    let mut c = ctx.env.command("wl-copy");
+    c.arg("--foreground");
+    if primary {
+        c.arg("--primary");
+    }
+    c.args(["--type", "text/plain"]);
+    c.stdin(fs::File::open(&file).map_err(|e| Fail::Skip(e.to_string()))?);
+    let i = ctx.spawn("wl-copy", c, None, Some(S(60)), false)?;
+    let id = ctx.clients[i].id;
+    sleep(300);
+    let start = Instant::now();
+    let mut args = vec!["--no-newline", "--type", "text/plain"];
+    if primary {
+        args.push("--primary");
+    }
+    let mut got = String::new();
+    let mut ok = false;
+    for _ in 0..3 {
+        let r = ctx.run("wl-paste", &args, S(20));
+        if r.timed_out {
+            return Err(Fail::Hang(format!(
+                "wl-paste of {size} B did not return in 20 s"
+            )));
+        }
+        if r.ok && r.stdout == payload {
+            ok = true;
+            got = r.stdout;
+            break;
+        }
+        got = if r.ok { r.stdout } else { r.text() };
+        sleep(300);
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    ctx.latency(
+        &format!("paste-{}", if size >= 1 << 20 { "MB" } else { "small" }),
+        ms,
+    );
+    let _ = fs::remove_file(&file);
+    if let Some(i) = ctx.clients.iter().position(|c| c.id == id) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    ctx.did(format!(
+        "{size} B {} in {ms:.0} ms",
+        if primary { "primary" } else { "clipboard" }
+    ));
+    if !ok {
+        return violation(format!(
+            "wl-paste{} gave {} B, not the {size} B wl-copy offered{}",
+            if primary { " --primary" } else { "" },
+            got.len(),
+            if got.len() < 200 {
+                format!(": {got:?}")
+            } else {
+                String::new()
+            }
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- outputs
+
+const TRANSFORMS: &[&str] = &[
+    "normal",
+    "normal",
+    "normal",
+    "90",
+    "180",
+    "270",
+    "flipped",
+    "flipped-90",
+];
+
+fn output_spec(ctx: &mut Ctx, rng: &mut Rng, name: &str, x: Option<i64>) -> String {
+    let size = *rng.pick(&[
+        "800x600",
+        "1024x768",
+        "1280x720",
+        "1280x720",
+        "1600x900",
+        "1920x1080",
+    ]);
+    let scale = *rng.pick(&["1", "1", "1.25", "1.5", "2"]);
+    let t = *rng.pick(TRANSFORMS);
+    let pos = x.map(|x| format!("+{x}+0")).unwrap_or_default();
+    let _ = ctx;
+    format!("{size}@{scale}{pos}:name={name}:transform={t}:make=Soak:model=Out:serial={name}")
+}
+
+fn layout_right(st: &Value) -> i64 {
+    let l = &st["layout"];
+    let x = l[0].as_f64().unwrap_or(0.0) + l[2].as_f64().unwrap_or(1280.0);
+    x.round() as i64
+}
+
+fn wait_outputs_agree(ctx: &mut Ctx, what: &str) -> R<Value> {
+    let start = Instant::now();
+    loop {
+        let st = ctx.state()?;
+        let names = output_names(&st);
+        let met = ctx.metator_state()?;
+        let mnames: Vec<String> = arr(&met["outputs"])
+            .iter()
+            .filter_map(|o| o["name"].as_str().map(String::from))
+            .collect();
+        let mut a = names.clone();
+        a.sort();
+        let mut b = mnames.clone();
+        b.sort();
+        let bars = bar_names(&st);
+        let all_bars = names
+            .iter()
+            .all(|n| bars.iter().any(|b| b == &format!("victi-bar-{n}")));
+        let no_extra = bars.len() == names.len();
+        if a == b && all_bars && no_extra {
+            ctx.latency("output-settled", start.elapsed().as_secs_f64() * 1000.0);
+            return Ok(st);
+        }
+        if start.elapsed() > S(30) {
+            return violation(format!(
+                "{what}: after 30 s limen has {names:?}, metator {mnames:?}, bars {bars:?}"
+            ));
+        }
+        sleep(100);
+    }
+}
+
+fn output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let names = output_names(&st);
+    let windows_before: Vec<String> = arr(&ctx.metator_state()?["windows"])
+        .iter()
+        .filter_map(|w| w["id"].as_str().map(String::from))
+        .collect();
+    let choice = rng.below(10);
+    if (choice < 4 && names.len() < 3) || names.len() == 1 && choice < 7 {
+        ctx.outputs_added += 1;
+        let name = if !names.iter().any(|n| n == "HEADLESS-1") && rng.chance(0.5) {
+            "HEADLESS-1".to_string()
+        } else {
+            format!("SOAK-{}", ctx.outputs_added)
+        };
+        let x = if rng.chance(0.8) {
+            Some(layout_right(&st))
+        } else {
+            None
+        };
+        let spec = output_spec(ctx, rng, &name, x);
+        ctx.debug(&format!("output-add {spec}"))?;
+        ctx.did(format!("output-add {spec}"));
+    } else if choice < 7 && names.len() > 1 {
+        let name = rng.pick(&names).clone();
+        ctx.debug(&format!("output-remove {name}"))?;
+        ctx.did(format!("output-remove {name}"));
+    } else {
+        let name = rng.pick(&names).clone();
+        let x = st["outputs"]
+            .as_array()
+            .and_then(|o| o.iter().find(|o| o["name"] == name.as_str()))
+            .map(|o| o["rect"][0].as_i64().unwrap_or(0));
+        let spec = output_spec(ctx, rng, &name, x);
+        let spec = spec.split(':').next().unwrap_or("1280x720").to_string()
+            + &format!(":transform={}", rng.pick(TRANSFORMS));
+        ctx.debug(&format!("output-set {name} {spec}"))?;
+        ctx.did(format!("output-set {name} {spec}"));
+    }
+    let st = wait_outputs_agree(ctx, "after the output change")?;
+    // No window lost.
+    let after: Vec<String> = arr(&ctx.metator_state()?["windows"])
+        .iter()
+        .filter_map(|w| w["id"].as_str().map(String::from))
+        .collect();
+    let lost: Vec<&String> = windows_before
+        .iter()
+        .filter(|w| !after.contains(w))
+        .collect();
+    let limen_ids: Vec<String> = arr(&st["windows"])
+        .iter()
+        .filter_map(|w| w["identifier"].as_str().map(String::from))
+        .collect();
+    let really_lost: Vec<&&String> = lost.iter().filter(|w| limen_ids.contains(w)).collect();
+    if !really_lost.is_empty() {
+        return violation(format!(
+            "windows lost by metator after the output change: {really_lost:?}"
+        ));
+    }
+    // Every window metator places is on an output that exists.
+    let met = ctx.metator_state()?;
+    let names = output_names(&st);
+    for w in arr(&met["windows"]) {
+        if let Some(o) = w["output"].as_str()
+            && !names.iter().any(|n| n == o)
+        {
+            return violation(format!("{} is on output {o}, which is gone", w["id"]));
+        }
+    }
+    ctx.settle(S(15))?;
+    Ok(())
+}
+
+fn output_cycle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    ctx.outputs_added += 1;
+    let name = format!("SOAK-{}", ctx.outputs_added);
+    let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+    ctx.debug(&format!("output-add {spec}"))?;
+    ctx.did(format!("output-add {spec}"));
+    wait_outputs_agree(ctx, "after output-add")?;
+    if rng.chance(0.5) {
+        let _ = ctx.metator(&["action", "move-window-to-output-right"]);
+        ctx.did("a window moved to it");
+        ctx.settle(S(10))?;
+    }
+    ctx.debug(&format!("output-remove {name}"))?;
+    ctx.did("removed");
+    wait_outputs_agree(ctx, "after output-remove")?;
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- settings
+
+fn modules(rng: &mut Rng, pool: &[&str]) -> String {
+    let mut chosen: Vec<&str> = pool.iter().copied().filter(|_| rng.chance(0.6)).collect();
+    // A shuffle.
+    for i in (1..chosen.len()).rev() {
+        let j = rng.below(i as u64 + 1) as usize;
+        chosen.swap(i, j);
+    }
+    format!(
+        "[{}]",
+        chosen
+            .iter()
+            .map(|m| format!("\"{m}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+fn config(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let which = rng.below(5);
+    let (name, text) = match which {
+        0 => {
+            let scheme = if rng.chance(0.5) { "dark" } else { "light" };
+            (
+                "victi.toml",
+                format!(
+                    "version = 1\n[appearance]\nscheme = \"{scheme}\"\naccent = \"#{}\"\nfont = \"{}\"\nfont_size = {}.0\nreduced_motion = {}\nhigh_contrast = {}\n",
+                    rng.color(),
+                    rng.pick(&["Inter", "Sans", "DejaVu Sans", "Noto Sans"]),
+                    rng.range(8, 16),
+                    rng.chance(0.2),
+                    rng.chance(0.1)
+                ),
+            )
+        }
+        1 => (
+            "metator.toml",
+            format!(
+                "version = 1\nmode = \"{}\"\n[columns]\ndefault_width = {:.2}\ngap = {}.0\nouter_gap = {}.0\n[focus]\nfollows_mouse = {}\n[frames]\nenabled = {}\ntiled = \"{}\"\n",
+                if rng.chance(0.8) {
+                    "tiling"
+                } else {
+                    "stacking"
+                },
+                0.3 + rng.float() * 0.4,
+                rng.range(0, 16),
+                rng.range(0, 16),
+                rng.chance(0.2),
+                rng.chance(0.92),
+                rng.pick(&["border", "border", "title", "none"])
+            ),
+        ),
+        2 => {
+            // The clock stays (the calendar is exercised through it).
+            let left = modules(rng, &["workspaces", "title"]);
+            let right = modules(rng, &["tray", "network", "volume", "battery"]);
+            (
+                "shell.toml",
+                format!(
+                    "version = 1\n[bar]\nenabled = true\nposition = \"{}\"\nheight = {}\nmodules_left = {left}\nmodules_center = [\"clock\"]\nmodules_right = {right}\n[bar.clock]\nformat = \"{}\"\nshow_date = {}\n[notifications]\nposition = \"{}\"\ntimeout_ms = {}\nmax_visible = {}\n",
+                    if rng.chance(0.75) { "top" } else { "bottom" },
+                    rng.range(28, 56),
+                    rng.pick(&["%H:%M", "%H:%M", "%a %d %b %H:%M", "%I:%M %p"]),
+                    rng.chance(0.6),
+                    rng.pick(&[
+                        "top-right",
+                        "top-right",
+                        "top-left",
+                        "bottom-right",
+                        "bottom-left"
+                    ]),
+                    rng.range(1500, 10000),
+                    rng.range(1, 8)
+                ),
+            )
+        }
+        3 => (
+            "limen.toml",
+            format!(
+                "version = 1\n[input.keyboard]\nrepeat_delay = {}\nrepeat_rate = {}\n[cursor]\nsize = {}\n[motion]\nenabled = {}\nspring_stiffness = {}.0\ndamping_ratio = {:.2}\n",
+                rng.range(300, 900),
+                rng.range(15, 40),
+                rng.pick(&["16", "24", "24", "32", "48"]),
+                rng.chance(0.85),
+                rng.range(300, 1500),
+                0.6 + rng.float() * 0.6
+            ),
+        ),
+        _ => {
+            let n = *rng.pick(&["victi.toml", "metator.toml", "shell.toml", "limen.toml"]);
+            let _ = fs::remove_file(ctx.config_dir.join(n));
+            ctx.did(format!("removed {n} (the defaults again)"));
+            ("", String::new())
+        }
+    };
+    if !name.is_empty() {
+        if let Some(checker) = ctx.caps.victi_config.clone() {
+            let tmp = ctx.env.scratch.join(name);
+            let _ = fs::write(&tmp, &text);
+            let ran = ctx.run(&checker, &["check", &tmp.display().to_string()], S(10));
+            let _ = fs::remove_file(&tmp);
+            if !ran.ok {
+                // The soak's own mistake: a setting the schema refuses.
+                ctx.note(
+                    "config-refused",
+                    json!({"file": name, "text": text, "why": ran.text()}),
+                );
+                return skip(format!("victi-config refused the generated {name}"));
+            }
+        }
+        ctx.write_config(name, &text)
+            .map_err(|e| Fail::Skip(format!("writing {name}: {e}")))?;
+        ctx.did(format!("wrote {name}: {}", text.replace('\n', " ")));
+    }
+    let starts_before: usize = ["metator", "victi-shell", "victi-portal"]
+        .iter()
+        .map(|p| ctx.log.start_count(p))
+        .sum();
+    sleep(1500);
+    ctx.settle(S(20))?;
+    ctx.log.scan(ctx.step);
+    let starts_after: usize = ["metator", "victi-shell", "victi-portal"]
+        .iter()
+        .map(|p| ctx.log.start_count(p))
+        .sum();
+    if starts_after != starts_before {
+        return violation(format!("a part restarted after {name} was rewritten"));
+    }
+    let st = ctx.state()?;
+    if layer_named(&st, "victi-bar").is_none() {
+        // The bar may be on its way back after a change of its settings.
+        ctx.wait("the bar after a settings change", S(20), |s| {
+            layer_named(s, "victi-bar").is_some()
+        })?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- restarts
+
+fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    match rng.below(10) {
+        0..=3 => restart_metator(ctx, rng),
+        4 | 5 => {
+            let Some(pid) = ctx.part_pid("victi-shell") else {
+                return violation("no victi-shell running");
+            };
+            if part_age(ctx, "victi-shell") < 12.0 {
+                return skip("the supervisor started less than 12 s ago");
+            }
+            let st = ctx.state()?;
+            let old: Vec<String> = arr(&st["layers"])
+                .iter()
+                .filter(|l| {
+                    l["mapped"] == true
+                        && l["namespace"]
+                            .as_str()
+                            .is_some_and(|n| n.starts_with("victi-bar"))
+                })
+                .map(|l| l["id"].to_string())
+                .collect();
+            let starts = ctx.log.start_count("victi-shell");
+            ctx.killed("victi-shell");
+            crate::env::kill_pid(
+                pid,
+                if rng.chance(0.7) {
+                    libc::SIGKILL
+                } else {
+                    libc::SIGTERM
+                },
+            );
+            ctx.did(format!("victi-shell {pid} killed"));
+            let t = Instant::now();
+            wait_start(ctx, "victi-shell", starts, S(30))?;
+            let n_out = output_names(&st).len();
+            let (_, _) = ctx.wait("a new bar on every output", S(40), move |s| {
+                let bars: Vec<&Value> = arr(&s["layers"])
+                    .iter()
+                    .filter(|l| {
+                        l["mapped"] == true
+                            && l["namespace"]
+                                .as_str()
+                                .is_some_and(|n| n.starts_with("victi-bar"))
+                    })
+                    .collect();
+                bars.len() == n_out && bars.iter().all(|b| !old.contains(&b["id"].to_string()))
+            })?;
+            ctx.latency("shell-restart", t.elapsed().as_secs_f64() * 1000.0);
+            ctx.shell_msg(&["status"]).map(|_| ())
+        }
+        6 | 7 => {
+            let scene = *rng.pick(&["victi-bar", "victi-notifications", "victi-launcher"]);
+            let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
+            let Some(p) = procs
+                .iter()
+                .find(|p| p.role.starts_with(&format!("scaena:{scene}")))
+            else {
+                return skip(format!("no {scene} scene running"));
+            };
+            let age = proc_age(p.pid);
+            if age < 12.0 {
+                return skip(format!("{scene} started {age:.0} s ago"));
+            }
+            let (pid, role) = (p.pid, p.role.clone());
+            crate::env::kill_pid(pid, libc::SIGKILL);
+            ctx.did(format!("scene {role} ({pid}) killed"));
+            let t = Instant::now();
+            loop {
+                let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
+                if procs.iter().any(|q| q.role == role && q.pid != pid) {
+                    break;
+                }
+                if t.elapsed() > S(30) {
+                    return violation(format!(
+                        "the scene {role} was not started again within 30 s"
+                    ));
+                }
+                sleep(100);
+            }
+            ctx.latency("scene-restart", t.elapsed().as_secs_f64() * 1000.0);
+            if scene == "victi-bar" {
+                ctx.wait("the bar back", S(30), |s| {
+                    layer_named(s, "victi-bar").is_some()
+                })?;
+            }
+            Ok(())
+        }
+        _ => {
+            if !ctx.caps.portal {
+                return skip("no portal");
+            }
+            let Some(pid) = ctx.part_pid("victi-portal") else {
+                return violation("no victi-portal running");
+            };
+            if part_age(ctx, "victi-portal") < 12.0 {
+                return skip("the portal started less than 12 s ago");
+            }
+            let starts = ctx.log.start_count("victi-portal");
+            ctx.killed("victi-portal");
+            crate::env::kill_pid(
+                pid,
+                if rng.chance(0.7) {
+                    libc::SIGKILL
+                } else {
+                    libc::SIGTERM
+                },
+            );
+            ctx.did(format!("victi-portal {pid} killed"));
+            let t = Instant::now();
+            wait_start(ctx, "victi-portal", starts, S(30))?;
+            loop {
+                let r = ctx.busctl(&[
+                    "call",
+                    "org.freedesktop.DBus",
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "NameHasOwner",
+                    "s",
+                    PORTAL,
+                ]);
+                if r.stdout.trim() == "b true" {
+                    break;
+                }
+                if t.elapsed() > S(30) {
+                    return violation("the restarted portal did not take its bus name within 30 s");
+                }
+                sleep(100);
+            }
+            ctx.latency("portal-restart", t.elapsed().as_secs_f64() * 1000.0);
+            Ok(())
+        }
+    }
+}
+
+fn proc_age(pid: i32) -> f64 {
+    // Field 22 of stat: start time in ticks since boot.
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let start: f64 = stat
+        .rsplit_once(')')
+        .and_then(|(_, r)| r.split_whitespace().nth(19))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    let uptime: f64 = fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|u| u.split_whitespace().next().and_then(|v| v.parse().ok()))
+        .unwrap_or(0.0);
+    uptime - start / monitor::ticks_per_second()
+}
+
+fn wait_start(ctx: &mut Ctx, what: &str, before: usize, limit: Duration) -> R<()> {
+    let t = Instant::now();
+    loop {
+        ctx.log.scan(ctx.step);
+        if ctx.log.start_count(what) > before {
+            return Ok(());
+        }
+        if t.elapsed() > limit {
+            return violation(format!(
+                "{what} was not started again within {} s",
+                limit.as_secs()
+            ));
+        }
+        sleep(50);
+    }
+}
+
+fn metator_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // Something to keep in place: windows on two workspaces, sometimes one
+    // floating, sometimes stacking mode, sometimes the second workspace shown.
+    while stubs_alive(ctx) < 3 {
+        open_stub(ctx, rng, true)?;
+    }
+    if rng.chance(0.5) {
+        ctx.metator(&["action", "move-window-to-workspace-down"])?;
+        ctx.did("a window to the workspace below");
+    }
+    if rng.chance(0.3) {
+        ctx.metator(&["action", "toggle-floating"])?;
+        ctx.did("one floating");
+    }
+    if rng.chance(0.3) {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.did("mode toggled");
+    }
+    let ws = rng.range(1, 2).to_string();
+    ctx.metator(&["action", "focus-workspace", &ws])?;
+    ctx.did(format!("workspace {ws} shown"));
+    ctx.settle(S(10))?;
+    // In a loop: wait out the launcher's quick-failure window instead of skipping.
+    let age = part_age(ctx, "metator");
+    if age < 12.0 {
+        sleep(((12.0 - age) * 1000.0) as u64 + 100);
+    }
+    restart_metator(ctx, rng)
+}
+
+fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let Some(pid) = ctx.part_pid("metator") else {
+        return violation("no metator running");
+    };
+    if part_age(ctx, "metator") < 12.0 {
+        return skip(
+            "metator started less than 12 s ago (the launcher would count a quick failure)",
+        );
+    }
+    ctx.settle(S(10))?;
+    let before = ctx.metator_state()?;
+    let place = |st: &Value| -> Vec<(String, String, i64, bool)> {
+        let mut v: Vec<(String, String, i64, bool)> = arr(&st["windows"])
+            .iter()
+            .map(|w| {
+                (
+                    w["id"].as_str().unwrap_or("").to_string(),
+                    w["output"].as_str().unwrap_or("").to_string(),
+                    w["workspace"].as_i64().unwrap_or(-1),
+                    w["floating"] == true,
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let was = place(&before);
+    let bare_before = crate::check::frameless(&ctx.state()?);
+    let focus = before["focus"]["window"].clone();
+    let mode = before["mode"].clone();
+    let starts = ctx.log.start_count("metator");
+    let sig = if rng.chance(0.75) {
+        libc::SIGKILL
+    } else {
+        libc::SIGTERM
+    };
+    crate::env::kill_pid(pid, sig);
+    ctx.killed("metator");
+    ctx.did(format!(
+        "metator {pid} killed ({})",
+        if sig == libc::SIGKILL { "KILL" } else { "TERM" }
+    ));
+    let t = Instant::now();
+    wait_start(ctx, "metator", starts, S(30))?;
+    let (_, _) = ctx.wait("the new metator bound", S(30), |s| s["wm"]["bound"] == true)?;
+    ctx.latency("metator-restart-bound", t.elapsed().as_secs_f64() * 1000.0);
+    ctx.wait("settled after the restart", S(30), |s| s["settled"] == true)?;
+    ctx.latency(
+        "metator-restart-settled",
+        t.elapsed().as_secs_f64() * 1000.0,
+    );
+    // Windows that closed meanwhile (clients that exited) are not compared.
+    let mut now = place(&ctx.metator_state()?);
+    let mut tries = 0;
+    while now.len() != was.len() && tries < 20 {
+        sleep(250);
+        now = place(&ctx.metator_state()?);
+        tries += 1;
+    }
+    let after = ctx.metator_state()?;
+    let moved: Vec<String> = was
+        .iter()
+        .filter(|w| !now.contains(w))
+        .map(|w| {
+            let n = now.iter().find(|x| x.0 == w.0);
+            format!(
+                "{} was {}/{}{} now {:?}",
+                w.0,
+                w.1,
+                w.2,
+                if w.3 { " floating" } else { "" },
+                n.map(|n| format!("{}/{}{}", n.1, n.2, if n.3 { " floating" } else { "" }))
+            )
+        })
+        .collect();
+    let mut problems = Vec::new();
+    if !moved.is_empty() {
+        problems.push(format!("windows not where they were: {}", moved.join("; ")));
+    }
+    if after["focus"]["window"] != focus {
+        problems.push(format!(
+            "focus was {focus}, is {}",
+            after["focus"]["window"]
+        ));
+    }
+    if after["mode"] != mode {
+        problems.push(format!("mode was {mode}, is {}", after["mode"]));
+    }
+    // Frames back on every shown window (if frames are on).
+    let st = ctx.state()?;
+    let newly = |st: &Value| -> Vec<String> {
+        crate::check::frameless(st)
+            .into_iter()
+            .filter(|a| !bare_before.contains(a))
+            .collect()
+    };
+    let bare = newly(&st);
+    if !bare.is_empty() {
+        sleep(1500);
+        let st = ctx.state()?;
+        let bare = newly(&st);
+        if !bare.is_empty() {
+            problems.push(format!(
+                "shown windows without a frame after the restart: {bare:?}"
+            ));
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        violation(format!("after a metator restart: {}", problems.join(" | ")))
+    }
+}
+
+// ---------------------------------------------------------------- idle
+
+fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    ctx.reap();
+    let busy: Vec<String> = ctx
+        .clients
+        .iter()
+        .filter(|c| c.busy)
+        .map(|c| c.kind.clone())
+        .collect();
+    let secs = rng.range(15, 60) as u64;
+    ctx.pointer(5.0, 400.0)?;
+    ctx.settle(S(20))?;
+    // Popups time out (5 s by default): let them go first.
+    let _ = ctx.wait("no notification cards before idling", S(15), |s| {
+        layer_named(s, "victi-notifications").is_none()
+    });
+    let st0 = ctx.state()?;
+    let procs = crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]);
+    let before: Vec<(String, i32, crate::monitor::Usage)> = procs
+        .iter()
+        .filter(|p| p.core)
+        .filter_map(|p| {
+            crate::monitor::usage(p.pid, false, &ctx.runtime).map(|u| (p.role.clone(), p.pid, u))
+        })
+        .collect();
+    let t = Instant::now();
+    std::thread::sleep(S(secs));
+    let dt = t.elapsed().as_secs_f64();
+    let st1 = ctx.state()?;
+    let frames = st1["frames"]
+        .as_u64()
+        .unwrap_or(0)
+        .saturating_sub(st0["frames"].as_u64().unwrap_or(0));
+    let tps = monitor::ticks_per_second();
+    let mut cpu = serde_json::Map::new();
+    let mut wake = serde_json::Map::new();
+    for (role, pid, u0) in &before {
+        if let Some(u1) = crate::monitor::usage(*pid, false, &ctx.runtime) {
+            let ms = (u1.cpu_ticks.saturating_sub(u0.cpu_ticks)) as f64 / tps * 1000.0;
+            let w = (u1.vctx + u1.nvctx).saturating_sub(u0.vctx + u0.nvctx) as f64;
+            cpu.insert(role.clone(), json!((ms / dt * 1000.0).round() / 1000.0));
+            wake.insert(role.clone(), json!((w / dt * 10.0).round() / 10.0));
+        }
+    }
+    let per_min = frames as f64 / dt * 60.0;
+    let out_frames: serde_json::Map<String, Value> = arr(&st1["outputs"])
+        .iter()
+        .map(|o| {
+            let name = o["name"].as_str().unwrap_or("?").to_string();
+            let before = arr(&st0["outputs"])
+                .iter()
+                .find(|p| p["name"] == o["name"])
+                .and_then(|p| p["frames"].as_u64())
+                .unwrap_or(0);
+            (
+                name,
+                json!(o["frames"].as_u64().unwrap_or(0).saturating_sub(before)),
+            )
+        })
+        .collect();
+    ctx.note(
+        "idle",
+        json!({"seconds": dt, "frames": frames, "frames_per_min": per_min, "busy_clients": busy, "per_output": out_frames,
+               "visible_windows": mapped_windows(&st1).iter().filter(|w| w["visible"] == true).map(|w| w["app_id"].clone()).collect::<Vec<_>>(),
+               "mapped_layers": arr(&st1["layers"]).iter().filter(|l| l["mapped"] == true).map(|l| l["namespace"].clone()).collect::<Vec<_>>(),
+               "cpu_ms_per_s": cpu, "wakeups_per_s": wake,
+               "windows": mapped_windows(&st1).len()}),
+    );
+    ctx.did(format!(
+        "{dt:.0} s idle: {frames} frames, busy clients {busy:?}"
+    ));
+    if busy.is_empty() && per_min > 6.0 && frames > 4 {
+        return violation(format!(
+            "{frames} frames drawn in {dt:.0} s of idling with nothing animating ({per_min:.1}/min)"
+        ));
+    }
+    Ok(())
+}
