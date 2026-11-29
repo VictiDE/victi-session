@@ -10,7 +10,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use victi_scenarios::{TEST_PASSWORD, decoration, layer_named, rect, shells, window};
+use victi_scenarios::{TEST_PASSWORD, layer_named, rect, shells};
 
 use crate::{
     ctx::{Ctx, Fail, R, skip, violation},
@@ -18,6 +18,36 @@ use crate::{
     monitor,
     rng::Rng,
 };
+
+/// The window of an app id: the focused one if several have it, else a
+/// shown one, else the first (the harness's `window` takes the first, and
+/// the launcher's windows all say `launched`).
+fn window<'a>(st: &'a Value, app: &str) -> Option<&'a Value> {
+    let all: Vec<&Value> = arr(&st["windows"])
+        .iter()
+        .filter(|w| w["app_id"] == app)
+        .collect();
+    all.iter()
+        .find(|w| w["focused"] == true)
+        .or_else(|| all.iter().find(|w| w["visible"] == true))
+        .or_else(|| all.first())
+        .copied()
+}
+
+/// That window's decoration on screen, `[x, y, w, h]`, with the frame's reach
+/// (as the harness's `decoration`).
+fn decoration(st: &Value, app: &str) -> Option<[i32; 4]> {
+    let w = window(st, app)?;
+    let d = w["decorations"].as_array()?.first()?;
+    let [x, y, _, _] = rect(&w["rect"]);
+    let n = |v: &Value| v.as_f64().map(|f| f.round() as i32);
+    Some([
+        x + n(&d["offset"][0])?,
+        y + n(&d["offset"][1])?,
+        n(&d["size"][0])?,
+        n(&d["size"][1])?,
+    ])
+}
 
 pub type Action = fn(&mut Ctx, &mut Rng) -> R<()>;
 
