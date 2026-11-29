@@ -695,6 +695,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "victi-config",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
