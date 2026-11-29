@@ -56,11 +56,9 @@ done; }
 scene_files() { (cd "$root/victi-shell/$1" && find . -path '*/target' -prune -o -type f \
     \( -name '*.scn' -o -name '*.luau' -o -name '*.png' -o -name '*.svg' \
        -o -name '*.ttf' -o -name '*.otf' \) -print | sed 's|^\./||' | sort); }
-# The default settings: victi-config's, with this repository's data/defaults
-# (the whole bar, the session's key bindings, frames) on top.
-default_files() { for f in "$root"/victi-config/defaults/*.toml "$here"/data/defaults/*.toml; do
-    echo "$(basename "$f") $f"
-done | awk '{ src[$1] = $2 } END { for (n in src) print src[n] }' | sort; }
+# The default settings as files: victi-config's defaults/*.toml, which are
+# also the parts' built-in defaults (the whole bar, the session's keys, frames).
+default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
 '''
 
 default:
