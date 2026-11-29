@@ -259,9 +259,11 @@ if [ -z "$portal_off" ]; then
     export QT_QPA_PLATFORMTHEME=xdgdesktopportal
     if [ "$audio" -eq 0 ]; then
         export PIPEWIRE_RUNTIME_DIR="$run"
-        # The system's configuration of PipeWire, none of yours.
+        # The system's configuration of PipeWire (none of yours), and not
+        # the system bus (realtime scheduling through rtkit).
         mkdir -p "$top/portal-config"
-        XDG_CONFIG_HOME="$top/portal-config" WAYLAND_DISPLAY=$socket pipewire > "$top/pipewire.log" 2>&1 < /dev/null &
+        XDG_CONFIG_HOME="$top/portal-config" WAYLAND_DISPLAY=$socket \
+            DBUS_SYSTEM_BUS_ADDRESS="unix:path=$run/no-system-bus" pipewire > "$top/pipewire.log" 2>&1 < /dev/null &
         services="$services $!"
         i=0
         while [ ! -S "$run/pipewire-0" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
