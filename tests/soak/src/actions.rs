@@ -271,6 +271,12 @@ pub const CLASSES: &[Class] = &[
         what: "the OSD shown (osd caps): frames per second while it fades in and out, its host's CPU",
     },
     Class {
+        name: "close-transform",
+        weight: 0,
+        run: close_after_transform,
+        what: "a window's close button clicked after its output got another transform and scale",
+    },
+    Class {
         name: "resize-wide",
         weight: 0,
         run: resize_wide,
@@ -283,6 +289,52 @@ pub const CLASSES: &[Class] = &[
         what: "the soak's own test of its watchdog: limen stopped (SIGSTOP), the debug socket times out, stacks are dumped",
     },
 ];
+
+/// The close button after the window's output was given another
+/// transform (or scale) while the window and its frame were there: the
+/// walks' misses were all on outputs transformed during the walk, the
+/// `close-button` loop's outputs are transformed from the start.
+fn close_after_transform(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let transform = *rng.pick(TRANSFORMS);
+    let scale = *rng.pick(&["1", "1.25", "1.5"]);
+    let spec = format!("1600x900@{scale}+0+0:transform={transform}");
+    ctx.debug(&format!("output-set HEADLESS-1 {spec}"))?;
+    ctx.did(format!("output-set HEADLESS-1 {spec}"));
+    sleep(300);
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+        return violation(format!("{app} has no title bar in stacking mode"));
+    };
+    let (x, y) = title_button(&st, &app, d, 0);
+    ctx.pointer(x - 120.0, y + 200.0)?;
+    sleep(50);
+    ctx.click(x, y, BTN_LEFT)?;
+    ctx.did(format!("close button of {app} at {x:.0},{y:.0}"));
+    let closed = ctx.wait(
+        &format!("{app} closed by its close button after output-set {spec}"),
+        S(5),
+        |s| window(s, &app).is_none(),
+    );
+    if closed.is_err() {
+        let _ = fs::write(
+            ctx.out
+                .join("violations")
+                .join(format!("step-{}-close-limen.json", ctx.step)),
+            serde_json::to_string_pretty(&st).unwrap_or_default(),
+        );
+    }
+    while !ctx.clients.is_empty() {
+        ctx.end_client(0, libc::SIGTERM);
+    }
+    closed.map(|_| ())
+}
 
 fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if ctx.metator_state()?["mode"] != "stacking" {

@@ -59,6 +59,7 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `shell-notify` | 0 | the supervisor killed and back, then a notification: its card must show |
 | `close-button` | 0 | a stub closed by its frame's close button, pressed 0, 16, 60 or 200 ms after the pointer came; the latency names say which closed |
 | `osd-pace` | 0 | the OSD shown (`victi-shell msg osd caps on\|off`): when it shows and goes, frames limen presented on its output while it faded in and out (`osd-in-fps`, `osd-out-fps`: frames per second, not ms, in the latency table) and its scene host's CPU (`osd-host-cpu`, ms) |
+| `close-transform` | 0 | a stub in stacking mode, then its output (HEADLESS-1) given another transform and scale (`output-set`), then its close button clicked: it must close |
 | `resize-wide` | 0 | a floating window (stacking mode) made wider than its output by a Super+right drag, and a little shorter: limen must settle within 10 s, nothing may stay moving (run it with `--outputs` at a fractional scale, rotated) |
 | `selftest-hang` | 0 | the soak's own test: limen stopped with SIGSTOP, so the watchdog fires |
 
