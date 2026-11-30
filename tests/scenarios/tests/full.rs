@@ -408,7 +408,9 @@ fn full_session() {
     s.wait_for("c on workspace 2", |st| {
         at(st, "c", tile(0), true) && focused(st).as_deref() == Some("c")
     });
-    let image = s.snapshot("03-workspace-2");
+    // The dock came up on the empty workspace and slides away under c: the
+    // picture once it has gone.
+    let image = settle_picture(&mut s, "03-workspace-2");
     image.assert_filled(framed(tile(0)), BLUE.1, "window c");
     let reply = s.metator(&["state"]);
     assert_eq!(reply["state"]["focus"]["app_id"], "c");
@@ -419,7 +421,7 @@ fn full_session() {
             && at(st, "b", tile(1), true)
             && window(st, "c").is_some_and(|w| w["visible"] == false)
     });
-    let image = s.snapshot("04-workspace-1");
+    let image = settle_picture(&mut s, "04-workspace-1");
     image.assert_filled(framed(tile(0)), RED.1, "window a");
     image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);
