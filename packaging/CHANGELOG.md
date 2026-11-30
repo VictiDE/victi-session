@@ -47,6 +47,9 @@ A preview package set for a look at 0.2.4 (version `0.2.4`, release `0.1`: the f
 ### Known issues (preview)
 
 - Not built with `check()`; the scenarios and metator's end-to-end test were not run on these packages (the parts' own suites ran in their repositories).
+- A fullscreen window stayed above everything while focus moved to its neighbours (seen in a live 0.2.4 session): fixed in metator 3c23dc8, which this preview has; the smoke test checks it.
+- The lock daemon's resident memory 3 s after an unlock is 126 MB on lavapipe (91 MB while locked the first time): `[lock] keep_warm` (60 s by default) keeps the lock screen ready after an unlock by design; what it is after keep_warm was not measured.
+- The dock's surface stays mapped while hidden (the strip slides inside it); checks must ask the dock's scene (`dock.covered`, `up_t`), not limen's layer list.
 
 ## 0.2.3 (2026-11-30)
 

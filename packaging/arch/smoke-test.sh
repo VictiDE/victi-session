@@ -101,16 +101,21 @@ print("usable area:", s["outputs"][0].get("usable_area"))
 sys.exit(0 if bars else 1)
 PY
 
-# 1b. the dock on the empty desktop (judged below, once the checks can fail): its layer surface,
-# victi-dock-OUTPUT, as limen lists it
-dock_info() { dbg state 2>/dev/null | python3 -I -c '
+# 1b. the dock on the empty desktop (judged below, once the checks can fail). Its layer surface stays
+# mapped (victi-dock-OUTPUT, as wide as the output at the bottom); hiding is the strip sliding down
+# inside it. So its own scene is asked on its control socket: `dock.covered` (a window over its strip)
+# and `up_t` (1 shown, 0 slid away).
+dock_info() {
+    local name m c u
+    name=$(dbg state 2>/dev/null | python3 -I -c '
 import json,sys
-s=json.load(sys.stdin); h=(s.get("outputs") or [{}])[0].get("rect", [0,0,1280,720])[3]
-d=[l for l in s["layers"] if str(l.get("namespace","")).startswith("victi-dock-")]
-if not d: print("none"); sys.exit()
-l=d[0]; r=[round(v) for v in (l.get("rect") or [0,0,0,0])]
-shown = bool(l.get("mapped")) and r[1] < h - 8 and r[3] > 0
-print("shown" if shown else "hidden", l["namespace"], "mapped" if l.get("mapped") else "unmapped", "rect", r, "output-height", h)'; }
+d=[l for l in json.load(sys.stdin)["layers"] if str(l.get("namespace","")).startswith("victi-dock-") and l.get("mapped")]
+print(d[0]["namespace"] if d else "")')
+    [ -n "$name" ] || { echo "none: no dock layer surface mapped"; return; }
+    dsay() { env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke "$root/usr/bin/scaena" --display smoke --say "$name" "$1" 2>&1 | tr -d '\n'; }
+    c=$(dsay "get dock.covered"); u=$(dsay "get up_t")
+    case "$u" in 0|0.0*) echo "hidden $name covered=$c up_t=$u" ;; 1|1.0*|0.9*) echo "shown $name covered=$c up_t=$u" ;; *) echo "moving $name covered=$c up_t=$u" ;; esac
+}
 dock_empty=none
 for _ in $(seq 1 60); do dock_empty=$(dock_info); case "$dock_empty" in shown*) break ;; esac; sleep 0.5; done
 dbg screenshot "$out/empty-desktop.png" > /dev/null
@@ -169,7 +174,7 @@ grep -qi 'tide' "$out/wallpaper-msg.log" && ! grep -qi 'generated' "$out/wallpap
 [ -f "$root/usr/share/victi/wallpapers/victi-tide.png" ] || fail "no usr/share/victi/wallpapers/victi-tide.png"
 # 1e. victi-shell msg status answers with its groups
 "${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg status > "$out/status-msg.log" 2>&1 \
-    && grep -q 'victi-bar-' "$out/status-msg.log" && grep -q 'victi-dock' "$out/status-msg.log" \
+    && grep -q '^bar:' "$out/status-msg.log" && grep -q '^dock:' "$out/status-msg.log" \
     && echo "msg status: $(wc -l < "$out/status-msg.log") lines, the bar and the dock among them" \
     || fail "victi-shell msg status: $(head -5 "$out/status-msg.log")"
 # 2b. the launcher channel: no window-manager socket; metator and the lock are limen's trusted clients
@@ -364,6 +369,45 @@ dbg key 58 press > /dev/null; dbg key 58 release > /dev/null
 c2=; for _ in $(seq 1 20); do c2=$(caps); [ "$c2" = False ] && break; sleep 0.25; done
 [ "$c0" = False ] && [ "$c1" = True ] && [ "$c2" = False ] && echo "Caps Lock through limen's debug socket: metator's keyboard.caps_lock $c0 -> $c1 -> $c2" \
     || fail "Caps Lock: metator's keyboard.caps_lock $c0 -> $c1 -> $c2"
+# 2g. a fullscreen window beside another (0.2.4 preview's live-session bug: the fullscreen one stayed
+# above everything, focus moved to windows hidden under it): focus-right must show and focus the
+# neighbour with the fullscreen one no longer over it; focus-left must make it cover the output again.
+echo "--- fullscreen and its neighbour"
+foots() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin); o=(s.get("outputs") or [{}])[0].get("rect",[0,0,1280,720])
+ws=sorted([w for w in s["windows"] if w.get("app_id")=="foot"], key=lambda w: w["id"])
+print(json.dumps({"out": o, "w": [{"id": w["id"], "rect": [round(v) for v in w["rect"]], "visible": w.get("visible"), "focused": w.get("focused"), "stack": w.get("stack"), "settled": s.get("settled")} for w in ws]}))'; }
+mmsg action spawn foot > /dev/null 2>&1
+for _ in $(seq 1 60); do n=$(foots | python3 -I -c 'import json,sys; print(sum(1 for w in json.load(sys.stdin)["w"] if w["visible"]))'); [ "$n" = 2 ] && break; sleep 0.5; done
+mmsg action focus-left > /dev/null 2>&1; sleep 1
+mmsg action toggle-fullscreen > /dev/null 2>&1
+fs_judge() { python3 -I -c '
+import json,sys
+want=sys.argv[1]; d=json.loads(sys.stdin.read()); o=d["out"]; w=d["w"]
+if len(w) < 2: print("FAIL: fewer than two foot windows:", w); sys.exit(1)
+a,b=w[0],w[1]
+covers=lambda x: x["rect"][0] <= o[0]+1 and x["rect"][1] <= o[1]+1 and x["rect"][2] >= o[2]-2 and x["rect"][3] >= o[3]-2
+def over(x,y):  # x drawn over y where they meet
+    r1,r2=x["rect"],y["rect"]
+    inter = min(r1[0]+r1[2], r2[0]+r2[2]) > max(r1[0],r2[0]) and min(r1[1]+r1[3], r2[1]+r2[3]) > max(r1[1],r2[1])
+    return inter and x["visible"] and (x.get("stack") or 0) > (y.get("stack") or 0)
+desc="fullscreen %s visible %s focused %s stack %s; neighbour %s visible %s focused %s stack %s" % (a["rect"], a["visible"], a["focused"], a.get("stack"), b["rect"], b["visible"], b["focused"], b.get("stack"))
+if want=="covers": ok = a["focused"] and a["visible"] and covers(a)
+else: ok = b["focused"] and b["visible"] and not over(a,b)
+print(("ok: " if ok else "FAIL: ")+desc); sys.exit(0 if ok else 1)' "$1"; }
+r=; for _ in $(seq 1 30); do r=$(foots | fs_judge covers) && break; sleep 0.25; done
+echo "toggle-fullscreen on the left window: $r"; case "$r" in ok*) ;; *) rc=1 ;; esac
+sleep 0.5; dbg screenshot "$out/fullscreen.png" > /dev/null
+mmsg action focus-right > /dev/null 2>&1
+r=; for _ in $(seq 1 30); do r=$(foots | fs_judge neighbour) && break; sleep 0.25; done
+echo "focus-right: $r"; case "$r" in ok*) ;; *) rc=1 ;; esac
+sleep 0.5; dbg screenshot "$out/fullscreen-neighbour.png" > /dev/null
+mmsg action focus-left > /dev/null 2>&1
+r=; for _ in $(seq 1 30); do r=$(foots | fs_judge covers) && break; sleep 0.25; done
+echo "focus-left: $r"; case "$r" in ok*) ;; *) rc=1 ;; esac
+mmsg action toggle-fullscreen > /dev/null 2>&1; sleep 0.5
+mmsg action focus-right > /dev/null 2>&1; sleep 0.3; mmsg action close-window > /dev/null 2>&1; sleep 1
 # 3. the launcher: opens on `msg launcher toggle`, closes on the next
 echo "--- launcher"
 if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle > "$out/launcher-msg.log" 2>&1; then
