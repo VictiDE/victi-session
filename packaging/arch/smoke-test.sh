@@ -23,6 +23,8 @@
 # title bar and closed with Escape, must give the keyboard back (typed keys reach the window).
 # A second right click with the menu open must keep metator connected and leave a menu open; a
 # workspace switch and a window opening must animate for their whole length (limen's `motion`).
+# 0.2.4-1: ten output plug/unplug cycles leave the scene host's wl_data_offer count and private
+# memory flat; metator survives a burst of 20 output mode changes.
 # 0.2.4: the dock shows on an empty desktop and goes under a window, the default wallpaper is the
 # picture, msg status answers, focus-floating is taken, limen --features lists launcher-fd, Caps
 # Lock shows in metator's keyboard.caps_lock.
@@ -50,6 +52,8 @@ printf '[input.keyboard]\nlayout = "us,ru"\n' > "$rt/home/.config/victi/limen.to
 pid=
 spid=
 cleanup() {
+    # wl-copy, if 6c started one and it still runs: by its pid only.
+    [ -n "${wlc_pid:-}" ] && kill -TERM "$wlc_pid" 2>/dev/null
     # victi-settings, if this script started it and it still runs: by its pid only.
     if [ -n "$spid" ] && kill -0 "$spid" 2>/dev/null; then kill -TERM "$spid" 2>/dev/null; sleep 1; kill -0 "$spid" 2>/dev/null && kill -KILL "$spid"; fi
     # Only the launcher we started, by pid: it stops its parts (process groups) itself.
@@ -532,6 +536,76 @@ if mmsg action switch-layout > "$out/switch-layout.log" 2>&1; then
 else
     fail "metator msg action switch-layout: $(cat "$out/switch-layout.log")"
 fi
+# 6c. the scene host over output changes (0.2.4: every wl_data_offer kept for good, about 1.4 KB
+# each, and malloc's arenas unbounded): 10 cycles of a second output plugged in and out, each with a
+# copy on the clipboard and the launcher opened and closed (the host gets the keyboard, and with it
+# the selection's offer). From the second cycle to the tenth, limen's count of wl_data_offer objects
+# and the host's private memory must stay flat; the host's own `memory` order is printed before/after.
+echo "--- the scene host over 10 output plug/unplug cycles"
+hostline=$("${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg status 2>/dev/null | grep '^host:victi-host:' | head -1)
+hpid=$(echo "$hostline" | sed -n 's/.*pid \([0-9]*\).*/\1/p'); hname=$(echo "$hostline" | sed -n 's/.*answers as \([^ ]*\).*/\1/p')
+offers() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+print(sum(i[1] for c in s.get("clients", []) for i in c.get("interfaces", []) if i[0] == "wl_data_offer"))'; }
+private_mb() { awk '/^Private_(Clean|Dirty):/ { k += $2 } END { printf "%.1f", k / 1024 }' "/proc/$hpid/smaps_rollup" 2>/dev/null; }
+bar2() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin)
+print(len(s.get("outputs") or []), 1 if any(l.get("namespace")=="victi-bar-HEADLESS-2" and l.get("mapped") for l in s["layers"]) else 0)'; }
+if [ -z "$hpid" ] || [ ! -r "/proc/$hpid/smaps_rollup" ]; then
+    fail "no scene host found in msg status ($hostline)"
+else
+    echo "host victi-host: pid $hpid, answers as $hname"
+    say "$hname" memory > "$out/host-memory-before.txt"; echo "host memory before: $(grep -v '^ok' "$out/host-memory-before.txt" | tr '\n' ';' | cut -c1-300)"
+    wlc_pid=
+    for n in $(seq 1 10); do
+        [ -n "$wlc_pid" ] && kill -TERM "$wlc_pid" 2>/dev/null
+        env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smoke wl-copy --foreground "smoke cycle $n" > /dev/null 2>&1 < /dev/null &
+        wlc_pid=$!
+        dbg output-add "1024x768+1280+0:name=HEADLESS-2" > /dev/null
+        for _ in $(seq 1 60); do [ "$(bar2)" = "2 1" ] && break; sleep 0.25; done
+        "${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg launcher open > /dev/null 2>&1
+        for _ in $(seq 1 40); do layer_mapped victi-launcher && break; sleep 0.25; done
+        "${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg launcher close > /dev/null 2>&1
+        for _ in $(seq 1 40); do layer_mapped victi-launcher || break; sleep 0.25; done
+        dbg output-remove HEADLESS-2 > /dev/null
+        for _ in $(seq 1 60); do [ "$(bar2)" = "1 0" ] && break; sleep 0.25; done
+        sleep 1
+        o=$(offers); m=$(private_mb)
+        echo "  cycle $n: wl_data_offer objects $o, host private $m MB"
+        [ $n = 2 ] && { o2=$o; m2=$m; }
+        [ $n = 10 ] && { o10=$o; m10=$m; }
+    done
+    [ -n "$wlc_pid" ] && kill -TERM "$wlc_pid" 2>/dev/null; wlc_pid=
+    say "$hname" memory > "$out/host-memory-after.txt"; echo "host memory after:  $(grep -v '^ok' "$out/host-memory-after.txt" | tr '\n' ';' | cut -c1-300)"
+    python3 -I - "$o2" "$o10" "$m2" "$m10" <<'PY' || rc=1
+import sys
+o2, o10, m2, m10 = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+bad = []
+if o10 - o2 > 2: bad.append(f"wl_data_offer objects grew {o2} -> {o10} over 8 cycles")
+if m10 - m2 > 16: bad.append(f"the host's private memory grew {m2} -> {m10} MB over 8 cycles")
+print(("FAIL: " + "; ".join(bad)) if bad else f"flat: wl_data_offer {o2} -> {o10}, host private {m2} -> {m10} MB (cycles 2 to 10)")
+sys.exit(1 if bad else 0)
+PY
+fi
+# 6d. metator through a burst of output mode changes: 20 changes of HEADLESS-1's mode and scale in 2 s
+# through limen's debug socket; metator must not be started again, must answer, and keep its windows.
+echo "--- metator through a burst of output mode changes"
+mb0=$(metators); wins0=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(len(r.get("state",r).get("windows") or []))')
+for i in $(seq 1 20); do
+    case $((i % 4)) in 0) spec=1280x720 ;; 1) spec=1024x768 ;; 2) spec=1920x1080 ;; 3) spec=1280x720@1.5 ;; esac
+    dbg output-set HEADLESS-1 "$spec" > /dev/null; sleep 0.1
+done
+sleep 3
+st=$(mmsg state 2>/dev/null | python3 -I -c '
+import json,sys
+r=json.load(sys.stdin); s=r.get("state",r)
+print(len(s.get("windows") or []), [o.get("rect") for o in s.get("outputs") or []])' 2>&1)
+mb1=$(metators)
+if [ "$mb1" = "$mb0" ] && [ "${st%% *}" = "$wins0" ]; then echo "20 mode changes: metator kept running (no restart), answers, $wins0 window(s) kept; outputs now ${st#* }"
+else fail "20 mode changes: metator started again $((mb1 - mb0)) time(s); windows $wins0 -> ${st%% *}; state: $st"; fi
+dbg output-set HEADLESS-1 1280x720 > /dev/null; sleep 1
 # 7. limen knows the launcher channel; victi-config accepts its own defaults
 echo "--- limen --help, victi-config check"
 "${limen_env[@]}" "$root/usr/bin/limen" --help 2>&1 | grep -q -- '--launcher-fd' && echo "limen --help mentions --launcher-fd" || fail "limen --help does not mention --launcher-fd"

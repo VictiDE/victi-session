@@ -1,8 +1,8 @@
-# Upgrading to 0.2.4 (preview 0.2.4-0.1)
+# Upgrading to 0.2.4
 
 What changed is in [CHANGELOG.md](CHANGELOG.md). This note is for a machine on **0.2.3**. From 0.1.0, do the steps of [UPGRADE-0.2.3.md](UPGRADE-0.2.3.md) (path A) with these packages instead; the settings steps below replace its metator.toml step.
 
-The preview's packages are version `0.2.4-0.1`; the final `0.2.4-1` installs over them with a plain `pacman -U` later.
+The packages are `0.2.4-1`. A preview, `0.2.4-0.1`, came before them; a machine on the preview upgrades with the same `pacman -U` (section 3).
 
 ## 1. All packages at once, with the session ended
 
@@ -12,14 +12,14 @@ The preview's packages are version `0.2.4-0.1`; the final `0.2.4-1` installs ove
 2. From a console or over ssh:
 
    ```
-   sudo pacman -U limen-0.2.4-0.1-x86_64.pkg.tar.zst limen-protocols-0.2.4-0.1-any.pkg.tar.zst \
-       metator-0.2.4-0.1-x86_64.pkg.tar.zst scaena-0.2.4-0.1-x86_64.pkg.tar.zst \
-       victi-shell-0.2.4-0.1-x86_64.pkg.tar.zst victi-portal-0.2.4-0.1-x86_64.pkg.tar.zst \
-       victi-config-0.2.4-0.1-x86_64.pkg.tar.zst victi-session-0.2.4-0.1-x86_64.pkg.tar.zst \
-       victi-settings-0.2.4-0.1-x86_64.pkg.tar.zst victide-0.2.4-0.1-any.pkg.tar.zst
+   sudo pacman -U limen-0.2.4-1-x86_64.pkg.tar.zst limen-protocols-0.2.4-1-any.pkg.tar.zst \
+       metator-0.2.4-1-x86_64.pkg.tar.zst scaena-0.2.4-1-x86_64.pkg.tar.zst \
+       victi-shell-0.2.4-1-x86_64.pkg.tar.zst victi-portal-0.2.4-1-x86_64.pkg.tar.zst \
+       victi-config-0.2.4-1-x86_64.pkg.tar.zst victi-session-0.2.4-1-x86_64.pkg.tar.zst \
+       victi-settings-0.2.4-1-x86_64.pkg.tar.zst victide-0.2.4-1-any.pkg.tar.zst
    ```
 
-   (`victi-greeter-0.2.4-0.1` only where victi-greeter is installed.)
+   (`victi-greeter-0.2.4-1` only where victi-greeter is installed.)
 3. The settings files (2. below), as the desktop's user.
 4. Log in again. `systemctl --user status victi-portal.service` should show a start after the upgrade; if not, `systemctl --user restart victi-portal.service`.
 
@@ -58,6 +58,11 @@ Every other setting of shell.toml keeps its default (the bar, the dock, the defa
 
 None is needed.
 
+## 3. From the preview 0.2.4-0.1 instead of 0.2.3
+
+- The same protocol revision as 0.2.4-1: nothing is incompatible, but install every package at once all the same (the packages require `=0.2.4` of each other) and log out and in, so that no 0.2.4-0.1 program keeps running beside 0.2.4-1 ones; the preview's scene host keeps every clipboard offer it was ever sent (above all over monitor changes), which only a new session lets go of.
+- **Settings files: nothing to do.** victi-config is the same (74d8395): files made from the preview's steps stay as they are.
+
 ## What changes after the upgrade
 
 - The dock at the bottom of each monitor: shown on an empty desktop, slid away under windows; the bottom edge brings it back.
@@ -65,6 +70,8 @@ None is needed.
 - Without `monitors_off_after = 0`, the monitors go off after 10 minutes idle; a key or the mouse wakes them to the lock screen.
 
 ## What was checked
+
+For the preview 0.2.4-0.1 (2026-11-30), below; for 0.2.4-1 this is filled in when its packages are built (full `check()`, `verify.sh`, the smoke test).
 
 On the build host with the preview build (no `check()`), without installing anything (2026-11-30), against the files of the packages (extracted):
 

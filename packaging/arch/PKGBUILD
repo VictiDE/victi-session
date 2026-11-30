@@ -25,11 +25,11 @@
 _flavour=${VICTIDE_FLAVOUR:-release}
 
 _parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings)
-_rev_limen=12efd4c71c766cb93dc833837c5718877c969e3e
+_rev_limen=2661d9029d99fb48b47ef785bab18298aa0b06b3
 _rev_limen_protocols=0f87ea302c605ece1a12f7c7794ec10efccba8cf
-_rev_metator=3c23dc89795f112ab84cfaa286a16a43e18e3b54
-_rev_scaena=ec2149fdb1c6c1d53a9298c9a7b438218849e8e1
-_rev_victi_shell=62f84eb8042797fbeb66c375756c0383b9ae7389
+_rev_metator=5a37e9a6c8198e900d20d490a2f812a60aeaf786
+_rev_scaena=72062910be903d76fad72be4ad65d56752f2bb4c
+_rev_victi_shell=e76d617e9f825fca2031c4ad4cf823928ea86ac9
 _rev_victi_portal=08af850154cf248dff2f80806142dba2d197ddd2
 _rev_victi_config=74d839589e11db4f01243533ead5f297f675fbe3
 _rev_victi_settings=d72f045fd2e1933051945759a90ee93100fb6a58
@@ -38,7 +38,7 @@ _sum_victi_settings=37910b8f2f4be1def45ea1d3ee3e89fe5458dd7785d4e396c86b18c99cf3
 pkgbase=victide
 [[ $_flavour == git ]] && pkgbase=victide-git
 [[ $_flavour == git ]] || pkgver=0.2.4
-pkgrel=0.1
+pkgrel=1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
 # Source repositories (the greeter is a crate of victi-shell, a package of its own).
 _repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)

@@ -7,7 +7,9 @@
 DIR is a crate (or workspace member) whose dependencies are already fetched; the
 crate list is `cargo metadata --frozen --filter-platform <host>` restricted to what
 the program links (normal and build dependencies, no dev-dependencies). Crates that
-live in a path (VictiDE's own parts, scaena) are not third parties and are left out.
+live in a path (VictiDE's own parts, scaena) are not third parties and are left out,
+except crates vendored under a `vendor/` folder (scaena's `[patch.crates-io]`: crates of
+crates.io kept with a change), which are third parties and are marked as vendored.
 The notices carry, per crate, name, version, licence expression and, once per
 distinct text, the licence files found in the crate's sources: the copyright
 notices that MIT, BSD and Apache-2.0 require to travel with binaries.
@@ -131,19 +133,24 @@ def licence_files(pkg):
     return d, found
 
 
+def vendored(pkg):
+    """A crate of crates.io kept in a vendor/ folder with a change (a [patch.crates-io] path)."""
+    return pkg["source"] is None and f"{os.sep}vendor{os.sep}" in pkg["manifest_path"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--crate", required=True, help="crate directory (dependencies fetched)")
     ap.add_argument("--report", action="store_true", help="licence table and findings, no texts")
     a = ap.parse_args()
 
-    pkgs = [p for p in linked_packages(cargo_metadata(a.crate)) if p["source"] is not None]
+    pkgs = [p for p in linked_packages(cargo_metadata(a.crate)) if p["source"] is not None or vendored(p)]
     pkgs.sort(key=lambda p: (p["name"], p["version"]))
 
     if a.report:
         by = {}
         for p in pkgs:
-            by.setdefault(p["license"] or "(none)", []).append(f'{p["name"]} {p["version"]}')
+            by.setdefault(p["license"] or "(none)", []).append(f'{p["name"]} {p["version"]}' + (" (vendored)" if vendored(p) else ""))
         print(f"{len(pkgs)} third-party crates")
         for expr, names in sorted(by.items(), key=lambda kv: -len(kv[1])):
             v = evaluate(expr) if expr != "(none)" else None
@@ -162,7 +169,8 @@ def main():
     print()
     texts = {}  # sha -> (text, [crate names])
     for p in pkgs:
-        print(f'{p["name"]} {p["version"]}: {p["license"] or "see its files"}')
+        mark = " (vendored with changes, see its folder's README)" if vendored(p) else ""
+        print(f'{p["name"]} {p["version"]}: {p["license"] or "see its files"}{mark}')
         d, files = licence_files(p)
         for f in files:
             text = open(f, errors="replace").read().strip()

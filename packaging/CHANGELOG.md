@@ -2,35 +2,13 @@
 
 What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
 
-## Unreleased
+## 0.2.4 (2026-12-01)
 
-### victi-shell
-
-- **A dock.** A glass strip at the bottom middle of every monitor with an applications button, the programs you keep in it and the ones running on that monitor, a dot per window. Click to start a program or go to its window, middle-click for a new window, right-click for its windows, Options (Keep in Dock, Remove from Dock, Open at Login), Show All Windows, Minimize All Windows (stacking mode) and Quit (closes its windows; a program left in the tray is then ended, never one that asks to save). It takes no room: it slides away under windows and comes back when the pointer is held at the bottom edge. The icons near the pointer grow. `[dock]` in shell.toml; `victi-shell msg dock focus|pin|unpin|move|autostart|quit`.
-
-- **VictiDE has wallpapers of its own.** At the first login every monitor shows **Tide** (layered waves, dark teal to mint), covering it; **Blinds** and **Light** come with it and can be chosen in Settings (Appearance, as thumbnails). The pictures are in `/usr/share/victi/wallpapers/` (victi-shell's package). Until the picture is ready the background is a plain dark colour and the picture fades in: the shell's gradient no longer shows first.
-- Each monitor's copy of the picture is kept in `~/.cache/victi-shell/wallpaper/` across logins (it used to be emptied at every start, so every login decoded the picture again), and is made without holding a second full-size copy of the file in memory.
-- `victi-shell msg wallpaper default` is now VictiDE's own picture; the gradient is `msg wallpaper generated`.
-
-### victi-config
-
-- `shell.toml` has a `[dock]` table: `enabled`, `outputs`, `pinned` (none by default), `icon_size`, `magnification`, `hide` (`"under-windows"`, `"always"`, `"never"`), `launcher_button`. Files without it load as before.
-- `[wallpaper] mode` has a new value, `"default"` (VictiDE's own picture, found where the shell is installed; no path), and it is the default. A `shell.toml` that says `mode = "generated"` keeps the gradient: one copied from the default files of an earlier version, or made by Settings from them, says so; remove the line (or write `"default"`) to get Tide.
-
-### metator
-
-- The socket takes `focus-window ID`, `close-window ID` and `minimize-window ID` (a window by its `windows[].id`), which the dock uses.
-
-### victi-settings
-
-- A Dock section on the Bar & notifications page (show it, when it hides, icon size, magnification, the applications button, the kept programs to reorder or remove), and "The dock on this display" on the Displays page.
-- The Appearance page offers the three pictures as thumbnails (Tide, Blinds, Light), next to your own picture, the gradient and a colour.
-
-## 0.2.4, preview 0.2.4-0.1 (2026-11-30)
-
-A preview package set for a look at 0.2.4 (version `0.2.4`, release `0.1`: the final 0.2.4-1 upgrades over it). Built without the packages' `check()` (the parts' suites ran in their repositories; the final 0.2.4-1 runs them all); checked with `verify.sh` and the smoke test. Revisions: limen 12efd4c, limen-protocols 0f87ea3, metator 3c23dc8, scaena ec2149f, victi-shell 62f84eb, victi-portal 08af850, victi-config 74d8395, victi-settings d72f045; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.4.md](UPGRADE-0.2.4.md).
+Revisions: limen 2661d90, limen-protocols 0f87ea3, metator 5a37e9a, scaena 7206291, victi-shell e76d617, victi-portal 08af850, victi-config 74d8395, victi-settings d72f045; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. (Phase 1 of the release: the revisions are brought to the final heads when the packages are built.) Upgrading: [UPGRADE-0.2.4.md](UPGRADE-0.2.4.md), from 0.2.3 or from the preview 0.2.4-0.1.
 
 **The fifth revision of the window-manager protocol**: limen 0.2.4 and metator 0.2.3 (or the reverse) do not work together. Install every package at once and start a new session.
+
+A preview, 0.2.4-0.1, was built on 2026-11-30 from earlier revisions (limen 12efd4c, metator 3c23dc8, scaena ec2149f, victi-shell 62f84eb) without `check()`; 0.2.4-1 installs over it.
 
 ### New
 
@@ -44,12 +22,43 @@ A preview package set for a look at 0.2.4 (version `0.2.4`, release `0.1`: the f
 - victi-portal: `org.freedesktop.ScreenSaver` and `PowerManagement.Inhibit` for programs that keep the screen awake.
 - victi-settings: the dock, the wallpapers as tiles, a shortcut's own editor (repeat, lock screen, inhibitors), monitors-off on Lock & power, the logo on About.
 
-### Known issues (preview)
+### Since the preview 0.2.4-0.1
 
-- Not built with `check()`; the scenarios and metator's end-to-end test were not run on these packages (the parts' own suites ran in their repositories).
-- A fullscreen window stayed above everything while focus moved to its neighbours (seen in a live 0.2.4 session): fixed in metator 3c23dc8, which this preview has; the smoke test checks it.
+- **The scene host's memory** (scaena): every `wl_data_offer` the host received (each copy on the clipboard, each time it got the keyboard, one per data device) was kept for good with its event queue, about 1.4 KB each and a stopped scene's queue with it: fixed by a vendored smithay-client-toolkit 0.21.1 in which a destroyed offer lets go of itself, and by stopped scenes destroying their offers; malloc is kept to two arenas and gives its free pages back after scenes stop; a host answers `memory` (malloc's blocks and arenas, scenes alive, each device's objects). In the preview, ten monitor plug/unplug cycles with a copy each grew the offers by 3 a cycle and the host by about 40 MB; the smoke test now checks that they stay flat.
+- scaena: a scene's teardown no longer races its last round trip (embedded scenes: nothing is sent on a surface once its sheet is let go of); the card running out of memory holds the last frame and tries again with back-off.
+- metator: a held binding's repeat queued when the session locks is not applied behind the lock; an Escape typed before the overview holds the keyboard closes it; a restart with window rules keeps layouts and focus (a modal dialog's parent, a window kept from focus); a fullscreen window that focus left goes below every other window; a new mode is written to the state file at once; a scene's surface is destroyed only once its render has let go of it.
+- limen: a motion ends on its targets while no output presents (monitors off); a popup grab ends as soon as its last popup goes; the card out of memory keeps a client's last buffer and the last frame; powered-off monitors throttle clients; the debug state reports limen's own GPU objects.
+- victi-shell: a scene's copy is written whole before a scene is told of it.
+
+### The dock and the wallpapers in detail: victi-shell
+
+- **A dock.** A glass strip at the bottom middle of every monitor with an applications button, the programs you keep in it and the ones running on that monitor, a dot per window. Click to start a program or go to its window, middle-click for a new window, right-click for its windows, Options (Keep in Dock, Remove from Dock, Open at Login), Show All Windows, Minimize All Windows (stacking mode) and Quit (closes its windows; a program left in the tray is then ended, never one that asks to save). It takes no room: it slides away under windows and comes back when the pointer is held at the bottom edge. The icons near the pointer grow. `[dock]` in shell.toml; `victi-shell msg dock focus|pin|unpin|move|autostart|quit`.
+
+- **VictiDE has wallpapers of its own.** At the first login every monitor shows **Tide** (layered waves, dark teal to mint), covering it; **Blinds** and **Light** come with it and can be chosen in Settings (Appearance, as thumbnails). The pictures are in `/usr/share/victi/wallpapers/` (victi-shell's package). Until the picture is ready the background is a plain dark colour and the picture fades in: the shell's gradient no longer shows first.
+- Each monitor's copy of the picture is kept in `~/.cache/victi-shell/wallpaper/` across logins (it used to be emptied at every start, so every login decoded the picture again), and is made without holding a second full-size copy of the file in memory.
+- `victi-shell msg wallpaper default` is now VictiDE's own picture; the gradient is `msg wallpaper generated`.
+
+#### victi-config
+
+- `shell.toml` has a `[dock]` table: `enabled`, `outputs`, `pinned` (none by default), `icon_size`, `magnification`, `hide` (`"under-windows"`, `"always"`, `"never"`), `launcher_button`. Files without it load as before.
+- `[wallpaper] mode` has a new value, `"default"` (VictiDE's own picture, found where the shell is installed; no path), and it is the default. A `shell.toml` that says `mode = "generated"` keeps the gradient: one copied from the default files of an earlier version, or made by Settings from them, says so; remove the line (or write `"default"`) to get Tide.
+
+#### metator
+
+- The socket takes `focus-window ID`, `close-window ID` and `minimize-window ID` (a window by its `windows[].id`), which the dock uses.
+
+#### victi-settings
+
+- A Dock section on the Bar & notifications page (show it, when it hides, icon size, magnification, the applications button, the kept programs to reorder or remove), and "The dock on this display" on the Displays page.
+- The Appearance page offers the three pictures as thumbnails (Tide, Blinds, Light), next to your own picture, the gradient and a colour.
+
+### Known issues
+
+- The vendored smithay-client-toolkit (scaena's `[patch.crates-io]`) applies where scaena is built as its own workspace (`scaena`, the shell's scene hosts); the programs that embed scaena as a library (metator, victi-lock, victi-greeter, victi-settings, victi-portal) build against the published crate, as scaena's `vendor/README.md` says.
+- scaena's `THIRD-PARTY.md` lists the vendored smithay-client-toolkit but not the vendored accesskit_atspi_common (MIT OR Apache-2.0), which carries no licence file (neither does the published crate); the packages' own notices (`THIRD-PARTY-scaena.txt`) list both.
 - The lock daemon's resident memory 3 s after an unlock is 126 MB on lavapipe (91 MB while locked the first time): `[lock] keep_warm` (60 s by default) keeps the lock screen ready after an unlock by design; what it is after keep_warm was not measured.
 - The dock's surface stays mapped while hidden (the strip slides inside it); checks must ask the dock's scene (`dock.covered`, `up_t`), not limen's layer list.
+
 
 ## 0.2.3 (2026-11-30)
 
