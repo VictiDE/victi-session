@@ -4484,7 +4484,13 @@ fn dock_up(ctx: &Ctx, scene: &str) -> bool {
 
 /// Brings the dock up by holding the pointer at the bottom edge under it.
 fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
-    if dock_up(ctx, scene) {
+    if let Some((b, _)) = zone_labelled(ctx, scene, "Dock") {
+        // Up: the pointer onto its strip's lower edge holds it there.
+        ctx.pointer(
+            f64::from(dock[0]) + b[0] + b[2] / 2.0,
+            f64::from(dock[1]) + b[1] + b[3] - 3.0,
+        )?;
+        sleep(150);
         return Ok(());
     }
     let Some((edge, _)) = zone_labelled(ctx, scene, "Show the dock") else {
@@ -4512,6 +4518,59 @@ fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
         }
         sleep(100);
     }
+}
+
+/// Where the pointer was put on a dock item: x, y, its label, its box.
+type Aimed = (f64, f64, String, [f64; 4]);
+
+/// Puts the pointer on an item of the dock (by its name, the label's
+/// first part), brought up first: the item under the pointer is the one
+/// magnified most and stays under it, so its place is read again once the
+/// pointer is there. Returns where, its label and its box.
+fn dock_aim(ctx: &mut Ctx, scene: &str, dock: [i32; 4], name: &str) -> R<Option<Aimed>> {
+    dock_summon(ctx, scene, dock)?;
+    let origin = (f64::from(dock[0]), f64::from(dock[1]));
+    let mut last: Option<(f64, f64)> = None;
+    for _ in 0..4 {
+        let items = dock_items(ctx, scene);
+        let Some((label, b)) = items
+            .iter()
+            .find(|(l, _)| {
+                l.split(',')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case(name)
+            })
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let (x, y) = centre_of(b, origin);
+        if let Some((px, py)) = last
+            && (px - x).abs() < 2.0
+            && (py - y).abs() < 2.0
+        {
+            return Ok(Some((x, y, label, b)));
+        }
+        ctx.pointer(x, y)?;
+        sleep(250);
+        last = Some((x, y));
+    }
+    let items = dock_items(ctx, scene);
+    Ok(items
+        .iter()
+        .find(|(l, _)| {
+            l.split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case(name)
+        })
+        .map(|(l, b)| {
+            let (x, y) = centre_of(*b, origin);
+            (x, y, l.clone(), *b)
+        }))
 }
 
 /// Every process of the session and of the soak's clients, alive now:
@@ -4607,10 +4666,9 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 .collect();
             if running.is_empty() {
                 // The launcher's button then.
-                let Some((_, b)) = items.iter().find(|(l, _)| l == "Applications") else {
+                let Some((x, y, _, _)) = dock_aim(ctx, &scene, rect0, "Applications")? else {
                     return skip("no running program and no launcher button in the dock");
                 };
-                let (x, y) = centre_of(*b, (f64::from(rect0[0]), f64::from(rect0[1])));
                 ctx.click(x, y, BTN_LEFT)?;
                 ctx.did("the launcher's button");
                 let o = output.clone();
@@ -4624,26 +4682,15 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 })?;
                 return Ok(());
             }
-            let (label, b) = rng.pick(&running).clone();
+            let (label, _) = rng.pick(&running).clone();
             let name = label.split(',').next().unwrap_or("").trim().to_string();
-            // Away first, so nothing is magnified round another item.
-            ctx.pointer(
-                f64::from(rect0[0] + rect0[2] / 2),
-                f64::from(rect0[1]) - 200.0,
-            )?;
-            dock_summon(ctx, &scene, rect0)?;
-            sleep(450);
-            let items = dock_items(ctx, &scene);
-            let Some((_, b2)) = items
-                .iter()
-                .find(|(l, _)| l.split(',').next().unwrap_or("").trim() == name)
-            else {
+            let Some((_, _, label, _)) = dock_aim(ctx, &scene, rect0, &name)? else {
                 return skip(format!("{name} left the dock meanwhile"));
             };
-            let _ = b;
-            let (x, y) = centre_of(*b2, (f64::from(rect0[0]), f64::from(rect0[1])));
             let t = Instant::now();
-            ctx.click(x, y, BTN_LEFT)?;
+            ctx.button(BTN_LEFT, true)?;
+            sleep(30);
+            ctx.button(BTN_LEFT, false)?;
             ctx.did(format!("pressed {label:?}"));
             // The focus on a window of that program (its app id is the item's name for the soak's stubs).
             loop {
@@ -4711,6 +4758,7 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         7 => {
             // A kept program carried past its neighbour: [dock] pinned follows.
             dock_summon(ctx, &scene, rect0)?;
+            // Its places at rest: the pointer on the strip's lower edge, off the icons.
             let items = dock_items(ctx, &scene);
             let kept: Vec<(String, [f64; 4])> = items
                 .iter()
@@ -4721,7 +4769,7 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 return skip("fewer than two kept programs to reorder");
             }
             let i = rng.below(kept.len() as u64) as usize;
-            let (label, b) = kept[i].clone();
+            // The slot's width at rest (the pointer away from the strip).
             let slot = kept[1].1[0] - kept[0].1[0];
             let dir = if i == 0 {
                 1.0
@@ -4732,17 +4780,12 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             } else {
                 -1.0
             };
+            let name = kept[i].0.split(',').next().unwrap_or("").trim().to_string();
             let before = fs::read_to_string(ctx.config_dir.join("shell.toml")).unwrap_or_default();
-            ctx.pointer(
-                f64::from(rect0[0] + rect0[2] / 2),
-                f64::from(rect0[1]) - 250.0,
-            )?;
-            dock_summon(ctx, &scene, rect0)?;
-            sleep(450);
-            let (x0, y0) = centre_of(b, (f64::from(rect0[0]), f64::from(rect0[1])));
+            let Some((x0, y0, label, _)) = dock_aim(ctx, &scene, rect0, &name)? else {
+                return skip(format!("{name} left the dock meanwhile"));
+            };
             let (x1, y1) = (x0 + dir * slot * 1.3, y0 - 8.0);
-            ctx.pointer(x0, y0)?;
-            sleep(200);
             ctx.button(BTN_LEFT, true)?;
             sleep(100);
             let steps = 14;
@@ -4974,38 +5017,40 @@ fn dock_menu(
     } else {
         None
     };
-    ctx.pointer(
-        f64::from(rect0[0] + rect0[2] / 2),
-        f64::from(rect0[1]) - 250.0,
-    )?;
-    dock_summon(ctx, scene, rect0)?;
-    sleep(450);
-    let items = dock_items(ctx, scene);
-    let pick: Vec<(String, [f64; 4])> = items
-        .iter()
-        .filter(|(l, _)| l != "Applications" && !l.is_empty())
-        .filter(|(l, _)| match &target {
-            Some(t) => l
-                .split(',')
-                .next()
-                .is_some_and(|n| n.trim().eq_ignore_ascii_case(t)),
-            None => true,
-        })
-        .cloned()
-        .collect();
-    if pick.is_empty() {
-        return match target {
-            Some(t) => violation(format!(
-                "{t} runs on {output} but its dock has no item for it ({:?})",
-                items.iter().map(|i| &i.0).collect::<Vec<_>>()
-            )),
-            None => skip("no program in the dock"),
-        };
-    }
-    let (label, b) = rng.pick(&pick).clone();
-    let (x, y) = centre_of(b, (f64::from(rect0[0]), f64::from(rect0[1])));
+    // The item: the target's (it may take a moment to show after its
+    // window came), or any program's.
     let t = Instant::now();
-    ctx.click(x, y, BTN_RIGHT)?;
+    let name = loop {
+        dock_summon(ctx, scene, rect0)?;
+        let items = dock_items(ctx, scene);
+        let pick: Vec<String> = items
+            .iter()
+            .filter(|(l, _)| l != "Applications" && !l.is_empty())
+            .map(|(l, _)| l.split(',').next().unwrap_or("").trim().to_string())
+            .filter(|n| target.as_ref().is_none_or(|t| n.eq_ignore_ascii_case(t)))
+            .collect();
+        if !pick.is_empty() {
+            break rng.pick(&pick).clone();
+        }
+        if target.is_none() {
+            return skip("no program in the dock");
+        }
+        if t.elapsed() > S(10) {
+            return violation(format!(
+                "{} runs on {output} but its dock has no item for it after 10 s ({:?})",
+                target.unwrap_or_default(),
+                items.iter().map(|i| &i.0).collect::<Vec<_>>()
+            ));
+        }
+        sleep(300);
+    };
+    let Some((_, _, label, _)) = dock_aim(ctx, scene, rect0, &name)? else {
+        return skip(format!("{name} left the dock meanwhile"));
+    };
+    let t = Instant::now();
+    ctx.button(BTN_RIGHT, true)?;
+    sleep(30);
+    ctx.button(BTN_RIGHT, false)?;
     ctx.did(format!("right press on {label:?}"));
     loop {
         if ctx.get(scene, "menu_open") == "true"
