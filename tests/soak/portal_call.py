@@ -2,7 +2,8 @@
 """An application's calls on xdg-desktop-portal (the frontend), for the soak.
 
     portal_call.py screenshot BUS_ADDRESS TOKEN
-    portal_call.py screencast BUS_ADDRESS TOKEN TYPES CURSOR WATCH_MS GST
+    portal_call.py screencast BUS_ADDRESS TOKEN TYPES CURSOR WATCH_MS GST [PACE]
+    portal_call.py inhibit BUS_ADDRESS SECONDS
 
 victi-portal answers its impl interfaces only to the frontend, so the soak
 asks the frontend, as applications do: org.freedesktop.portal.Screenshot,
@@ -17,7 +18,12 @@ without a stream), then, with GST=1, reads the node for WATCH_MS through
 connection the frontend hands out, prints `gst EXIT`, closes the session
 (`Session.Close`) and prints `closed`. Any failure prints `error STAGE
 MESSAGE` and exits 1. The session is the caller's: it lives as long as
-this connection, so the script stays up until it has closed it.
+this connection, so the script stays up until it has closed it. With
+PACE=1 it also prints `buf EPOCH` for every buffer GStreamer received (the
+wall clock when its line came), for the soak to count against limen's frames.
+
+inhibit holds an org.freedesktop.ScreenSaver Inhibit (victi-portal's) for
+SECONDS: prints `cookie N`, then `released` after UnInhibit.
 """
 import os
 import signal
@@ -100,7 +106,7 @@ def screenshot(address, token):
     say(f"response {code} {results.get('uri', '')}")
 
 
-def screencast(address, token, types, cursor, watch_ms, gst):
+def screencast(address, token, types, cursor, watch_ms, gst, pace=False):
     p = Portal(address)
     cast = "org.freedesktop.portal.ScreenCast"
     try:
@@ -171,22 +177,38 @@ def screencast(address, token, types, cursor, watch_ms, gst):
         except Exception as e:  # noqa: BLE001
             fail("OpenPipeWireRemote", str(e).replace("\n", " "))
         fd = fd.take()
+        argv = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
+                "do-timestamp=true", "!", "fakesink", "sync=false"]
+        if pace:
+            # -v prints fakesink's last-message ("chain ...") for every buffer.
+            argv = ["stdbuf", "-oL", "gst-launch-1.0", "-v", "pipewiresrc", f"fd={fd}", f"path={node}",
+                    "do-timestamp=true", "!", "fakesink", "sync=false", "silent=false"]
+        env = dict(os.environ)
+        if pace and os.environ.get("SOAK_GST_DEBUG"):
+            env["GST_DEBUG"] = os.environ["SOAK_GST_DEBUG"]
         child = subprocess.Popen(
-            [
-                "gst-launch-1.0",
-                "-q",
-                "pipewiresrc",
-                f"fd={fd}",
-                f"path={node}",
-                "do-timestamp=true",
-                "!",
-                "fakesink",
-                "sync=false",
-            ],
+            argv,
             pass_fds=[fd],
             stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if pace else None,
+            stderr=subprocess.STDOUT if pace else None,
+            text=True,
+            env=env,
         )
         os.close(fd)
+        if pace:
+            import threading
+
+            def read():
+                other = 0
+                for line in child.stdout:
+                    if "chain" in line:
+                        say(f"buf {time.time():.4f}")
+                    elif other < 400:
+                        other += 1
+                        say(f"gst-line {line.strip()[:200]}")
+
+            threading.Thread(target=read, daemon=True).start()
         time.sleep(watch_ms / 1000.0)
         child.send_signal(signal.SIGINT)
         try:
@@ -198,6 +220,23 @@ def screencast(address, token, types, cursor, watch_ms, gst):
     else:
         time.sleep(watch_ms / 1000.0)
     close()
+
+
+def inhibit(address, seconds):
+    bus = dbus.bus.BusConnection(address)
+    try:
+        obj = bus.get_object("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver")
+        iface = dbus.Interface(obj, "org.freedesktop.ScreenSaver")
+        cookie = int(iface.Inhibit("victi-soak", "the soak holds the screen awake", timeout=20))
+    except Exception as e:  # noqa: BLE001
+        fail("Inhibit", str(e).replace("\n", " "))
+    say(f"cookie {cookie}")
+    time.sleep(seconds)
+    try:
+        iface.UnInhibit(dbus.UInt32(cookie), timeout=20)
+    except Exception as e:  # noqa: BLE001
+        fail("UnInhibit", str(e).replace("\n", " "))
+    say("released")
 
 
 def main():
@@ -212,7 +251,10 @@ def main():
             int(sys.argv[5]),
             int(sys.argv[6]),
             sys.argv[7] == "1",
+            len(sys.argv) > 8 and sys.argv[8] == "1",
         )
+    elif what == "inhibit":
+        inhibit(sys.argv[2], float(sys.argv[3]))
     else:
         fail("usage", __doc__)
 

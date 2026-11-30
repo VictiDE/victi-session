@@ -127,6 +127,11 @@ pub struct Ctx {
     pub unexpected_seen: std::collections::BTreeMap<String, usize>,
     /// Clicks on the bar made by `bar-mixed`.
     pub clicks_on_bar: usize,
+    /// `[lock] monitors_off_after` the session started with (kept in every
+    /// shell.toml the walk writes).
+    pub monitors_off: u64,
+    /// Stubs drawn in one plain colour (`rrggbb`), by app id.
+    pub plain_colours: std::collections::HashMap<String, String>,
 }
 
 const DEBUG_LIMIT: Duration = Duration::from_secs(30);
@@ -134,7 +139,7 @@ const DEBUG_LIMIT: Duration = Duration::from_secs(30);
 impl Ctx {
     /// Starts the session (the harness: private runtime directory, private
     /// bus and PipeWire, every part, X11) and connects.
-    pub fn start(name: &str, out: &Path, outputs: &str, gpu: bool) -> R<Ctx> {
+    pub fn start(name: &str, out: &Path, outputs: &str, gpu: bool, monitors_off: u64) -> R<Ctx> {
         // The traces that catch a click on the bar that does nothing:
         // the shell's at debug (scaena's word on each press, the
         // popups' facts, the requests), limen's popup grabs at debug.
@@ -150,6 +155,30 @@ impl Ctx {
         } else {
             unsafe { std::env::remove_var("VICTI_SCENARIO_GPU") };
         }
+        // The dock keeps two of the soak's programs (desktop entries written
+        // below); the lock daemon powers the monitors off after
+        // `monitors_off` seconds without input (the walk's idle periods
+        // reach it).
+        let shell_toml = format!(
+            "version = 1\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\n[lock]\nmonitors_off_after = {monitors_off}\n"
+        );
+        // Desktop entries of the soak's dock programs (stubs with their app
+        // ids), in a data directory of the run's that every part reads
+        // (before the system's), so the shell knows them from its start.
+        let data = out.join("xdg-data");
+        let apps = data.join("applications");
+        let _ = fs::create_dir_all(&apps);
+        let stub = std::env::var("VICTI_STUB_CLIENT").unwrap_or_default();
+        for (i, app) in crate::actions::DOCK_APPS.iter().enumerate() {
+            let _ = fs::write(
+                apps.join(format!("{app}.desktop")),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName={app}\nExec={stub} --window {app}={}\n",
+                    ["3f6f9f", "9f6f3f", "6f9f3f", "8f3f8f"][i % 4]
+                ),
+            );
+        }
+        let data_dirs = format!("{}:/usr/local/share:/usr/share", data.display());
         let started = catch_unwind(AssertUnwindSafe(|| {
             Session::start_with(
                 name,
@@ -164,12 +193,17 @@ impl Ctx {
                     // The portal asks nobody (a screen cast shares an output,
                     // or a window when asked for windows only) and grants
                     // the frontend's Access question before a screenshot.
-                    files: &[(
-                        "portal.toml",
-                        "source = \"output,window\"\naccess = \"grant\"\nunattended = true\n",
-                    )],
+                    files: &[
+                        (
+                            "portal.toml",
+                            "source = \"output,window\"\naccess = \"grant\"\nunattended = true\n",
+                        ),
+                        ("shell.toml", &shell_toml),
+                    ],
                     args: &[],
-                    env: &[],
+                    // LIMEN_TEST_HOOKS: gamma ramps on headless outputs (and
+                    // the switch requests).
+                    env: &[("XDG_DATA_DIRS", &data_dirs), ("LIMEN_TEST_HOOKS", "1")],
                 },
             )
         }));
@@ -226,6 +260,8 @@ impl Ctx {
             kills: Default::default(),
             unexpected_seen: Default::default(),
             clicks_on_bar: 0,
+            monitors_off,
+            plain_colours: Default::default(),
         };
         ctx.connect()?;
         // Every part up: the launcher's lines.
@@ -584,6 +620,23 @@ impl Ctx {
         args.extend_from_slice(lines);
         let ran = self.run(&scaena, &args, Duration::from_secs(10));
         ran.ok.then_some(ran.stdout)
+    }
+
+    /// `scaena --say SCENE 'get VAR'`, trimmed ("" when it did not answer).
+    pub fn get(&self, scene: &str, var: &str) -> String {
+        self.say(scene, &[&format!("get {var}")])
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    }
+
+    /// `scaena --say SCENE 'describe json'`: the scene's surfaces (parts),
+    /// each with its `name` and `nodes`.
+    pub fn describe(&self, scene: &str) -> Vec<Value> {
+        self.say(scene, &["describe json"])
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
     }
 
     pub fn busctl(&self, args: &[&str]) -> Ran {
