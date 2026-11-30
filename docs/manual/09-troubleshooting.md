@@ -21,6 +21,17 @@ RUST_LOG=info,limen=debug METATOR_LOG=debug victi-session --backend drm 2> ~/vic
 
 `RUST_LOG` is limen's filter, `METATOR_LOG` metator's, `VICTI_PORTAL_LOG` the portal's.
 
+| Part | Where its lines are | How to get more |
+|---|---|---|
+| `victi-session` (the launcher) | its standard error, as `victi-session: ...` lines | |
+| limen | the launcher's output | `RUST_LOG=info,limen=debug` |
+| metator | the same stream | `METATOR_LOG=debug` |
+| `victi-shell` and the scenes it runs (bar, notifications, launcher, ...) | the same stream; it has no log filter of its own | |
+| `victi-lock` | the same stream, each line prefixed `victi-lock: ` (it logs one line per step and never what you type) | |
+| `victi-portal` | the same stream | `VICTI_PORTAL_LOG=debug` |
+| `victi-settings` | its own standard output, one line per step | |
+| `victi-greeter` (login screen) | the journal of the display manager: `journalctl -u greetd -b` | |
+
 Who writes what: limen's lines and the launcher's are in the launcher's output; metator's, the shell's, the lock's (each line prefixed `victi-lock: `) and the portal's follow in the same stream. An error in one of your Luau scripts is in metator's lines, as `script NAME: NAME.luau:LINE: ...`, and `metator msg script list` shows each script's last error (chapter 8). An error in a settings file is in the log of the part that reads the file, never on the screen (chapter 6.1). The Settings app prints one line per step on its own standard output.
 
 Parts that keep failing: a part that stops is started again after 0.5 s, doubling up to 30 s. After five quick failures in a row (it ran less than 10 s each time) the launcher gives it up and the session goes on without it; the log says `giving up on ...`. If **limen** stops, the session ends. If the lock program dies while the screen is locked, the launcher starts a new one at once, which takes over.
@@ -70,8 +81,11 @@ If limen runs but the screen shows only the glass bar's background, or nothing b
 - Type your account password (the same as for login). With a wrong layout the field may be getting other letters; the screen names the active layout.
 - On a console, `Ctrl+Alt+Backspace` does **not** work while locked. Use `Ctrl+Alt+F2`, log in, and `pkill -TERM -u "$USER" victi-session` (this also ends the session).
 - In a window: close the window.
-- If `Super+L` does nothing: `victi-lock` asks the session's lock daemon, then the launcher. Only a lock program the launcher started can lock, so a `victi-lock` started by hand in a session that has the launcher channel cannot lock by itself and says why on its standard error. Check that the daemon runs (look for `victi-lock --daemon` in the process list and `giving up on victi-lock` in the log).
-- If PAM refuses a correct password: the PAM service is `victi-lock` (`/etc/pam.d/victi-lock`); where it is missing, `login` is used. Check the file exists and that your PAM setup allows it. `pam_service` in `shell.toml` names another one.
+- If `Super+L` does nothing: `victi-lock` asks the session's lock daemon, then the launcher. Only a lock program the launcher started can lock, so a `victi-lock` started by hand in a session that has the launcher channel cannot lock by itself and says why on its standard error. For the same reason another locker such as `swaylock` cannot lock a VictiDE session at all; `loginctl lock-session` does work. Check that the daemon runs (look for `victi-lock --daemon` in the process list and `giving up on victi-lock` in the log).
+- **The screen stayed black after locking, with a monitor unplugged.** That was a bug of 0.2.0 and 0.2.1, fixed in 0.2.2: after a monitor was unplugged while the lock daemon was waiting, a later lock could be left without a lock surface on some monitor. The daemon now lets go of an unplugged monitor and never leaves one uncovered. If it still happens, check the versions (below), then switch to a console and log in there, as above, and report it.
+- Right after `Super+L` the screen goes black before the lock's picture appears, about a tenth of a second to a third of a second later (chapter 4). That is not a fault.
+- If the keys type the wrong letters in the password box, look at the layout the screen names. Dead keys and the Compose key work in it, and each layout types its own letters.
+- If PAM refuses a correct password: the PAM service is `victi-lock` (`/etc/pam.d/victi-lock`); where it is missing, `login` is used. Check the file exists and that your PAM setup allows it. `pam_service` in `shell.toml` names another one, but only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth` are taken; any other name is ignored with a line in the log.
 
 ## The bar, or something else, has disappeared
 
@@ -82,6 +96,8 @@ victi-shell msg status
 ```
 
 If `victi-shell` is running and a scene is not, that scene is restarted by the supervisor. If `victi-shell` itself is not there, the log says why (often: the scenes were not found; the supervisor looks in `--scenes`, `$VICTI_SCENES`, `PREFIX/share/victi/scenes` next to its binary, and `/usr/share/victi/scenes`).
+
+**The bar shows no workspaces, no mode switch and no window title**, though the rest of the bar works, and `metator msg state` shows the workspaces. The shell and metator probably disagree about what metator sends: the shell reads metator's state as a whole and, if a part of it has a shape it does not know, drops it without a word in the log, so the bar never learns about metator. This is what 0.2.0 did when limen had already told metator the keyboard layouts (the shell could not read the layout's number; fixed in 0.2.1), and a mix of shell and metator from different releases may do the same. Install all parts from one release (section "After an upgrade"), log out and in.
 
 If the bar or the notifications are missing because of a setting, check `[bar] enabled`, `[notifications] enabled`, `[launcher] enabled` and `[bar] outputs`.
 
@@ -133,6 +149,8 @@ Run it from a terminal of the session (it finds the scenes of that terminal's di
 
 ## After an upgrade, or after writing your own bindings
 
+**The rule, in short.** Upgrade all parts together, from one release or one set of revisions; end the session first and log in again afterwards; coming from 0.1.0, make `metator.toml` again from the new defaults (`victi-config defaults metator`, keeping the old file). `packaging/UPGRADE-0.2.3.md` in the repository gives the exact steps, from 0.1.0 and from 0.2.2; chapter 3 says the same in prose. The paragraphs below say why.
+
 **Upgrade every part together.** limen, metator, victi-shell, scaena, victi-portal, victi-config and limen-protocols are built against each other. Until the first release, the protocol between limen and metator (and the settings schema) changes between revisions in ways the older side does not understand: each revision of `limen-protocols` is incompatible with the one before, though the interface still says version 1. A part built for a newer revision than the one it talks to can fail to start or end with a protocol error in the log (limen then has no window manager, or the session ends), and a settings file written for newer parts can be refused. So build all of them from one set of revisions (`just build` with the repositories side by side, or the recorded working set; chapter 3), install all of them, and do not mix.
 
 **Log out and in after an upgrade.** A running session keeps the programs it started, but the launcher starts a part again from whatever is installed when that part exits. If you install new programs under a running session, the next restart of metator, the shell or the portal can bring a new part up against the old limen. End the session first, install, and start a new one.
@@ -143,7 +161,7 @@ Run it from a terminal of the session (it finds the scenes of that terminal's di
 
 ## Known issues you can run into
 
-From the project's the integration tests and READMEs, checked against `main` on 2026-11-29. Several older notes in the notes describe problems that have since been fixed; they are not listed.
+From the project's READMEs and what running the parts together showed, checked against `main` on 2026-11-30. Problems that have since been fixed are not listed.
 
 | Issue | What you see | What to do |
 |---|---|---|
@@ -153,9 +171,23 @@ From the project's the integration tests and READMEs, checked against `main` on 
 | Several real monitors not tried | A monitor dark, wrong order, or a flicker on hot-plug | The table under "The screen is black"; report |
 | Variable refresh rate, direct scan-out, the hardware cursor plane | Not tried on a real monitor | Leave them off |
 | Battery and Wi-Fi never tried with real data | A module blank or wrong | Report |
-| No screen-reader support for frames, switcher, overview, lock, login | | Not usable with a screen reader today |
+| Never tried with a screen reader | The parts describe themselves over AT-SPI (chapter 4, "Accessibility"), but no one has used them with Orca; none is started for you | Start one yourself, and report what it says |
 | The login screen never ran with real `greetd` | | Chapter 3 |
+| A restarted metator keeps each window's workspace, place in its layout, floating or tiled state and the mode, but not what a workspace remembered of its earlier layouts, a master area's size or count you changed by hand, the scroll a maximized column gives back, or which workspace a monitor showed before (`Super+grave`) | After a metator restart (it is restarted by itself if it crashes) those are back to their defaults | Set them again |
 | `victi-shell` hosts scenes in two shared processes | A crash in one takes its scenes down for a second or so | `[shell] host = false` runs one process per scene |
+
+### Fixed, but you may be running a release that has it
+
+`pacman -Q victide` says the release; `packaging/CHANGELOG.md` lists everything each one changed.
+
+| What you see | Where | Fixed in |
+|---|---|---|
+| A second right click on a title bar while the window menu is open makes the window manager restart (the menu does not open; the windows stay) | 0.2.1 and 0.2.2 | 0.2.3 |
+| Animations jump after their first frame: window moves, workspace switches | 0.2.2 only | 0.2.3 |
+| No lock picture on some monitor, the screen black, after a monitor was unplugged while the lock daemon waited | 0.2.0 and 0.2.1 | 0.2.2 |
+| The bar shows no workspaces, no mode switch and no title (the shell could not read metator's state) | 0.2.0 | 0.2.1 |
+| X11 windows grow without end on monitors of different scales (chapter 4) | 0.2.1 and earlier | 0.2.2 (limen; the changelog does not list it) |
+| limen and metator cannot talk (no window manager, or a protocol error in the log and the session ends) | limen 0.1.0 with metator 0.2.x, or the reverse | not a bug: install every part from one release |
 
 ## How to report a problem
 
