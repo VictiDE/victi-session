@@ -26,6 +26,28 @@ What changed for people using the desktop, by part. The revisions of each releas
 - A Dock section on the Bar & notifications page (show it, when it hides, icon size, magnification, the applications button, the kept programs to reorder or remove), and "The dock on this display" on the Displays page.
 - The Appearance page offers the three pictures as thumbnails (Tide, Blinds, Light), next to your own picture, the gradient and a colour.
 
+## 0.2.4, preview 0.2.4-0.1 (2026-11-30)
+
+A preview package set for a look at 0.2.4 (version `0.2.4`, release `0.1`: the final 0.2.4-1 upgrades over it). Built without the packages' `check()` (the parts' suites ran in their repositories; the final 0.2.4-1 runs them all); checked with `verify.sh` and the smoke test. Revisions: limen 12efd4c, limen-protocols 0f87ea3, metator 3c23dc8, scaena ec2149f, victi-shell 62f84eb, victi-portal 08af850, victi-config 74d8395, victi-settings d72f045; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.4.md](UPGRADE-0.2.4.md).
+
+**The fifth revision of the window-manager protocol**: limen 0.2.4 and metator 0.2.3 (or the reverse) do not work together. Install every package at once and start a new session.
+
+### New
+
+- **The dock** (victi-shell): one per monitor at the bottom, the launcher's button, kept programs and running ones (dots per window), magnification; hides under windows by default (`[dock] hide`), comes back at the bottom edge; a menu per program (its windows, Show All Windows, Minimize All, Quit, Keep in Dock, Open at Login); programs carried along it to reorder; Quit ends Wayland, X11 and Flatpak programs whole. Settings → Bar has a Dock section.
+- **Wallpapers**: VictiDE's own picture, Tide, is the default (`[wallpaper] mode = "default"`), with Blinds and Light offered in Settings; installed in `/usr/share/victi/wallpapers/`.
+- **Monitors off** after `[lock] monitors_off_after` seconds of idle time (600 by default, 0 never); any input wakes them to the lock. The lock screen stays ready for `keep_warm` seconds after an unlock.
+- **Caps Lock and Num Lock** shown in the bar beside the layout and on the on-screen display (metator's `keyboard.caps_lock`, `num_lock`).
+- **Bindings**: may repeat while held, may work at the lock screen (never on a key a password needs) or over a program that grabs all keys; `toggle-keyboard-shortcuts-inhibit`.
+- **Scrolling columns as niri has them**: 53 more actions for the strip, outputs and floating windows (`focus-floating` …), `[columns] centre_single`, flicks that rest on a column, windows sized within their size hints (min/max), at most eight hint changes a second per window.
+- limen: powers monitors off (wlr-output-power-management), the lid and tablet-mode switches, VR headsets are not outputs, a hardware cursor from CPU buffers.
+- victi-portal: `org.freedesktop.ScreenSaver` and `PowerManagement.Inhibit` for programs that keep the screen awake.
+- victi-settings: the dock, the wallpapers as tiles, a shortcut's own editor (repeat, lock screen, inhibitors), monitors-off on Lock & power, the logo on About.
+
+### Known issues (preview)
+
+- Not built with `check()`; the scenarios and metator's end-to-end test were not run on these packages (the parts' own suites ran in their repositories).
+
 ## 0.2.3 (2026-11-30)
 
 Revisions: limen 32da904, metator 4dcf12d, scaena 6407c2e, victi-shell f81c0e6; unchanged from 0.2.2: limen-protocols 12a442d, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.3.md](UPGRADE-0.2.3.md) (from 0.1.0 or from 0.2.2). As before, install every package together and restart the session.

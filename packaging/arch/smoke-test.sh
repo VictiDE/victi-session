@@ -23,6 +23,9 @@
 # title bar and closed with Escape, must give the keyboard back (typed keys reach the window).
 # A second right click with the menu open must keep metator connected and leave a menu open; a
 # workspace switch and a window opening must animate for their whole length (limen's `motion`).
+# 0.2.4: the dock shows on an empty desktop and goes under a window, the default wallpaper is the
+# picture, msg status answers, focus-floating is taken, limen --features lists launcher-fd, Caps
+# Lock shows in metator's keyboard.caps_lock.
 # The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
 # state must list both and `switch-layout` must make the second active (bar-layout.png shows
 # the bar's layout module); `victi-shell msg settings` must open the settings window.
@@ -42,6 +45,8 @@ mkdir -p "$rt/run" "$rt/home/.config/victi" "$rt/home/.local/share" "$rt/picture
 chmod 700 "$rt/run"
 # Two keyboard layouts, so that the bar shows its layout module and switch-layout has somewhere to go.
 printf '[input.keyboard]\nlayout = "us,ru"\n' > "$rt/home/.config/victi/limen.toml"
+# SMOKE_SHELL_TOML: a shell.toml to run with (the checks then say what it leaves in force)
+[ -n "${SMOKE_SHELL_TOML:-}" ] && cp "$SMOKE_SHELL_TOML" "$rt/home/.config/victi/shell.toml"
 pid=
 spid=
 cleanup() {
@@ -96,6 +101,19 @@ print("usable area:", s["outputs"][0].get("usable_area"))
 sys.exit(0 if bars else 1)
 PY
 
+# 1b. the dock on the empty desktop (judged below, once the checks can fail): its layer surface,
+# victi-dock-OUTPUT, as limen lists it
+dock_info() { dbg state 2>/dev/null | python3 -I -c '
+import json,sys
+s=json.load(sys.stdin); h=(s.get("outputs") or [{}])[0].get("rect", [0,0,1280,720])[3]
+d=[l for l in s["layers"] if str(l.get("namespace","")).startswith("victi-dock-")]
+if not d: print("none"); sys.exit()
+l=d[0]; r=[round(v) for v in (l.get("rect") or [0,0,0,0])]
+shown = bool(l.get("mapped")) and r[1] < h - 8 and r[3] > 0
+print("shown" if shown else "hidden", l["namespace"], "mapped" if l.get("mapped") else "unmapped", "rect", r, "output-height", h)'; }
+dock_empty=none
+for _ in $(seq 1 60); do dock_empty=$(dock_info); case "$dock_empty" in shown*) break ;; esac; sleep 0.5; done
+dbg screenshot "$out/empty-desktop.png" > /dev/null
 # 2. a window: foot, started by metator (its `action spawn`), gets a tile and a frame
 "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg action spawn foot \
     > "$out/spawn.log" 2>&1 || { echo "FAIL: metator msg action spawn foot"; cat "$out/spawn.log"; }
@@ -130,6 +148,30 @@ sys.exit(bad)
 PY
 rc=$?
 fail() { echo "FAIL: $*"; rc=1; }
+# 1c. the dock: shown on the empty desktop, slid away (or unmapped) under a window; maximised if a
+# tiled window leaves its strip free
+echo "--- dock"
+case "$dock_empty" in shown*) echo "empty desktop: dock $dock_empty" ;; *) fail "empty desktop: the dock is not on screen: $dock_empty" ;; esac
+d=; for _ in $(seq 1 20); do d=$(dock_info); case "$d" in hidden*) break ;; esac; sleep 0.25; done
+how="a tiled foot"
+case "$d" in hidden*) ;; *)
+    "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg action toggle-maximize > /dev/null 2>&1
+    for _ in $(seq 1 30); do d=$(dock_info); case "$d" in hidden*) break ;; esac; sleep 0.25; done; how="a maximised foot"
+    "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg action toggle-maximize > /dev/null 2>&1; sleep 1 ;;
+esac
+case "$d" in hidden*) echo "under $how: dock $d" ;; *) fail "under a window the dock is still shown: $d" ;; esac
+# 1d. the default wallpaper is VictiDE's picture (Tide), not the generated gradient
+echo "--- wallpaper"
+"${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg wallpaper > "$out/wallpaper-msg.log" 2>&1
+echo "msg wallpaper: $(tr '\n' ' ' < "$out/wallpaper-msg.log" | cut -c1-200)"
+grep -qi 'tide' "$out/wallpaper-msg.log" && ! grep -qi 'generated' "$out/wallpaper-msg.log" \
+    && echo "the default wallpaper is the picture (Tide)" || fail "the wallpaper is not the default picture"
+[ -f "$root/usr/share/victi/wallpapers/victi-tide.png" ] || fail "no usr/share/victi/wallpapers/victi-tide.png"
+# 1e. victi-shell msg status answers with its groups
+"${limen_env[@]}" WAYLAND_DISPLAY=smoke "$root/usr/bin/victi-shell" msg status > "$out/status-msg.log" 2>&1 \
+    && grep -q 'victi-bar-' "$out/status-msg.log" && grep -q 'victi-dock' "$out/status-msg.log" \
+    && echo "msg status: $(wc -l < "$out/status-msg.log") lines, the bar and the dock among them" \
+    || fail "victi-shell msg status: $(head -5 "$out/status-msg.log")"
 # 2b. the launcher channel: no window-manager socket; metator and the lock are limen's trusted clients
 echo "--- launcher channel"
 plain() { sed 's/\x1b\[[0-9;]*m//g' "$rt/session.log"; }
@@ -307,6 +349,21 @@ motion_probe required "the column moved left (two windows swap)" "${mm[@]}" acti
 motion_probe required "the overview opens" "${mm[@]}" action toggle-overview || rc=1
 motion_probe required "the overview closes" "${mm[@]}" action toggle-overview || rc=1
 sleep 1; mmsg action close-window > /dev/null 2>&1; sleep 1
+# 2f. 0.2.4's own: metator takes focus-floating; limen --features lists what the launcher probes;
+# Caps Lock pressed through limen's debug socket shows in metator's keyboard.caps_lock
+echo "--- 0.2.4: focus-floating, --features, Caps Lock"
+r=$(mmsg action focus-floating 2>&1); rr=$?
+[ $rr = 0 ] && ! echo "$r" | grep -qi -E 'unknown|error' && echo "metator msg action focus-floating: accepted ($r)" || fail "focus-floating: exit $rr: $r"
+f=$("${limen_env[@]}" "$root/usr/bin/limen" --features 2>&1)
+echo "limen --features: $(echo "$f" | tr '\n' ' ')"
+echo "$f" | grep -qx 'launcher-fd' && echo "  (the launcher probes launcher-fd: listed)" || fail "limen --features does not list launcher-fd"
+caps() { mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print((r.get("state",r).get("keyboard") or {}).get("caps_lock"))'; }
+c0=$(caps); dbg key 58 press > /dev/null; dbg key 58 release > /dev/null
+c1=; for _ in $(seq 1 20); do c1=$(caps); [ "$c1" = True ] && break; sleep 0.25; done
+dbg key 58 press > /dev/null; dbg key 58 release > /dev/null
+c2=; for _ in $(seq 1 20); do c2=$(caps); [ "$c2" = False ] && break; sleep 0.25; done
+[ "$c0" = False ] && [ "$c1" = True ] && [ "$c2" = False ] && echo "Caps Lock through limen's debug socket: metator's keyboard.caps_lock $c0 -> $c1 -> $c2" \
+    || fail "Caps Lock: metator's keyboard.caps_lock $c0 -> $c1 -> $c2"
 # 3. the launcher: opens on `msg launcher toggle`, closes on the next
 echo "--- launcher"
 if "${shell_env[@]}" "$root/usr/bin/victi-shell" msg launcher toggle > "$out/launcher-msg.log" 2>&1; then
