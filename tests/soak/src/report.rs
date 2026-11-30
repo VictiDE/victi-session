@@ -868,6 +868,7 @@ pub fn write(dir: &Path, warmup_minutes: f64) -> Result<PathBuf, String> {
             rt["data"]["entries"]
         );
     }
+    objects_section(&mut r, &samples, warm_t);
     let path = dir.join("report.md");
     fs::write(&path, &r).map_err(|e| e.to_string())?;
     let _ = fs::write(
@@ -875,6 +876,135 @@ pub fn write(dir: &Path, warmup_minutes: f64) -> Result<PathBuf, String> {
         serde_json::to_string_pretty(&Value::Object(summary)).unwrap_or_default(),
     );
     Ok(path)
+}
+
+/// Wayland objects per client (limen's `clients`, by the part that is the
+/// client) and the frames each part holds open (dmabufs, syncobjs, memfds).
+/// A restarted part is shown by its longest-lived pid.
+fn objects_section(r: &mut String, samples: &[Value], warm_t: f64) {
+    let _ = writeln!(
+        r,
+        "\n## Wayland objects per client, frames held\n\n| part | pid | objects first → after warm-up → end (max) | slope/h after warm-up (τ) | most objects at the end | dmabuf | syncobj | memfd |\n|---|---|---|---|---|---|---|---|"
+    );
+    // role -> pid -> [(t, objects, top)]
+    type Points = Vec<(f64, f64, Value)>;
+    let mut by: BTreeMap<String, BTreeMap<i64, Points>> = BTreeMap::new();
+    for s in samples {
+        let t = s["t"].as_f64().unwrap_or(0.0);
+        for o in s["objects"].as_array().map_or(&[][..], Vec::as_slice) {
+            let role = o["role"].as_str().unwrap_or("?").to_string();
+            if role.starts_with("client:") {
+                continue;
+            }
+            by.entry(role)
+                .or_default()
+                .entry(o["pid"].as_i64().unwrap_or(0))
+                .or_default()
+                .push((t, o["objects"].as_f64().unwrap_or(0.0), o["top"].clone()));
+        }
+    }
+    // role -> pid -> [(dmabuf, syncobj, memfd)]
+    let mut fds: BTreeMap<(String, i64), Vec<[u64; 3]>> = BTreeMap::new();
+    for s in samples {
+        for p in s["procs"].as_array().map_or(&[][..], Vec::as_slice) {
+            if p["dmabuf"].is_null() {
+                continue;
+            }
+            fds.entry((
+                p["role"].as_str().unwrap_or("?").to_string(),
+                p["pid"].as_i64().unwrap_or(0),
+            ))
+            .or_default()
+            .push([
+                p["dmabuf"].as_u64().unwrap_or(0),
+                p["syncobj"].as_u64().unwrap_or(0),
+                p["memfd"].as_u64().unwrap_or(0),
+            ]);
+        }
+    }
+    let mut flagged = Vec::new();
+    for (role, pids) in &by {
+        let Some((pid, pts)) = pids.iter().max_by_key(|(_, v)| v.len()) else {
+            continue;
+        };
+        let (Some(first), Some(last)) = (pts.first(), pts.last()) else {
+            continue;
+        };
+        let warm = pts.iter().find(|p| p.0 >= warm_t).unwrap_or(first);
+        let max = pts.iter().map(|p| p.1).fold(0.0, f64::max);
+        let after: Vec<(f64, f64)> = pts
+            .iter()
+            .filter(|p| p.0 >= warm_t)
+            .map(|p| (p.0, p.1))
+            .collect();
+        let (sl, tau) = if after.len() >= 4 {
+            (slope(&after) * 3600.0, kendall(&after))
+        } else {
+            (0.0, 0.0)
+        };
+        let grew = last.1 - warm.1;
+        if tau > 0.5 && grew > 100.0 && grew > warm.1 * 0.2 {
+            flagged.push(format!("{role} {:.0} → {:.0}", warm.1, last.1));
+        }
+        let top = last.2.as_array().map_or(String::new(), |a| {
+            a.iter()
+                .map(|i| format!("{} {}", i[0].as_str().unwrap_or("?"), i[1]))
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
+        let f = fds.get(&(role.clone(), *pid));
+        let fd = |k: usize| {
+            f.and_then(|v| {
+                Some(format!(
+                    "{} → {} (max {})",
+                    v.first()?[k],
+                    v.last()?[k],
+                    v.iter().map(|x| x[k]).max()?
+                ))
+            })
+            .unwrap_or_else(|| "–".into())
+        };
+        let _ = writeln!(
+            r,
+            "| {role} | {pid}{} | {:.0} → {:.0} → {:.0} ({max:.0}) | {sl:+.0} ({tau:.2}) | {top} | {} | {} | {} |",
+            if pids.len() > 1 {
+                format!(" (of {})", pids.len())
+            } else {
+                String::new()
+            },
+            first.1,
+            warm.1,
+            last.1,
+            fd(0),
+            fd(1),
+            fd(2)
+        );
+    }
+    if by.is_empty() {
+        let _ = writeln!(r, "\n(no `clients` in limen's state: an older limen)");
+    }
+    if !flagged.is_empty() {
+        let _ = writeln!(
+            r,
+            "\n**Objects growing after warm-up**: {}.",
+            flagged.join("; ")
+        );
+    }
+    let inconsistent = samples
+        .iter()
+        .filter(|s| s["limen"]["keyboard"]["grab_consistent"] == false)
+        .count();
+    let moving = samples
+        .iter()
+        .filter(|s| s["limen"]["motion"]["moving"] == true)
+        .count();
+    let last_motion = samples.last().map(|s| s["limen"]["motion"].clone());
+    let _ = writeln!(
+        r,
+        "\nlimen's oracles in the {} samples: `keyboard.grab_consistent` false in {inconsistent}; `motion.moving` in {moving}; motion at the end {}.",
+        samples.len(),
+        last_motion.unwrap_or(Value::Null)
+    );
 }
 
 #[cfg(test)]

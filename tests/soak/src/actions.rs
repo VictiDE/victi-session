@@ -265,12 +265,76 @@ pub const CLASSES: &[Class] = &[
         what: "an output change, then lock and unlock (loop)",
     },
     Class {
+        name: "osd-pace",
+        weight: 0,
+        run: osd_pace,
+        what: "the OSD shown (osd caps): frames per second while it fades in and out, its host's CPU",
+    },
+    Class {
+        name: "close-transform",
+        weight: 0,
+        run: close_after_transform,
+        what: "a window's close button clicked after its output got another transform and scale",
+    },
+    Class {
+        name: "resize-wide",
+        weight: 0,
+        run: resize_wide,
+        what: "a floating window resized with Super+right drag past its output's width and up: limen must settle and no motion stay",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
         what: "the soak's own test of its watchdog: limen stopped (SIGSTOP), the debug socket times out, stacks are dumped",
     },
 ];
+
+/// The close button after the window's output was given another
+/// transform (or scale) while the window and its frame were there: the
+/// walks' misses were all on outputs transformed during the walk, the
+/// `close-button` loop's outputs are transformed from the start.
+fn close_after_transform(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let transform = *rng.pick(TRANSFORMS);
+    let scale = *rng.pick(&["1", "1.25", "1.5"]);
+    let spec = format!("1600x900@{scale}+0+0:transform={transform}");
+    ctx.debug(&format!("output-set HEADLESS-1 {spec}"))?;
+    ctx.did(format!("output-set HEADLESS-1 {spec}"));
+    sleep(300);
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+        return violation(format!("{app} has no title bar in stacking mode"));
+    };
+    let (x, y) = title_button(&st, &app, d, 0);
+    ctx.pointer(x - 120.0, y + 200.0)?;
+    sleep(50);
+    ctx.click(x, y, BTN_LEFT)?;
+    ctx.did(format!("close button of {app} at {x:.0},{y:.0}"));
+    let closed = ctx.wait(
+        &format!("{app} closed by its close button after output-set {spec}"),
+        S(5),
+        |s| window(s, &app).is_none(),
+    );
+    if closed.is_err() {
+        let _ = fs::write(
+            ctx.out
+                .join("violations")
+                .join(format!("step-{}-close-limen.json", ctx.step)),
+            serde_json::to_string_pretty(&st).unwrap_or_default(),
+        );
+    }
+    while !ctx.clients.is_empty() {
+        ctx.end_client(0, libc::SIGTERM);
+    }
+    closed.map(|_| ())
+}
 
 fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if ctx.metator_state()?["mode"] != "stacking" {
@@ -807,9 +871,20 @@ fn close_some(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             wait_window_gone(ctx, &app, &st)
         }
         (5, Some(app)) if decoration(&st, &app).is_some() && is_titled(&st, &app) => {
-            let d = decoration(&st, &app).unwrap();
+            // Where the button is once nothing moves: a window still on
+            // its way (a layout change a step ago) is not where its frame
+            // was a moment before.
+            ctx.settle(S(5))?;
+            let st = ctx.state()?;
+            let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+                return skip(format!("{app} has no title bar any more"));
+            };
             let (x, y) = title_button(&st, &app, d, 0);
-            ctx.did(format!("close button of {app} at {x:.0},{y:.0}"));
+            ctx.did(format!(
+                "close button of {app} at {x:.0},{y:.0} (settled {}, window moving {})",
+                st["settled"],
+                window(&st, &app).map_or(Value::Null, |w| w["moving"].clone())
+            ));
             ctx.click(x, y, BTN_LEFT)?;
             ctx.pointer(10.0, 300.0)?;
             wait_window_gone(ctx, &app, &st)
@@ -1779,7 +1854,14 @@ fn on_shown_workspace(met: &Value) -> usize {
 }
 
 fn switcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
-    let met = ctx.metator_state()?;
+    let mut met = ctx.metator_state()?;
+    if ctx.looping && on_shown_workspace(&met) < 2 {
+        // A loop of switchers keeps a few windows to switch between.
+        for _ in 0..3 {
+            open_stub(ctx, rng, true)?;
+        }
+        met = ctx.metator_state()?;
+    }
     let n = on_shown_workspace(&met);
     if n < 2 {
         // The switcher lists the shown workspace's windows (metator's
@@ -2149,6 +2231,9 @@ fn zone(ctx: &Ctx, scene: &str, name: Option<&str>, label: Option<&str>) -> Opti
 }
 
 fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // The bar where it stays: one still sliding in (after an output
+    // change) is not where its zones say.
+    ctx.settle(S(5))?;
     let st = ctx.state()?;
     let Some(bar) = layer_named(&st, "victi-bar").cloned() else {
         return violation("no bar");
@@ -2171,7 +2256,21 @@ fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 f64::from(origin[1]) + z[1] + z[3] / 2.0,
             );
             ctx.click(x, y, BTN_LEFT)?;
-            wait_say(ctx, &bar_ns, "cal_open", "true", S(10))?;
+            if let Err(e) = wait_say(ctx, &bar_ns, "cal_open", "true", S(10)) {
+                // What was under the click: kept for the diagnosis.
+                if let Ok(st) = ctx.state() {
+                    let _ = fs::write(
+                        ctx.out
+                            .join("violations")
+                            .join(format!("step-{}-calendar-limen.json", ctx.step)),
+                        serde_json::to_string_pretty(
+                            &json!({"click": [x, y], "zone": z, "state": st}),
+                        )
+                        .unwrap_or_default(),
+                    );
+                }
+                return Err(e);
+            }
             sleep(rng.range(100, 800) as u64);
             if rng.chance(0.5) {
                 ctx.click(x, y, BTN_LEFT)?;
@@ -2540,59 +2639,95 @@ fn part_age(ctx: &Ctx, what: &str) -> f64 {
 
 // ---------------------------------------------------------------- portal, capture, clipboard
 
+/// victi-portal's bus name.
 const PORTAL: &str = "org.freedesktop.impl.portal.desktop.victi";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+
+/// An application's calls on xdg-desktop-portal (the frontend):
+/// victi-portal answers its impl interfaces only to the frontend.
+fn portal_script() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("portal_call.py")
+}
 
 fn screenshot(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
-    if rng.chance(0.4) || !ctx.caps.portal {
+    if rng.chance(0.4) || !ctx.caps.portal || !ctx.caps.frontend {
         let path = ctx.env.scratch.join(format!("shot-{}.png", ctx.step));
         let p = path.display().to_string();
         let start = Instant::now();
-        if rng.chance(0.5) {
-            ctx.debug(&format!("screenshot {p}"))?;
+        let layout = !rng.chance(0.5);
+        if layout {
+            ctx.debug(&format!("screenshot-layout {p} 1"))?;
         } else {
-            ctx.debug(&format!("screenshot-layout {p} 0.5"))?;
+            ctx.debug(&format!("screenshot {p}"))?;
         }
         ctx.latency("limen-screenshot", start.elapsed().as_secs_f64() * 1000.0);
         let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let _ = fs::remove_file(&path);
         ctx.did(format!("limen screenshot {size} B"));
         if size == 0 {
+            let _ = fs::remove_file(&path);
             return violation("limen's screenshot is empty");
         }
+        // The pixels: what the shell's scenes painted is there, not black,
+        // not one flat colour (a frame that never came, or a stale empty one).
+        let bad = if layout {
+            pixel_check(ctx, &path)?
+        } else {
+            Vec::new()
+        };
+        if !bad.is_empty() {
+            let keep = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-shot.png", ctx.step));
+            let _ = fs::rename(&path, &keep);
+            if let Ok(st) = ctx.state() {
+                let _ = fs::write(
+                    ctx.out
+                        .join("violations")
+                        .join(format!("step-{}-shot.json", ctx.step)),
+                    serde_json::to_string_pretty(&st).unwrap_or_default(),
+                );
+            }
+            return violation(format!("screenshot pixels: {}", bad.join("; ")));
+        }
+        let _ = fs::remove_file(&path);
         return Ok(());
     }
-    let handle = format!(
-        "/org/freedesktop/portal/desktop/request/1_1/soak{}",
-        ctx.step
-    );
+    let address = ctx.env.bus.clone().unwrap_or_default();
+    let token = format!("soak{}", ctx.step);
+    let script = portal_script();
     let start = Instant::now();
-    let reply = ctx.busctl(&[
-        "call",
-        PORTAL,
-        PORTAL_PATH,
-        "org.freedesktop.impl.portal.Screenshot",
-        "Screenshot",
-        "ossa{sv}",
-        &handle,
-        "victi-soak",
-        "",
-        "0",
-    ]);
+    let reply = ctx.run(
+        "python3",
+        &[
+            "-I",
+            &script.display().to_string(),
+            "screenshot",
+            &address,
+            &token,
+        ],
+        S(30),
+    );
     ctx.latency("portal-screenshot", start.elapsed().as_secs_f64() * 1000.0);
-    if !reply.ok {
-        return if reply.timed_out {
-            Err(Fail::Hang(
-                "the portal's Screenshot did not return in 20 s".into(),
-            ))
-        } else {
-            violation(format!("Screenshot: {}", reply.text()))
-        };
+    if reply.timed_out {
+        return Err(Fail::Hang(
+            "the portal's Screenshot (through xdg-desktop-portal) did not answer in 30 s".into(),
+        ));
     }
-    let text = reply.stdout.clone();
-    let Some(uri) = text.split('"').nth(3) else {
-        return violation(format!("Screenshot answered {text:?}"));
+    let text = reply.stdout.trim().to_string();
+    let Some(rest) = text
+        .lines()
+        .last()
+        .and_then(|l| l.strip_prefix("response "))
+    else {
+        return violation(format!("Screenshot through the frontend: {}", reply.text()));
     };
+    let (code, uri) = rest.split_once(' ').unwrap_or((rest, ""));
+    if code != "0" {
+        return violation(format!(
+            "Screenshot through the frontend answered {code} ({})",
+            reply.text()
+        ));
+    }
     let path = uri
         .strip_prefix("file://")
         .unwrap_or(uri)
@@ -2608,111 +2743,175 @@ fn screenshot(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     Ok(())
 }
 
+/// A layout screenshot (`screenshot-layout PATH 1`, global logical pixels
+/// from the layout's corner) against limen's state: each shown bar, and
+/// each shown notification card, is neither black nor one flat colour.
+fn pixel_check(ctx: &mut Ctx, path: &std::path::Path) -> R<Vec<String>> {
+    let st = ctx.state()?;
+    if st["settled"] != true || st["lock"]["locked"] == true {
+        ctx.did("pixels not checked: not settled or locked");
+        return Ok(Vec::new());
+    }
+    let image = match std::panic::catch_unwind(|| victi_scenarios::Image::load(path)) {
+        Ok(i) => i,
+        Err(_) => return Ok(vec!["the screenshot is not a PNG limen writes".into()]),
+    };
+    let origin = rect(&st["layout"]);
+    let mut bad = Vec::new();
+    let mut checked = Vec::new();
+    for l in arr(&st["layers"]) {
+        let ns = l["namespace"].as_str().unwrap_or("");
+        if l["mapped"] != true || l["hidden"] == true {
+            continue;
+        }
+        if !(ns.starts_with("victi-bar") || ns.starts_with("victi-notifications")) {
+            continue;
+        }
+        let [x, y, w, h] = rect(&l["rect"]);
+        let (x0, y0) = (x - origin[0], y - origin[1]);
+        let (x1, y1) = (
+            (x0 + w).min(image.width as i32),
+            (y0 + h).min(image.height as i32),
+        );
+        let (x0, y0) = (x0.max(0), y0.max(0));
+        if x1 - x0 < 8 || y1 - y0 < 8 {
+            continue;
+        }
+        checked.push(ns.to_string());
+        let mut black = 0u64;
+        let mut n = 0u64;
+        let mut colours = std::collections::BTreeSet::new();
+        let step = ((x1 - x0) * (y1 - y0) / 20000).max(1) as usize;
+        for (i, (px, py)) in (y0..y1)
+            .flat_map(|py| (x0..x1).map(move |px| (px, py)))
+            .enumerate()
+        {
+            if i % step != 0 {
+                continue;
+            }
+            let p = image.pixel(px, py);
+            n += 1;
+            if p.iter().all(|c| *c <= 2) {
+                black += 1;
+            }
+            if colours.len() < 64 {
+                colours.insert([p[0] >> 3, p[1] >> 3, p[2] >> 3]);
+            }
+        }
+        if n > 0 && black * 100 / n >= 97 {
+            bad.push(format!(
+                "{ns} on {} is black ({black} of {n} pixels) at {:?}",
+                l["output"],
+                [x, y, w, h]
+            ));
+        } else if colours.len() <= 1 {
+            bad.push(format!(
+                "{ns} on {} is one flat colour at {:?}",
+                l["output"],
+                [x, y, w, h]
+            ));
+        }
+    }
+    ctx.did(format!("pixels checked: {}", checked.join(", ")));
+    Ok(bad)
+}
+
 fn screencast(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
-    if !ctx.caps.portal || !ctx.caps.busctl {
-        return skip("no portal");
+    if !ctx.caps.portal || !ctx.caps.frontend {
+        return skip("no portal or no xdg-desktop-portal");
     }
     let base = ctx.state()?;
     let sessions_before = capture_sessions(&base);
-    let n = ctx.step;
-    let session = format!("/org/freedesktop/portal/desktop/session/1_1/soak{n}");
-    let req = |w: &str| format!("/org/freedesktop/portal/desktop/request/1_1/soak{w}{n}");
-    let r = ctx.busctl(&[
-        "call",
-        PORTAL,
-        PORTAL_PATH,
-        "org.freedesktop.impl.portal.ScreenCast",
-        "CreateSession",
-        "oosa{sv}",
-        &req("c"),
-        &session,
-        "victi-soak",
-        "0",
-    ]);
-    if !r.ok {
-        return violation(format!("CreateSession: {}", r.text()));
-    }
     let types = rng.pick(&["1", "1", "2", "3"]).to_string();
     let cursor = rng.pick(&["1", "2", "4"]).to_string();
-    let r = ctx.busctl(&[
-        "call",
-        PORTAL,
-        PORTAL_PATH,
-        "org.freedesktop.impl.portal.ScreenCast",
-        "SelectSources",
-        "oosa{sv}",
-        &req("s"),
-        &session,
-        "victi-soak",
-        "2",
-        "types",
-        "u",
+    let watch = rng.range(1500, 6000) as u64;
+    let address = ctx.env.bus.clone().unwrap_or_default();
+    let token = format!("soak{}", ctx.step);
+    let out_path = ctx.env.scratch.join(format!("cast-{}.out", ctx.step));
+    let out_file = fs::File::create(&out_path).map_err(|e| Fail::Skip(format!("{e}")))?;
+    let err_file = out_file
+        .try_clone()
+        .map_err(|e| Fail::Skip(format!("{e}")))?;
+    let mut c = ctx.env.command("python3");
+    c.args([
+        "-I",
+        &portal_script().display().to_string(),
+        "screencast",
+        &address,
+        &token,
         &types,
-        "cursor_mode",
-        "u",
         &cursor,
-    ]);
-    if !r.ok {
-        return violation(format!("SelectSources: {}", r.text()));
-    }
+        &watch.to_string(),
+        if ctx.caps.gst { "1" } else { "0" },
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(out_file)
+    .stderr(err_file);
+    use std::os::unix::process::CommandExt;
+    c.process_group(0);
     let start = Instant::now();
-    let r = ctx.busctl(&[
-        "--json=short",
-        "call",
-        PORTAL,
-        PORTAL_PATH,
-        "org.freedesktop.impl.portal.ScreenCast",
-        "Start",
-        "oossa{sv}",
-        &req("t"),
-        &session,
-        "victi-soak",
-        "",
-        "0",
-    ]);
-    ctx.latency("screencast-start", start.elapsed().as_secs_f64() * 1000.0);
-    if !r.ok {
-        return violation(format!("Start: {}", r.text()));
-    }
-    let v: Value = serde_json::from_str(r.stdout.trim()).unwrap_or(Value::Null);
-    let code = v["data"][0].as_u64().unwrap_or(99);
-    let node = v["data"][1]["streams"]["data"][0][0].as_u64();
-    ctx.did(format!(
-        "Start types={types} cursor={cursor}: code {code}, node {node:?}"
-    ));
-    let close = |ctx: &mut Ctx| {
-        ctx.busctl(&[
-            "call",
-            PORTAL,
-            &session,
-            "org.freedesktop.impl.portal.Session",
-            "Close",
-        ])
+    let mut child = c.spawn().map_err(|e| Fail::Skip(format!("python3: {e}")))?;
+    let pid = child.id() as i32;
+    let read_out = || fs::read_to_string(&out_path).unwrap_or_default();
+    let end_child = |child: &mut std::process::Child| {
+        crate::env::kill_group(pid, libc::SIGKILL);
+        let _ = child.wait();
     };
-    if code != 0 || node.is_none() {
-        close(ctx);
-        // Cursor mode 4 (metadata) is refused by design when unsupported.
-        if cursor == "4" && code == 2 {
+    // Start's answer.
+    let started = loop {
+        let text = read_out();
+        if let Some(l) = text
+            .lines()
+            .find(|l| l.starts_with("start ") || l.starts_with("error "))
+        {
+            break l.to_string();
+        }
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            let text = read_out();
+            break text
+                .lines()
+                .find(|l| l.starts_with("start ") || l.starts_with("error "))
+                .map(String::from)
+                .unwrap_or_else(|| format!("error exit {}", text.trim()));
+        }
+        if start.elapsed() > S(30) {
+            end_child(&mut child);
+            let _ = fs::remove_file(&out_path);
+            return Err(Fail::Hang(
+                "ScreenCast through xdg-desktop-portal: no answer to Start in 30 s".into(),
+            ));
+        }
+        sleep(20);
+    };
+    ctx.latency("screencast-start", start.elapsed().as_secs_f64() * 1000.0);
+    let words: Vec<&str> = started.split_whitespace().collect();
+    if words.first() == Some(&"error") {
+        end_child(&mut child);
+        let text = read_out();
+        let _ = fs::remove_file(&out_path);
+        return violation(format!("ScreenCast through the frontend: {}", text.trim()));
+    }
+    let code = words
+        .get(1)
+        .and_then(|w| w.parse::<i64>().ok())
+        .unwrap_or(99);
+    let node = words
+        .get(2)
+        .and_then(|w| w.parse::<i64>().ok())
+        .unwrap_or(-1);
+    ctx.did(format!(
+        "Start types={types} cursor={cursor}: code {code}, node {node}"
+    ));
+    if code != 0 || node < 0 {
+        let _ = child.wait();
+        let _ = fs::remove_file(&out_path);
+        // Cursor mode 4 (metadata) is refused by design when unsupported; a
+        // window cast with no window to share is refused too.
+        if code == 2 && (cursor == "4" || types == "2") {
             return Ok(());
         }
-        return violation(format!("ScreenCast Start answered {}", r.stdout.trim()));
+        return violation(format!("ScreenCast Start answered {started}"));
     }
-    let node = node.unwrap();
-    let mut consumer = None;
-    if ctx.caps.gst {
-        let mut c = ctx.env.command("gst-launch-1.0");
-        c.args([
-            "-q",
-            "pipewiresrc",
-            &format!("path={node}"),
-            "do-timestamp=true",
-            "!",
-            "fakesink",
-            "sync=false",
-        ]);
-        consumer = Some(ctx.spawn("gst", c, None, None, true)?);
-    }
-    let watch = rng.range(1500, 6000) as u64;
     let t = Instant::now();
     let mut seen = 0;
     while t.elapsed() < MS(watch) {
@@ -2722,18 +2921,37 @@ fn screencast(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         ctx.pointer(rng.float() * 800.0, 100.0 + rng.float() * 500.0)?;
         sleep(150);
     }
-    ctx.did(format!(
-        "streamed {watch} ms, limen counted {seen} capture sessions (before {sessions_before})"
-    ));
-    if let Some(i) = consumer {
-        let id = ctx.clients[i].id;
-        if let Some(i) = ctx.clients.iter().position(|c| c.id == id) {
-            ctx.end_client(i, libc::SIGINT);
+    // The script ends the consumer and closes the session.
+    let done = loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            break Some(status);
         }
+        if t.elapsed() > MS(watch) + S(25) {
+            end_child(&mut child);
+            break None;
+        }
+        sleep(20);
+    };
+    let text = read_out();
+    let _ = fs::remove_file(&out_path);
+    ctx.did(format!(
+        "streamed {watch} ms, limen counted {seen} capture sessions (before {sessions_before}); {}",
+        text.lines()
+            .filter(|l| l.starts_with("gst") || l.starts_with("closed"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+    if done.is_none() {
+        return Err(Fail::Hang(format!(
+            "ScreenCast through xdg-desktop-portal: the session was not closed 25 s after the stream ({})",
+            text.trim()
+        )));
     }
-    let r = close(ctx);
-    if !r.ok {
-        return violation(format!("Session.Close: {}", r.text()));
+    if !text.lines().any(|l| l == "closed") {
+        return violation(format!(
+            "Session.Close through the frontend: {}",
+            text.trim()
+        ));
     }
     let (_, ms) = ctx.wait(
         "limen's capture sessions back to where they were",
@@ -3179,14 +3397,19 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             ctx.shell_msg(&["status"]).map(|_| ())
         }
         6 | 7 => {
-            let scene = *rng.pick(&["victi-bar", "victi-notifications", "victi-launcher"]);
+            // Scenes share hosts (`scaena host`: the bars, notifications,
+            // launcher, OSD in one; the private ones in another): a host
+            // killed takes all its scenes, and the supervisor starts it again.
             let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
-            let Some(p) = procs
+            let hosts: Vec<&crate::monitor::Proc> = procs
                 .iter()
-                .find(|p| p.role.starts_with(&format!("scaena:{scene}")))
-            else {
-                return skip(format!("no {scene} scene running"));
-            };
+                .filter(|p| p.role.starts_with("scaena:"))
+                .collect();
+            if hosts.is_empty() {
+                return skip("no scene host running");
+            }
+            let p = hosts[rng.range(0, hosts.len() as i64 - 1) as usize];
+            let scene = p.role.clone();
             let age = proc_age(p.pid);
             if age < 12.0 {
                 return skip(format!("{scene} started {age:.0} s ago"));
@@ -3208,11 +3431,20 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 sleep(100);
             }
             ctx.latency("scene-restart", t.elapsed().as_secs_f64() * 1000.0);
-            if scene == "victi-bar" {
-                ctx.wait("the bar back", S(30), |s| {
-                    layer_named(s, "victi-bar").is_some()
-                })?;
-            }
+            let n_out = arr(&ctx.state()?["outputs"]).len();
+            ctx.wait("a bar on every output again", S(30), move |s| {
+                arr(&s["layers"])
+                    .iter()
+                    .filter(|l| {
+                        l["mapped"] == true
+                            && l["namespace"]
+                                .as_str()
+                                .is_some_and(|n| n.starts_with("victi-bar"))
+                    })
+                    .count()
+                    >= n_out
+            })?;
+            let _ = scene;
             Ok(())
         }
         _ => {
@@ -3510,10 +3742,226 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     ctx.did(format!(
         "{dt:.0} s idle: {frames} frames, busy clients {busy:?}"
     ));
-    if busy.is_empty() && per_min > 6.0 && frames > 4 {
+    // The clock animates its digits at each minute (up to about ten
+    // frames): an idle period crosses at most one or two minutes.
+    let clock_allowance = 10 * ((dt / 60.0).ceil() as u64 + 1);
+    if busy.is_empty() && per_min > 6.0 && frames > clock_allowance {
         return violation(format!(
             "{frames} frames drawn in {dt:.0} s of idling with nothing animating ({per_min:.1}/min)"
         ));
+    }
+    // limen's oracle: no motion left running at rest.
+    if busy.is_empty() && st1["motion"]["moving"] == true {
+        let _ = fs::write(
+            ctx.out
+                .join("violations")
+                .join(format!("step-{}-motion-limen.json", ctx.step)),
+            serde_json::to_string_pretty(&st1).unwrap_or_default(),
+        );
+        return violation(format!(
+            "motion still running after {dt:.0} s at rest: {}",
+            st1["motion"]
+        ));
+    }
+    Ok(())
+}
+
+/// A floating window made wider than its output by a Super+right drag
+/// (and a little shorter, as in the walk that found it), then left alone:
+/// limen must settle within 10 s and nothing may stay moving.
+fn resize_wide(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    while !ctx.clients.is_empty() {
+        ctx.end_client(0, libc::SIGTERM);
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(w) = window(&st, &app) else {
+        return violation(format!("{app} has no window"));
+    };
+    let c = rect(&w["rect"]);
+    let out = arr(&st["outputs"])
+        .iter()
+        .map(|o| rect(&o["rect"]))
+        .find(|o| c[0] >= o[0] && c[0] < o[0] + o[2])
+        .unwrap_or([0, 0, 1280, 720]);
+    let (x, y) = (
+        f64::from(c[0] + c[2] * 3 / 4),
+        f64::from(c[1] + c[3] * 3 / 4),
+    );
+    // Wider than the output whatever the window's size, and shorter.
+    let dx = f64::from(out[2] - c[2]) + rng.range(40, 160) as f64;
+    let dy = -(rng.range(20, 120) as f64);
+    ctx.did(format!(
+        "Super+right drag {app} ({}x{}) by {dx},{dy} on an output {}x{}",
+        c[2], c[3], out[2], out[3]
+    ));
+    drag(ctx, x, y, dx, dy, true, BTN_RIGHT, rng.range(4, 10))?;
+    let start = Instant::now();
+    let settled = ctx.settle(S(10))?;
+    ctx.latency(
+        "resize-wide-settled",
+        start.elapsed().as_secs_f64() * 1000.0,
+    );
+    let st = ctx.state()?;
+    let size = window(&st, &app).map(|w| w["content"].clone());
+    let configures = ctx
+        .client_of(&app)
+        .and_then(|i| fs::read_to_string(&ctx.clients[i].log).ok())
+        .map_or(0, |t| {
+            t.lines().filter(|l| l.starts_with("configure ")).count()
+        });
+    ctx.did(format!("now {size:?}, {configures} configures in all"));
+    if !settled || st["motion"]["moving"] == true {
+        let _ = fs::write(
+            ctx.out
+                .join("violations")
+                .join(format!("step-{}-resize-limen.json", ctx.step)),
+            serde_json::to_string_pretty(&st).unwrap_or_default(),
+        );
+        return violation(format!(
+            "not settled 10 s after a resize past the output's width: {app} at {size:?}, {configures} configures, motion {}",
+            st["motion"]
+        ));
+    }
+    Ok(())
+}
+
+/// The OSD (`victi-shell msg osd caps on|off`): its fade in and out, and
+/// how many frames limen presented on its output while it animated: the
+/// pacing of a scene that animates. Latencies `osd-in-fps` and
+/// `osd-out-fps` (frames per second, not ms), `osd-shown` and `osd-gone`
+/// (ms), `osd-host-cpu` (ms of CPU of the OSD's scene host over the whole
+/// show).
+fn osd_pace(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    ctx.settle(S(20))?;
+    let on = if rng.chance(0.5) { "on" } else { "off" };
+    let st0 = ctx.state()?;
+    let host = crate::monitor::discover(&ctx.runtime, &ctx.started(), &[])
+        .into_iter()
+        .find(|p| p.role.contains("osd"))
+        .or_else(|| {
+            // Scenes share hosts: the OSD is in the shell's main host.
+            crate::monitor::discover(&ctx.runtime, &ctx.started(), &[])
+                .into_iter()
+                .find(|p| p.role == "scaena:victi-host")
+        });
+    let cpu0 = host
+        .as_ref()
+        .and_then(|p| crate::monitor::usage(p.pid, false, &ctx.runtime));
+    let frames_of = |st: &Value, output: &str| -> u64 {
+        arr(&st["outputs"])
+            .iter()
+            .find(|o| o["name"] == output)
+            .and_then(|o| o["frames"].as_u64())
+            .unwrap_or(0)
+    };
+    let start = Instant::now();
+    ctx.shell_msg(&["osd", "caps", on])?;
+    // (ms since the order, frames on the OSD's output, mapped)
+    let mut samples: Vec<(f64, u64, bool)> = Vec::new();
+    let mut output: Option<String> = None;
+    let mut shown_ms = None;
+    let mut gone_ms = None;
+    while start.elapsed() < S(8) {
+        let st = ctx.state()?;
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let osd = layer_named(&st, "victi-osd").filter(|l| l["mapped"] == true);
+        if output.is_none()
+            && let Some(l) = osd
+        {
+            output = l["output"].as_str().map(String::from);
+            shown_ms = Some(ms);
+        }
+        let Some(out) = output.clone() else {
+            if start.elapsed() > S(5) {
+                break;
+            }
+            sleep(10);
+            continue;
+        };
+        samples.push((ms, frames_of(&st, &out), osd.is_some()));
+        if osd.is_none() {
+            gone_ms = Some(ms);
+            break;
+        }
+        sleep(10);
+    }
+    let Some(out) = output else {
+        return violation(format!("the OSD never showed after `osd caps {on}` (5 s)"));
+    };
+    let Some(gone) = gone_ms else {
+        return violation("the OSD was still shown 8 s after `osd caps`");
+    };
+    let shown = shown_ms.unwrap_or(0.0);
+    ctx.latency("osd-shown", shown);
+    ctx.latency("osd-gone", gone);
+    // Phases: frames come while it fades in, none while it holds (1.6 s),
+    // frames again while it fades out. A phase ends at the first 120 ms
+    // without a new frame.
+    let f0 = frames_of(&st0, &out);
+    let mut phases: Vec<(f64, f64, u64)> = Vec::new(); // (from, to, frames)
+    let mut last = (shown, samples.first().map_or(f0, |s| s.1));
+    let mut cur: Option<(f64, f64, u64)> = None;
+    let mut prev_ms = shown;
+    for &(ms, f, _) in &samples {
+        if f > last.1 {
+            // A phase starts at the look before its first new frame.
+            let c = cur.get_or_insert((prev_ms, ms, 0));
+            c.1 = ms;
+            c.2 += f - last.1;
+            last = (ms, f);
+        } else if ms - last.0 > 120.0
+            && let Some(c) = cur.take()
+        {
+            phases.push(c);
+        }
+        prev_ms = ms;
+    }
+    if let Some(c) = cur.take() {
+        phases.push(c);
+    }
+    let fps = |p: &(f64, f64, u64)| -> f64 {
+        let dt = (p.1 - p.0).max(16.0) / 1000.0;
+        p.2 as f64 / dt
+    };
+    let host_ms = match (&host, cpu0) {
+        (Some(p), Some(u0)) => crate::monitor::usage(p.pid, false, &ctx.runtime).map(|u1| {
+            u1.cpu_ticks.saturating_sub(u0.cpu_ticks) as f64 / monitor::ticks_per_second() * 1000.0
+        }),
+        _ => None,
+    };
+    if let Some(ms) = host_ms {
+        ctx.latency("osd-host-cpu", ms);
+    }
+    if let Some(p) = phases.first() {
+        ctx.latency("osd-in-fps", fps(p));
+        ctx.latency("osd-in-frames", p.2 as f64);
+    }
+    if phases.len() >= 2 {
+        let p = phases.last().unwrap();
+        ctx.latency("osd-out-fps", fps(p));
+        ctx.latency("osd-out-frames", p.2 as f64);
+    }
+    ctx.note(
+        "osd",
+        json!({"output": out, "shown_ms": shown, "gone_ms": gone,
+               "phases": phases.iter().map(|p| json!({"from": p.0, "to": p.1, "frames": p.2, "fps": fps(p)})).collect::<Vec<_>>(),
+               "host": host.as_ref().map(|p| p.role.clone()), "host_cpu_ms": host_ms}),
+    );
+    ctx.did(format!(
+        "osd caps {on} on {out}: shown {shown:.0} ms, gone {gone:.0} ms, phases {:?}",
+        phases
+            .iter()
+            .map(|p| format!("{} frames in {:.0} ms", p.2, p.1 - p.0))
+            .collect::<Vec<_>>()
+    ));
+    if phases.is_empty() {
+        return violation(format!("the OSD showed and went on {out} without a frame"));
     }
     Ok(())
 }

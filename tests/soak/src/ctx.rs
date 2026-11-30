@@ -149,7 +149,13 @@ impl Ctx {
                     lock_idle_after: Some(36000),
                     xwayland: true,
                     bus: true,
-                    files: &[],
+                    // The portal asks nobody (a screen cast shares an output,
+                    // or a window when asked for windows only) and grants
+                    // the frontend's Access question before a screenshot.
+                    files: &[(
+                        "portal.toml",
+                        "source = \"output,window\"\naccess = \"grant\"\nunattended = true\n",
+                    )],
                     args: &[],
                     env: &[],
                 },
