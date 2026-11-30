@@ -178,7 +178,7 @@ Not bindings, and not configurable. Details in chapter 4.
 
 | Gesture | What it does |
 |---|---|
-| Three fingers left or right | Scroll the strip of columns with the fingers; in other layouts, focus the window on that side |
+| Three fingers left or right | Scroll the strip of columns with the fingers; it comes to rest on a column's edge; in other layouts, focus the window on that side |
 | Three fingers up or down | The workspace below or above |
 | Four fingers up or down | Open or close the overview |
 

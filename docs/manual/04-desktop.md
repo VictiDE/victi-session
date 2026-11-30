@@ -55,6 +55,9 @@ What you can do:
 - `Super+=` and `Super+-` grow and shrink the column by a tenth of the width. `Super+R` / `Super+Shift+R` step through preset widths (a third, a half, two thirds, the whole width).
 - `Super+W` shows a column's windows as tabs: one window shown at the size of the column, the others hidden; `Super+Up` and `Super+Down` go from tab to tab. The shown window gets a title bar that is split into one tab for each window of the column (the shipped frame scene draws it); a click on a tab shows that window. `Super+C` scrolls the focused column to the middle.
 - `Super+M` maximizes: the column takes the full width of the strip; its neighbours stay one column away.
+- `Super+Home` / `Super+End` focus the first and last column; `Super+Ctrl+Home` / `Super+Ctrl+End` move the focused column there. `Super+Ctrl+F` widens the focused column into the room the other columns on screen leave, `Super+Ctrl+C` centres the columns shown whole together, `Super+Ctrl+R` gives the windows of a column equal heights again.
+- `Super+Shift+V` goes between the floating windows and the tiled ones (the arrow keys stay among the tiled ones).
+- A window that opens next to the focused column and closes again before you move elsewhere gives the view back: the strip shows what it showed before it opened.
 
 ### Master and stack (`master-stack`)
 
@@ -199,7 +202,7 @@ A rule can set the first two when a window opens (`always_on_top = true`, `all_w
 - **What you open goes where you are:** the launcher, the session menu, the clipboard history, the notification centre (`Super+N`) and the screenshot tool (`Print`; a whole-monitor screenshot, `Shift+Print`, still takes the monitor with the focus) open on the monitor the **mouse pointer** is on, even when the window with the keyboard focus is on another monitor (the launcher then takes the keyboard). The pointer's place is the one metator last heard from limen: pressing a key such as `Super+D` tells it, so a key always opens things under the pointer; `victi-shell msg …` from a script uses where the pointer was at the last change of windows or focus. Before metator knows where the pointer is, they open on the monitor with the focus. A bar's own buttons open things on that bar's monitor instead: the power button the session menu, the bell the notification centre. `victi-shell msg launcher toggle OUTPUT` opens the launcher on a named monitor.
 - **What appears by itself stays on the primary monitor:** notification popups and the on-screen display. Changing the primary monitor applies to what shows next; popups already showing stay.
 - A workspace's scrolling strip stays on its own monitor: columns scrolled out of one monitor's edge are not drawn on its neighbour.
-- `Super+Ctrl+Left` and `Super+Ctrl+Right` move focus to the monitor on that side. `Super+Ctrl+Shift+Left` and `Right` send the focused window there.
+- `Super+Ctrl+Left` and `Super+Ctrl+Right` move focus to the monitor on that side. `Super+Ctrl+Shift+Left` and `Right` send the focused window there. Monitors above, below, next and previous, and by name, have actions without a default key (chapter 6, section 6.3).
 - A bar shows on every monitor (`[bar] outputs` can limit that).
 - Monitors are known by connector name (`DP-1`) and by make, model and serial. Unplug one and its workspaces move to the focused monitor, with their windows; plug it back in and they return, even on another port.
 - Per-monitor mode, scale, position, rotation and refresh rate are in `limen.toml`; `wlr-randr` and similar tools also work through `wlr-output-management`.
@@ -210,7 +213,7 @@ Three and four fingers on a touchpad do these things. They are fixed: `metator.t
 
 | Gesture | What it does |
 |---|---|
-| Three fingers, left or right | In scrolling columns, the strip follows your fingers (it resists past either end). When you lift them, the view carries on a little with your speed, and the column then in the middle of the view takes the focus. In the other layouts and in stacking mode nothing follows the fingers: a swipe of 80 px, or a shorter one released at 600 px/s or faster, focuses the window on the side your fingers bring in (fingers to the right: the window on the left). |
+| Three fingers, left or right | In scrolling columns, the strip follows your fingers (past either end it is held back, like a rubber band). When you lift them, the strip comes to rest on a column's edge or centre, the one nearest to where your speed would carry it, and the last column it shows whole in the direction you swiped takes the focus. In the other layouts and in stacking mode nothing follows the fingers: a swipe of 80 px, or a shorter one released at 600 px/s or faster, focuses the window on the side your fingers bring in (fingers to the right: the window on the left). |
 | Three fingers, up or down | Show the workspace below (swipe up: the content follows your fingers) or above. |
 | Four fingers, up or down | Up opens the overview of the focused monitor; down closes it. |
 
