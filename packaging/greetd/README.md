@@ -54,7 +54,7 @@ Roles: **C** is the administrator (root, over ssh; runs the scripts, reads logs)
 
 ### 0. Build the greeter (C, as an ordinary user, no root)
 
-In a working set where `scaena`, `limen-protocols`, `victi-config` (all at `main`) and `victi-shell` sit side by side on the machine:
+A release build laid out for `stage.sh` is ready on the test machine: `/home/build/victi-greetd-stage` (`bin/`, `share/victi/scenes/{greeter,lib}`, `REVISION`: victi-shell `greetd` 708d202, scaena `main` 36342f6, victi-config `main` fcd30ed, limen-protocols 12a442d; built 2026-11-30, run under the real greetd by `tests/real-greetd/run.sh`). To build anew instead, in a working set where `scaena`, `limen-protocols`, `victi-config` (all at `main`) and `victi-shell` (branch of work or later) sit side by side:
 
 ```
 cd victi-shell/greeter && cargo build --release
@@ -82,10 +82,11 @@ Expected: two packages installed; `getent passwd greeter` → `greeter:x:NNN:NNN
 ### 3. stage.sh (C)
 
 ```
-/root/victi-greetd-kit/stage.sh --revision "victi-shell greetd $(git -C .../victi-shell rev-parse --short HEAD)" /home/build/.../victi-shell
+/root/victi-greetd-kit/stage.sh --dry-run /path/to/stage
+/root/victi-greetd-kit/stage.sh /path/to/stage
 ```
 
-Expected: `install` lines, `wrote /opt/victi-greeter/REVISION`, `victi-greeter 0.1.0`. Back: `stage.sh --remove`.
+(or a checkout: `stage.sh --revision "victi-shell ..." /path/to/victi-shell`). Expected: `install` lines into `/opt/victi-greeter`, `wrote /opt/victi-greeter/REVISION: victi-shell ...`, `victi-greeter 0.1.0`. Back: `stage.sh --remove`.
 
 ### 4. prepare.sh (C)
 

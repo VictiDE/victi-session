@@ -12,7 +12,8 @@
 # deletes PREFIX again (only a PREFIX this script made).
 #
 # FROM is a victi-shell checkout with `cargo build --release` done in
-# greeter/ (greeter/target/release/...), or a tree laid out like PREFIX.
+# greeter/ (greeter/target/release/...), or a tree laid out like PREFIX
+# (its REVISION, if any, is kept).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -64,6 +65,9 @@ for f in "$scene/greeter.scn" "$scene/backdrop.wgsl" "$lib/tokens.scn"; do
 done
 "$bin/victi-greeter" --help 2>/dev/null | grep -q -- --login-shell ||
     die "$bin/victi-greeter has no --login-shell: it is older than the greetd branch"
+if [ -z "$revision" ] && [ -f "$from/REVISION" ]; then
+    revision=$(head -1 "$from/REVISION")
+fi
 if [ -z "$revision" ] && [ -d "$from/.git" ] && have git; then
     revision="victi-shell $(git -C "$from" rev-parse HEAD 2>/dev/null || echo '?')$(git -C "$from" diff --quiet HEAD 2>/dev/null || echo ' (with local changes)')"
 fi
