@@ -13,7 +13,7 @@
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default
 #                                    $XDG_RUNTIME_DIR/victi-try, else /tmp/victi-try-UID; a mode
 #                                    0700 directory of yours, never one somebody else made):
-#                                    bin/, share/victi/scenes/, share/xdg-desktop-portal/,
+#                                    bin/, share/victi/{scenes,wallpapers}/, share/xdg-desktop-portal/,
 #                                    config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
 #                                    config launcher; protocols for limen-protocols)
@@ -82,6 +82,9 @@ scene_files() { (cd "$root/victi-shell/$1" && find . \( -name target -o -name sr
     -o -name data -o -name docs -o -name examples -o -name pam.d -o -name .git \) -prune -o -type f \
     ! -name '*.rs' ! -name 'Cargo.*' ! -name '*.md' ! -name '*.py' ! -name '*.sh' \
     ! -name '.gitignore' -print | sed 's|^\./||' | sort); }
+# The pictures victi-shell ships as wallpapers (wallpapers/*.png; the default is
+# victi-tide.png), installed beside the scenes, where the shell looks for them.
+wallpaper_files() { for f in "$root"/victi-shell/wallpapers/*.png; do [ -f "$f" ] && echo "$f"; done; }
 # The default settings as files: victi-config's defaults/*.toml, which are
 # also the parts' built-in defaults (the whole bar, the session's keys, frames).
 default_files() { for f in "$root"/victi-config/defaults/*.toml; do echo "$f"; done; }
@@ -286,12 +289,15 @@ stage-try dir="":
     install -m 755 "$here/launcher/target/release/victi-session" "$dir/bin/"
     # Everything of an earlier staging goes: scenes, portal files and
     # settings are copied whole.
-    rm -rf "$dir/share/victi/scenes" "$dir/share/xdg-desktop-portal" "$dir/config"
-    mkdir -p "$dir/share/victi/scenes" "$dir/config"
+    rm -rf "$dir/share/victi/scenes" "$dir/share/victi/wallpapers" "$dir/share/xdg-desktop-portal" "$dir/config"
+    mkdir -p "$dir/share/victi/scenes" "$dir/share/victi/wallpapers" "$dir/config"
     for d in $(scene_dirs); do
         for f in $(scene_files "$d"); do
             install -D -m 644 "$r/victi-shell/$d/$f" "$dir/share/victi/scenes/$d/$f"
         done
+    done
+    for f in $(wallpaper_files); do
+        install -m 644 "$f" "$dir/share/victi/wallpapers/"
     done
     if [ -d "$r/victi-portal/data/scenes/portal" ]; then
         for f in $(cd "$r/victi-portal/data/scenes/portal" && find . -type f | sed 's|^\./||'); do
@@ -312,7 +318,7 @@ stage-try dir="":
     echo "settings $(cd "$dir/config" && ls | tr '\n' ' ')"
     echo "inside a Wayland session run: $dir/try.sh"
 
-# copy the binaries, scenes, session entry, portal files, user units and default settings below PREFIX
+# copy the binaries, scenes, wallpapers, session entry, portal files, user units and default settings below PREFIX
 install prefix:
     #!/bin/sh
     set -eu
@@ -356,6 +362,10 @@ install prefix:
         for f in $(scene_files "$d"); do
             put 644 "$root/victi-shell/$d/$f" "$scenes/$d/$f"
         done
+    done
+    # The wallpapers, beside the scenes (victi-shell's; the default one is victi-tide.png).
+    for f in $(wallpaper_files); do
+        put 644 "$f" "$dest/share/victi/wallpapers/$(basename "$f")"
     done
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
     for f in $(default_files); do

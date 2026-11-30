@@ -6,7 +6,7 @@
 # DIR holds the *.pkg.tar.zst of one build. Checks: no file in two packages; no build
 # host paths in any file; the desktop file, user units, D-Bus service and PAM file are
 # valid and name files that exist; scenes are where the programs look, each scene
-# directory in the package it belongs to; every dependency between VictiDE packages is
+# directory in the package it belongs to; the three wallpapers in victi-shell's; every dependency between VictiDE packages is
 # on the same version; every package records its revision; namcap on the
 # packages when it is installed (library dependencies are its job). ROOT (default DIR/root) is where the
 # packages are extracted, for the smoke test (smoke-test.sh).
@@ -82,6 +82,21 @@ for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.
     [ -f "$root/$f" ] || bad "$f"
 done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
+# The wallpapers, beside the scenes where the shell and Settings look: victi-shell's alone.
+for w in victi-tide victi-blinds victi-light; do
+    f=usr/share/victi/wallpapers/$w.png
+    if [ -f "$root/$f" ] && file -b "$root/$f" | grep -q '^PNG image data'; then
+        has=
+        for p in "${pkgs[@]}"; do
+            bsdtar -tf "$p" | grep -qx "$f" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+        done
+        echo "  wallpapers/$w.png: $(du -k "$root/$f" | cut -f1) KiB, in:$has"
+        [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
+    else
+        bad "$f"
+    fi
+done
+[ "$(ls "$root/usr/share/victi/wallpapers" | wc -l)" = 3 ] || bad "share/victi/wallpapers: other files than the three ($(ls "$root/usr/share/victi/wallpapers" | tr '\n' ' '))"
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
 echo "== versions: every dependency between VictiDE packages on the same version"

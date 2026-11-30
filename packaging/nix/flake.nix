@@ -97,6 +97,8 @@
             (cd $d && find . -type f \( -name '*.scn' -o -name '*.luau' -o -name '*.png' -o -name '*.svg' \
                -o -name '*.ttf' -o -name '*.otf' \) -exec install -Dm644 {} $out/share/victi/scenes/$(basename $d)/{} \;)
           done
+          # The wallpapers victi-shell ships, beside the scenes where it looks for them.
+          install -Dm644 -t $out/share/victi/wallpapers victi-shell/wallpapers/*.png
           install -Dm644 -t $out/share/victi/defaults victi-config/defaults/*.toml
 
           # The session entry; the launcher finds the parts next to itself.

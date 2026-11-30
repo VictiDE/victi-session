@@ -299,7 +299,8 @@ package_victi-shell() {
         d=$(basename "$d")
         [[ $d == greeter || ! -d $srcdir/stage/usr/share/victi/scenes/$d ]] || _take "usr/share/victi/scenes/$d"
     done
-    _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock
+    # The wallpapers it ships (the default one, victi-tide.png, and the two Settings offers).
+    _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
     _legal victi-shell victi-shell LICENSE victi-shell-supervisor victi-shell-lock
     _docs victi-shell victi-shell
 }

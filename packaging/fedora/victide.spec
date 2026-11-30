@@ -150,6 +150,7 @@ desktop-file-validate %{buildroot}%{_datadir}/wayland-sessions/victi.desktop
 %{_bindir}/victi-shell
 %{_bindir}/victi-lock
 %{_datadir}/victi/scenes/
+%{_datadir}/victi/wallpapers/
 %config(noreplace) %{_sysconfdir}/pam.d/victi-lock
 %files portal
 %{_prefix}/lib/victi-portal
