@@ -97,7 +97,13 @@ pub fn run(cfg: Config) -> i32 {
         if cfg.gpu { "GPU" } else { "lavapipe" },
         cfg.out.display()
     );
-    let mut ctx = match Ctx::start(&name, &cfg.out, &cfg.outputs, cfg.gpu) {
+    // The walk powers the monitors off in its longer idle periods; a loop
+    // keeps the default unless it is about that (`power` sets its own).
+    let monitors_off = std::env::var("VICTI_SOAK_MONITORS_OFF")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(if cfg.only.is_some() { 600 } else { 40 });
+    let mut ctx = match Ctx::start(&name, &cfg.out, &cfg.outputs, cfg.gpu, monitors_off) {
         Ok(c) => c,
         Err(e) => {
             let _ = fs::write(cfg.out.join("start-failure.txt"), format!("{e:?}\n"));
@@ -399,6 +405,9 @@ fn consistency(ctx: &mut Ctx) -> Result<(), Fail> {
 
 #[derive(Default)]
 struct Sampler {
+    /// Scenes whose `stale` counter was already reported (by name, the count).
+    stale_seen: HashMap<String, u64>,
+    fulls: u64,
     last_full: f64,
     procs: Vec<Proc>,
     gpu_last: f64,
@@ -420,9 +429,56 @@ impl Sampler {
         json!(m)
     }
 
+    /// scaena's frame counters of every scene the shell shows (`scaena
+    /// --say NAME frames`): `stale` must stay 0. Returns the scenes whose
+    /// `stale` grew since they were last reported.
+    fn scene_frames(&mut self, ctx: &Ctx, st: Option<&Value>) -> (Value, Vec<String>) {
+        let mut names: Vec<String> = vec![
+            "victi-launcher".into(),
+            "victi-notifications".into(),
+            "victi-osd".into(),
+        ];
+        if let Some(st) = st {
+            for l in st["layers"].as_array().map_or(&[][..], Vec::as_slice) {
+                if let Some(ns) = l["namespace"].as_str()
+                    && ns.starts_with("victi-")
+                    && !names.iter().any(|n| n == ns)
+                {
+                    names.push(ns.to_string());
+                }
+            }
+        }
+        let mut out = serde_json::Map::new();
+        let mut grew = Vec::new();
+        for n in names {
+            let Some(line) = ctx.say(&n, &["frames"]) else {
+                continue;
+            };
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let mut m = serde_json::Map::new();
+            for pair in words.chunks(2) {
+                if let [k, v] = pair {
+                    m.insert(
+                        k.to_string(),
+                        v.parse::<u64>().map_or_else(|_| json!(v), |n| json!(n)),
+                    );
+                }
+            }
+            let stale = m.get("stale").and_then(Value::as_u64).unwrap_or(0);
+            let seen = self.stale_seen.get(&n).copied().unwrap_or(0);
+            if stale > seen {
+                self.stale_seen.insert(n.clone(), stale);
+                grew.push(format!("{n}: stale {stale} ({})", line.trim()));
+            }
+            out.insert(n, Value::Object(m));
+        }
+        (Value::Object(out), grew)
+    }
+
     fn full(&mut self, ctx: &mut Ctx, w: &mut Writer) {
         let t = ctx.secs();
         self.last_full = t;
+        self.fulls += 1;
         self.procs = monitor::discover(&ctx.runtime, &ctx.started(), &[]);
         if ctx.gpu && t - self.gpu_last > 30.0 {
             self.gpu = monitor::gpu_memory();
@@ -528,8 +584,31 @@ impl Sampler {
         .iter()
         .map(|n| (n.to_string(), ctx.log.start_count(n)))
         .collect();
+        // scaena's counters every third full sample (a `--say` per scene).
+        let frames = if self.fulls % 3 == 1 {
+            let (f, grew) = self.scene_frames(ctx, st.as_ref());
+            for g in grew {
+                ctx.violations += 1;
+                eprintln!(
+                    "[{:>6.0} s] step {:>5} scaena stale frames: {g}",
+                    ctx.secs(),
+                    ctx.step
+                );
+                ctx.note(
+                    "violation",
+                    json!({"class": "scene-frames", "message": format!("scaena: a scene went to rest with a stale frame: {g}")}),
+                );
+            }
+            f
+        } else {
+            Value::Null
+        };
         let line = json!({
             "t": t, "step": ctx.step, "procs": procs, "limen": limen, "objects": objects,
+            "limen_smaps": self.procs.iter().find(|p| p.role == "limen").map(|p| monitor::smaps_kinds(p.pid)),
+            "metator_smaps": self.procs.iter().find(|p| p.role == "metator").map(|p| monitor::smaps_kinds(p.pid)),
+            "scene_frames": frames, "power": st.as_ref().map(|s| s["power"].clone()),
+            "gamma": st.as_ref().map(|s| s["gamma"].clone()),
             "zombies": zombies.iter().map(|(p, pp, c)| json!([p, pp, c])).collect::<Vec<_>>(),
             "runtime": {"files": files, "sockets": sockets, "bytes": bytes, "entries": top.len()},
             "out_bytes": out_bytes, "log_bytes": ctx.log.bytes, "clients": ctx.clients.len(),

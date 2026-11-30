@@ -369,6 +369,66 @@ pub fn census(dir: &Path) -> (u64, u64, u64, Vec<String>) {
     (files, sockets, bytes, top)
 }
 
+/// Where a process's memory is, by kind of mapping (`smaps`): the heap,
+/// anonymous mappings, the GPU's device files and dmabufs, memfds, files;
+/// PSS and swap in kB per kind, for finding what grows.
+pub fn smaps_kinds(pid: i32) -> Value {
+    let Some(text) = read(format!("/proc/{pid}/smaps")) else {
+        return Value::Null;
+    };
+    let mut kinds: BTreeMap<String, (u64, u64, u64)> = BTreeMap::new();
+    let mut kind = String::new();
+    for line in text.lines() {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if first.contains('-') && first.chars().next().is_some_and(|c| c.is_ascii_hexdigit()) {
+            let name = line.split_whitespace().nth(5).unwrap_or("");
+            kind = if name.is_empty() {
+                "anon".into()
+            } else if name == "[heap]" {
+                "heap".into()
+            } else if name.starts_with("/dev/dri") || name.starts_with("/dev/nvidia") {
+                "gpu-device".into()
+            } else if name.starts_with("/dmabuf") {
+                "dmabuf".into()
+            } else if name.starts_with("/memfd:") {
+                format!(
+                    "memfd:{}",
+                    name.trim_start_matches("/memfd:")
+                        .split(' ')
+                        .next()
+                        .unwrap_or("")
+                )
+            } else if name.starts_with('[') {
+                name.to_string()
+            } else if name.ends_with(".so") || name.contains(".so.") {
+                "libs".into()
+            } else {
+                "files".into()
+            };
+            kinds.entry(kind.clone()).or_default().2 += 1;
+        } else if let Some(v) = line.strip_prefix("Pss:") {
+            kinds.entry(kind.clone()).or_default().0 += v
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("Swap:") {
+            kinds.entry(kind.clone()).or_default().1 += v
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+        }
+    }
+    json!(
+        kinds
+            .into_iter()
+            .filter(|(_, v)| v.0 + v.1 >= 512)
+            .map(|(k, v)| (k, json!({"pss": v.0, "swap": v.1, "maps": v.2})))
+            .collect::<serde_json::Map<String, Value>>()
+    )
+}
+
 pub fn usage_json(p: &Proc, u: &Usage) -> Value {
     json!({
         "role": p.role, "pid": p.pid, "core": p.core,

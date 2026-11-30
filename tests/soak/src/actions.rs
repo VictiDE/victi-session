@@ -289,6 +289,48 @@ pub const CLASSES: &[Class] = &[
         what: "a click on the bar's clock, tray item or bell while windows open, notifications arrive and another output comes or goes, without waiting for any of it",
     },
     Class {
+        name: "dock",
+        weight: 30,
+        run: dock,
+        what: "the dock: summoned at the edge and let go, items pressed, menus (rows, Options submenu, Quit of a soak program), a hover sweep, a kept program carried, an overlay over it, outputs changing with programs running",
+    },
+    Class {
+        name: "fullscreen",
+        weight: 25,
+        run: fullscreen,
+        what: "fullscreen on a tiled or floating window, then focus keys, a swipe, Alt+Tab, a new window, workspaces, focus-window by id: the focused window always shows (I-F6), every window reachable (I-F7)",
+    },
+    Class {
+        name: "launcher-burst",
+        weight: 5,
+        run: launcher_burst,
+        what: "ten Down presses at once in the launcher (one press a round: the time to the last), a held Down while the launcher closes under it",
+    },
+    Class {
+        name: "power",
+        weight: 0,
+        run: power,
+        what: "idleness until the lock daemon powers the monitors off, then an input wakes them; with the lock, a gamma ramp or a ScreenSaver inhibit held (run with VICTI_SOAK_MONITORS_OFF=6)",
+    },
+    Class {
+        name: "gamma",
+        weight: 0,
+        run: gamma,
+        what: "a gamma ramp (stub-client --gamma): kept through power off and on and a mode change, screenshots untinted, gone with its client",
+    },
+    Class {
+        name: "key-repeat",
+        weight: 0,
+        run: key_repeat,
+        what: "Super+Right held over ten columns (repeat 300 ms, 5/s): repeats, stops on release and on the lock; focus changed by the socket midway",
+    },
+    Class {
+        name: "cast-pace",
+        weight: 0,
+        run: cast_pace,
+        what: "a ScreenCast of an output with an animating window: buffers received against limen's frames (≥ 90 %)",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -583,6 +625,7 @@ fn shell_notify(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     ctx.wait("a bar again", S(40), |s| {
         layer_named(s, "victi-bar").is_some()
     })?;
+    shell_whole(ctx, "after the supervisor came back")?;
     sleep(rng.range(0, 3000) as u64);
     let r = ctx.run(
         "notify-send",
@@ -680,6 +723,8 @@ fn capture_sessions(st: &Value) -> u64 {
 /// Before every step: nothing modal left over from the step before (it is
 /// that step's failure if it is), modifiers up.
 pub fn ensure_normal(ctx: &mut Ctx) -> R<()> {
+    // Monitors the lock daemon powered off in an idle period: woken first.
+    wake_if_dark(ctx)?;
     let st = ctx.state()?;
     if st["lock"]["locked"] == true {
         ctx.did("still locked: unlocking first");
@@ -795,6 +840,22 @@ fn stub_args(ctx: &Ctx, rng: &mut Rng, app_id: &str) -> Vec<String> {
     if rng.chance(0.1) {
         args.extend(["--popup".into(), rng.color()]);
     }
+    // Size hints: columns honour them (and settle).
+    match rng.below(20) {
+        0 => args.extend([
+            "--min-size".into(),
+            format!("{}x{}", rng.range(300, 900), rng.range(0, 500)),
+        ]),
+        1 => args.extend([
+            "--max-size".into(),
+            format!("{}x{}", rng.range(200, 600), rng.range(150, 500)),
+        ]),
+        2 => args.extend([
+            "--min-size-after".into(),
+            format!("{},{}x0", rng.range(1, 4), rng.range(500, 1100)),
+        ]),
+        _ => {}
+    }
     if ctx.gpu && rng.chance(0.3) {
         args.push("--dmabuf".into());
         if rng.chance(0.4) {
@@ -814,6 +875,11 @@ fn open_stub(ctx: &mut Ctx, rng: &mut Rng, wait: bool) -> R<String> {
     ctx.next_id += 1;
     let app_id = format!("s{}", ctx.next_id);
     let args = stub_args(ctx, rng, &app_id);
+    if args.len() == 2 && args[1].len() == app_id.len() + 7 {
+        // One plain colour, nothing over it: its colour tells it on screen.
+        ctx.plain_colours
+            .insert(app_id.clone(), args[1][app_id.len() + 1..].to_string());
+    }
     let stub = ctx.bin.stub_client.clone();
     let mut c = ctx.env.command(&stub);
     c.args(&args);
@@ -1255,6 +1321,53 @@ const FOCUS_CHORDS: &[(&[u32], u32, &str)] = &[
 ];
 
 const FOCUS_ACTIONS: &[&str] = &[
+    // metator's strip verbs and the rest.
+    "focus-column-first",
+    "focus-column-last",
+    "focus-column-right-or-first",
+    "focus-column-left-or-last",
+    "focus-left-or-output",
+    "focus-right-or-output",
+    "focus-up-or-workspace",
+    "focus-down-or-workspace",
+    "focus-down-or-left",
+    "focus-up-or-right",
+    "focus-window-top",
+    "focus-window-bottom",
+    "focus-window-previous",
+    "focus-floating",
+    "focus-tiling",
+    "switch-focus-floating-tiling",
+    "move-window-to-floating",
+    "move-window-to-tiling",
+    "move-column-to-first",
+    "move-column-to-last",
+    "move-window-up-or-to-workspace-up",
+    "move-window-down-or-to-workspace-down",
+    "move-column-left-or-to-output-left",
+    "move-column-right-or-to-output-right",
+    "consume-or-expel-left",
+    "consume-or-expel-right",
+    "centre-visible-columns",
+    "expand-column-to-available-width",
+    "reset-window-height",
+    "move-workspace-up",
+    "move-workspace-down",
+    "focus-output-next",
+    "focus-output-previous",
+    "move-window-to-output-next",
+    "move-column-to-output-previous",
+    "move-workspace-to-output-next",
+    "set-column-width +10%",
+    "set-column-width -10%",
+    "set-column-width 50%",
+    "set-window-height -10%",
+    "set-window-height +10%",
+    "move-window-to-workspace 2",
+    "move-column-to-workspace 3",
+    "focus-column 2",
+    "move-column-to-index 1",
+    "move-workspace-to-index 1",
     "swap-left",
     "swap-right",
     "swap-up",
@@ -1281,7 +1394,8 @@ fn focus_keys(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             ctx.did(name);
         } else {
             let a = *rng.pick(FOCUS_ACTIONS);
-            ctx.metator(&["action", a])?;
+            let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+            ctx.metator(&args)?;
             ctx.did(a);
         }
         if rng.chance(0.5) {
@@ -1428,7 +1542,22 @@ fn pointer(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 if let Some(w) = window(&st, &app) {
                     let c = rect(&w["rect"]);
                     let x = f64::from(c[0]) + rng.float() * f64::from(c[2].max(1));
-                    let y = f64::from(c[1]) + rng.float() * f64::from(c[3].max(1));
+                    let mut y = f64::from(c[1]) + rng.float() * f64::from(c[3].max(1));
+                    // Not where the dock comes up (the bottom of an output):
+                    // a click there is the dock's, not the window's.
+                    if let Some(o) =
+                        arr(&st["outputs"])
+                            .iter()
+                            .map(|o| rect(&o["rect"]))
+                            .find(|o| {
+                                x >= f64::from(o[0])
+                                    && x < f64::from(o[0] + o[2])
+                                    && y >= f64::from(o[1])
+                                    && y < f64::from(o[1] + o[3])
+                            })
+                    {
+                        y = y.min(f64::from(o[1] + o[3] - 140)).max(f64::from(c[1]));
+                    }
                     ctx.click(x, y, BTN_LEFT)?;
                     ctx.debug(&format!("scroll 0 {}", rng.range(-40, 40)))?;
                     ctx.did(format!("click in {app}"));
@@ -1926,10 +2055,36 @@ fn launcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             ctx.did("msg launcher open");
         }
     }
-    let (_, ms) = ctx.wait("the launcher with the keyboard", S(15), |s| {
+    let (lst, ms) = ctx.wait("the launcher with the keyboard", S(15), |s| {
         layer_named(s, "victi-launcher").is_some_and(|l| l["keyboard_interactivity"] == "exclusive")
     })?;
     ctx.latency("launcher-open", ms);
+    // Summoned by a key, it opens on the pointer's output (metator's word on
+    // where the pointer is), not the focused one.
+    let pointer_out = {
+        let p = &lst["pointer"];
+        let (px, py) = (p[0].as_f64().unwrap_or(-1.0), p[1].as_f64().unwrap_or(-1.0));
+        arr(&lst["outputs"])
+            .iter()
+            .find(|o| {
+                let r = rect(&o["rect"]);
+                px >= f64::from(r[0])
+                    && px < f64::from(r[0] + r[2])
+                    && py >= f64::from(r[1])
+                    && py < f64::from(r[1] + r[3])
+            })
+            .and_then(|o| o["name"].as_str().map(String::from))
+    };
+    let on =
+        layer_named(&lst, "victi-launcher").and_then(|l| l["output"].as_str().map(String::from));
+    ctx.did(format!("launcher on {on:?}, pointer on {pointer_out:?}"));
+    let by_key = ctx.detail.iter().any(|d| d == "Super+D");
+    if by_key && pointer_out.is_some() && on.is_some() && on != pointer_out {
+        let _ = ctx.key(ESC);
+        return violation(format!(
+            "Super+D opened the launcher on {on:?}, the pointer is on {pointer_out:?}"
+        ));
+    }
     let query = match rng.below(5) {
         0 | 1 => "stub".to_string(),
         2 => "st".to_string(),
@@ -3440,6 +3595,24 @@ fn config(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                     ]),
                     rng.range(1500, 10000),
                     rng.range(1, 8)
+                ) + &format!(
+                    "[dock]\npinned = {}\nhide = \"{}\"\nicon_size = {}\nmagnification = {:.1}\n[lock]\nmonitors_off_after = {}\n",
+                    rng.pick(&[
+                        "[\"soakdock-a\", \"soakdock-b\"]",
+                        "[\"soakdock-b\", \"soakdock-a\", \"soakdock-c\"]",
+                        "[\"soakdock-c\"]",
+                        "[]"
+                    ]),
+                    rng.pick(&[
+                        "under-windows",
+                        "under-windows",
+                        "under-windows",
+                        "never",
+                        "always"
+                    ]),
+                    rng.pick(&["48", "48", "32", "64"]),
+                    rng.pick(&[1.6, 1.6, 1.0, 2.0]),
+                    ctx.monitors_off
                 ),
             )
         }
@@ -3555,6 +3728,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 bars.len() == n_out && bars.iter().all(|b| !old.contains(&b["id"].to_string()))
             })?;
             ctx.latency("shell-restart", t.elapsed().as_secs_f64() * 1000.0);
+            shell_whole(ctx, "after the supervisor was killed")?;
             ctx.shell_msg(&["status"]).map(|_| ())
         }
         6 | 7 => {
@@ -3728,21 +3902,42 @@ fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     }
     ctx.settle(S(10))?;
     let before = ctx.metator_state()?;
-    let place = |st: &Value| -> Vec<(String, String, i64, bool)> {
-        let mut v: Vec<(String, String, i64, bool)> = arr(&st["windows"])
+    // Where each window is and its states (floating, maximized, full
+    // screen, minimized: what the tags keep).
+    let place = |st: &Value| -> Vec<(String, String, i64, String)> {
+        let mut v: Vec<(String, String, i64, String)> = arr(&st["windows"])
             .iter()
             .map(|w| {
+                let flags: Vec<&str> = ["floating", "maximized", "fullscreen", "minimized"]
+                    .into_iter()
+                    .filter(|f| w[*f] == true)
+                    .collect();
                 (
                     w["id"].as_str().unwrap_or("").to_string(),
                     w["output"].as_str().unwrap_or("").to_string(),
                     w["workspace"].as_i64().unwrap_or(-1),
-                    w["floating"] == true,
+                    flags.join(" "),
                 )
             })
             .collect();
         v.sort();
         v
     };
+    // Each output's shown workspace and its layout.
+    let shown = |st: &Value| -> Vec<(String, i64, String)> {
+        arr(&st["outputs"])
+            .iter()
+            .filter_map(|o| {
+                let w = arr(&o["workspaces"]).iter().find(|w| w["active"] == true)?;
+                Some((
+                    o["name"].as_str().unwrap_or("").to_string(),
+                    w["index"].as_i64().unwrap_or(-1),
+                    w["layout"].as_str().unwrap_or("").to_string(),
+                ))
+            })
+            .collect()
+    };
+    let shown_before = shown(&before);
     let was = place(&before);
     let bare_before = crate::check::frameless(&ctx.state()?);
     let focus = before["focus"]["window"].clone();
@@ -3783,12 +3978,12 @@ fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .map(|w| {
             let n = now.iter().find(|x| x.0 == w.0);
             format!(
-                "{} was {}/{}{} now {:?}",
+                "{} was {}/{} {} now {:?}",
                 w.0,
                 w.1,
                 w.2,
-                if w.3 { " floating" } else { "" },
-                n.map(|n| format!("{}/{}{}", n.1, n.2, if n.3 { " floating" } else { "" }))
+                w.3,
+                n.map(|n| format!("{}/{} {}", n.1, n.2, n.3))
             )
         })
         .collect();
@@ -3804,6 +3999,12 @@ fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     }
     if after["mode"] != mode {
         problems.push(format!("mode was {mode}, is {}", after["mode"]));
+    }
+    let shown_after = shown(&after);
+    if shown_after != shown_before {
+        problems.push(format!(
+            "shown workspaces (output, index, layout) were {shown_before:?}, are {shown_after:?}"
+        ));
     }
     // Frames back on every shown window (if frames are on).
     let st = ctx.state()?;
@@ -3897,7 +4098,7 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         json!({"seconds": dt, "frames": frames, "frames_per_min": per_min, "busy_clients": busy, "per_output": out_frames,
                "visible_windows": mapped_windows(&st1).iter().filter(|w| w["visible"] == true).map(|w| w["app_id"].clone()).collect::<Vec<_>>(),
                "mapped_layers": arr(&st1["layers"]).iter().filter(|l| l["mapped"] == true).map(|l| l["namespace"].clone()).collect::<Vec<_>>(),
-               "cpu_ms_per_s": cpu, "wakeups_per_s": wake,
+               "cpu_ms_per_s": cpu, "wakeups_per_s": wake, "power": st1["power"],
                "windows": mapped_windows(&st1).len()}),
     );
     ctx.did(format!(
@@ -4125,4 +4326,1980 @@ fn osd_pace(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         return violation(format!("the OSD showed and went on {out} without a frame"));
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- the dock
+
+/// The programs of the soak's own that have desktop entries (written into
+/// the session's `XDG_DATA_HOME` at start), so the dock can keep, carry and
+/// start them: `soakdock-a` .. `soakdock-d`. The first two are kept
+/// (`[dock] pinned` of the first shell.toml).
+pub const DOCK_APPS: &[&str] = &["soakdock-a", "soakdock-b", "soakdock-c", "soakdock-d"];
+
+fn dock_scene(output: &str) -> String {
+    format!("victi-dock-{output}")
+}
+
+/// The docks limen shows: (output, namespace, surface rect).
+fn docks(st: &Value) -> Vec<(String, String, [i32; 4])> {
+    arr(&st["layers"])
+        .iter()
+        .filter(|l| l["mapped"] == true)
+        .filter_map(|l| {
+            let ns = l["namespace"].as_str()?;
+            let out = ns.strip_prefix("victi-dock-")?;
+            Some((out.to_string(), ns.to_string(), rect(&l["rect"])))
+        })
+        .collect()
+}
+
+fn walk_nodes(nodes: &[Value], f: &mut dyn FnMut(&Value)) {
+    for n in nodes {
+        f(n);
+        walk_nodes(arr(&n["children"]), f);
+    }
+}
+
+/// The dock's items as it says them: (label, box in its surface), left to right.
+fn dock_items(ctx: &Ctx, scene: &str) -> Vec<(String, [f64; 4])> {
+    let mut out = Vec::new();
+    for p in ctx.describe(scene) {
+        if p["name"] == "menu" || p["name"].as_str().is_some_and(|n| n.contains("options")) {
+            continue;
+        }
+        walk_nodes(arr(&p["nodes"]), &mut |n| {
+            if n["role"] == "button"
+                && n["name"].as_str().is_some_and(|s| s.starts_with("ihit"))
+                && let Some(b) = boxf(&n["box"])
+            {
+                out.push((n["label"].as_str().unwrap_or("").to_string(), b));
+            }
+        });
+    }
+    out.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+    out
+}
+
+fn boxf(v: &Value) -> Option<[f64; 4]> {
+    let b = v.as_array()?;
+    Some([
+        b[0].as_f64()?,
+        b[1].as_f64()?,
+        b[2].as_f64()?,
+        b[3].as_f64()?,
+    ])
+}
+
+/// A zone of any part of a scene by its label (first found), with the part's name.
+fn zone_labelled(ctx: &Ctx, scene: &str, label: &str) -> Option<([f64; 4], String)> {
+    for p in ctx.describe(scene) {
+        let mut found = None;
+        walk_nodes(arr(&p["nodes"]), &mut |n| {
+            if found.is_none() && n["label"] == label && n["role"] != "text" {
+                found = boxf(&n["box"]);
+            }
+        });
+        if let Some(b) = found {
+            return Some((b, p["name"].as_str().unwrap_or("").to_string()));
+        }
+    }
+    None
+}
+
+/// The rows of the dock's menu and of its Options submenu: (label, box, part).
+fn dock_menu_rows(ctx: &Ctx, scene: &str) -> Vec<(String, [f64; 4], String)> {
+    let mut rows = Vec::new();
+    for p in ctx.describe(scene) {
+        let name = p["name"].as_str().unwrap_or("").to_string();
+        if name != "menu" && !name.contains("options") {
+            continue;
+        }
+        walk_nodes(arr(&p["nodes"]), &mut |n| {
+            let role = n["role"].as_str().unwrap_or("");
+            if matches!(role, "item" | "menu item" | "menuitem" | "check menu item")
+                && let Some(b) = boxf(&n["box"])
+            {
+                rows.push((
+                    n["label"].as_str().unwrap_or("").to_string(),
+                    b,
+                    name.clone(),
+                ));
+            }
+        });
+    }
+    rows
+}
+
+fn centre_of(b: [f64; 4], origin: (f64, f64)) -> (f64, f64) {
+    (origin.0 + b[0] + b[2] / 2.0, origin.1 + b[1] + b[3] / 2.0)
+}
+
+/// Where the dock's menu popup (or its submenu) is on the screen: the
+/// dock's surface plus where the scene puts it.
+fn dock_menu_origin(ctx: &Ctx, scene: &str, dock: [i32; 4], part: &str) -> (f64, f64) {
+    let g = |v: &str| ctx.get(scene, v).parse::<f64>().unwrap_or(0.0);
+    let (mut x, mut y) = (
+        f64::from(dock[0]) + g("menu_px"),
+        f64::from(dock[1]) + g("menu_py"),
+    );
+    if part != "menu" {
+        x += g("sub_ax");
+        y += g("sub_ay");
+    }
+    (x, y)
+}
+
+/// The dock up: its strip takes the pointer (the zone labelled "Dock").
+fn dock_up(ctx: &Ctx, scene: &str) -> bool {
+    zone_labelled(ctx, scene, "Dock").is_some()
+}
+
+/// Brings the dock up by holding the pointer at the bottom edge under it.
+fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
+    if dock_up(ctx, scene) {
+        return Ok(());
+    }
+    let Some((edge, _)) = zone_labelled(ctx, scene, "Show the dock") else {
+        return violation(format!("{scene} is down and has no edge to bring it up"));
+    };
+    let x = f64::from(dock[0]) + edge[0] + edge[2] / 2.0;
+    let y = f64::from(dock[1] + dock[3]) - 1.0;
+    let start = Instant::now();
+    ctx.pointer(x - 20.0, y)?;
+    sleep(30);
+    ctx.pointer(x, y)?;
+    loop {
+        if dock_up(ctx, scene) {
+            ctx.latency("dock-summon", start.elapsed().as_secs_f64() * 1000.0);
+            ctx.did(format!("{scene} summoned at the edge"));
+            return Ok(());
+        }
+        if start.elapsed() > S(4) {
+            return violation(format!(
+                "{scene}: the pointer held at the bottom edge ({x:.0},{y:.0}) did not bring the dock up in 4 s (summoned {:?}, covered {:?}, overlay {:?})",
+                ctx.get(scene, "summoned"),
+                ctx.get(scene, "dock.covered"),
+                ctx.get(scene, "dock.overlay")
+            ));
+        }
+        sleep(100);
+    }
+}
+
+/// Every process of the session and of the soak's clients, alive now:
+/// (pid, what), for the check that a Quit ended only its own program.
+fn living(ctx: &Ctx) -> Vec<(i32, String)> {
+    let mut v: Vec<(i32, String)> = ctx
+        .clients
+        .iter()
+        .map(|c| {
+            (
+                c.pid(),
+                format!("client {} {}", c.kind, c.app_id.clone().unwrap_or_default()),
+            )
+        })
+        .collect();
+    for p in crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
+        if !v.iter().any(|(q, _)| *q == p.pid) {
+            v.push((p.pid, p.role));
+        }
+    }
+    v
+}
+
+/// Opens one of the soak's dock programs as a client of the soak.
+fn open_dock_app(ctx: &mut Ctx, rng: &mut Rng, app: &str) -> R<()> {
+    let stub = ctx.bin.stub_client.clone();
+    let mut c = ctx.env.command(&stub);
+    c.args(["--window", &format!("{app}={}", rng.color())]);
+    ctx.spawn("stub", c, Some(app.to_string()), None, false)?;
+    ctx.did(format!("open {app}"));
+    let a = app.to_string();
+    ctx.wait(&format!("{app} shown"), S(30), move |st| {
+        window(st, &a).is_some_and(|w| w["mapped"] == true)
+    })
+    .map(|_| ())
+}
+
+/// The dock: summoned at the edge and let go, items clicked, menus (rows,
+/// the Options submenu, Quit), a hover sweep (magnification), a kept
+/// program carried along it, overlays hiding it, outputs coming and going
+/// with programs running.
+fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let all = docks(&st);
+    if all.is_empty() {
+        let outs = output_names(&st);
+        return violation(format!("no dock on any output ({outs:?})"));
+    }
+    let (output, scene, rect0) = rng.pick(&all).clone();
+    let what = rng.below(12);
+    ctx.did(format!("dock on {output}"));
+    match what {
+        0 => {
+            // Up at the edge, down again once the pointer has left (if a
+            // window covers it).
+            dock_summon(ctx, &scene, rect0)?;
+            let o = arr(&st["outputs"])
+                .iter()
+                .find(|o| o["name"] == output.as_str())
+                .map(|o| rect(&o["rect"]))
+                .unwrap_or([0, 0, 1280, 720]);
+            ctx.pointer(f64::from(o[0] + o[2] / 2), f64::from(o[1] + o[3] / 3))?;
+            let t = Instant::now();
+            let covered = ctx.get(&scene, "dock.covered") == "true"
+                || ctx.get(&scene, "dock.hide") == "always";
+            loop {
+                let summoned = ctx.get(&scene, "summoned");
+                if summoned == "false" && (!covered || !dock_up(ctx, &scene)) {
+                    ctx.latency("dock-hide", t.elapsed().as_secs_f64() * 1000.0);
+                    break;
+                }
+                if t.elapsed() > S(5) {
+                    return violation(format!(
+                        "{scene}: still up 5 s after the pointer left it (summoned {summoned:?}, covered {covered}, menu_open {:?}, kb {:?}, over {:?})",
+                        ctx.get(&scene, "menu_open"),
+                        ctx.get(&scene, "kb"),
+                        ctx.get(&scene, "over")
+                    ));
+                }
+                sleep(100);
+            }
+            ctx.did(format!("summoned and let go (covered {covered})"));
+        }
+        1 | 2 => {
+            // A press on a running program's item: its window gets the focus.
+            dock_summon(ctx, &scene, rect0)?;
+            let items = dock_items(ctx, &scene);
+            let running: Vec<(String, [f64; 4])> = items
+                .iter()
+                .filter(|(l, _)| l.contains("running"))
+                .cloned()
+                .collect();
+            if running.is_empty() {
+                // The launcher's button then.
+                let Some((_, b)) = items.iter().find(|(l, _)| l == "Applications") else {
+                    return skip("no running program and no launcher button in the dock");
+                };
+                let (x, y) = centre_of(*b, (f64::from(rect0[0]), f64::from(rect0[1])));
+                ctx.click(x, y, BTN_LEFT)?;
+                ctx.did("the launcher's button");
+                let o = output.clone();
+                let (_, ms) = ctx.wait("the launcher from the dock's button", S(10), move |s| {
+                    layer_named(s, "victi-launcher").is_some_and(|l| l["output"] == o.as_str())
+                })?;
+                ctx.latency("dock-launcher", ms);
+                ctx.key(ESC)?;
+                ctx.wait("the launcher gone", S(5), |s| {
+                    layer_named(s, "victi-launcher").is_none()
+                })?;
+                return Ok(());
+            }
+            let (label, b) = rng.pick(&running).clone();
+            let name = label.split(',').next().unwrap_or("").trim().to_string();
+            // Away first, so nothing is magnified round another item.
+            ctx.pointer(
+                f64::from(rect0[0] + rect0[2] / 2),
+                f64::from(rect0[1]) - 200.0,
+            )?;
+            dock_summon(ctx, &scene, rect0)?;
+            sleep(450);
+            let items = dock_items(ctx, &scene);
+            let Some((_, b2)) = items
+                .iter()
+                .find(|(l, _)| l.split(',').next().unwrap_or("").trim() == name)
+            else {
+                return skip(format!("{name} left the dock meanwhile"));
+            };
+            let _ = b;
+            let (x, y) = centre_of(*b2, (f64::from(rect0[0]), f64::from(rect0[1])));
+            let t = Instant::now();
+            ctx.click(x, y, BTN_LEFT)?;
+            ctx.did(format!("pressed {label:?}"));
+            // The focus on a window of that program (its app id is the item's name for the soak's stubs).
+            loop {
+                let met = ctx.metator_state()?;
+                if met["focus"]["app_id"]
+                    .as_str()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(&name))
+                {
+                    ctx.latency("dock-press-focus", t.elapsed().as_secs_f64() * 1000.0);
+                    break;
+                }
+                if t.elapsed() > S(8) {
+                    return violation(format!(
+                        "a press on {label:?} in {scene} did not focus its window in 8 s (focus {})",
+                        met["focus"]["app_id"]
+                    ));
+                }
+                sleep(50);
+            }
+        }
+        3..=5 => dock_menu(ctx, rng, &output, &scene, rect0, what == 5)?,
+        6 => {
+            // A hover sweep along the strip: magnified, then back at rest.
+            dock_summon(ctx, &scene, rect0)?;
+            let items = dock_items(ctx, &scene);
+            if items.len() < 2 {
+                return skip("fewer than two items to sweep over");
+            }
+            let y = f64::from(rect0[1]) + items[0].1[1] + items[0].1[3] / 2.0;
+            let x0 = f64::from(rect0[0]) + items[0].1[0];
+            let last = items.last().unwrap().1;
+            let x1 = f64::from(rect0[0]) + last[0] + last[2];
+            let steps = rng.range(8, 30);
+            for i in 0..=steps {
+                let f = i as f64 / steps as f64;
+                let f = if rng.chance(0.2) { 1.0 - f } else { f };
+                ctx.pointer(x0 + (x1 - x0) * f, y)?;
+                sleep(rng.range(8, 60) as u64);
+            }
+            let over = ctx.get(&scene, "over");
+            ctx.pointer(
+                f64::from(rect0[0] + rect0[2] / 2),
+                f64::from(rect0[1]) - 250.0,
+            )?;
+            sleep(700);
+            let after = ctx.get(&scene, "over");
+            let widths: Vec<f64> = dock_items(ctx, &scene).iter().map(|(_, b)| b[2]).collect();
+            let (lo, hi) = widths
+                .iter()
+                .fold((f64::MAX, 0.0f64), |(l, h), w| (l.min(*w), h.max(*w)));
+            ctx.did(format!(
+                "swept {steps} steps: over {over}, after {after}, widths {lo:.0}..{hi:.0}"
+            ));
+            if after == "true" {
+                return violation(format!(
+                    "{scene}: `over` still true 700 ms after the pointer left the dock"
+                ));
+            }
+            if !widths.is_empty() && hi > lo * 1.08 + 1.0 && dock_up(ctx, &scene) {
+                return violation(format!(
+                    "{scene}: icons still magnified 700 ms after the pointer left ({lo:.0} to {hi:.0} px)"
+                ));
+            }
+        }
+        7 => {
+            // A kept program carried past its neighbour: [dock] pinned follows.
+            dock_summon(ctx, &scene, rect0)?;
+            let items = dock_items(ctx, &scene);
+            let kept: Vec<(String, [f64; 4])> = items
+                .iter()
+                .filter(|(l, _)| l.contains("pinned"))
+                .cloned()
+                .collect();
+            if kept.len() < 2 {
+                return skip("fewer than two kept programs to reorder");
+            }
+            let i = rng.below(kept.len() as u64) as usize;
+            let (label, b) = kept[i].clone();
+            let slot = kept[1].1[0] - kept[0].1[0];
+            let dir = if i == 0 {
+                1.0
+            } else if i == kept.len() - 1 {
+                -1.0
+            } else if rng.chance(0.5) {
+                1.0
+            } else {
+                -1.0
+            };
+            let before = fs::read_to_string(ctx.config_dir.join("shell.toml")).unwrap_or_default();
+            ctx.pointer(
+                f64::from(rect0[0] + rect0[2] / 2),
+                f64::from(rect0[1]) - 250.0,
+            )?;
+            dock_summon(ctx, &scene, rect0)?;
+            sleep(450);
+            let (x0, y0) = centre_of(b, (f64::from(rect0[0]), f64::from(rect0[1])));
+            let (x1, y1) = (x0 + dir * slot * 1.3, y0 - 8.0);
+            ctx.pointer(x0, y0)?;
+            sleep(200);
+            ctx.button(BTN_LEFT, true)?;
+            sleep(100);
+            let steps = 14;
+            for s in 1..=steps {
+                ctx.pointer(
+                    x0 + (x1 - x0) * s as f64 / steps as f64,
+                    y0 + (y1 - y0) * s as f64 / steps as f64,
+                )?;
+                sleep(30);
+            }
+            sleep(250);
+            let lifted = ctx.get(&scene, "lifted");
+            ctx.button(BTN_LEFT, false)?;
+            ctx.did(format!(
+                "carried {label:?} by {:.0} px (lifted {lifted})",
+                dir * slot * 1.3
+            ));
+            let t = Instant::now();
+            loop {
+                let now = fs::read_to_string(ctx.config_dir.join("shell.toml")).unwrap_or_default();
+                if now != before {
+                    ctx.latency("dock-reorder-saved", t.elapsed().as_secs_f64() * 1000.0);
+                    break;
+                }
+                if t.elapsed() > S(5) {
+                    return violation(format!(
+                        "{label:?} carried past its neighbour in {scene} (lifted {lifted}): shell.toml unchanged after 5 s"
+                    ));
+                }
+                sleep(100);
+            }
+            let t = Instant::now();
+            while ctx.get(&scene, "landing") == "true" {
+                if t.elapsed() > S(5) {
+                    return violation(format!(
+                        "{scene}: the carried item still landing 5 s after it was let go"
+                    ));
+                }
+                sleep(100);
+            }
+        }
+        8 => {
+            // An overlay of metator's: the dock goes while it is open.
+            dock_summon(ctx, &scene, rect0)?;
+            ctx.metator(&["action", "toggle-overview"])?;
+            ctx.did("overview opened over it");
+            let t = Instant::now();
+            let mut gone = false;
+            while t.elapsed() < S(4) {
+                if ctx.get(&scene, "dock.overlay") == "true" && !dock_up(ctx, &scene) {
+                    gone = true;
+                    ctx.latency("dock-overlay-hide", t.elapsed().as_secs_f64() * 1000.0);
+                    break;
+                }
+                sleep(100);
+            }
+            let overlay = ctx.get(&scene, "dock.overlay");
+            ctx.key(ESC)?;
+            let _ = ctx.wait("the overview gone", S(10), |s| visible_shells(s) == 0);
+            if !gone {
+                // The overview opens on the focused output, maybe not this one.
+                let met = ctx.metator_state()?;
+                let focused_out = arr(&met["outputs"])
+                    .iter()
+                    .find(|o| o["focused"] == true)
+                    .and_then(|o| o["name"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if focused_out == output {
+                    return violation(format!(
+                        "{scene}: still up 4 s after the overview opened on its output (dock.overlay {overlay:?})"
+                    ));
+                }
+                ctx.did(format!("the overview was on {focused_out}, not here"));
+            }
+            let t = Instant::now();
+            while ctx.get(&scene, "dock.overlay") == "true" {
+                if t.elapsed() > S(5) {
+                    return violation(format!(
+                        "{scene}: dock.overlay still true 5 s after the overview closed"
+                    ));
+                }
+                sleep(100);
+            }
+        }
+        9 => {
+            // A program of the soak's with a desktop entry, started or ended.
+            let app = *rng.pick(DOCK_APPS);
+            if let Some(i) = ctx.client_of(app) {
+                ctx.end_client(i, libc::SIGTERM);
+                ctx.did(format!("{app} ended"));
+            } else {
+                open_dock_app(ctx, rng, app)?;
+                dock_running_check(ctx, app, S(10))?;
+            }
+        }
+        _ => dock_outputs(ctx, rng)?,
+    }
+    // Whatever was opened is closed.
+    if ctx.get(&scene, "menu_open") == "true" {
+        ctx.key(ESC)?;
+        sleep(200);
+        if ctx.get(&scene, "menu_open") == "true" {
+            ctx.key(ESC)?;
+        }
+    }
+    ctx.settle(S(10))?;
+    Ok(())
+}
+
+/// Every dock shows `app` as running on the output its windows are on,
+/// within `limit`; how long it took is the latency `dock-running`.
+fn dock_running_check(ctx: &mut Ctx, app: &str, limit: Duration) -> R<f64> {
+    let t = Instant::now();
+    loop {
+        let met = ctx.metator_state()?;
+        let outs: std::collections::BTreeSet<String> = arr(&met["windows"])
+            .iter()
+            .filter(|w| {
+                w["app_id"]
+                    .as_str()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(app))
+                    && w["minimized"] != true
+            })
+            .filter_map(|w| w["output"].as_str().map(String::from))
+            .collect();
+        let mut missing = Vec::new();
+        for o in &outs {
+            let scene = dock_scene(o);
+            let items = dock_items(ctx, &scene);
+            let ok = items.iter().any(|(l, _)| {
+                l.split(',').next().is_some_and(|n| {
+                    n.trim().eq_ignore_ascii_case(app)
+                        || n.trim()
+                            .eq_ignore_ascii_case(&app.replace("soakdock-", "Soak Dock "))
+                }) && l.contains("running")
+            });
+            if !ok {
+                missing.push((
+                    o.clone(),
+                    items.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>(),
+                ));
+            }
+        }
+        if missing.is_empty() {
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            ctx.latency("dock-running", ms);
+            return Ok(ms);
+        }
+        if t.elapsed() > limit {
+            return violation(format!(
+                "{app} runs on {outs:?} but the dock of {missing:?} does not show it running after {} s",
+                limit.as_secs()
+            ));
+        }
+        sleep(200);
+    }
+}
+
+/// The menu of an item: rows, the Options submenu (a popup in a popup on a
+/// layer surface), a window row, Quit of one of the soak's dock programs.
+fn dock_menu(
+    ctx: &mut Ctx,
+    rng: &mut Rng,
+    output: &str,
+    scene: &str,
+    rect0: [i32; 4],
+    quit: bool,
+) -> R<()> {
+    // Quit only ever on a soak dock program on this output (started for it if none).
+    let target: Option<String> = if quit {
+        let met = ctx.metator_state()?;
+        let here: Vec<String> = DOCK_APPS
+            .iter()
+            .filter(|a| {
+                arr(&met["windows"])
+                    .iter()
+                    .any(|w| w["app_id"] == **a && w["output"] == output)
+            })
+            .map(|a| a.to_string())
+            .collect();
+        match here.first() {
+            Some(a) => Some(a.clone()),
+            None => {
+                let app = *rng.pick(DOCK_APPS);
+                if ctx.client_of(app).is_some() {
+                    return skip(format!("{app} runs on another output"));
+                }
+                ctx.metator(&["action", "focus-output", output])?;
+                open_dock_app(ctx, rng, app)?;
+                Some(app.to_string())
+            }
+        }
+    } else {
+        None
+    };
+    ctx.pointer(
+        f64::from(rect0[0] + rect0[2] / 2),
+        f64::from(rect0[1]) - 250.0,
+    )?;
+    dock_summon(ctx, scene, rect0)?;
+    sleep(450);
+    let items = dock_items(ctx, scene);
+    let pick: Vec<(String, [f64; 4])> = items
+        .iter()
+        .filter(|(l, _)| l != "Applications" && !l.is_empty())
+        .filter(|(l, _)| match &target {
+            Some(t) => l
+                .split(',')
+                .next()
+                .is_some_and(|n| n.trim().eq_ignore_ascii_case(t)),
+            None => true,
+        })
+        .cloned()
+        .collect();
+    if pick.is_empty() {
+        return match target {
+            Some(t) => violation(format!(
+                "{t} runs on {output} but its dock has no item for it ({:?})",
+                items.iter().map(|i| &i.0).collect::<Vec<_>>()
+            )),
+            None => skip("no program in the dock"),
+        };
+    }
+    let (label, b) = rng.pick(&pick).clone();
+    let (x, y) = centre_of(b, (f64::from(rect0[0]), f64::from(rect0[1])));
+    let t = Instant::now();
+    ctx.click(x, y, BTN_RIGHT)?;
+    ctx.did(format!("right press on {label:?}"));
+    loop {
+        if ctx.get(scene, "menu_open") == "true"
+            && dock_menu_rows(ctx, scene)
+                .iter()
+                .any(|(l, _, _)| l == "Options")
+        {
+            ctx.latency("dock-menu-open", t.elapsed().as_secs_f64() * 1000.0);
+            break;
+        }
+        if t.elapsed() > S(5) {
+            return violation(format!(
+                "a right press on {label:?} in {scene} opened no menu in 5 s (menu_open {:?})",
+                ctx.get(scene, "menu_open")
+            ));
+        }
+        sleep(100);
+    }
+    sleep(400);
+    let rows = dock_menu_rows(ctx, scene);
+    let names: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    ctx.did(format!("rows {names:?}"));
+    let row = |name: &str| rows.iter().find(|r| r.0 == name).cloned();
+    if let Some(t) = target {
+        let Some((_, rb, part)) = row("Quit") else {
+            return violation(format!("the menu of running {t} has no Quit ({names:?})"));
+        };
+        return dock_quit(ctx, scene, rect0, &t, rb, &part);
+    }
+    match rng.below(4) {
+        0 => {
+            ctx.key(ESC)?;
+            ctx.did("Escape");
+        }
+        1 => {
+            // The Options submenu: a popup inside the menu's popup.
+            let Some((_, rb, part)) = row("Options") else {
+                return Ok(());
+            };
+            let (x, y) = centre_of(rb, dock_menu_origin(ctx, scene, rect0, &part));
+            ctx.pointer(x, y)?;
+            let t = Instant::now();
+            loop {
+                if ctx.get(scene, "sub_shown") == "true" {
+                    ctx.latency("dock-submenu", t.elapsed().as_secs_f64() * 1000.0);
+                    break;
+                }
+                if t.elapsed() > S(3) {
+                    return violation(format!(
+                        "{scene}: the Options submenu did not open with the pointer on its row"
+                    ));
+                }
+                sleep(50);
+            }
+            ctx.did("Options submenu");
+            ctx.key(ESC)?;
+            sleep(200);
+            ctx.key(ESC)?;
+        }
+        2 => {
+            // A window row (rows before the first separator that are windows).
+            let opts = rows.iter().position(|r| r.0 == "Options").unwrap_or(0);
+            let wins: Vec<&(String, [f64; 4], String)> = rows[..opts]
+                .iter()
+                .filter(|r| r.2 == "menu" && r.0 != "Open" && !r.0.is_empty())
+                .collect();
+            if let Some((name, rb, part)) = wins.first().map(|r| (*r).clone()) {
+                let (x, y) = centre_of(rb, dock_menu_origin(ctx, scene, rect0, &part));
+                ctx.click(x, y, BTN_LEFT)?;
+                ctx.did(format!("window row {name:?}"));
+            } else {
+                ctx.key(ESC)?;
+            }
+        }
+        _ => {
+            for want in ["Show All Windows", "Minimize All Windows"] {
+                if let Some((_, rb, part)) = row(want) {
+                    let (x, y) = centre_of(rb, dock_menu_origin(ctx, scene, rect0, &part));
+                    ctx.click(x, y, BTN_LEFT)?;
+                    ctx.did(want);
+                    sleep(800);
+                    if want == "Show All Windows" {
+                        let _ = ctx.wait("the overview of its windows", S(5), |s| {
+                            visible_shells(s) > 0
+                        });
+                        ctx.key(ESC)?;
+                        let _ = ctx.wait("the overview gone", S(10), |s| visible_shells(s) == 0);
+                    }
+                    break;
+                }
+            }
+            if ctx.get(scene, "menu_open") == "true" {
+                ctx.key(ESC)?;
+            }
+        }
+    }
+    let t = Instant::now();
+    while ctx.get(scene, "menu_open") == "true" {
+        if t.elapsed() > S(5) {
+            return violation(format!(
+                "{scene}: the menu still open 5 s after it was used or escaped"
+            ));
+        }
+        sleep(100);
+    }
+    Ok(())
+}
+
+/// Quit from the dock's menu: the program's windows close and its process
+/// ends; nothing else of the session or of the soak's clients dies, and no
+/// part is started again.
+fn dock_quit(
+    ctx: &mut Ctx,
+    scene: &str,
+    rect0: [i32; 4],
+    app: &str,
+    rb: [f64; 4],
+    part: &str,
+) -> R<()> {
+    let target = ctx.client_of(app).map(|i| ctx.clients[i].pid());
+    // Every window of that app id is the program's (the shell's rule), so
+    // every process behind one may go: by metator's pids.
+    let met = ctx.metator_state()?;
+    let program: Vec<i32> = arr(&met["windows"])
+        .iter()
+        .filter(|w| w["app_id"] == app)
+        .filter_map(|w| w["pid"].as_i64().map(|p| p as i32))
+        .collect();
+    let before: Vec<(i32, String)> = living(ctx)
+        .into_iter()
+        .filter(|(p, _)| !program.contains(p))
+        .collect();
+    let starts: Vec<(String, usize)> = [
+        "limen",
+        "metator",
+        "victi-shell",
+        "victi-lock",
+        "victi-portal",
+    ]
+    .iter()
+    .map(|p| (p.to_string(), ctx.log.start_count(p)))
+    .collect();
+    let (x, y) = centre_of(rb, dock_menu_origin(ctx, scene, rect0, part));
+    let t = Instant::now();
+    ctx.click(x, y, BTN_LEFT)?;
+    ctx.did(format!("Quit {app} (pid {target:?})"));
+    let a = app.to_string();
+    ctx.wait(
+        &format!("{app}'s windows closed by Quit"),
+        S(20),
+        move |s| window(s, &a).is_none(),
+    )?;
+    ctx.latency("dock-quit-windows", t.elapsed().as_secs_f64() * 1000.0);
+    // The stub exits when its window closes (or is ended by the shell).
+    let deadline = Instant::now() + S(20);
+    if let Some(pid) = target {
+        while victi_scenarios::alive(pid) {
+            if Instant::now() > deadline {
+                return violation(format!(
+                    "Quit of {app}: its windows closed but its process {pid} still runs 20 s later"
+                ));
+            }
+            sleep(100);
+        }
+    }
+    sleep(1500);
+    ctx.log.scan(ctx.step);
+    let dead: Vec<String> = before
+        .iter()
+        .filter(|(p, _)| Some(*p) != target && !victi_scenarios::alive(*p))
+        .filter(|(_, what)| {
+            // Clients that end by themselves (notify-send, wl-copy, expired ones) are no concern.
+            !(what.starts_with("client notify")
+                || what.starts_with("client wl-copy")
+                || what.starts_with("client:"))
+        })
+        .map(|(p, w)| format!("{w} ({p})"))
+        .collect();
+    let restarted: Vec<String> = starts
+        .iter()
+        .filter(|(p, n)| ctx.log.start_count(p) > *n)
+        .map(|(p, _)| p.clone())
+        .collect();
+    ctx.latency("dock-quit", t.elapsed().as_secs_f64() * 1000.0);
+    if !dead.is_empty() || !restarted.is_empty() {
+        let msg = format!(
+            "QUIT OF {app} ENDED OTHER PROCESSES: died {dead:?}, parts started again {restarted:?}"
+        );
+        ctx.note(
+            "quit-collateral",
+            json!({"app": app, "dead": dead, "restarted": restarted}),
+        );
+        return violation(msg);
+    }
+    Ok(())
+}
+
+/// Outputs come and go while programs run: every output has its dock (and
+/// bar and wallpaper), and each dock shows the programs running on its
+/// output as running. How long a dock shows a running program as not
+/// running after an output change is the latency `dock-stale-after-output`.
+fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // Two of the soak's dock programs running somewhere.
+    for app in &DOCK_APPS[..2] {
+        if ctx.client_of(app).is_none() {
+            open_dock_app(ctx, rng, app)?;
+        }
+    }
+    dock_running_check(ctx, DOCK_APPS[0], S(10))?;
+    let st = ctx.state()?;
+    let names = output_names(&st);
+    if names.len() >= 3 {
+        let name = names
+            .iter()
+            .rev()
+            .find(|n| *n != "HEADLESS-1")
+            .cloned()
+            .unwrap_or(names[names.len() - 1].clone());
+        ctx.debug(&format!("output-remove {name}"))?;
+        ctx.did(format!("output-remove {name}"));
+    } else {
+        ctx.outputs_added += 1;
+        let name = format!("SOAK-{}", ctx.outputs_added);
+        let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+        ctx.debug(&format!("output-add {spec}"))?;
+        ctx.did(format!("output-add {spec}"));
+    }
+    let t = Instant::now();
+    // Right after the change: how long each dock shows a running program as not running.
+    let mut stale_until = 0.0f64;
+    let mut seen_stale: Vec<String> = Vec::new();
+    while t.elapsed() < S(30) {
+        let met = ctx.metator_state()?;
+        let mut stale = Vec::new();
+        for app in &DOCK_APPS[..2] {
+            for w in arr(&met["windows"])
+                .iter()
+                .filter(|w| w["app_id"] == *app && w["minimized"] != true)
+            {
+                let o = w["output"].as_str().unwrap_or("");
+                let items = dock_items(ctx, &dock_scene(o));
+                if items.is_empty() {
+                    continue; // that dock is still coming
+                }
+                let ok = items.iter().any(|(l, _)| {
+                    l.split(',')
+                        .next()
+                        .is_some_and(|n| n.trim().eq_ignore_ascii_case(app))
+                        && l.contains("running")
+                });
+                if !ok {
+                    stale.push(format!("{app} on {o}"));
+                }
+            }
+        }
+        if stale.is_empty() {
+            if t.elapsed().as_secs_f64() > 1.0 || stale_until > 0.0 {
+                break;
+            }
+        } else {
+            stale_until = t.elapsed().as_secs_f64();
+            for s in stale {
+                if !seen_stale.contains(&s) {
+                    seen_stale.push(s);
+                }
+            }
+        }
+        sleep(150);
+    }
+    if !seen_stale.is_empty() {
+        ctx.latency("dock-stale-after-output", stale_until * 1000.0);
+        ctx.note(
+            "dock-stale",
+            json!({"for_s": stale_until, "what": seen_stale}),
+        );
+        ctx.did(format!(
+            "running programs shown as not running for {stale_until:.1} s: {seen_stale:?}"
+        ));
+    }
+    wait_outputs_agree(ctx, "after the dock's output change")?;
+    if stale_until >= 29.0 {
+        return violation(format!(
+            "a dock still shows a running program as not running 30 s after an output change: {seen_stale:?}"
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- power, gamma, inhibit
+
+fn power_of(st: &Value) -> Vec<(String, String)> {
+    st["power"]["outputs"]
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("?").to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn all_off(st: &Value) -> bool {
+    let p = power_of(st);
+    !p.is_empty() && p.iter().all(|(_, v)| v == "off")
+}
+
+fn all_on(st: &Value) -> bool {
+    power_of(st).iter().all(|(_, v)| v == "on")
+}
+
+/// Before a step: monitors the lock daemon powered off (the walk's idle
+/// periods) are woken by a pointer motion, as a person would; they must
+/// come back on at once, and a locked session shows its lock first.
+pub fn wake_if_dark(ctx: &mut Ctx) -> R<()> {
+    let st = ctx.state()?;
+    if all_on(&st) {
+        return Ok(());
+    }
+    let dark: Vec<String> = power_of(&st)
+        .into_iter()
+        .filter(|(_, v)| v != "on")
+        .map(|(k, _)| k)
+        .collect();
+    let p = &st["pointer"];
+    let (x, y) = (
+        p[0].as_f64().unwrap_or(10.0),
+        p[1].as_f64().unwrap_or(300.0),
+    );
+    let t = Instant::now();
+    ctx.pointer(x + 3.0, y + 3.0)?;
+    let (st, ms) = ctx.wait("the monitors back on after a pointer motion", S(5), all_on)?;
+    ctx.latency("wake", ms.max(t.elapsed().as_secs_f64() * 1000.0 - ms));
+    ctx.did(format!("woke {dark:?} by a motion"));
+    ctx.note("wake", json!({"dark": dark, "ms": ms, "locked": st["lock"]["locked"], "offs": st["power"]["offs"], "wakes": st["power"]["wakes"]}));
+    if st["lock"]["locked"] == true && arr(&st["lock"]["surfaces"]).is_empty() {
+        return lockout(ctx, &st);
+    }
+    Ok(())
+}
+
+/// A ScreenSaver inhibit held through the portal (a child of the soak's
+/// running portal_call.py); returns its client index once the cookie came.
+fn hold_inhibit(ctx: &mut Ctx, seconds: u64) -> R<usize> {
+    let address = ctx.env.bus.clone().unwrap_or_default();
+    let mut c = ctx.env.command("python3");
+    c.args([
+        "-I",
+        &portal_script().display().to_string(),
+        "inhibit",
+        &address,
+        &seconds.to_string(),
+    ]);
+    let i = ctx.spawn("inhibit", c, None, Some(S(seconds + 30)), false)?;
+    let log = ctx.clients[i].log.clone();
+    let t = Instant::now();
+    loop {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        if text.contains("cookie ") {
+            return Ok(i);
+        }
+        if text.contains("error") || t.elapsed() > S(15) {
+            return violation(format!(
+                "ScreenSaver.Inhibit through victi-portal: {}",
+                text.trim()
+            ));
+        }
+        sleep(100);
+    }
+}
+
+/// The monitors go dark after `[lock] monitors_off_after` without input
+/// (run with VICTI_SOAK_MONITORS_OFF small, e.g. 6), and an input wakes
+/// them: sometimes locked first (the lock must be what shows), sometimes
+/// with a gamma ramp held (kept through it), sometimes with a ScreenSaver
+/// inhibit held (they must stay on).
+fn power(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let off_after = ctx.monitors_off;
+    if off_after > 120 {
+        return skip("monitors_off_after is long; run this loop with VICTI_SOAK_MONITORS_OFF=6");
+    }
+    if stubs_alive(ctx) < 1 {
+        open_stub(ctx, rng, true)?;
+    }
+    let st = ctx.state()?;
+    let first_out = output_names(&st).first().cloned().unwrap_or_default();
+    let lock = rng.chance(0.3) && ctx.bin.lock.is_some();
+    let gamma = rng.chance(0.3) && arr(&st["gamma"]).is_empty();
+    let inhibit = !lock && rng.chance(0.25) && ctx.caps.portal;
+    let mut gamma_client = None;
+    if gamma {
+        let stub = ctx.bin.stub_client.clone();
+        let mut c = ctx.env.command(&stub);
+        c.args(["--gamma", "0.6,0.8,1.0", "--gamma-output", &first_out]);
+        gamma_client = Some(ctx.spawn("gamma", c, None, None, false)?);
+        let o = first_out.clone();
+        ctx.wait("a gamma ramp on the output", S(10), move |s| {
+            arr(&s["gamma"])
+                .iter()
+                .any(|g| g["output"] == o.as_str() && g["ramp"] == true)
+        })?;
+        ctx.did(format!("gamma ramp on {first_out}"));
+    }
+    if lock {
+        ctx.chord(&[LEFTMETA], L)?;
+        ctx.wait("the lock", S(30), |s| {
+            s["lock"]["locked"] == true
+                && s["lock"]["confirmed"] == true
+                && !arr(&s["lock"]["surfaces"]).is_empty()
+        })?;
+        ctx.did("locked");
+    }
+    let mut inhibit_client = None;
+    if inhibit {
+        inhibit_client = Some(hold_inhibit(ctx, off_after + 12)?);
+        ctx.did("ScreenSaver inhibit held");
+    }
+    // Nothing now: the daemon's idle notification after `off_after` s.
+    ctx.pointer(4.0, 300.0)?;
+    let t = Instant::now();
+    let limit = S(off_after + 15);
+    let mut dark_at = None;
+    while t.elapsed() < limit {
+        let st = ctx.state()?;
+        if all_off(&st) {
+            dark_at = Some(t.elapsed().as_secs_f64());
+            break;
+        }
+        std::thread::sleep(MS(250));
+    }
+    let mut result: R<()> = Ok(());
+    match (inhibit, dark_at) {
+        (true, Some(s)) => {
+            result = violation(format!(
+                "the monitors went dark {s:.1} s into idleness while a ScreenSaver inhibit was held (monitors_off_after {off_after})"
+            ))
+        }
+        (true, None) => ctx.did(format!(
+            "still on after {:.0} s with the inhibit held",
+            t.elapsed().as_secs_f64()
+        )),
+        (false, None) => {
+            let st = ctx.state()?;
+            result = violation(format!(
+                "the monitors were not powered off {} s into idleness (monitors_off_after {off_after}; power {})",
+                limit.as_secs(),
+                st["power"]
+            ))
+        }
+        (false, Some(s)) => {
+            ctx.latency("monitors-off-after-idle", s * 1000.0);
+            ctx.did(format!("dark after {s:.1} s"));
+            // Dark: frames stop.
+            let f0 = ctx.state()?["frames"].as_u64().unwrap_or(0);
+            sleep(2000);
+            let st = ctx.state()?;
+            let f1 = st["frames"].as_u64().unwrap_or(0);
+            if f1 > f0 + 2 {
+                result = violation(format!(
+                    "{} frames drawn in 2 s with every monitor off",
+                    f1 - f0
+                ));
+            }
+            if gamma && !arr(&st["gamma"]).iter().any(|g| g["ramp"] == true) {
+                result = violation("the gamma ramp was dropped when the monitors went off");
+            }
+        }
+    }
+    if let Some(i) = inhibit_client {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    if result.is_ok() && dark_at.is_some() {
+        // A mode change while dark, sometimes (the ramp and the power state stay).
+        if rng.chance(0.3) {
+            let spec = format!(
+                "{}:transform=normal",
+                rng.pick(&["1280x720", "1600x900", "1024x768"])
+            );
+            ctx.debug(&format!("output-set {first_out} {spec}"))?;
+            ctx.did(format!("output-set {first_out} {spec} while dark"));
+            sleep(500);
+            let st = ctx.state()?;
+            if power_of(&st)
+                .iter()
+                .any(|(k, v)| *k == first_out && v != "off")
+            {
+                ctx.did("the output came on with the mode change");
+            }
+        }
+        // Wake with one input of a person's.
+        let lock_frames = lock && rng.chance(0.5);
+        if lock_frames {
+            ctx.debug("record-frames")?;
+        }
+        let stub_log = ctx
+            .clients
+            .iter()
+            .find(|c| c.kind == "stub")
+            .map(|c| (c.log.clone(), c.app_id.clone().unwrap_or_default()));
+        let keys_before = stub_log.as_ref().map_or(0, |(l, a)| {
+            fs::read_to_string(l)
+                .unwrap_or_default()
+                .matches(&format!("key {a} 30 pressed"))
+                .count()
+        });
+        let how = rng.below(4);
+        let start = Instant::now();
+        match how {
+            0 => {
+                ctx.pointer(400.0, 300.0)?;
+                ctx.did("woken by motion");
+            }
+            1 => {
+                ctx.click(400.0, 300.0, BTN_LEFT)?;
+                ctx.did("woken by a click");
+            }
+            2 => {
+                ctx.debug("axis vertical 15")?;
+                ctx.did("woken by the wheel");
+            }
+            _ => {
+                ctx.key(30)?; // a
+                ctx.did("woken by a key (a)");
+            }
+        }
+        let (st, ms) = ctx.wait("the monitors on after the waking input", S(5), all_on)?;
+        ctx.latency("wake", ms + start.elapsed().as_secs_f64() * 0.0);
+        if lock {
+            if st["lock"]["locked"] != true || arr(&st["lock"]["surfaces"]).is_empty() {
+                result = violation(format!(
+                    "woken while locked: locked {}, lock surfaces {}",
+                    st["lock"]["locked"], st["lock"]["surfaces"]
+                ));
+            }
+            if lock_frames {
+                let dir = ctx.env.scratch.join(format!("frames-{}", ctx.step));
+                let _ = fs::create_dir_all(&dir);
+                sleep(800);
+                let rec = ctx.debug(&format!("recorded-frames {}", dir.display()))?;
+                let frames = arr(&rec["frames"]).to_vec();
+                let unlocked: Vec<&Value> = frames.iter().filter(|f| f["locked"] != true).collect();
+                ctx.did(format!(
+                    "{} frames recorded after the wake, {} not of the lock",
+                    frames.len(),
+                    unlocked.len()
+                ));
+                if !unlocked.is_empty() {
+                    result = violation(format!(
+                        "a frame without the lock was shown after waking a locked session: {:?}",
+                        unlocked.first()
+                    ));
+                }
+                let _ = fs::remove_dir_all(&dir);
+            }
+            if how == 3 {
+                // The 'a' went into the password field: clear it.
+                ctx.key(BACKSPACE)?;
+            }
+            unlock(ctx, rng)?;
+        } else if how == 3
+            && let Some((l, a)) = &stub_log
+        {
+            // A key that wakes is delivered once, as typed: not lost, not twice.
+            sleep(300);
+            let after = fs::read_to_string(l)
+                .unwrap_or_default()
+                .matches(&format!("key {a} 30 pressed"))
+                .count();
+            let focused_is_stub = focused_window(&st).is_some_and(|w| w["app_id"] == a.as_str());
+            ctx.did(format!(
+                "the waking key reached {a} {} time(s) (focused: {focused_is_stub})",
+                after - keys_before
+            ));
+            if focused_is_stub && after - keys_before > 1 {
+                result = violation(format!(
+                    "the key that woke the monitors reached {a} {} times",
+                    after - keys_before
+                ));
+            }
+        }
+        if gamma
+            && !arr(&ctx.state()?["gamma"])
+                .iter()
+                .any(|g| g["ramp"] == true)
+        {
+            result = violation("the gamma ramp was not there after the monitors woke");
+        }
+    } else if lock {
+        unlock(ctx, rng)?;
+    }
+    if let Some(i) = gamma_client {
+        let pid = ctx.clients[i].pid();
+        if let Some(i) = ctx.clients.iter().position(|c| c.pid() == pid) {
+            ctx.end_client(i, libc::SIGTERM);
+        }
+        ctx.wait("the gamma ramp gone with its client", S(10), |s| {
+            !arr(&s["gamma"]).iter().any(|g| g["ramp"] == true)
+        })?;
+    }
+    result
+}
+
+/// Mean colour of a screenshot (sampled), for telling a tinted picture.
+fn mean_rgb(path: &std::path::Path) -> Option<[f64; 3]> {
+    let image = std::panic::catch_unwind(|| victi_scenarios::Image::load(path)).ok()?;
+    let mut sum = [0f64; 3];
+    let mut n = 0f64;
+    let step = ((image.width * image.height) / 20000).max(1) as usize;
+    for (i, (x, y)) in (0..image.height as i32)
+        .flat_map(|y| (0..image.width as i32).map(move |x| (x, y)))
+        .enumerate()
+    {
+        if i % step != 0 {
+            continue;
+        }
+        let p = image.pixel(x, y);
+        for k in 0..3 {
+            sum[k] += f64::from(p[k]);
+        }
+        n += 1.0;
+    }
+    (n > 0.0).then(|| [sum[0] / n, sum[1] / n, sum[2] / n])
+}
+
+/// A gamma ramp (`stub-client --gamma`): limen keeps it through power off
+/// and on and through a mode change; screenshots stay untinted (only
+/// `screenshot-displayed` shows it); it goes with its client.
+fn gamma(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    while !ctx.clients.is_empty() {
+        ctx.end_client(0, libc::SIGTERM);
+    }
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let out = output_names(&st).first().cloned().unwrap_or_default();
+    let shot = |ctx: &mut Ctx, what: &str, displayed: bool| -> R<Option<[f64; 3]>> {
+        let path = ctx.env.scratch.join(format!("g-{}-{what}.png", ctx.step));
+        let req = if displayed {
+            "screenshot-displayed"
+        } else {
+            "screenshot"
+        };
+        ctx.debug(&format!("{req} {} {out}", path.display()))?;
+        let m = mean_rgb(&path);
+        let _ = fs::remove_file(&path);
+        Ok(m)
+    };
+    let plain0 = shot(ctx, "plain0", false)?;
+    let (r, g, b) = (
+        rng.range(3, 9) as f64 / 10.0,
+        rng.range(3, 10) as f64 / 10.0,
+        rng.range(5, 10) as f64 / 10.0,
+    );
+    let stub = ctx.bin.stub_client.clone();
+    let mut c = ctx.env.command(&stub);
+    c.args(["--gamma", &format!("{r},{g},{b}"), "--gamma-output", &out]);
+    let i = ctx.spawn("gamma", c, None, None, false)?;
+    let pid = ctx.clients[i].pid();
+    let o = out.clone();
+    let ramp = move |s: &Value| {
+        arr(&s["gamma"])
+            .iter()
+            .any(|g| g["output"] == o.as_str() && g["ramp"] == true)
+    };
+    let (_, ms) = ctx.wait("the gamma ramp set", S(10), ramp.clone())?;
+    ctx.latency("gamma-set", ms);
+    ctx.did(format!("ramp {r},{g},{b} on {out}"));
+    let mut problems = Vec::new();
+    sleep(300);
+    let plain1 = shot(ctx, "plain1", false)?;
+    let shown = shot(ctx, "shown", true)?;
+    if let (Some(a), Some(b2)) = (plain0, plain1) {
+        let d: f64 = (0..3).map(|k| (a[k] - b2[k]).abs()).fold(0.0, f64::max);
+        ctx.did(format!(
+            "plain screenshots {a:.0?} / {b2:.0?}, displayed {shown:.0?}"
+        ));
+        if d > 12.0 {
+            problems.push(format!(
+                "a plain screenshot is tinted with the ramp held ({a:.0?} → {b2:.0?})"
+            ));
+        }
+        if let Some(sv) = shown {
+            let dd: f64 = (0..3).map(|k| (sv[k] - b2[k]).abs()).fold(0.0, f64::max);
+            if dd < 2.0 && (r < 0.9 || g < 0.9 || b < 0.9) && b2.iter().any(|v| *v > 30.0) {
+                problems.push(format!(
+                    "screenshot-displayed shows no ramp ({sv:.0?} vs {b2:.0?})"
+                ));
+            }
+        }
+    }
+    // Power off and on.
+    ctx.debug(&format!("power off {out}"))?;
+    sleep(rng.range(200, 1500) as u64);
+    let st = ctx.state()?;
+    if !ramp(&st) {
+        problems.push("the ramp was dropped when the output was powered off".into());
+    }
+    ctx.debug(&format!("power on {out}"))?;
+    sleep(300);
+    if !ramp(&ctx.state()?) {
+        problems.push("the ramp was not there after power on".into());
+    }
+    // A mode change.
+    let spec = format!(
+        "{}:transform={}",
+        rng.pick(&["1280x720", "1600x900", "1024x768@1.25", "1920x1080@1.5"]),
+        rng.pick(TRANSFORMS)
+    );
+    ctx.debug(&format!("output-set {out} {spec}"))?;
+    ctx.did(format!("output-set {out} {spec}"));
+    sleep(600);
+    let _ = ctx.settle(S(10));
+    let st = ctx.state()?;
+    if !ramp(&st) {
+        problems.push(format!(
+            "the ramp was dropped by output-set {spec} ({})",
+            st["gamma"]
+        ));
+    }
+    let log = fs::read_to_string(&ctx.clients[i].log).unwrap_or_default();
+    if log.contains("gamma-failed") {
+        problems.push(format!(
+            "the gamma client was told failed: {}",
+            log.lines()
+                .filter(|l| l.contains("gamma"))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ));
+    }
+    if let Some(i) = ctx.clients.iter().position(|c| c.pid() == pid) {
+        ctx.end_client(i, libc::SIGTERM);
+    }
+    let o = out.clone();
+    ctx.wait("the ramp gone with its client", S(10), move |s| {
+        !arr(&s["gamma"])
+            .iter()
+            .any(|g| g["output"] == o.as_str() && g["ramp"] == true)
+    })?;
+    // Back to the start's mode.
+    ctx.debug(&format!("output-set {out} 1280x720:transform=normal"))?;
+    let _ = ctx.settle(S(10));
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        violation(problems.join("; "))
+    }
+}
+
+// ---------------------------------------------------------------- held keys, bursts
+
+/// The active column's index on the focused output's shown workspace, and
+/// how many columns it has (metator's `layout_state`).
+fn column_index(met: &Value) -> Option<(i64, i64)> {
+    let o = arr(&met["outputs"]).iter().find(|o| o["focused"] == true)?;
+    let w = arr(&o["workspaces"]).iter().find(|w| w["active"] == true)?;
+    Some((
+        w["layout_state"]["index"].as_i64()?,
+        w["layout_state"]["count"].as_i64()?,
+    ))
+}
+
+/// A held binding repeats (metator's timer, at limen.toml's delay and
+/// rate) and stops: on release, on the lock. Run as a loop: it sets the
+/// repeat to 300 ms and 5 a second and keeps ten windows in columns.
+fn key_repeat(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.step == 1
+        || !fs::read_to_string(ctx.config_dir.join("limen.toml"))
+            .unwrap_or_default()
+            .contains("repeat_rate = 5\n")
+    {
+        ctx.write_config(
+            "limen.toml",
+            "version = 1\n[input.keyboard]\nrepeat_delay = 300\nrepeat_rate = 5\n",
+        )
+        .map_err(|e| Fail::Skip(e.to_string()))?;
+        if ctx.metator_state()?["mode"] != "tiling" {
+            ctx.metator(&["action", "toggle-mode"])?;
+        }
+        ctx.metator(&["action", "set-layout", "columns"])?;
+        sleep(1500);
+    }
+    while stubs_alive(ctx) < 10 {
+        open_stub(ctx, rng, true)?;
+    }
+    ctx.metator(&["action", "focus-column-first"])?;
+    ctx.settle(S(10))?;
+    let Some((i0, count)) = column_index(&ctx.metator_state()?) else {
+        return skip("no columns on the shown workspace");
+    };
+    let hold = rng.range(700, 1800) as u64;
+    let variant = rng.below(3);
+    let expected = 1 + (hold.saturating_sub(300) * 5 / 1000) as i64;
+    ctx.press(LEFTMETA)?;
+    ctx.press(RIGHT)?;
+    let t = Instant::now();
+    let mut locked_at = None;
+    if variant == 1 {
+        // Locked midway (by the socket: no other binding's press).
+        sleep(hold / 2);
+        let r = ctx.shell_msg(&["session", "lock"]);
+        if r.is_err() {
+            ctx.release(RIGHT)?;
+            ctx.release(LEFTMETA)?;
+            return r.map(|_| ());
+        }
+        let (_, _) = ctx.wait("locked while a key is held", S(15), |s| {
+            s["lock"]["locked"] == true
+        })?;
+        locked_at = Some((
+            t.elapsed().as_millis() as u64,
+            column_index(&ctx.metator_state()?).map(|c| c.0),
+        ));
+        sleep(1500);
+    } else if variant == 2 {
+        // The focus changed by another way midway (the socket).
+        sleep(hold / 2);
+        ctx.metator(&["action", "focus-column-first"])?;
+        sleep(hold / 2);
+    } else {
+        sleep(hold);
+    }
+    let at_release = column_index(&ctx.metator_state()?).map(|c| c.0);
+    ctx.release(RIGHT)?;
+    ctx.release(LEFTMETA)?;
+    let held = t.elapsed().as_millis() as u64;
+    sleep(1200);
+    let after = column_index(&ctx.metator_state()?).map(|c| c.0);
+    let mut problems = Vec::new();
+    match variant {
+        1 => {
+            let (ms, idx) = locked_at.unwrap();
+            ctx.did(format!("Super+Right held {held} ms, locked at {ms} ms (column {idx:?}), column {at_release:?} at release, {after:?} after"));
+            if idx != at_release || at_release != after {
+                problems.push(format!("the held Super+Right kept moving the focus after the lock (column {idx:?} when locked, {at_release:?} at release, {after:?} after)"));
+            }
+            unlock(ctx, rng)?;
+        }
+        2 => {
+            ctx.did(format!("Super+Right held {held} ms with focus-column-first midway: column {at_release:?} at release, {after:?} after"));
+            ctx.note(
+                "repeat-focus-change",
+                json!({"held": held, "at_release": at_release, "after": after, "count": count}),
+            );
+            if at_release != after {
+                problems.push(format!(
+                    "the focus moved after Super+Right was released ({at_release:?} → {after:?})"
+                ));
+            }
+        }
+        _ => {
+            let moved = at_release.unwrap_or(i0) - i0;
+            ctx.latency("repeat-moves", moved as f64);
+            ctx.did(format!("Super+Right held {held} ms: {moved} moves (expected about {expected}, {count} columns), {after:?} after"));
+            if at_release != after {
+                problems.push(format!("the focus kept moving after Super+Right was released ({at_release:?} → {after:?} in 1.2 s)"));
+            }
+            let cap = count - i0;
+            if moved < expected.min(cap) - 2 {
+                problems.push(format!("Super+Right held {held} ms moved {moved} columns, expected about {expected} (delay 300 ms, 5/s)"));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        violation(problems.join("; "))
+    }
+}
+
+/// Ten presses of Down at once in the launcher: scaena takes one press a
+/// round, so they take ten frames; the time to the last one taking effect
+/// (`launcher-burst-10`). Then a held Down while the launcher is closed
+/// under it: no repeat may stay stuck.
+fn launcher_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let _ = st;
+    ctx.chord(&[LEFTMETA], D)?;
+    ctx.wait("the launcher with the keyboard", S(15), |s| {
+        layer_named(s, "victi-launcher").is_some_and(|l| l["keyboard_interactivity"] == "exclusive")
+    })?;
+    let t = Instant::now();
+    while ctx.get("victi-launcher", "shown") != "true" {
+        if t.elapsed() > S(5) {
+            return violation("the launcher's `shown` not true 5 s after it took the keyboard");
+        }
+        sleep(50);
+    }
+    sleep(300);
+    let total: i64 = ctx.get("victi-launcher", "matched").parse().unwrap_or(0);
+    let sel0: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
+    let n = 10i64;
+    let want = (sel0 + n).min((total - 1).max(0));
+    let start = Instant::now();
+    for _ in 0..n {
+        ctx.key(DOWN)?;
+    }
+    let sent = start.elapsed().as_secs_f64() * 1000.0;
+    let reached = loop {
+        let s: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
+        if s >= want {
+            break s;
+        }
+        if start.elapsed() > S(5) {
+            ctx.key(ESC)?;
+            return violation(format!(
+                "10 presses of Down in the launcher: sel {s} (from {sel0}, want {want}, {total} entries) 5 s later"
+            ));
+        }
+        sleep(5);
+    };
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    ctx.latency("launcher-burst-10", ms);
+    ctx.did(format!(
+        "10 Downs sent in {sent:.0} ms, sel {sel0} → {reached} after {ms:.0} ms ({total} entries)"
+    ));
+    sleep(300);
+    let settled_sel: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
+    let mut problems = Vec::new();
+    if settled_sel != want {
+        problems.push(format!(
+            "sel went on to {settled_sel} after the burst (want {want})"
+        ));
+    }
+    // A held Down while the launcher closes under it.
+    if rng.chance(0.5) {
+        ctx.press(DOWN)?;
+        sleep(rng.range(700, 1200) as u64);
+        ctx.shell_msg(&["launcher", "close"])?;
+        sleep(200);
+        ctx.release(DOWN)?;
+        ctx.wait("the launcher gone", S(5), |s| {
+            layer_named(s, "victi-launcher").is_none()
+        })?;
+        ctx.shell_msg(&["launcher", "open"])?;
+        ctx.wait("the launcher again", S(10), |s| {
+            layer_named(s, "victi-launcher").is_some()
+        })?;
+        sleep(1000);
+        let a: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
+        sleep(800);
+        let b: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
+        ctx.did(format!(
+            "held Down closed under it; reopened: sel {a} then {b}"
+        ));
+        if b != a {
+            problems.push(format!("the launcher's selection moves by itself after a held key's popup closed ({a} → {b})"));
+        }
+    }
+    ctx.key(ESC)?;
+    ctx.wait("the launcher gone", S(5), |s| {
+        layer_named(s, "victi-launcher").is_none()
+    })?;
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        violation(problems.join("; "))
+    }
+}
+
+// ---------------------------------------------------------------- screencast pacing
+
+/// A cast of an output with an animating window (vkcube on the GPU,
+/// glxgears otherwise): the buffers GStreamer receives against the frames
+/// limen presented on that output over the same seconds (≥ 90 %).
+fn cast_pace(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.portal || !ctx.caps.frontend || !ctx.caps.gst {
+        return skip("no portal, frontend or GStreamer");
+    }
+    if !ctx.clients.iter().any(|c| c.kind.starts_with("anim")) {
+        let cmd = if ctx.caps.vkcube && ctx.gpu {
+            let mut c = ctx.env.command("vkcube");
+            c.args(["--wsi", "wayland"]);
+            Some(c)
+        } else {
+            ctx.env.x_command("glxgears")
+        };
+        let Some(cmd) = cmd else {
+            return skip("nothing that animates");
+        };
+        let before = mapped_windows(&ctx.state()?).len();
+        ctx.spawn("anim", cmd, None, None, true)?;
+        ctx.wait("the animating window", S(30), move |s| {
+            mapped_windows(s).len() > before
+        })?;
+        ctx.metator(&["action", "toggle-maximize"])?;
+        sleep(1500);
+    }
+    let st = ctx.state()?;
+    let out = output_names(&st).first().cloned().unwrap_or_default();
+    let address = ctx.env.bus.clone().unwrap_or_default();
+    let token = format!("pace{}", ctx.step);
+    let watch = rng.range(3000, 5000) as u64;
+    let out_path = ctx.env.scratch.join(format!("pace-{}.out", ctx.step));
+    let f = fs::File::create(&out_path).map_err(|e| Fail::Skip(e.to_string()))?;
+    let f2 = f.try_clone().map_err(|e| Fail::Skip(e.to_string()))?;
+    let mut c = ctx.env.command("python3");
+    c.args([
+        "-I",
+        &portal_script().display().to_string(),
+        "screencast",
+        &address,
+        &token,
+        "1",
+        "2",
+        &watch.to_string(),
+        "1",
+        "1",
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(f)
+    .stderr(f2);
+    use std::os::unix::process::CommandExt;
+    c.process_group(0);
+    let mut child = c.spawn().map_err(|e| Fail::Skip(format!("python3: {e}")))?;
+    let pid = child.id() as i32;
+    // limen's frames on the output, with the wall clock, while it streams.
+    let frames_of = |st: &Value| {
+        arr(&st["outputs"])
+            .iter()
+            .find(|o| o["name"] == out.as_str())
+            .and_then(|o| o["frames"].as_u64())
+            .unwrap_or(0)
+    };
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64())
+    };
+    let t = Instant::now();
+    let mut marks: Vec<(f64, u64)> = Vec::new();
+    while t.elapsed() < MS(watch + 2500) {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            break;
+        }
+        let st = ctx.state()?;
+        marks.push((now(), frames_of(&st)));
+        sleep(100);
+    }
+    let deadline = Instant::now() + S(25);
+    while !matches!(child.try_wait(), Ok(Some(_))) {
+        if Instant::now() > deadline {
+            crate::env::kill_group(pid, libc::SIGKILL);
+            let _ = child.wait();
+            break;
+        }
+        sleep(50);
+    }
+    let text = fs::read_to_string(&out_path).unwrap_or_default();
+    let _ = fs::remove_file(&out_path);
+    let bufs: Vec<f64> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("buf "))
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    if bufs.len() < 10 {
+        return violation(format!(
+            "a cast of {out} with an animating window carried {} buffers ({})",
+            bufs.len(),
+            text.lines()
+                .filter(|l| !l.starts_with("buf"))
+                .take(6)
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ));
+    }
+    // The middle: from 1 s after the first buffer to 0.5 s before the last.
+    let (a, b) = (bufs[0] + 1.0, bufs[bufs.len() - 1] - 0.5);
+    let in_window = bufs.iter().filter(|x| **x >= a && **x <= b).count() as f64;
+    let at = |when: f64| -> Option<u64> {
+        marks
+            .iter()
+            .min_by(|p, q| (p.0 - when).abs().total_cmp(&(q.0 - when).abs()))
+            .map(|m| m.1)
+    };
+    let (Some(f0), Some(f1)) = (at(a), at(b)) else {
+        return violation("no limen frames sampled while casting");
+    };
+    let lf = f1.saturating_sub(f0) as f64;
+    let secs = b - a;
+    let ratio = if lf > 0.0 { in_window / lf } else { 0.0 };
+    ctx.latency("cast-ratio-pct", ratio * 100.0);
+    ctx.latency("cast-fps", in_window / secs.max(0.1));
+    ctx.latency("limen-fps-during-cast", lf / secs.max(0.1));
+    ctx.did(format!(
+        "{in_window} buffers vs {lf} limen frames over {secs:.1} s ({:.0} %)",
+        ratio * 100.0
+    ));
+    ctx.note("cast-pace", json!({"buffers": in_window, "limen_frames": lf, "seconds": secs, "ratio": ratio, "gpu": ctx.gpu}));
+    if lf >= 30.0 * secs && ratio < 0.9 {
+        return violation(format!(
+            "a cast carried {in_window} buffers while limen presented {lf} frames on {out} ({:.0} %, under 90 %)",
+            ratio * 100.0
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- fullscreen
+
+/// The focused window (limen's keyboard focus) is shown: visible, and, for
+/// a plain stub of the soak's (one colour, nothing over it), its colour is
+/// what a layout screenshot has at its middle; for others, no window that
+/// metator says is full screen is drawn above its middle (limen's stack).
+fn focused_shown(ctx: &mut Ctx) -> R<Result<(), String>> {
+    let st = ctx.state()?;
+    let Some(f) = focused_window(&st).cloned() else {
+        return Ok(Ok(()));
+    };
+    if st["lock"]["locked"] == true || visible_shells(&st) > 0 || st["settled"] != true {
+        return Ok(Ok(()));
+    }
+    let id = f["identifier"].as_str().unwrap_or("").to_string();
+    let app = f["app_id"].as_str().unwrap_or("").to_string();
+    if f["visible"] != true {
+        return Ok(Err(format!(
+            "the focused window {id} ({app}) is not visible"
+        )));
+    }
+    let r = rect(&f["rect"]);
+    let (cx, cy) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
+    if let Some(colour) = ctx.plain_colours.get(&app).cloned() {
+        let path = ctx.env.scratch.join(format!("fs-{}.png", ctx.step));
+        ctx.debug(&format!("screenshot-layout {} 1", path.display()))?;
+        let origin = rect(&st["layout"]);
+        let got = std::panic::catch_unwind(|| {
+            let img = victi_scenarios::Image::load(&path);
+            img.pixel(cx - origin[0], cy - origin[1])
+        })
+        .ok();
+        let want: Vec<u8> = (0..3)
+            .map(|k| u8::from_str_radix(&colour[k * 2..k * 2 + 2], 16).unwrap_or(0))
+            .collect();
+        if let Some(p) = got
+            && (0..3).any(|k| (i32::from(p[k]) - i32::from(want[k])).abs() > 24)
+        {
+            let keep = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-fullscreen.png", ctx.step));
+            let _ = fs::rename(&path, &keep);
+            return Ok(Err(format!(
+                "the focused window {id} ({app}, #{colour}) is not what shows at its middle ({cx},{cy}): the screen has {:?}",
+                &p[..3]
+            )));
+        }
+        let _ = fs::remove_file(&path);
+        return Ok(Ok(()));
+    }
+    let met = ctx.metator_state()?;
+    let full: Vec<String> = arr(&met["windows"])
+        .iter()
+        .filter(|w| w["fullscreen"] == true && w["focused"] != true)
+        .filter_map(|w| w["id"].as_str().map(String::from))
+        .collect();
+    let my_stack = f["stack"].as_i64().unwrap_or(-1);
+    for w in arr(&st["windows"]) {
+        let wid = w["identifier"].as_str().unwrap_or("");
+        if !full.iter().any(|x| x == wid)
+            || w["visible"] != true
+            || w["stack"].as_i64().unwrap_or(-1) <= my_stack
+        {
+            continue;
+        }
+        let q = rect(&w["rect"]);
+        if cx >= q[0] && cx < q[0] + q[2] && cy >= q[1] && cy < q[1] + q[3] {
+            return Ok(Err(format!(
+                "the focused window {id} ({app}) is under the full-screen {wid} ({}) at its middle",
+                w["app_id"]
+            )));
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// Fullscreen on tiled and floating windows, then what people do from
+/// there: focus keys, a swipe, Alt+Tab, a new window, a workspace and back;
+/// the focused window must always be visible, and a window picked by id
+/// must be reachable.
+fn fullscreen(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.looping {
+        while stubs_alive(ctx) < 4 {
+            open_stub(ctx, rng, true)?;
+        }
+    }
+    let met = ctx.metator_state()?;
+    if met["focus"].is_null() {
+        return skip("no focused window");
+    }
+    if rng.chance(0.3) && met["focus"]["floating"] != true {
+        ctx.metator(&["action", "toggle-floating"])?;
+        ctx.did("floating first");
+    }
+    ctx.metator(&["action", "toggle-fullscreen"])?;
+    ctx.did(format!("fullscreen on {}", met["focus"]["app_id"]));
+    wait_flag(ctx, "fullscreen", true)?;
+    ctx.settle(S(10))?;
+    let mut problems = Vec::new();
+    for _ in 0..rng.range(2, 6) {
+        let what = match rng.below(8) {
+            0 | 1 => {
+                let (mods, key, name) = *rng.pick(&[
+                    (&[LEFTMETA][..], LEFT, "Super+Left"),
+                    (&[LEFTMETA][..], RIGHT, "Super+Right"),
+                    (&[LEFTMETA][..], UP, "Super+Up"),
+                    (&[LEFTMETA][..], DOWN, "Super+Down"),
+                ]);
+                ctx.chord(mods, key)?;
+                name.to_string()
+            }
+            2 => {
+                let dx = if rng.chance(0.5) { 60.0 } else { -60.0 };
+                ctx.debug("gesture swipe begin 3")?;
+                for _ in 0..rng.range(3, 8) {
+                    ctx.debug(&format!("gesture swipe update {dx} 0"))?;
+                    sleep(16);
+                }
+                ctx.debug("gesture swipe end")?;
+                format!("swipe {dx}")
+            }
+            3 => {
+                ctx.press(LEFTALT)?;
+                ctx.key(TAB)?;
+                sleep(rng.range(100, 400) as u64);
+                ctx.release(LEFTALT)?;
+                "Alt+Tab".into()
+            }
+            4 => {
+                let a = open_stub(ctx, rng, true)?;
+                format!("new window {a}")
+            }
+            5 => {
+                ctx.chord(&[LEFTMETA], digit(2))?;
+                sleep(300);
+                ctx.chord(&[LEFTMETA], digit(1))?;
+                "Super+2, Super+1".into()
+            }
+            6 => {
+                // A window picked by id: it must be reachable (focused, shown).
+                let met = ctx.metator_state()?;
+                let ids: Vec<String> = arr(&met["windows"])
+                    .iter()
+                    .filter(|w| w["minimized"] != true && w["scratchpad"] != true)
+                    .filter_map(|w| w["id"].as_str().map(String::from))
+                    .collect();
+                if ids.is_empty() {
+                    continue;
+                }
+                let id = rng.pick(&ids).clone();
+                ctx.metator(&["action", "focus-window", &id])?;
+                let i2 = id.clone();
+                if ctx
+                    .wait(
+                        &format!("{id} focused and shown after focus-window"),
+                        S(5),
+                        move |s| {
+                            arr(&s["windows"]).iter().any(|w| {
+                                w["identifier"] == i2.as_str()
+                                    && w["focused"] == true
+                                    && w["visible"] == true
+                            })
+                        },
+                    )
+                    .is_err()
+                {
+                    problems.push(format!("{id} could not be reached by focus-window (I-F7)"));
+                }
+                format!("focus-window {id}")
+            }
+            _ => {
+                ctx.metator(&["action", "toggle-fullscreen"])?;
+                "toggle-fullscreen".into()
+            }
+        };
+        ctx.did(what.clone());
+        let _ = ctx.settle(S(10));
+        // The oracle, after a moment for the update.
+        let mut last = Ok(());
+        for _ in 0..6 {
+            last = focused_shown(ctx)?;
+            if last.is_ok() {
+                break;
+            }
+            sleep(300);
+        }
+        if let Err(m) = last {
+            let st = ctx.state()?;
+            let path = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-fullscreen-limen.json", ctx.step));
+            let _ = fs::write(&path, serde_json::to_string_pretty(&st).unwrap_or_default());
+            problems.push(format!("after {what}: {m} (I-F6)"));
+            break;
+        }
+    }
+    // Out of fullscreen again, mostly.
+    let met = ctx.metator_state()?;
+    if met["focus"]["fullscreen"] == true && rng.chance(0.7) {
+        ctx.metator(&["action", "toggle-fullscreen"])?;
+    }
+    let _ = ctx.settle(S(10));
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        violation(problems.join("; "))
+    }
+}
+
+/// The whole shell is there: a bar, a dock (if `[dock]` is on) and a
+/// wallpaper on every output, and the notification service on the bus;
+/// waited for 40 s.
+fn shell_whole(ctx: &mut Ctx, when: &str) -> R<()> {
+    let shell_toml = fs::read_to_string(ctx.config_dir.join("shell.toml")).unwrap_or_default();
+    let dock_on = !shell_toml.contains("[dock]\nenabled = false");
+    let t = Instant::now();
+    loop {
+        let st = ctx.state()?;
+        let mapped: Vec<String> = arr(&st["layers"])
+            .iter()
+            .filter(|l| l["mapped"] == true)
+            .filter_map(|l| l["namespace"].as_str().map(String::from))
+            .collect();
+        let mut missing = Vec::new();
+        for o in output_names(&st) {
+            let mut kinds = vec!["victi-bar", "victi-wallpaper"];
+            if dock_on {
+                kinds.push("victi-dock");
+            }
+            for k in kinds {
+                let ns = format!("{k}-{o}");
+                if !mapped.contains(&ns) {
+                    missing.push(ns);
+                }
+            }
+        }
+        let bus_ok = !ctx.caps.busctl || {
+            let r = ctx.busctl(&[
+                "call",
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                "s",
+                "org.freedesktop.Notifications",
+            ]);
+            r.stdout.trim() == "b true"
+        };
+        if !bus_ok {
+            missing.push("org.freedesktop.Notifications".into());
+        }
+        if missing.is_empty() {
+            ctx.latency("shell-whole", t.elapsed().as_secs_f64() * 1000.0);
+            return Ok(());
+        }
+        if t.elapsed() > S(40) {
+            return violation(format!(
+                "the shell is not whole 40 s {when}: missing {missing:?}"
+            ));
+        }
+        sleep(250);
+    }
 }

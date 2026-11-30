@@ -23,6 +23,18 @@ pub fn comparable(limen: &Value) -> bool {
 /// Every disagreement found, in words.
 pub fn consistency(limen: &Value, met: &Value) -> Vec<String> {
     let mut bad = Vec::new();
+    // metator's settling oracle: with limen settled, no window is at the
+    // limit of proposals metator sends without an outside change.
+    let limit = met["settling"]["limit"].as_u64().unwrap_or(u64::MAX);
+    if let Some(m) = met["settling"]["windows"].as_object() {
+        for (id, n) in m {
+            if n.as_u64().is_some_and(|n| n >= limit) {
+                bad.push(format!(
+                    "metator's settling: {id} is at the limit ({n} proposals without an outside change)"
+                ));
+            }
+        }
+    }
     // limen's windows that the window manager places, by identifier.
     let lw: BTreeMap<String, &Value> = arr(&limen["windows"])
         .iter()
