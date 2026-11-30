@@ -319,6 +319,12 @@ pub const CLASSES: &[Class] = &[
         what: "a window opened next to the focused column and closed at once: the view goes back exactly",
     },
     Class {
+        name: "offer-probe",
+        weight: 0,
+        run: offer_probe,
+        what: "a copy (sometimes), then the launcher opened and closed: counts wl_data_offer objects in limen (the scene host's growth in the walk)",
+    },
+    Class {
         name: "power",
         weight: 0,
         run: power,
@@ -6711,5 +6717,40 @@ pub fn pointer_focus_check(ctx: &mut Ctx) -> R<()> {
             "the pointer rests on {app} at {px:.0},{py:.0} (its window {r:?}) but its last pointer event is {last:?}: the pointer's focus was not picked again without motion"
         ));
     }
+    Ok(())
+}
+
+/// A selection there (a copy, its program gone: the shell keeps it), then
+/// the launcher opened by Super+D and closed: the scene host gets the
+/// keyboard and with it the selection's offer each time (for counting the
+/// host's `wl_data_offer` objects over a loop).
+fn offer_probe(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.wl_clipboard {
+        return skip("no wl-clipboard");
+    }
+    if rng.chance(0.5) || ctx.step == 1 {
+        let mut c = ctx.env.command("wl-copy");
+        c.arg(format!("probe {}", ctx.step));
+        let r = crate::env::run(&ctx.env, c, S(10));
+        ctx.did(format!("wl-copy: {}", if r.ok { "ok" } else { "failed" }));
+    }
+    ctx.chord(&[LEFTMETA], D)?;
+    ctx.wait("the launcher with the keyboard", S(15), |s| {
+        layer_named(s, "victi-launcher").is_some_and(|l| l["keyboard_interactivity"] == "exclusive")
+    })?;
+    sleep(200);
+    ctx.key(ESC)?;
+    ctx.wait("the launcher gone", S(5), |s| {
+        layer_named(s, "victi-launcher").is_none()
+    })?;
+    let st = ctx.state()?;
+    let offers: u64 = arr(&st["clients"])
+        .iter()
+        .flat_map(|c| arr(&c["interfaces"]).iter())
+        .filter(|i| i[0] == "wl_data_offer")
+        .filter_map(|i| i[1].as_u64())
+        .sum();
+    ctx.latency("wl_data_offer-objects", offers as f64);
+    ctx.did(format!("{offers} wl_data_offer objects in limen"));
     Ok(())
 }
