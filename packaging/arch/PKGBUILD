@@ -25,20 +25,20 @@
 _flavour=${VICTIDE_FLAVOUR:-release}
 
 _parts=(limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings)
-_rev_limen=32da90421038669b1b920cc00f0994b54ddebf58
-_rev_limen_protocols=12a442d4e3ed34715d2280b77c457fe2e0c3eb38
-_rev_metator=4dcf12ddae6fcdc348169d0525d864b4c45c04a4
-_rev_scaena=6407c2e2d01a41478197357c8c1bae6ea6ef960e
-_rev_victi_shell=f81c0e6c47da51c0bd83687db2709676b2b4d22d
-_rev_victi_portal=0636230db6b3e1fec56a008ea0fb4f2e855b37d5
-_rev_victi_config=ade5ec6d4b3a0e8d110ae84541ff44bedc1a6c89
-_rev_victi_settings=e29c4e7f999ef1c39a1ca8f2de95af9dd5d65b3e
-_sum_victi_settings=bdf775d2354604b6b6cfd6b3c8cce4752ced006af86fa63d02ed9b4e627c8889
+_rev_limen=12efd4c71c766cb93dc833837c5718877c969e3e
+_rev_limen_protocols=0f87ea302c605ece1a12f7c7794ec10efccba8cf
+_rev_metator=0ecf3c9bf0a411033c648ece5c5531a2edec9ea7
+_rev_scaena=ec2149fdb1c6c1d53a9298c9a7b438218849e8e1
+_rev_victi_shell=62f84eb8042797fbeb66c375756c0383b9ae7389
+_rev_victi_portal=08af850154cf248dff2f80806142dba2d197ddd2
+_rev_victi_config=74d839589e11db4f01243533ead5f297f675fbe3
+_rev_victi_settings=d72f045fd2e1933051945759a90ee93100fb6a58
+_sum_victi_settings=37910b8f2f4be1def45ea1d3ee3e89fe5458dd7785d4e396c86b18c99cf3e7d6
 
 pkgbase=victide
 [[ $_flavour == git ]] && pkgbase=victide-git
-[[ $_flavour == git ]] || pkgver=0.2.3
-pkgrel=1
+[[ $_flavour == git ]] || pkgver=0.2.4
+pkgrel=0.1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
 # Source repositories (the greeter is a crate of victi-shell, a package of its own).
 _repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)
@@ -90,10 +90,10 @@ unset _p _v _ref
 
 if [[ $_flavour == git ]]; then
     pkgver() {
-        # 0.2.3.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
+        # 0.2.4.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
         local n=0 p
         for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
-        printf '0.2.3.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
+        printf '0.2.4.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
     }
 fi
 
@@ -240,6 +240,8 @@ package_limen() {
     optdepends=('xwayland-satellite: X11 programs (limen --xwayland)')
     _take usr/bin/limen
     _legal limen limen LICENSE limen
+    # Its own list of the crates it links and their licences, beside the licence.
+    [[ -f $_root/limen/THIRD-PARTY.md ]] && install -Dm644 "$_root/limen/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/limen/THIRD-PARTY.md"
     _docs limen limen
 }
 
@@ -262,6 +264,8 @@ package_metator() {
     depends=(glibc gcc-libs pam vulkan-icd-loader "limen=$pkgver" "victi-shell=$pkgver" "victi-config=$pkgver")
     _take usr/bin/metator
     _legal metator metator LICENSE metator
+    # Its own list of the crates it links and their licences, beside the licence.
+    [[ -f $_root/metator/THIRD-PARTY.md ]] && install -Dm644 "$_root/metator/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/metator/THIRD-PARTY.md"
     _docs metator metator
 }
 
@@ -327,6 +331,8 @@ package_victi-portal() {
     _take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
           usr/lib/systemd/user/victi-portal.service usr/share/victi/scenes/portal
     _legal victi-portal victi-portal LICENSE victi-portal
+    # Its own list of the crates it links and their licences, beside the licence.
+    [[ -f $_root/victi-portal/THIRD-PARTY.md ]] && install -Dm644 "$_root/victi-portal/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/victi-portal/THIRD-PARTY.md"
     _docs victi-portal victi-portal
 }
 
