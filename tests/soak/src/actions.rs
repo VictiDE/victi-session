@@ -2656,6 +2656,7 @@ fn screenshot(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 fn pixel_check(ctx: &mut Ctx, path: &std::path::Path) -> R<Vec<String>> {
     let st = ctx.state()?;
     if st["settled"] != true || st["lock"]["locked"] == true {
+        ctx.did("pixels not checked: not settled or locked");
         return Ok(Vec::new());
     }
     let image = match std::panic::catch_unwind(|| victi_scenarios::Image::load(path)) {
@@ -2664,6 +2665,7 @@ fn pixel_check(ctx: &mut Ctx, path: &std::path::Path) -> R<Vec<String>> {
     };
     let origin = rect(&st["layout"]);
     let mut bad = Vec::new();
+    let mut checked = Vec::new();
     for l in arr(&st["layers"]) {
         let ns = l["namespace"].as_str().unwrap_or("");
         if l["mapped"] != true || l["hidden"] == true {
@@ -2682,6 +2684,7 @@ fn pixel_check(ctx: &mut Ctx, path: &std::path::Path) -> R<Vec<String>> {
         if x1 - x0 < 8 || y1 - y0 < 8 {
             continue;
         }
+        checked.push(ns.to_string());
         let mut black = 0u64;
         let mut n = 0u64;
         let mut colours = std::collections::BTreeSet::new();
@@ -2716,6 +2719,7 @@ fn pixel_check(ctx: &mut Ctx, path: &std::path::Path) -> R<Vec<String>> {
             ));
         }
     }
+    ctx.did(format!("pixels checked: {}", checked.join(", ")));
     Ok(bad)
 }
 
