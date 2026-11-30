@@ -33,6 +33,8 @@ The reply carries `state`, the state after the last update. Its main parts:
 | `outputs[].workspaces[]` | `index` (from 1, changes as workspaces come and go), `id` (never reused), `active`, `occupied`, `urgent`, `focused`, `windows` (count), `layout`, `layout_state`, `name` (or `null`), `window_ids` |
 | `focus` | The focused window: `window`, `app_id`, `title`, `output`, `workspace`, `floating`, `maximized`, `fullscreen`; or `null` |
 | `attention[]` | Windows that ask for attention, until they get focus |
+| `keyboard` | The keyboard's `layouts`, the active one (`layout`, `name`), and whether `caps_lock` and `num_lock` are on; `null` until limen has said the layouts |
+| `switches` | `lid` (true while a laptop's lid is closed) and `tablet_mode`; each `null` when the computer has no such switch |
 | `windows[]` | Every window: `id`, `app_id`, `title`, `output`, `workspace`, `workspace_id`, `rect` (as drawn, frame included), `content` (the window's own surface), and the flags `visible`, `focused`, `tiled`, `floating`, `maximized`, `fullscreen`, `minimized`, `urgent`, `always_on_top`, `all_workspaces`, `snapped`, `tabbed`, `scratchpad` |
 
 The details, and every field, are in metator's `docs/ipc.md`. Clients should ignore fields they do not know: fields are added without raising the version.
@@ -57,6 +59,8 @@ Prints `{"ok":true}`, then the whole state as `{"event":"state","state":...}`, t
 | `attention` | `attention` | a window began or stopped asking for attention |
 | `windows` | `windows` | a window came, went, moved, was resized, or a flag changed |
 | `bell` | `window` | a program rang the bell |
+| `keyboard` | `keyboard` | the keyboard layout changed, or Caps Lock or Num Lock went on or off |
+| `switches` | `switches` | a lid closed or opened, tablet mode went on or off |
 
 ```
 metator msg subscribe | jq -c 'select(.event == "focus") | .focus.app_id'
@@ -99,7 +103,7 @@ A key for an action goes in `metator.toml` as a `[[bindings]]` entry (chapter 6.
 metator also runs your own scripts, in [Luau](https://luau.org): layouts, window rules, hooks on what happens, key bindings and actions. Settings stay in `metator.toml`; scripts are for what a setting cannot say.
 
 - Every `*.luau` file in `~/.config/victi/metator/` is a script (`init.luau` first, then the others by name). They are loaded at start and again whenever a file in the folder changes.
-- A script can register a layout (`metator.layout`), rules after `[[rules]]` (`metator.rule`), hooks (`metator.on("window-opened", ...)`), key bindings (`metator.bind`), actions for `metator msg action` (`metator.action`) and timers. It can read the state (`metator.state()`) and ask for focus, closing, moving, floating, sizes, layouts and any action.
+- A script can register a layout (`metator.layout`), rules after `[[rules]]` (`metator.rule`), hooks (`metator.on("window-opened", ...)`; `metator.on("switch", ...)` hears a laptop's lid and tablet mode), key bindings (`metator.bind`), actions for `metator msg action` (`metator.action`) and timers. It can read the state (`metator.state()`) and ask for focus, closing, moving, floating, sizes, layouts and any action.
 - A script runs in a sandbox: no files, no processes of its own, a memory cap and a time budget per call. A script that fails three calls in a row is switched off and its layouts use their fallback (`grid` unless the layout names another); it comes back when its file changes.
 - A `[[bindings]]` entry of `metator.toml` wins over a script's binding of the same chord. Since the default list uses many chords, a script can take only the ones it does not use, unless your own `[[bindings]]` list frees them.
 - `metator msg script list` shows each script, its status and its last error; `script reload`, `script enable NAME` and `script disable NAME` do what they say. `script eval` is off, and there is no key for it in `metator.toml` yet.
