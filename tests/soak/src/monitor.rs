@@ -35,6 +35,10 @@ pub struct Usage {
     /// Open files under /tmp outside the runtime directory, and deleted files.
     pub tmp_files: Option<u64>,
     pub deleted_files: Option<u64>,
+    /// Open dmabufs, DRM syncobj files and memfds (frames a process holds).
+    pub dmabuf: Option<u64>,
+    pub syncobj: Option<u64>,
+    pub memfd: Option<u64>,
 }
 
 pub fn ticks_per_second() -> f64 {
@@ -210,10 +214,18 @@ pub fn usage(pid: i32, full: bool, runtime: &Path) -> Option<Usage> {
             let mut n = 0;
             let mut tmp = 0;
             let mut deleted = 0;
+            let (mut dmabuf, mut syncobj, mut memfd) = (0, 0, 0);
             for e in entries.flatten() {
                 n += 1;
                 if full && let Ok(target) = fs::read_link(e.path()) {
                     let t = target.to_string_lossy();
+                    if t.starts_with("/dmabuf:") {
+                        dmabuf += 1;
+                    } else if t.starts_with("anon_inode:syncobj") {
+                        syncobj += 1;
+                    } else if t.starts_with("/memfd:") || t.starts_with("memfd:") {
+                        memfd += 1;
+                    }
                     if t.ends_with("(deleted)") {
                         deleted += 1;
                     }
@@ -226,6 +238,9 @@ pub fn usage(pid: i32, full: bool, runtime: &Path) -> Option<Usage> {
             if full {
                 u.tmp_files = Some(tmp);
                 u.deleted_files = Some(deleted);
+                u.dmabuf = Some(dmabuf);
+                u.syncobj = Some(syncobj);
+                u.memfd = Some(memfd);
             }
         }
         Err(_) => u.fds = None,
@@ -343,6 +358,7 @@ pub fn usage_json(p: &Proc, u: &Usage) -> Value {
         "threads": u.threads, "fds": u.fds, "cpu": u.cpu_ticks,
         "vctx": u.vctx, "nvctx": u.nvctx, "state": u.state.to_string(),
         "gpu": u.gpu_mib, "tmp_files": u.tmp_files, "deleted": u.deleted_files,
+        "dmabuf": u.dmabuf, "syncobj": u.syncobj, "memfd": u.memfd,
     })
 }
 

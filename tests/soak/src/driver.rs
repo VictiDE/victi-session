@@ -335,6 +335,20 @@ fn consistency(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut last = Vec::new();
     for attempt in 0..4 {
         let limen = ctx.state()?;
+        // limen's own oracle: a popup grab that holds the keyboard has a
+        // live popup. Never false, whatever else is going on.
+        if limen["keyboard"]["grab_consistent"] == false {
+            let _ = fs::write(
+                ctx.out
+                    .join("violations")
+                    .join(format!("step-{}-grab-limen.json", ctx.step)),
+                serde_json::to_string_pretty(&limen).unwrap_or_default(),
+            );
+            return Err(Fail::Violation(format!(
+                "limen: keyboard.grab_consistent is false (grabbed {}, popup {})",
+                limen["keyboard"]["grabbed"], limen["keyboard"]["popup"]
+            )));
+        }
         if !check::comparable(&limen) {
             if attempt == 3 {
                 return Ok(());
@@ -453,9 +467,56 @@ impl Sampler {
                 "shells": arr(&st["shells"]), "views": arr(&st["views"]),
                 "outputs": arr(&st["outputs"]), "frames": st["frames"], "capture": st["capture"],
                 "takeovers": st["lock"]["takeovers"], "locked": st["lock"]["locked"],
-                "settled": st["settled"], "bells": st["bells"],
+                "settled": st["settled"], "bells": st["bells"], "motion": st["motion"],
+                "keyboard": {"grabbed": st["keyboard"]["grabbed"], "popup": st["keyboard"]["popup"],
+                             "grab_consistent": st["keyboard"]["grab_consistent"]},
             })
         });
+        // Wayland objects per client (limen's `clients`), by the part that
+        // is the client: summed over a process's connections, with the
+        // interfaces of the most.
+        let roles: HashMap<i32, &str> = self
+            .procs
+            .iter()
+            .map(|p| (p.pid, p.role.as_str()))
+            .collect();
+        let mut objects: BTreeMap<String, Value> = BTreeMap::new();
+        if let Some(st) = &st {
+            for c in st["clients"].as_array().map_or(&[][..], Vec::as_slice) {
+                let pid = c["pid"].as_i64().unwrap_or(0) as i32;
+                // The window manager's and the lock's connections are made
+                // by the launcher (a socket pair), so their peer is the
+                // launcher's pid: limen's role names them.
+                let role = match c["role"].as_str() {
+                    Some("wm") => "metator".to_string(),
+                    Some("lock") => "victi-lock".to_string(),
+                    other => roles.get(&pid).map_or_else(
+                        || format!("client:{}", other.unwrap_or("?")),
+                        |r| r.to_string(),
+                    ),
+                };
+                let key = format!("{role}#{pid}");
+                let n = c["objects"].as_u64().unwrap_or(0);
+                let e = objects.entry(key).or_insert_with(
+                    || json!({"role": role, "pid": pid, "objects": 0, "connections": 0, "top": []}),
+                );
+                let total = e["objects"].as_u64().unwrap_or(0) + n;
+                let conns = e["connections"].as_u64().unwrap_or(0) + 1;
+                e["objects"] = json!(total);
+                e["connections"] = json!(conns);
+                let top: Vec<Value> = c["interfaces"]
+                    .as_array()
+                    .map(|a| a.iter().take(4).cloned().collect())
+                    .unwrap_or_default();
+                if e["top"].as_array().is_none_or(|t| t.is_empty())
+                    || n > e["top_n"].as_u64().unwrap_or(0)
+                {
+                    e["top"] = json!(top);
+                    e["top_n"] = json!(n);
+                }
+            }
+        }
+        let objects: Vec<Value> = objects.into_values().collect();
         let starts: BTreeMap<String, usize> = [
             "limen",
             "metator",
@@ -468,7 +529,7 @@ impl Sampler {
         .map(|n| (n.to_string(), ctx.log.start_count(n)))
         .collect();
         let line = json!({
-            "t": t, "step": ctx.step, "procs": procs, "limen": limen,
+            "t": t, "step": ctx.step, "procs": procs, "limen": limen, "objects": objects,
             "zombies": zombies.iter().map(|(p, pp, c)| json!([p, pp, c])).collect::<Vec<_>>(),
             "runtime": {"files": files, "sockets": sockets, "bytes": bytes, "entries": top.len()},
             "out_bytes": out_bytes, "log_bytes": ctx.log.bytes, "clients": ctx.clients.len(),
