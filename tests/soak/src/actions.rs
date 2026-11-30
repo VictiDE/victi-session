@@ -3300,14 +3300,19 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             ctx.shell_msg(&["status"]).map(|_| ())
         }
         6 | 7 => {
-            let scene = *rng.pick(&["victi-bar", "victi-notifications", "victi-launcher"]);
+            // Scenes share hosts (`scaena host`: the bars, notifications,
+            // launcher, OSD in one; the private ones in another): a host
+            // killed takes all its scenes, and the supervisor starts it again.
             let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
-            let Some(p) = procs
+            let hosts: Vec<&crate::monitor::Proc> = procs
                 .iter()
-                .find(|p| p.role.starts_with(&format!("scaena:{scene}")))
-            else {
-                return skip(format!("no {scene} scene running"));
-            };
+                .filter(|p| p.role.starts_with("scaena:"))
+                .collect();
+            if hosts.is_empty() {
+                return skip("no scene host running");
+            }
+            let p = hosts[rng.range(0, hosts.len() as i64 - 1) as usize];
+            let scene = p.role.clone();
             let age = proc_age(p.pid);
             if age < 12.0 {
                 return skip(format!("{scene} started {age:.0} s ago"));
@@ -3329,11 +3334,20 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 sleep(100);
             }
             ctx.latency("scene-restart", t.elapsed().as_secs_f64() * 1000.0);
-            if scene == "victi-bar" {
-                ctx.wait("the bar back", S(30), |s| {
-                    layer_named(s, "victi-bar").is_some()
-                })?;
-            }
+            let n_out = arr(&ctx.state()?["outputs"]).len();
+            ctx.wait("a bar on every output again", S(30), move |s| {
+                arr(&s["layers"])
+                    .iter()
+                    .filter(|l| {
+                        l["mapped"] == true
+                            && l["namespace"]
+                                .as_str()
+                                .is_some_and(|n| n.starts_with("victi-bar"))
+                    })
+                    .count()
+                    >= n_out
+            })?;
+            let _ = scene;
             Ok(())
         }
         _ => {
