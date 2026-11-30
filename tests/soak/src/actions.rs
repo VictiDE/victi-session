@@ -3670,7 +3670,10 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     ctx.did(format!(
         "{dt:.0} s idle: {frames} frames, busy clients {busy:?}"
     ));
-    if busy.is_empty() && per_min > 6.0 && frames > 4 {
+    // The clock animates its digits at each minute (up to about ten
+    // frames): an idle period crosses at most one or two minutes.
+    let clock_allowance = 10 * ((dt / 60.0).ceil() as u64 + 1);
+    if busy.is_empty() && per_min > 6.0 && frames > clock_allowance {
         return violation(format!(
             "{frames} frames drawn in {dt:.0} s of idling with nothing animating ({per_min:.1}/min)"
         ));
