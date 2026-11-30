@@ -2177,7 +2177,21 @@ fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 f64::from(origin[1]) + z[1] + z[3] / 2.0,
             );
             ctx.click(x, y, BTN_LEFT)?;
-            wait_say(ctx, &bar_ns, "cal_open", "true", S(10))?;
+            if let Err(e) = wait_say(ctx, &bar_ns, "cal_open", "true", S(10)) {
+                // What was under the click: kept for the diagnosis.
+                if let Ok(st) = ctx.state() {
+                    let _ = fs::write(
+                        ctx.out
+                            .join("violations")
+                            .join(format!("step-{}-calendar-limen.json", ctx.step)),
+                        serde_json::to_string_pretty(
+                            &json!({"click": [x, y], "zone": z, "state": st}),
+                        )
+                        .unwrap_or_default(),
+                    );
+                }
+                return Err(e);
+            }
             sleep(rng.range(100, 800) as u64);
             if rng.chance(0.5) {
                 ctx.click(x, y, BTN_LEFT)?;
