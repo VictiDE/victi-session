@@ -5267,7 +5267,17 @@ fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     dock_running_check(ctx, DOCK_APPS[0], S(10))?;
     let st = ctx.state()?;
     let names = output_names(&st);
-    let what = if names.len() >= 3 {
+    let what = if rng.chance(0.35) {
+        // HEADLESS-1 given another size and scale (the walks' dock and
+        // close-button misses were on an output changed this way).
+        let spec = format!(
+            "{}@{}:transform=normal",
+            rng.pick(&["1024x768", "1280x720", "1600x900", "1920x1080"]),
+            rng.pick(&["1", "1.25", "1.5", "2"])
+        );
+        ctx.debug(&format!("output-set HEADLESS-1 {spec}"))?;
+        format!("output-set HEADLESS-1 {spec}")
+    } else if names.len() >= 3 {
         let name = names
             .iter()
             .rev()
