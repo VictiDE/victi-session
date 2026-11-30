@@ -5905,10 +5905,13 @@ fn key_repeat(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     } else {
         sleep(hold);
     }
-    let at_release = column_index(&ctx.metator_state()?).map(|c| c.0);
     ctx.release(RIGHT)?;
     ctx.release(LEFTMETA)?;
     let held = t.elapsed().as_millis() as u64;
+    // Where the focus is once the release is in (a repeat queued just
+    // before it may still be applied: that one is the hold's).
+    sleep(250);
+    let at_release = column_index(&ctx.metator_state()?).map(|c| c.0);
     sleep(1200);
     let after = column_index(&ctx.metator_state()?).map(|c| c.0);
     let mut problems = Vec::new();
