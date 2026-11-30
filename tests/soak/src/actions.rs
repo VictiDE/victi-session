@@ -5551,7 +5551,13 @@ fn power(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         // Wake with one input of a person's.
         let lock_frames = lock && rng.chance(0.5);
         if lock_frames {
+            // Recording stays on once asked for: what was kept before now
+            // (earlier steps, unlocked) is taken and dropped first.
             ctx.debug("record-frames")?;
+            let old = ctx.env.scratch.join(format!("frames-old-{}", ctx.step));
+            let _ = fs::create_dir_all(&old);
+            ctx.debug(&format!("recorded-frames {}", old.display()))?;
+            let _ = fs::remove_dir_all(&old);
         }
         let stub_log = ctx
             .clients
