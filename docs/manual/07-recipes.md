@@ -32,7 +32,7 @@ options = "grp:alt_shift_toggle"
 
 **Key bindings follow the first layout.** A binding stays on the same physical key whichever layout is active: `Super+Shift+S` is on the `S` key of the first layout (here `us`) also while `de` is active, and `Super+period` is on the key that types a full stop in `us`. A key that only a later layout has (a letter of a Cyrillic layout, say) is bound on the key where that layout has it. A keymap with only one non-Latin layout uses US key positions. So put the layout your bindings are written for first.
 
-The lock and login screens say which layout is active, and so does the on-screen display when you switch (with Caps Lock and Num Lock). The bar has no layout indicator. `metator msg action switch-layout next` (or `switch-layout N`, from 0) switches from a terminal or a script; a binding cannot name it, so bind the xkb option instead, or a `spawn` of that command. Multiple layouts have not been tried by the project on real hardware; the mechanism is xkb's own.
+The lock and login screens say which layout is active, and so does the on-screen display when you switch (not Caps Lock or Num Lock: chapter 4). While there is more than one layout, the bar shows the active one, and a click switches to the next. For a key of your own, give `metator.toml` a binding with the `switch-layout` action (no key has it by default; `keyboard_layout` is `"next"` or a number from 0), or bind the xkb option as above. A binding list of your own replaces the default keys (chapter 5), so copy the default list first. From a terminal or a script: `metator msg action switch-layout next`. Multiple layouts have not been tried by the project on real hardware; the mechanism is xkb's own.
 
 Without a `layout` in `limen.toml`, limen takes the system's keyboard layouts from the files systemd-localed keeps (`/etc/X11/xorg.conf.d/00-keyboard.conf`, else the `XKB*` lines of `/etc/vconsole.conf`, which `localectl set-x11-keymap` writes), and `us` when there are none. A `layout` in the file wins over them.
 
@@ -114,7 +114,7 @@ name = "HDMI-A-1"
 position = { x = 1920, y = 0 }
 ```
 
-`x = 1920` is the logical width of the first monitor, so the second starts where it ends. For a first monitor of 2560 pixels at scale 1.25, use `2048`. Give a position to every monitor when you give one to any: a monitor with no position goes after the others, and that can leave a gap at the left. To line up the bottoms of a tall and a short monitor, change `y`.
+`x = 1920` is the logical width of the first monitor, so the second starts where it ends. For a first monitor of 2560 pixels at scale 1.25, use `2048`. Give a position to every monitor when you give one to any: a monitor with no position goes into the leftmost free place, which is not always the one you want. To line up the bottoms of a tall and a short monitor, change `y`.
 
 `Super+Ctrl+Left` and `Super+Ctrl+Right` move focus between them; `Super+Ctrl+Shift+Left` and `Right` send a window. Several real monitors have not been tried by the project. If one stays dark, chapter 9.
 

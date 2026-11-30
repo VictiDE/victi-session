@@ -32,7 +32,7 @@ The gap between windows and from the screen edge is `gap` and `outer_gap` in `[c
 
 ### Scrolling columns (`columns`)
 
-The default. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar and no touchpad scrolling yet.
+The default. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar. On a touchpad, three fingers move the strip (see "Touchpad gestures").
 
 ```
 the strip:    | A | B1 | C | D |        B has two windows: B1 above B2
@@ -187,7 +187,7 @@ A rule can set the first two when a window opens (`always_on_top = true`, `all_w
 
 - **Per monitor.** Each monitor has its own list of workspaces and shows one.
 - **Dynamic.** There is always exactly one empty workspace at the end of the list. An empty workspace anywhere else disappears when you leave it. So numbers change as workspaces come and go.
-- **Switching.** `Super+1` to `Super+9` show workspace 1 to 9 of the focused monitor; one past the last shows the empty one. `Super+Page_Up` and `Super+Page_Down` go up and down. `Super+grave` (the key above Tab) goes back to the workspace you were on before. In the bar, a click on a workspace shows it, and the wheel cycles.
+- **Switching.** `Super+1` to `Super+9` show workspace 1 to 9 of the focused monitor; one past the last shows the empty one. `Super+Page_Up` and `Super+Page_Down` go up and down. `Super+grave` (the key above Tab) goes back to the workspace you were on before. In the bar, a click on a workspace shows it, and the wheel cycles. On a touchpad, three fingers up and down switch ("Touchpad gestures").
 - **Moving windows.** `Super+Shift+Page_Up` and `Super+Shift+Page_Down` send the focused window to the workspace above or below, and the view follows. `Super+Ctrl+Page_Up` / `Super+Ctrl+Page_Down` send its whole column. In the overview, drag a window onto a workspace in the strip.
 - **Between monitors.** `Super+Alt+Shift+Left` and `Super+Alt+Shift+Right` move the shown workspace, with its windows, to the monitor on that side.
 - **Named workspaces.** `[[workspaces]]` in `metator.toml` names workspaces that stay when empty, each on a monitor of your choice and with a layout of its own if you like. A binding of `focus-workspace` with `workspace = "name"`, or `metator msg action focus-workspace NAME`, shows one. A name is a word, not a number.
@@ -195,12 +195,25 @@ A rule can set the first two when a window opens (`always_on_top = true`, `all_w
 ## Several monitors
 
 - Each monitor is an output. limen places them left to right unless `limen.toml` gives positions (`[[output]]`, recipe 5). New windows open on the **focused** monitor.
-- One monitor is the **primary** one: where a window goes before metator has placed it, and where the first workspace starts. It is the monitor whose `[[output]]` says `primary = true`, else the one at the origin of the layout (0, 0).
+- One monitor is the **primary** one: where a window goes before metator has placed it, and where the session starts (the first workspace). It is the monitor whose `[[output]]` says `primary = true`, else the one at the origin of the layout (0, 0). The Settings app's Displays page sets it.
+- **What opens on the primary monitor, and only there:** notification popups and the notification centre, the on-screen display, the launcher, the session menu and the clipboard history. A bar's own buttons open things on that bar's monitor instead: the power button the session menu, the bell the notification centre. `victi-shell msg launcher toggle OUTPUT` opens the launcher on a named monitor. The screenshot tool is not one of these: it works on the monitor with the focus. Changing the primary monitor applies to what opens next; popups already showing stay.
 - A workspace's scrolling strip stays on its own monitor: columns scrolled out of one monitor's edge are not drawn on its neighbour.
 - `Super+Ctrl+Left` and `Super+Ctrl+Right` move focus to the monitor on that side. `Super+Ctrl+Shift+Left` and `Right` send the focused window there.
 - A bar shows on every monitor (`[bar] outputs` can limit that).
 - Monitors are known by connector name (`DP-1`) and by make, model and serial. Unplug one and its workspaces move to the focused monitor, with their windows; plug it back in and they return, even on another port.
 - Per-monitor mode, scale, position, rotation and refresh rate are in `limen.toml`; `wlr-randr` and similar tools also work through `wlr-output-management`.
+
+## Touchpad gestures
+
+Three and four fingers on a touchpad do these things. They are fixed: `metator.toml` has no setting for them, and there is no pinch or hold gesture.
+
+| Gesture | What it does |
+|---|---|
+| Three fingers, left or right | In scrolling columns, the strip follows your fingers (it resists past either end). When you lift them, the view carries on a little with your speed, and the column then in the middle of the view takes the focus. In the other layouts and in stacking mode nothing follows the fingers: a swipe of 80 px, or a shorter one released at 600 px/s or faster, focuses the window on the side your fingers bring in (fingers to the right: the window on the left). |
+| Three fingers, up or down | Show the workspace below (swipe up: the content follows your fingers) or above. |
+| Four fingers, up or down | Up opens the overview of the focused monitor; down closes it. |
+
+A swipe's direction is decided after the fingers have moved 16 px and stays. If a finger is added or lifted, the gesture is cancelled and does nothing (a strip it moved springs back). While the overview or the switcher is open, three fingers do nothing. Gestures act on the monitor with the focus, as the keys do, not on the one under the pointer. A gesture that starts while the strip is still moving starts from where the strip is heading, so the view may jump there first. The project tests the gestures against limen with simulated input; no real touchpad is among the hardware it reports having tried (chapter 1).
 
 ## The overview
 
@@ -228,6 +241,16 @@ While you hold `Alt`, `Tab` and `Shift+Tab` (or `Alt+Shift+Tab`) move the select
 
 Focus follows clicks. `follows_mouse` in `[focus]` exists but is unreliable today (chapter 6 and 9). When a window closes, focus goes back to the window you used before it on that workspace. A window with a modal dialog open gives the focus to the dialog.
 
+## Keyboard layouts
+
+The layouts are the ones in `[input.keyboard] layout` of `limen.toml` (recipe 1; the Settings app's Keyboard page edits them). You can switch in these ways:
+
+- An xkb option such as `grp:alt_shift_toggle` in `limen.toml`: limen switches on that key itself.
+- A key for the `switch-layout` action. No key is bound to it by default (the xkb options already switch). Give one a `[[bindings]]` entry with `action = "switch-layout"` and `keyboard_layout = "next"` (the default) or a layout's number from 0; the Shortcuts page of the Settings app lists it. Remember that your own `[[bindings]]` list replaces the default keys (chapter 5). From a terminal: `metator msg action switch-layout next`.
+- A click on the layout in the bar, which switches to the next one. The bar shows the active layout's short name only while there is more than one layout.
+
+Whatever way you switch, the on-screen display shows the new layout's name for a moment, and the lock and login screens say the active layout. Key bindings stay on the keys of the first layout (chapter 5). Caps Lock and Num Lock are not shown on screen by themselves (see "The on-screen display").
+
 ## The bar
 
 A glass bar on each monitor, top or bottom, 40 px high by default. The default has, left to right:
@@ -242,6 +265,7 @@ A glass bar on each monitor, top or bottom, 40 px high by default. The default h
 | Right | `network` | The network state, as the kernel sees it. Only shown when it has something to say. |
 | Right | `volume` | The sound volume. The wheel changes it; a click mutes. Needs PipeWire or PulseAudio. |
 | Right | `battery` | The charge. Only on a machine with a battery. (Not tested with real battery data.) |
+| Far right | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
 | Far right | the bell | Notifications. A click opens the notification centre. |
 | Far right | capture mark | A mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
 
@@ -274,14 +298,18 @@ From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
 
 ## The lock screen
 
-`Super+L` locks the screen. A password box on a blurred backdrop shows the clock and date on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock and the keyboard layout are said on the screen.
+`Super+L` locks the screen. A password box on a blurred backdrop shows the clock, date and the user's name on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.
 
+- **Typing the password.** The lock reads the keyboard itself, with the layout in effect and the locale's compose table: dead keys and the Compose key work (on US international, `'` then `e` types é), and each layout types its own letters, so a password with Cyrillic letters is typed with the Russian layout active. Key bindings do not work on the lock screen.
 - A wrong password clears the field and says so. From the third wrong try in a row, the next try waits 5 seconds, then 10, and so on up to 60.
-- `victi-lock --daemon`, which the session starts, also locks after `idle_after` seconds without input (300 by default; 0 never) and before the system suspends (`lock_before_sleep`).
-- The password is checked by PAM through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`). Where that file is missing, `login` is used.
+- `victi-lock --daemon`, which the session starts, also locks after `idle_after` seconds without input (300 by default; 0 never) and before the system suspends (`lock_before_sleep`). `loginctl lock-session` locks too (the daemon listens to logind). `loginctl unlock-session` does nothing: only the password unlocks.
+- The password is checked by PAM through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr` and by the package). Where that file is missing, `login` is used. `pam_service` in `shell.toml` can name only `victi-lock`, `login`, `system-auth`, `system-local-login` or `common-auth`; any other name is ignored.
 - The compositor holds the lock: while it is locked, limen draws nothing but the lock and gives input to nothing else. If the lock program crashes, the screen stays locked and black, and the session launcher starts a new lock program at once, which takes over and shows the password box again.
-- **Only the session's own lock program can lock.** limen hides the lock interface from every other program, so a `victi-lock` you start by hand, or a program that tries to lock the screen by itself, cannot. `Super+L` runs `victi-lock`, which asks the lock daemon the session started; if none answers it asks the session launcher, which starts the lock program through its private channel to limen. Only when neither answers (a session without the channel, another compositor) does it try on its own, and under the channel that fails with a message on its standard error.
-- On a console, if limen stops while the screen is locked, the launcher ends your login session, so no open shell is left behind the lock. Start the session with `exec` (chapter 2).
+- **Only the session's own lock program can lock.** limen hides the lock interface from every other program, so another screen locker (`swaylock` and the like), a `victi-lock` you start by hand, or a program that tries to lock the screen by itself, cannot lock a VictiDE session. `Super+L` and `loginctl lock-session` work: `victi-lock` asks the lock daemon the session started; if none answers it asks the session launcher, which starts the lock program through its private channel to limen. Only when neither answers (a session without the channel, another compositor) does it try on its own, and under the channel that fails with a message on its standard error.
+- **If limen stops while the screen is locked**, the launcher ends your login session (`loginctl terminate-session`) when the session runs on the DRM backend, that is, from a console or a display manager: there is no console shell left behind the lock, and a display manager shows its login screen again. This is by design. Start a console session with `exec` (chapter 2). In a trial window the login session is left alone.
+- **The picture comes a moment late.** The lock is asked of the compositor before the lock program draws anything, so after `Super+L` the screen goes black first and the lock's picture follows after a fraction of a second (the project measured about 0.1 s on software rendering and 0.3 s on the test machine's GPU). The session is hidden from the moment the lock starts.
+- **Monitors plugged in or out while locked, or while the daemon is idle,** are covered: a monitor that appears while locked gets a lock surface, and one unplugged is let go of, so a later lock covers every monitor that is there. The project tests this with made-up monitors; hot-plugging a real monitor has not been tried (chapter 1). Up to four monitors show the lock's picture; any further monitor is plain dark.
+- **Screen readers.** The lock screen is a window "Lock screen" for assistive technologies: they can read the clock, the date, the user's name, the field named "Password" (with the layout's name when there is more than one), the message under it ("Wrong password", the countdown), Caps Lock and the layout. The password is not there, and neither is how many characters you have typed, so nothing a screen reader or another program on the accessibility bus can read tells that.
 
 ## Screenshots
 
@@ -301,15 +329,17 @@ From a terminal: `victi-shell msg screenshot [region|window|output]`. Pictures g
 
 ## The session menu
 
-`Super+Escape`, or the bar's power button, opens a menu: lock, log out, suspend, hibernate (where the system can), restart and power off. Log out, restart and power off count down (10 seconds by default) before they go ahead, and the menu says who holds an inhibitor and asks before going past it. `[session]` in `shell.toml` changes the countdown and which actions are offered. Log out ends the VictiDE session. The actions after Log out ask the system's logind (`org.freedesktop.login1`), so they act on the computer: inside the trial window of chapter 2 that is your real computer.
+`Super+Escape`, or the bar's power button, opens a menu: a Settings tile at the left (it opens the Settings app, chapter 6.12; if `victi-settings` is not installed, a notification says so), then lock, log out, suspend, hibernate (where the system can), restart and power off. Log out, restart and power off count down (10 seconds by default) before they go ahead, and the menu says who holds an inhibitor and asks before going past it. `[session]` in `shell.toml` changes the countdown and which actions are offered. Log out ends the VictiDE session. The actions after Log out ask the system's logind (`org.freedesktop.login1`), so they act on the computer: inside the trial window of chapter 2 that is your real computer.
 
 ## The wallpaper
 
-The shell draws a wallpaper on every monitor: a soft gradient in the accent's colours by default, or a plain colour, or a picture (`[wallpaper]` in `shell.toml`, recipe 15). Programs can also set it through the portal's Wallpaper interface.
+The shell draws a wallpaper on every monitor: a soft gradient in the accent's colours by default, or a plain colour, or a picture (`[wallpaper]` in `shell.toml`, recipe 15). The Settings app's Appearance page sets it too.
+
+A program can set the desktop wallpaper through the portal (a "set as wallpaper" command in an image viewer or browser). The first time, `xdg-desktop-portal` asks you whether that program may set backgrounds, and the portal can show the picture. The picture then covers the wallpaper until you run `victi-shell msg wallpaper reset` or change `[wallpaper]` in `shell.toml`. Setting the lock screen only is refused, because the lock screen has no wallpaper of its own. The command that does this is `wallpaper` in `portal.toml` (chapter 6.10).
 
 ## The on-screen display
 
-The volume, microphone and backlight keys show a small card with the new level; it also shows the keyboard layout when you switch it, and Caps Lock and Num Lock. The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
+The volume, microphone and backlight keys show a small card with the new level, on the primary monitor. It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
 
 ## Screen sharing, and screenshots from other programs
 
@@ -333,3 +363,20 @@ The portal also tells GTK 4 and Qt 6 programs about the colour scheme, accent co
 ## Programs that are not Wayland programs
 
 X11 programs run through `xwayland-satellite`, which limen starts. They appear as ordinary windows with VictiDE's frames. `DISPLAY` is set for programs started from the session. `[xwayland] enabled = false` in `limen.toml` turns this off. The project has checked simple programs (`xterm`, `xmessage`, `glxgears`).
+
+On monitors of different scales, an X11 window used to grow without end (each layout change multiplied its size by the scale). limen now reports such a window to the window manager at its size on screen (0.2.2), and metator keeps the size a free window commits to at most its monitor's usable area. This was found with made-up monitors of different scales; the project has not tried two real monitors of different scales.
+
+## Accessibility
+
+What VictiDE can say to a screen reader and what it cannot.
+
+- **Keyboard and looks.** Everything can be reached from the keyboard, focus is drawn, and large text, high contrast and reduced motion are settings (recipes 8 and 9; the login screen has a menu for them).
+- **What describes itself over AT-SPI** (the Linux accessibility bus), with roles and names for what can be read or pressed:
+  - the shell's scenes: the bar, the launcher, the notifications and the others it runs;
+  - metator's: window frames (named "frame of" the window's title, with the title bar, Close, Maximize and Minimize buttons and the resize edges, which can be pressed through the bus), the window menu, the switcher and the overview. They are on the bus only while an assistive technology is listening;
+  - the lock screen, as described above (never the password, never how much of it is typed);
+  - the login screen, as the window "Login" of `victi-greeter` (the users, the bar's buttons, the menus, PAM's questions and messages, never a hidden answer);
+  - the portal's dialogs (the picker, the area selection, the colour picker and the Access dialog), with the focus following;
+  - the Settings app, as the window "Settings".
+- **How to turn a screen reader on.** VictiDE starts none, in the session or on the login screen, and has no setting for one. Start your own in the session (for example Orca, from the launcher or as an autostart entry, chapter 3). The scenes tell the accessibility bus nothing until it reports that assistive technologies are on (`org.a11y.Status.IsEnabled`, the desktop's flag for "assistive technologies are on"; the project did not check what sets it with Orca), so they cost nothing without one. `PLEAMAR_NO_A11Y=1` in the environment of a part turns the telling off for that part (this is scaena's switch, hence the name). On the login screen a screen reader would have to run in the greeter's own session, and nothing starts one there.
+- **What has not been checked.** The project's tests read these windows with a test client of the accessibility bus and press buttons through it. The project has not tried VictiDE with Orca or another real screen reader, so what it sounds like, and whether the focus follows well enough to use the desktop, is not known. Text fields of the scenes (the launcher's search, the Settings app's fields) do not give the bus a caret position or a selection.

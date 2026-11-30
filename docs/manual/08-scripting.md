@@ -68,7 +68,7 @@ A reader that is too slow does not hold metator up: events queue for it.
 
 `action NAME [ARGS...]` queues an action. It is applied in the next update. An unknown name or a wrong argument gives `{"ok":false,"error":...}`.
 
-Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3, 58 of them), and arguments as words:
+Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3, 59 of them), and arguments as words:
 
 ```
 metator msg action toggle-mode
@@ -76,23 +76,23 @@ metator msg action focus-workspace 2
 metator msg action focus-workspace web
 metator msg action set-layout grid
 metator msg action spawn foot --title scratch
+metator msg action switch-layout next
 ```
 
-Three exist only here:
+Two forms exist only here:
 
 ```
 metator msg action focus-workspace 2 DP-1
 metator msg action focus-output DP-1
-metator msg action switch-layout next
 ```
 
-`focus-workspace N OUTPUT` and `focus-output OUTPUT` name a monitor by its connector. `switch-layout next` (or `switch-layout N`, counting from 0) switches the keyboard to the next layout of `[input.keyboard] layout` (after the last, the first), for every program; a number one past the last is ignored.
+`focus-workspace N OUTPUT` and `focus-output OUTPUT` name a monitor by its connector. `switch-layout next` (or `switch-layout N`, counting from 0; in `[[bindings]]`, `keyboard_layout`) switches the keyboard to the next layout of `[input.keyboard] layout` (after the last, the first), for every program; a number one past the last is ignored.
 
 A script's own actions (below) run the same way, when no built-in action has the name.
 
 Calling the switcher from a script (`switcher-next`) holds no key, so it stays open until `Return`, `Escape` or a click.
 
-A key for an action goes in `metator.toml` as a `[[bindings]]` entry (chapter 6.3, recipe 10). A key for `switch-layout` or for a script's action has to go through `spawn`: `command = ["metator", "msg", "action", "switch-layout", "next"]`.
+A key for an action goes in `metator.toml` as a `[[bindings]]` entry (chapter 6.3, recipe 10). `switch-layout` takes a `[[bindings]]` entry like any other action (`action = "switch-layout"`, with `keyboard_layout = "next"` or a number from 0). A key for a script's action has to go through `spawn`: `command = ["metator", "msg", "action", "my-action"]`.
 
 ### Scripts in Luau
 

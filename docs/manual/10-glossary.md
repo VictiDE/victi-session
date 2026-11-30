@@ -8,6 +8,8 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **app id**: The identifier a program gives its window (`foot`, `org.gnome.Calculator`). Rules match on it. `metator msg state` shows it.
 
+**AT-SPI**: The Linux accessibility bus, over which programs describe what is on screen to a screen reader. VictiDE's parts use it (chapter 4, "Accessibility").
+
 **bar**: The glass strip of the shell, one per monitor.
 
 **chord**: A key combination in a binding: modifiers and one key, `Super+Shift+Return`. A *pointer chord* ends in a mouse button.
@@ -28,6 +30,8 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **free window**: A window that has its own size and place instead of a slot in a layout: every window in stacking mode, and floating windows in tiling mode.
 
+**gesture**: A swipe of three or four fingers on a touchpad, which metator uses to move the strip, switch workspaces and open the overview. Fixed, not configurable. Chapter 4.
+
 **glass**: The blurred, tinted, refracting look of the bar, cards and frames. Drawn by limen. See *material*.
 
 **greeter**: A login screen. `victi-greeter` is one for `greetd`.
@@ -37,6 +41,8 @@ The project's names, and the words they use for things. Where a word has a techn
 **high contrast**: A setting that makes glass opaque and text full strength.
 
 **layer, layer surface**: A surface that is not a window but sits on a fixed layer of the screen, such as the bar (top layer) or notifications (overlay). Its protocol is layer-shell. metator hides the top layer under a fullscreen window and under the overview.
+
+**keyboard layout**: A set of letters on the keys (`us`, `ru`), from `[input.keyboard] layout` of `limen.toml`. Not the same as a *layout* of tiled windows. `switch-layout` and the bar's `EN`/`RU` label are about this one. Chapter 4.
 
 **layout**: The arrangement of the tiled windows of one workspace: `columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`.
 
