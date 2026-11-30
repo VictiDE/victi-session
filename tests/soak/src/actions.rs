@@ -4510,10 +4510,12 @@ fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
         }
         if start.elapsed() > S(4) {
             return violation(format!(
-                "{scene}: the pointer held at the bottom edge ({x:.0},{y:.0}) did not bring the dock up in 4 s (summoned {:?}, covered {:?}, overlay {:?})",
+                "{scene}: the pointer held at the bottom edge ({x:.0},{y:.0}) did not bring the dock up in 4 s (summoned {:?}, covered {:?}, overlay {:?}, fullscreen {:?}, hide {:?})",
                 ctx.get(scene, "summoned"),
                 ctx.get(scene, "dock.covered"),
-                ctx.get(scene, "dock.overlay")
+                ctx.get(scene, "dock.overlay"),
+                ctx.get(scene, "dock.fullscreen"),
+                ctx.get(scene, "dock.hide")
             ));
         }
         sleep(100);
@@ -6228,9 +6230,22 @@ fn focused_shown(ctx: &mut Ctx) -> R<Result<(), String>> {
                 && cy >= q[1]
                 && cy < q[1] + q[3])
         });
+        // The shell's surfaces (cards, the bar, the dock, the launcher) are
+        // above every window.
+        let under_layer = arr(&st["layers"]).iter().any(|l| {
+            let q = rect(&l["rect"]);
+            l["mapped"] == true
+                && l["namespace"]
+                    .as_str()
+                    .is_some_and(|n| !n.starts_with("victi-wallpaper"))
+                && cx >= q[0]
+                && cx < q[0] + q[2]
+                && cy >= q[1]
+                && cy < q[1] + q[3]
+        });
         if let Some(p) = got
             && (0..3).any(|k| (i32::from(p[k]) - i32::from(want[k])).abs() > 24)
-            && (over_full.is_some() || hidden_by_unknown)
+            && (over_full.is_some() || (hidden_by_unknown && !under_layer))
         {
             let keep = ctx
                 .out
