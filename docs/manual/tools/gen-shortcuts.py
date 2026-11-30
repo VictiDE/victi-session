@@ -363,8 +363,8 @@ def render(root):
         for _, chord, label, desc, mode, extra in part:
             lines.append("| `%s` | `%s` | %s | %s | %s |" % (chord, esc(label), esc(desc), MODE_TEXT[mode], extra))
         lines.append("")
-    lines += [LATER + " Once limen and metator speak the next revision of their protocol; until then no key works at "
-              "the lock screen, and a window that takes every key takes these too (see \"Held keys, the lock "
+    lines += [LATER + " limen applies it: at the lock screen a key a password could need still goes to the lock, and "
+              "\"over any window\" means also over a window that takes every key (see \"Held keys, the lock "
               "screen and windows that take every key\" below).", ""]
     pointer = cfg.get("pointer_bindings", [])
     lines += ["### Pointer", "", "| Keys | Action | What it does |", "|---|---|---|"]
