@@ -868,7 +868,19 @@ fn stub_args(ctx: &Ctx, rng: &mut Rng, app_id: &str) -> Vec<String> {
         ]),
         _ => {}
     }
-    if ctx.gpu && rng.chance(0.3) {
+    // dmabuf stubs take ~200 MiB of the card each (a Vulkan device of
+    // their own); the card may be shared with a running desktop: at most
+    // three at once.
+    let dmabufs = ctx
+        .clients
+        .iter()
+        .filter(|c| c.kind == "stub")
+        .filter(|c| {
+            fs::read(format!("/proc/{}/cmdline", c.pid()))
+                .is_ok_and(|b| b.windows(8).any(|w| w == b"--dmabuf"))
+        })
+        .count();
+    if ctx.gpu && dmabufs < 3 && rng.chance(0.3) {
         args.push("--dmabuf".into());
         if rng.chance(0.4) {
             args.extend([

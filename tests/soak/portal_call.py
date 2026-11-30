@@ -183,21 +183,30 @@ def screencast(address, token, types, cursor, watch_ms, gst, pace=False):
             # -v prints fakesink's last-message ("chain ...") for every buffer.
             argv = ["stdbuf", "-oL", "gst-launch-1.0", "-v", "pipewiresrc", f"fd={fd}", f"path={node}",
                     "do-timestamp=true", "!", "fakesink", "sync=false", "silent=false"]
+        env = dict(os.environ)
+        if pace and os.environ.get("SOAK_GST_DEBUG"):
+            env["GST_DEBUG"] = os.environ["SOAK_GST_DEBUG"]
         child = subprocess.Popen(
             argv,
             pass_fds=[fd],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE if pace else None,
+            stderr=subprocess.STDOUT if pace else None,
             text=True,
+            env=env,
         )
         os.close(fd)
         if pace:
             import threading
 
             def read():
+                other = 0
                 for line in child.stdout:
                     if "chain" in line:
                         say(f"buf {time.time():.4f}")
+                    elif other < 400:
+                        other += 1
+                        say(f"gst-line {line.strip()[:200]}")
 
             threading.Thread(target=read, daemon=True).start()
         time.sleep(watch_ms / 1000.0)
