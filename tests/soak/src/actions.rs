@@ -4753,9 +4753,11 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             let (lo, hi) = widths
                 .iter()
                 .fold((f64::MAX, 0.0f64), |(l, h), w| (l.min(*w), h.max(*w)));
-            ctx.did(format!(
-                "swept {steps} steps: over {over}, after {after}, widths {lo:.0}..{hi:.0}"
-            ));
+            ctx.did(if widths.is_empty() {
+                format!("swept {steps} steps: over {over}, after {after}, the dock down again")
+            } else {
+                format!("swept {steps} steps: over {over}, after {after}, widths {lo:.0}..{hi:.0}")
+            });
             if after == "true" {
                 return violation(format!(
                     "{scene}: `over` still true 700 ms after the pointer left the dock"
