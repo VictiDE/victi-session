@@ -255,18 +255,23 @@ mmsg action toggle-mode > /dev/null 2>&1
 for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = tiling ] && break; sleep 0.25; done
 # 2e. animations run their whole length (0.2.2's release builds ended a motion after its first frame:
 # unchanged frames were not paced, so "30 unchanged frames end the motion" came at once). limen's
-# debug state is sampled while metator switches workspace (there and back) and while a window opens:
-# the motion must be seen for well over one frame, draw frames, and never be ended as unseen.
+# debug state is sampled while metator moves windows on their springs: a column moved left (both
+# columns swap places) and the overview opened and closed (windows fly to the grid and back); the
+# motion must be seen for well over one frame, draw frames, and never be ended as unseen. A workspace
+# switch and a new window are recorded too, but metator does not animate them (they show at once).
 echo "--- animations (limen's motion)"
-motion_probe() { # motion_probe LABEL COMMAND...: sample limen's state while COMMAND's motion runs
-    python3 -I - "$1" "$root/usr/bin/limen" "$rt/run" "${@:2}" <<'PY'
+motion_probe() { # motion_probe required|info LABEL COMMAND...: sample limen's state while COMMAND's motion runs
+    SMOKE_OUT="$out" REQUIRED="$1" python3 -I - "$2" "$root/usr/bin/limen" "$rt/run" "${@:3}" <<'PY'
 import json, os, subprocess, sys, time
 label, limen, run, cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": run}
 def state():
     out = subprocess.run([limen, "debug", "dbg", "state"], env=env, capture_output=True, text=True, timeout=10).stdout
     s = json.loads(out); m = s.get("motion") or {}
+    wins = [(w.get("app_id"), [round(v) for v in w.get("rect", [])], w.get("moving"), w.get("visible")) for w in s.get("windows", [])]
+    timeline.append((round(time.time() - t0, 3) if t0 else None, s.get("frames"), m.get("moving"), m.get("unchanged_frames"), s.get("settled"), wins))
     return s.get("frames"), m.get("moving"), m.get("ended_unseen"), m.get("unseen_frames")
+timeline = []; t0 = None
 # idle first: nothing moving
 for _ in range(50):
     f0, mv, e0, _u = state()
@@ -289,13 +294,18 @@ if not moving: bad.append("no motion seen")
 elif span < 0.12: bad.append(f"the motion lasted only {span*1000:.0f} ms")
 if frames_during < 5: bad.append(f"only {frames_during} frames while moving")
 if e_end != e0: bad.append(f"{e_end - e0} motion(s) ended as unseen")
-if bad: print(f"FAIL: {label}: " + "; ".join(bad)); sys.exit(1)
+json.dump(timeline, open(os.path.join(os.environ.get("SMOKE_OUT", "/tmp"), "motion-" + label.split()[0] + "-" + str(len(timeline)) + ".json"), "w"))
+if bad and os.environ.get("REQUIRED") == "required": print(f"FAIL: {label}: " + "; ".join(bad)); sys.exit(1)
+if bad: print(f"  ({label}: no motion of limen's: {'; '.join(bad)}; not required)")
 PY
 }
 mm=("$root/usr/bin/metator" msg)
-motion_probe "switch to workspace 2" "${mm[@]}" action focus-workspace 2 || rc=1
-motion_probe "back to workspace 1" "${mm[@]}" action focus-workspace 1 || rc=1
-motion_probe "a window opens (foot)" "${mm[@]}" action spawn foot || rc=1
+motion_probe info "switch to workspace 2" "${mm[@]}" action focus-workspace 2
+motion_probe info "back to workspace 1" "${mm[@]}" action focus-workspace 1
+motion_probe info "a window opens (foot)" "${mm[@]}" action spawn foot
+motion_probe required "the column moved left (two windows swap)" "${mm[@]}" action move-column-left || rc=1
+motion_probe required "the overview opens" "${mm[@]}" action toggle-overview || rc=1
+motion_probe required "the overview closes" "${mm[@]}" action toggle-overview || rc=1
 sleep 1; mmsg action close-window > /dev/null 2>&1; sleep 1
 # 3. the launcher: opens on `msg launcher toggle`, closes on the next
 echo "--- launcher"
@@ -440,6 +450,10 @@ if [ -n "${SMOKE_TEST_LOCK:-}" ]; then
 import json,sys
 s=json.load(sys.stdin); l=s.get("lock") or {}
 print(1 if l.get("locked") else 0, len(l.get("surfaces") or []), len(s.get("outputs") or []))'; }
+    # The password is typed as key codes: the first layout (us) must be the active one again (6b
+    # switched to the second).
+    mmsg action switch-layout 0 > /dev/null 2>&1
+    for _ in $(seq 1 20); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print((r.get("state",r).get("keyboard") or {}).get("layout"))')" = 0 ] && break; sleep 0.25; done
     typepw() { for k in 47 23 46 20 23 28; do dbg key $k press > /dev/null; dbg key $k release > /dev/null; sleep 0.05; done; }   # v i c t i Enter
     echo "victi-lock daemon pid $lpid: RSS at rest $(rss)"
     for n in 1 2; do

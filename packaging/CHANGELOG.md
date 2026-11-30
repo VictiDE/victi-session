@@ -34,6 +34,8 @@ A fix release for two bugs of 0.2.2, and a lighter lock screen.
 
 - Upgrading from 0.1.0: everything of the 0.2.0 notes applies (all packages together, restart, regenerate a metator.toml that copies the old defaults).
 - No program contains the build directory any more; `verify.sh` fails on any host path.
+- On lavapipe the lock daemon's resident memory falls only a little after an unlock (91 → 82 MB, 113 → 86 MB with two outputs); the saving victi-shell measured (172 → 57 MB) is on a GPU, where the card's memory is let go of.
+- The smoke test's animation check passes on 0.2.2 as well in a headless session: it shows that 0.2.3 animates, not that 0.2.2 did not; limen's nested test is what catches that regression.
 - Every program's own `Cargo.lock` holds; `packaging/arch/locks/` keeps only victi-config's and limen-protocols's, which have none.
 
 ## 0.2.2 (2026-11-30)

@@ -68,4 +68,13 @@ Copies of 0.1.0's defaults load (checked). 0.1.0's default `[lock] pam_service =
 
 ## What was checked
 
-RESULTS
+On the build host with the 0.2.3 build, without installing anything (2026-11-30). `check()` passed in full (every crate's tests, none packaged around); everything below ran against the files of the packages (extracted), with only the test-only programs (limen's `stub-client`, victi-lock built with `test-auth`, the scenario and soak crates) built from the same sources:
+
+- **Path A, a user's files**: 0.1.0's own default metator.toml and limen.toml with a user's changes, and 0.1.0's default victi.toml and shell.toml, load with 0.2.3's `victi-config check`; the files after the steps: `ok`.
+- **Path B**: the files made by the 0.2.2 steps: `ok`; 0.2.2's and 0.2.3's default metator.toml are identical.
+- **Files changing package**: none from 0.1.0, none from 0.2.2; none dropped, none added. No host path in any installed file (a failure now).
+- **The 8 session scenarios** (lavapipe): all pass, nothing skipped.
+- **metator's end-to-end test**, its tests in parallel: 24 of 24 pass.
+- **The lock and monitors** (`victi-soak loop output-lock 20 --seed 11`): no hang, crash or failed check; every output had a lock surface each time.
+- **The smoke test**: the bar sees metator (`wm.present`, workspaces, foot's title); the launcher channel; the window menu by a right click, Escape, keys reach the window; **a second right click with the menu open: metator stays connected (no restart in the launcher's log) and a menu is open**; **animations**: a column moved left runs 441 ms (19 frames), the overview opening 357 ms (21 frames) and closing 352 ms (22 frames), none ended as unseen; launcher, screenshot tool, Settings, layouts, lock. With the test lock: locked, unlocked, a second output plugged in, locked again with a lock surface on both outputs, unlocked; the lock daemon's resident memory on lavapipe: 14 MB at rest, 91 MB locked, 82 MB after the first unlock, 113 MB locked on two outputs, 86 MB after the second unlock.
+- The same smoke test on 0.2.2's packages fails the second right click (metator restarted), as expected. Its animations run their length too in this headless session: 0.2.2's cut motions showed with limen's nested backend (its test `frames_follow_each_host_window`, failing in 0.2.2 and passing in this `check()`) and, per limen, on real hardware.
