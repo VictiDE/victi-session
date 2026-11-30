@@ -1,6 +1,6 @@
 # 3. Installing
 
-This chapter describes what `victi-session`'s `just` recipes do on `main`: build, install, uninstall, from source. (`packaging/` in the repository has recipes for Arch Linux packages and notes for other distributions; see its README. They are not described here.) Read chapter 2 first: do not install a desktop you have not seen run.
+This chapter describes what `victi-session`'s `just` recipes do on `main`: build, install, uninstall, from source. (`packaging/` in the repository has a recipe for Arch Linux packages and skeletons for other distributions; see its README and "Packages and upgrading" below. The rest of this chapter is about building from source.) Read chapter 2 first: do not install a desktop you have not seen run.
 
 ## What you need
 
@@ -22,7 +22,7 @@ sh dev/setup.sh
 just build
 ```
 
-`just build` runs `cargo build --release` in limen, metator, scaena, victi-shell's supervisor (`victi-shell`), lock (`victi-lock`) and greeter (`victi-greeter`, `victi-greeter-session`), victi-portal, victi-config and the launcher (`victi-session`). It does not build victi-settings, the Settings app (chapter 6.12).
+`just build` runs `cargo build --release` in limen, metator, scaena, victi-shell's supervisor (`victi-shell`), lock (`victi-lock`) and greeter (`victi-greeter`, `victi-greeter-session`), victi-portal, victi-config and the launcher (`victi-session`). It does not build victi-settings, the Settings app (chapter 6.12); `just install` does not install it either. Build it from its own checkout when you want it.
 
 Two things to know:
 
@@ -110,6 +110,16 @@ What the screen does, from its README: lists the users (picture or initials), as
 
 Its settings are the system's `/etc/victi/victi.toml` (the `[appearance]` table) and `/etc/victi/limen.toml` (keyboard layouts, outputs). The wrapper also takes the keyboard layouts that `localectl set-x11-keymap` keeps.
 
-## Updating and removing
+## Packages and upgrading
 
-To update, pull the repositories, `just build`, and `just install` again. A running session keeps the programs it started; log out and in to get the new ones, and do not install over a running session (chapter 9, "After an upgrade"). All parts must come from one set of revisions. To remove: `sudo just uninstall /usr`.
+`packaging/arch/PKGBUILD` makes one package for each part (`limen`, `limen-protocols`, `metator`, `scaena`, `victi-shell`, `victi-portal`, `victi-config`, `victi-session`, `victi-settings`, and `victi-greeter`, which is optional and needs greetd) and a `victide` package that depends on all of them but the greeter. Unlike `just install`, the packages include the Settings app. `just package-arch` builds them; `packaging/README.md` says how, and what a Fedora or Nix package would need. This manual does not describe them further.
+
+The packages depend on each other at the same version, so a partial upgrade is refused. The rule for upgrading, from packages or from source, is:
+
+- **All parts together, from one set of revisions.** With packages: one `pacman -U` for every file.
+- **Log out first.** End the VictiDE session (session menu, Log out), install from a console or over ssh, then log in again. A running session keeps its old programs in memory, but whatever it starts after the install (a restarted part, a scene, the lock's picture) comes from the new files.
+- **Coming from 0.1.0:** limen 0.1.0 and metator 0.2.x cannot talk to each other at all, and a `metator.toml` that is a copy of 0.1.0's defaults hides every key added since. Make it again with `victi-config defaults metator > metator.toml` (keep the old file), and mark the primary monitor in `limen.toml`. Settings files from 0.2.0 on need nothing.
+
+`packaging/UPGRADE-0.2.3.md` has the exact commands for 0.2.3, from 0.1.0 and from 0.2.2, and what was checked; `packaging/CHANGELOG.md` says what each release changed. Chapter 9 ("After an upgrade") says what you see when parts are mixed.
+
+To update from source, pull the repositories, `just build`, and `just install` again, with the session ended. To remove: `sudo just uninstall /usr`.

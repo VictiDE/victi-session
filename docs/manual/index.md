@@ -8,32 +8,32 @@ VictiDE is a young project. Chapter 1 lists, plainly, what works and what does n
 
 1. [What VictiDE is](01-what-is-victide.md): the parts, what works today, what does not, the hardware it was tested on.
 2. [Trying it](02-trying.md): as a window inside your current desktop, then on a console. How to get out when something goes wrong.
-3. [Installing](03-installing.md): building and installing from source, the session entry for a display manager, the login screen.
-4. [The desktop](04-desktop.md): windows, tiling and stacking, layouts, frames, workspaces, the overview, the bar, notifications, the launcher, the lock, screenshots, the clipboard history, the session menu, the wallpaper.
+3. [Installing](03-installing.md): building and installing from source, the session entry for a display manager, the login screen, packages and the upgrade rule.
+4. [The desktop](04-desktop.md): windows, tiling and stacking, layouts, frames, workspaces, touchpad gestures, the overview, keyboard layouts, the bar, notifications, the launcher, the lock, screenshots, the clipboard history, the session menu, the wallpaper, accessibility.
 5. [Keyboard shortcuts](05-shortcuts.md): every default key, generated from the default files.
 6. [Settings reference](06-settings.md): every file, table and key, with type, default, allowed values and whether a change applies live; the Settings app.
 7. [Recipes](07-recipes.md): short how-tos for the changes people ask for first.
 8. [Controlling it from scripts](08-scripting.md): `metator msg`, metator's Luau scripts, `victi-shell msg`, `limen debug`, environment variables.
-9. [Troubleshooting](09-troubleshooting.md): upgrading, black screen, no input, programs that look wrong, logs, how to report a problem.
+9. [Troubleshooting](09-troubleshooting.md): logs, black screen, no input, the lock, programs that look wrong, upgrading, problems fixed in a release, how to report a problem.
 10. [Glossary](10-glossary.md): the project's names.
 
 ## Which version this describes
 
-Checked on 2026-11-29 against the `main` branch of each repository:
+Checked on 2026-11-30 against the `main` branch of each repository:
 
 | Repository | Revision |
 |---|---|
-| limen | `a8daed1` |
+| limen | `f4658b5` |
 | limen-protocols | `12a442d` |
-| metator | `a4b5da2` |
-| scaena | `c78f7a8` |
-| victi-shell | `d7ebc3b` |
-| victi-portal | `9ae2b8f` |
-| victi-config | `ac2d797` |
-| victi-settings | `4e276c3` |
-| victi-session | `439f268` plus the changes that brought this manual up to date (the launcher and the build recipes) |
+| metator | `4dcf12d` |
+| scaena | `82168b6` |
+| victi-shell | `f81c0e6` |
+| victi-portal | `0636230` |
+| victi-config | `ade5ec6` |
+| victi-settings | `e29c4e7` (its `main`; the repository has no remote yet) |
+| victi-session | `34b264c` plus the changes that brought this manual up to date |
 
-The recorded "working set" in victi-session's `repos/` directory is older than these revisions (it names limen `3d84abd`, metator `51995a8` and so on). If you build with `just layout=repos build` you get that older set, and parts of this manual do not apply. Build with the repositories side by side, which is what `just build` does by default (chapter 3).
+The recorded "working set" in victi-session's `repos/` directory is the set of release 0.2.3: it names metator, victi-shell, victi-portal and victi-config at the revisions above, but limen `32da904` and scaena `6407c2e`, which are a few commits behind. If you build with `just layout=repos build` you get that set, and a few details of this manual (limen's and scaena's newest fixes) may not apply. Build with the repositories side by side, which is what `just build` does by default (chapter 3).
 
 ## Where facts come from
 
