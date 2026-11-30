@@ -4949,6 +4949,12 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 sleep(100);
             }
             let overlay = ctx.get(&scene, "dock.overlay");
+            // Escape once the overview is on screen: metator used to
+            // let an Escape typed before its overlay held the
+            // keyboard go to the focused window, leaving the overview open
+            // (found in a soak run; it now takes that Escape itself, but
+            // this step measures the dock, not that).
+            let _ = ctx.wait("the overview shown", S(5), |s| visible_shells(s) > 0);
             ctx.key(ESC)?;
             let _ = ctx.wait("the overview gone", S(10), |s| visible_shells(s) == 0);
             if !gone {
