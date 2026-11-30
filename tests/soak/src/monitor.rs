@@ -100,7 +100,7 @@ pub fn role_of(pid: i32, launcher_named: Option<&str>) -> (String, bool) {
                     .map(|w| w[1].rsplit('/').next().unwrap_or(&w[1]).to_string())
             })
             .unwrap_or_else(|| "?".into());
-        return (format!("scaena:{scene}"), true);
+        return (format!("scaena:{}", host_role(&scene)), true);
     }
     let core = matches!(
         prog.as_str(),
@@ -126,6 +126,24 @@ pub fn role_of(pid: i32, launcher_named: Option<&str>) -> (String, bool) {
         (prog, true)
     } else {
         (format!("client:{prog}"), false)
+    }
+}
+
+/// A scene host's role from the name it answers to: each start of one has
+/// a name of its own, `ROLE.SUPERVISOR-PID.N` (victi-shell's
+/// `group::host_name`), so `victi-host.4242.3` is `victi-host`.
+pub fn host_role(name: &str) -> &str {
+    let mut parts = name.rsplitn(3, '.');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(n), Some(p), Some(role))
+            if !role.is_empty()
+                && [n, p]
+                    .iter()
+                    .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())) =>
+        {
+            role
+        }
+        _ => name,
     }
 }
 
@@ -366,4 +384,22 @@ pub fn loadavg() -> f64 {
     read("/proc/loadavg")
         .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
         .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_hosts_role_is_its_name_without_the_start() {
+        assert_eq!(super::host_role("victi-host.4242.3"), "victi-host");
+        assert_eq!(
+            super::host_role("victi-host-private.17.1"),
+            "victi-host-private"
+        );
+        assert_eq!(super::host_role("victi-host"), "victi-host");
+        assert_eq!(
+            super::host_role("victi-bar-HEADLESS-1"),
+            "victi-bar-HEADLESS-1"
+        );
+        assert_eq!(super::host_role("a.b.1"), "a.b.1");
+    }
 }

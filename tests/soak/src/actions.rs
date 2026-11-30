@@ -283,6 +283,12 @@ pub const CLASSES: &[Class] = &[
         what: "a floating window resized with Super+right drag past its output's width and up: limen must settle and no motion stay",
     },
     Class {
+        name: "bar-mixed",
+        weight: 0,
+        run: bar_mixed,
+        what: "a click on the bar's clock, tray item or bell while windows open, notifications arrive and another output comes or goes, without waiting for any of it",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -2377,6 +2383,161 @@ fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         }
     }
     ctx.settle(S(10))?;
+    Ok(())
+}
+
+/// The time of day, UTC, to the millisecond: what the shell's and limen's
+/// debug lines carry, to find a click's traces in `session.log`.
+fn utc_now() -> String {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis())
+        % 86_400_000;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
+/// The clicks on the bar that did nothing came in the walks, never in
+/// a loop of clicks alone. Here each click comes while the session is busy
+/// as in a walk: one to three of a window opening (not waited for),
+/// notifications arriving, another output added or removed (to the right
+/// of HEADLESS-1, whose bar does not move), a workspace switched; then at
+/// once a click on HEADLESS-1's bar: the clock (its calendar must open), the
+/// tray item (a right click: its menu must open) or the bell (the centre
+/// must open), and it is closed again. A miss is a violation whose message
+/// has the click's time (UTC), to read the shell's traces
+/// (`VICTI_SHELL_LOG=debug`: the press as scaena saw it, the popup's fact,
+/// the request) and limen's popup grab beside it in `session.log`.
+fn bar_mixed(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let st = ctx.state()?;
+    let bar_ns = "victi-bar-HEADLESS-1";
+    let Some(bar) = arr(&st["layers"])
+        .iter()
+        .find(|l| l["namespace"] == bar_ns && l["mapped"] == true)
+        .cloned()
+    else {
+        return violation("no bar on HEADLESS-1");
+    };
+    let origin = rect(&bar["rect"]);
+    // The busy part, none of it waited for.
+    let mut busy = Vec::new();
+    for _ in 0..rng.range(1, 4) {
+        match rng.below(5) {
+            0 | 1 => {
+                if stubs_alive(ctx) >= 10 {
+                    if let Some(i) = ctx.clients.iter().position(|c| c.kind == "stub") {
+                        ctx.end_client(i, libc::SIGTERM);
+                        busy.push("a window closed".to_string());
+                    }
+                } else {
+                    let id = open_stub(ctx, rng, false)?;
+                    busy.push(format!("{id} opening"));
+                }
+            }
+            2 if ctx.caps.notify_send => {
+                for _ in 0..rng.range(1, 6) {
+                    let mut c = ctx.env.command("notify-send");
+                    c.args(notify_args(ctx, rng));
+                    ctx.spawn("notify", c, None, Some(S(10)), false)?;
+                }
+                busy.push("notifications".into());
+            }
+            3 => {
+                let now = ctx.state()?;
+                let names = output_names(&now);
+                if let Some(extra) = names.iter().find(|n| n.starts_with("SOAK-")) {
+                    // Gone meanwhile (limen took the removal while this
+                    // looked): nothing to do.
+                    let _ = ctx.debug(&format!("output-remove {extra}"));
+                    busy.push(format!("{extra} removed"));
+                } else {
+                    ctx.outputs_added += 1;
+                    let name = format!("SOAK-{}", ctx.outputs_added);
+                    let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+                    ctx.debug(&format!("output-add {spec}"))?;
+                    busy.push(format!("{name} added"));
+                }
+            }
+            _ => {
+                let n = rng.range(1, 4).to_string();
+                ctx.metator(&["action", "focus-workspace", &n])?;
+                busy.push(format!("workspace {n}"));
+            }
+        }
+    }
+    let center = |z: [f64; 4]| {
+        (
+            f64::from(origin[0]) + z[0] + z[2] / 2.0,
+            f64::from(origin[1]) + z[1] + z[3] / 2.0,
+        )
+    };
+    let what = rng.below(3);
+    let (target, var, scene) = match what {
+        0 => ("clock", "cal_open", bar_ns),
+        1 => ("tray item", "menu_open", bar_ns),
+        _ => ("bell", "centre_open", "victi-notifications"),
+    };
+    let z = match what {
+        0 => zone(ctx, bar_ns, Some("clock_hit"), None),
+        1 => {
+            if ctx.caps.sni.is_none() {
+                return skip("no tray item (python3 dbus/gi)");
+            }
+            if !ctx.clients.iter().any(|c| c.kind == "tray-item") {
+                let mut c = ctx.env.command("python3");
+                c.arg(ctx.caps.sni.clone().unwrap())
+                    .args(["applications-games", "Soak item"]);
+                ctx.spawn("tray-item", c, None, None, false)?;
+                sleep(1500);
+            }
+            zone(ctx, bar_ns, None, Some("Soak item"))
+        }
+        _ => zone(ctx, bar_ns, Some("bell_hit"), None),
+    };
+    let Some(z) = z else {
+        return skip(format!("no {target} in the bar"));
+    };
+    let (x, y) = center(z);
+    let at = utc_now();
+    ctx.click(x, y, if what == 1 { BTN_RIGHT } else { BTN_LEFT })?;
+    ctx.did(format!(
+        "{target} clicked at {at} UTC ({x:.0},{y:.0}) with {}",
+        busy.join(", ")
+    ));
+    ctx.clicks_on_bar += 1;
+    if let Err(Fail::Violation(m)) = wait_say(ctx, scene, var, "true", S(5)) {
+        if let Ok(st) = ctx.state() {
+            let _ = fs::write(
+                ctx.out
+                    .join("violations")
+                    .join(format!("step-{}-bar-mixed-limen.json", ctx.step)),
+                serde_json::to_string_pretty(
+                    &json!({"click": [x, y], "zone": z, "at": at, "state": st}),
+                )
+                .unwrap_or_default(),
+            );
+        }
+        return violation(format!(
+            "the {target} clicked at {at} UTC did nothing ({m}); busy with {}",
+            busy.join(", ")
+        ));
+    }
+    sleep(rng.range(50, 400) as u64);
+    ctx.key(ESC)?;
+    if wait_say(ctx, scene, var, "false", S(5)).is_err() {
+        // The bell's centre closes on a second press, as the calendar does.
+        ctx.click(x, y, BTN_LEFT)?;
+        wait_say(ctx, scene, var, "false", S(10))
+            .map_err(|_| Fail::Violation(format!("the {target}'s popup did not close")))?;
+    }
+    if ctx.clicks_on_bar.is_multiple_of(20) {
+        let _ = ctx.shell_msg(&["notifications", "clear"]);
+    }
     Ok(())
 }
 

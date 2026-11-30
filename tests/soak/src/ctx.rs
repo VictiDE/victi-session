@@ -125,6 +125,8 @@ pub struct Ctx {
     /// any other restart is the part's own doing.
     pub kills: std::collections::BTreeMap<String, usize>,
     pub unexpected_seen: std::collections::BTreeMap<String, usize>,
+    /// Clicks on the bar made by `bar-mixed`.
+    pub clicks_on_bar: usize,
 }
 
 const DEBUG_LIMIT: Duration = Duration::from_secs(30);
@@ -133,6 +135,16 @@ impl Ctx {
     /// Starts the session (the harness: private runtime directory, private
     /// bus and PipeWire, every part, X11) and connects.
     pub fn start(name: &str, out: &Path, outputs: &str, gpu: bool) -> R<Ctx> {
+        // The traces that catch a click on the bar that does nothing:
+        // the shell's at debug (scaena's word on each press, the
+        // popups' facts, the requests), limen's popup grabs at debug.
+        // Either can be set otherwise by the caller.
+        if std::env::var_os("VICTI_SHELL_LOG").is_none() {
+            unsafe { std::env::set_var("VICTI_SHELL_LOG", "debug") };
+        }
+        if std::env::var_os("VICTI_SCENARIO_LOG").is_none() {
+            unsafe { std::env::set_var("VICTI_SCENARIO_LOG", "info,limen::protocol::popup=debug") };
+        }
         if gpu {
             unsafe { std::env::set_var("VICTI_SCENARIO_GPU", "hardware") };
         } else {
@@ -213,6 +225,7 @@ impl Ctx {
             stall_limit: None,
             kills: Default::default(),
             unexpected_seen: Default::default(),
+            clicks_on_bar: 0,
         };
         ctx.connect()?;
         // Every part up: the launcher's lines.
