@@ -150,6 +150,12 @@ impl Ctx {
         if std::env::var_os("VICTI_SCENARIO_LOG").is_none() {
             unsafe { std::env::set_var("VICTI_SCENARIO_LOG", "info,limen::protocol::popup=debug") };
         }
+        // The same word on each press from metator's own scenes (frames,
+        // menus): an earlier soak had it from the shell's host only, so its
+        // missed close buttons had no trace on metator's side.
+        if std::env::var_os("PLEAMAR_DEBUG_ZONES").is_none() {
+            unsafe { std::env::set_var("PLEAMAR_DEBUG_ZONES", "1") };
+        }
         if gpu {
             unsafe { std::env::set_var("VICTI_SCENARIO_GPU", "hardware") };
         } else {

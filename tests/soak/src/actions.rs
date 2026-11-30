@@ -340,7 +340,7 @@ pub const CLASSES: &[Class] = &[
         name: "key-repeat",
         weight: 0,
         run: key_repeat,
-        what: "Super+Right held over ten columns (repeat 300 ms, 5/s): repeats, stops on release and on the lock; focus changed by the socket midway",
+        what: "Super+Right held over ten columns (repeat 300 ms, 5/s): repeats, stops on release and on the lock; focus changed by the socket midway does not stop it",
     },
     Class {
         name: "cast-pace",
@@ -982,6 +982,11 @@ fn close_some(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 return skip(format!("{app} has no title bar any more"));
             };
             let (x, y) = title_button(&st, &app, d, 0);
+            if let Some(why) = click_blocked(&st, &app, x, y) {
+                return skip(format!(
+                    "{app}'s close button at {x:.0},{y:.0} cannot be clicked: {why}"
+                ));
+            }
             ctx.did(format!(
                 "close button of {app} at {x:.0},{y:.0} (settled {}, window moving {})",
                 st["settled"],
@@ -1041,6 +1046,63 @@ fn title_button(st: &Value, app: &str, d: [i32; 4], index: i32) -> (f64, f64) {
     let x = d[0] + reach + outer_w - 6 - button - index * (button + 4);
     let y = d[1] + reach + (title - button) / 2;
     (f64::from(x + button / 2), f64::from(y + button / 2))
+}
+
+/// Why a click at `x`,`y` cannot reach `app`'s frame there, if it cannot:
+/// the point is on no output (limen keeps the pointer on its outputs, so
+/// the press lands elsewhere), a notification card or the launcher is over
+/// it, or another window is drawn above it. Five missed close buttons
+/// in one soak's walks were all of these, none metator's.
+fn click_blocked(st: &Value, app: &str, x: f64, y: f64) -> Option<String> {
+    let inside = |q: [i32; 4]| {
+        x >= f64::from(q[0])
+            && x < f64::from(q[0] + q[2])
+            && y >= f64::from(q[1])
+            && y < f64::from(q[1] + q[3])
+    };
+    if !arr(&st["outputs"]).iter().any(|o| inside(rect(&o["rect"]))) {
+        return Some("the point is on no output".into());
+    }
+    for l in arr(&st["layers"]) {
+        if l["mapped"] != true || l["hidden"] == true {
+            continue;
+        }
+        let name = l["namespace"].as_str().unwrap_or("");
+        let [lx, ly, _, _] = rect(&l["rect"]);
+        let covered = if name == "victi-notifications" {
+            arr(&l["glass"]).iter().any(|g| {
+                let r = &g["rect"];
+                let n = |i: usize| r[i].as_f64().unwrap_or(0.0).round() as i32;
+                inside([lx + n(0), ly + n(1), n(2), n(3)])
+            })
+        } else {
+            name.starts_with("victi-launcher") && inside(rect(&l["rect"]))
+        };
+        if covered {
+            return Some(format!("{name} is over it"));
+        }
+    }
+    let me = window(st, app)?;
+    let my_stack = me["stack"].as_i64().unwrap_or(-1);
+    arr(&st["windows"])
+        .iter()
+        .filter(|w| w["visible"] == true && w["stack"].as_i64().unwrap_or(-1) > my_stack)
+        .find(|w| {
+            let [wx, wy, ww, wh] = rect(&w["rect"]);
+            let framed = arr(&w["decorations"])
+                .first()
+                .map_or([wx, wy, ww, wh], |d| {
+                    let n = |v: &Value| v.as_f64().unwrap_or(0.0).round() as i32;
+                    [
+                        wx + n(&d["offset"][0]),
+                        wy + n(&d["offset"][1]),
+                        n(&d["size"][0]),
+                        n(&d["size"][1]),
+                    ]
+                });
+            inside([wx, wy, ww, wh]) || inside(framed)
+        })
+        .map(|w| format!("{} is drawn over it", w["app_id"].as_str().unwrap_or("?")))
 }
 
 /// Waits until the window is gone, if it is one that goes when asked.
@@ -2017,25 +2079,45 @@ fn overview(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     Ok(())
 }
 
-/// The windows of the focused output's shown workspace, by metator.
-fn on_shown_workspace(met: &Value) -> usize {
+/// The windows of the focused output's shown workspace, by metator, that
+/// its switcher lists: not the scratchpad's hidden ones (minimized
+/// scratchpad windows are the scratchpad's own; `toggle-scratchpad` hides
+/// a scratchpad window shown on the focused output). An earlier
+/// walk counted two such windows on a workspace that showed
+/// none.
+/// With limen's state, only windows limen still has (metator applies closes
+/// a moment after limen reports them; walk 931 step 620 read metator's
+/// state 50 ms after a burst of 50 had closed and counted all 50).
+fn on_shown_workspace(met: &Value, limen: Option<&Value>) -> usize {
+    let left_out = |id: &Value| {
+        arr(&met["windows"])
+            .iter()
+            .any(|w| &w["id"] == id && w["scratchpad"] == true && w["minimized"] == true)
+            || limen.is_some_and(|st| !arr(&st["windows"]).iter().any(|w| w["identifier"] == *id))
+    };
     arr(&met["outputs"])
         .iter()
         .find(|o| o["focused"] == true)
         .and_then(|o| arr(&o["workspaces"]).iter().find(|w| w["active"] == true))
-        .map_or(0, |w| arr(&w["window_ids"]).len())
+        .map_or(0, |w| {
+            arr(&w["window_ids"])
+                .iter()
+                .filter(|id| !left_out(id))
+                .count()
+        })
 }
 
 fn switcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let mut met = ctx.metator_state()?;
-    if ctx.looping && on_shown_workspace(&met) < 2 {
+    if ctx.looping && on_shown_workspace(&met, None) < 2 {
         // A loop of switchers keeps a few windows to switch between.
         for _ in 0..3 {
             open_stub(ctx, rng, true)?;
         }
         met = ctx.metator_state()?;
     }
-    let n = on_shown_workspace(&met);
+    let st = ctx.state()?;
+    let n = on_shown_workspace(&met, Some(&st));
     if n < 2 {
         // The switcher lists the shown workspace's windows (metator's
         // architecture.md); with fewer than two there is nothing to switch.
@@ -2046,8 +2128,18 @@ fn switcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let r = (|| -> R<()> {
         ctx.key(TAB)?;
         ctx.did("Alt+Tab");
-        ctx.wait("the switcher shown", S(10), |s| visible_shells(s) == 1)
-            .map(|(_, ms)| ctx.latency("switcher-open", ms))?;
+        let shown = ctx.wait("the switcher shown", S(10), |s| visible_shells(s) == 1);
+        if shown.is_err() {
+            // metator's side of it, beside limen's state the wait kept.
+            let met = ctx.metator_state().unwrap_or(Value::Null);
+            let _ = fs::write(
+                ctx.out
+                    .join("violations")
+                    .join(format!("step-{}-metator.json", ctx.step)),
+                serde_json::to_string_pretty(&met).unwrap_or_default(),
+            );
+        }
+        shown.map(|(_, ms)| ctx.latency("switcher-open", ms))?;
         for _ in 0..rng.range(0, 5) {
             if rng.chance(0.3) {
                 ctx.press(LEFTSHIFT)?;
@@ -4857,6 +4949,12 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 sleep(100);
             }
             let overlay = ctx.get(&scene, "dock.overlay");
+            // Escape once the overview is on screen: metator used to
+            // let an Escape typed before its overlay held the
+            // keyboard go to the focused window, leaving the overview open
+            // (found in a soak run; it now takes that Escape itself, but
+            // this step measures the dock, not that).
+            let _ = ctx.wait("the overview shown", S(5), |s| visible_shells(s) > 0);
             ctx.key(ESC)?;
             let _ = ctx.wait("the overview gone", S(10), |s| visible_shells(s) == 0);
             if !gone {
@@ -5945,6 +6043,15 @@ fn key_repeat(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             if at_release != after {
                 problems.push(format!(
                     "the focus moved after Super+Right was released ({at_release:?} → {after:?})"
+                ));
+            }
+            // A focus change by other means does not stop a repeat
+            // (metator's bindings docs, as niri): with at least 500 ms held
+            // after it, the repeat goes on from the first column.
+            if hold / 2 >= 500 && at_release == Some(0) && count > 1 {
+                problems.push(format!(
+                    "the repeat stopped at the focus change: column 0 at release after {} ms held from it",
+                    hold / 2
                 ));
             }
         }
