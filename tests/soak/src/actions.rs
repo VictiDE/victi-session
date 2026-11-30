@@ -1711,6 +1711,10 @@ fn layout(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 }
 
 fn mode_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // A loop of bursts keeps windows (with frames) to toggle between modes.
+    while ctx.looping && stubs_alive(ctx) < 10 {
+        open_stub(ctx, rng, true)?;
+    }
     let before = ctx.metator_state()?["mode"].clone();
     let n = 50;
     let by_key = rng.chance(0.5);
