@@ -181,7 +181,7 @@ def screencast(address, token, types, cursor, watch_ms, gst, pace=False):
                 "do-timestamp=true", "!", "fakesink", "sync=false"]
         if pace:
             # -v prints fakesink's last-message ("chain ...") for every buffer.
-            argv = ["gst-launch-1.0", "-v", "pipewiresrc", f"fd={fd}", f"path={node}",
+            argv = ["stdbuf", "-oL", "gst-launch-1.0", "-v", "pipewiresrc", f"fd={fd}", f"path={node}",
                     "do-timestamp=true", "!", "fakesink", "sync=false", "silent=false"]
         child = subprocess.Popen(
             argv,

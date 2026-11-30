@@ -4841,39 +4841,74 @@ fn dock(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     Ok(())
 }
 
+/// Whether the supervisor's feed to a dock (`dock.wm`: the programs on its
+/// output) lists `app` with a window; None when the dock does not answer.
+fn dock_feed_has(ctx: &Ctx, scene: &str, app: &str) -> Option<bool> {
+    let text = ctx.get(scene, "dock.wm");
+    let v: Value = serde_json::from_str(&text).ok()?;
+    Some(arr(&v["programs"]).iter().any(|p| {
+        p["app_id"]
+            .as_str()
+            .is_some_and(|a| a.eq_ignore_ascii_case(app))
+            && p["n"].as_u64().unwrap_or(1) > 0
+    }))
+}
+
+/// Whether a dock (brought up first) labels `app` as running.
+fn dock_label_running(ctx: &mut Ctx, output: &str, app: &str) -> R<Option<bool>> {
+    let scene = dock_scene(output);
+    let st = ctx.state()?;
+    let Some((_, _, r)) = docks(&st).into_iter().find(|d| d.0 == output) else {
+        return Ok(None);
+    };
+    if dock_summon(ctx, &scene, r).is_err() {
+        return Ok(None);
+    }
+    let items = dock_items(ctx, &scene);
+    if items.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(items.iter().any(|(l, _)| {
+        l.split(',')
+            .next()
+            .is_some_and(|n| n.trim().eq_ignore_ascii_case(app))
+            && l.contains("running")
+    })))
+}
+
+/// The outputs `app` has windows on (not minimized), by metator.
+fn app_outputs(met: &Value, app: &str) -> std::collections::BTreeSet<String> {
+    arr(&met["windows"])
+        .iter()
+        .filter(|w| {
+            w["app_id"]
+                .as_str()
+                .is_some_and(|a| a.eq_ignore_ascii_case(app))
+                && w["minimized"] != true
+        })
+        .filter_map(|w| w["output"].as_str().map(String::from))
+        .collect()
+}
+
 /// Every dock shows `app` as running on the output its windows are on,
-/// within `limit`; how long it took is the latency `dock-running`.
+/// within `limit`: the supervisor's feed to each, and the label of one
+/// brought up; how long it took is the latency `dock-running`.
 fn dock_running_check(ctx: &mut Ctx, app: &str, limit: Duration) -> R<f64> {
     let t = Instant::now();
     loop {
         let met = ctx.metator_state()?;
-        let outs: std::collections::BTreeSet<String> = arr(&met["windows"])
-            .iter()
-            .filter(|w| {
-                w["app_id"]
-                    .as_str()
-                    .is_some_and(|a| a.eq_ignore_ascii_case(app))
-                    && w["minimized"] != true
-            })
-            .filter_map(|w| w["output"].as_str().map(String::from))
-            .collect();
+        let outs = app_outputs(&met, app);
         let mut missing = Vec::new();
         for o in &outs {
-            let scene = dock_scene(o);
-            let items = dock_items(ctx, &scene);
-            let ok = items.iter().any(|(l, _)| {
-                l.split(',').next().is_some_and(|n| {
-                    n.trim().eq_ignore_ascii_case(app)
-                        || n.trim()
-                            .eq_ignore_ascii_case(&app.replace("soakdock-", "Soak Dock "))
-                }) && l.contains("running")
-            });
-            if !ok {
-                missing.push((
-                    o.clone(),
-                    items.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>(),
-                ));
+            if dock_feed_has(ctx, &dock_scene(o), app) != Some(true) {
+                missing.push(format!("{o} (feed)"));
             }
+        }
+        if missing.is_empty()
+            && let Some(o) = outs.iter().next()
+            && dock_label_running(ctx, o, app)? != Some(true)
+        {
+            missing.push(format!("{o} (label)"));
         }
         if missing.is_empty() {
             let ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -5159,9 +5194,10 @@ fn dock_quit(
 /// Outputs come and go while programs run: every output has its dock (and
 /// bar and wallpaper), and each dock shows the programs running on its
 /// output as running. How long a dock shows a running program as not
-/// running after an output change is the latency `dock-stale-after-output`.
+/// running after an output change: `dock-stale-feed` (the supervisor's
+/// feed to the dock, `dock.wm`) and `dock-stale-label` (HEADLESS-1's dock,
+/// held up at the edge, its item's label).
 fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
-    // Two of the soak's dock programs running somewhere.
     for app in &DOCK_APPS[..2] {
         if ctx.client_of(app).is_none() {
             open_dock_app(ctx, rng, app)?;
@@ -5170,7 +5206,7 @@ fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     dock_running_check(ctx, DOCK_APPS[0], S(10))?;
     let st = ctx.state()?;
     let names = output_names(&st);
-    if names.len() >= 3 {
+    let what = if names.len() >= 3 {
         let name = names
             .iter()
             .rev()
@@ -5178,70 +5214,74 @@ fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             .cloned()
             .unwrap_or(names[names.len() - 1].clone());
         ctx.debug(&format!("output-remove {name}"))?;
-        ctx.did(format!("output-remove {name}"));
+        format!("output-remove {name}")
     } else {
         ctx.outputs_added += 1;
         let name = format!("SOAK-{}", ctx.outputs_added);
         let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
         ctx.debug(&format!("output-add {spec}"))?;
-        ctx.did(format!("output-add {spec}"));
-    }
+        format!("output-add {spec}")
+    };
+    ctx.did(what.clone());
     let t = Instant::now();
-    // Right after the change: how long each dock shows a running program as not running.
-    let mut stale_until = 0.0f64;
-    let mut seen_stale: Vec<String> = Vec::new();
+    let (mut feed_until, mut label_until) = (0.0f64, 0.0f64);
+    let mut seen: Vec<String> = Vec::new();
+    let mut clean_since: Option<f64> = None;
     while t.elapsed() < S(30) {
         let met = ctx.metator_state()?;
         let mut stale = Vec::new();
         for app in &DOCK_APPS[..2] {
-            for w in arr(&met["windows"])
-                .iter()
-                .filter(|w| w["app_id"] == *app && w["minimized"] != true)
-            {
-                let o = w["output"].as_str().unwrap_or("");
-                let items = dock_items(ctx, &dock_scene(o));
-                if items.is_empty() {
-                    continue; // that dock is still coming
-                }
-                let ok = items.iter().any(|(l, _)| {
-                    l.split(',')
-                        .next()
-                        .is_some_and(|n| n.trim().eq_ignore_ascii_case(app))
-                        && l.contains("running")
-                });
-                if !ok {
-                    stale.push(format!("{app} on {o}"));
+            for o in app_outputs(&met, app) {
+                match dock_feed_has(ctx, &dock_scene(&o), app) {
+                    Some(false) => {
+                        feed_until = t.elapsed().as_secs_f64();
+                        stale.push(format!("{app} on {o}: feed"));
+                    }
+                    Some(true)
+                        if o == "HEADLESS-1"
+                            && dock_label_running(ctx, &o, app)? == Some(false) =>
+                    {
+                        label_until = t.elapsed().as_secs_f64();
+                        stale.push(format!("{app} on {o}: label"));
+                    }
+                    Some(true) => {}
+                    None => {} // that dock is (re)starting
                 }
             }
         }
+        let now = t.elapsed().as_secs_f64();
         if stale.is_empty() {
-            if t.elapsed().as_secs_f64() > 1.0 || stale_until > 0.0 {
+            let since = *clean_since.get_or_insert(now);
+            if now - since > 2.0 {
                 break;
             }
         } else {
-            stale_until = t.elapsed().as_secs_f64();
+            clean_since = None;
             for s in stale {
-                if !seen_stale.contains(&s) {
-                    seen_stale.push(s);
+                if !seen.contains(&s) {
+                    seen.push(s);
                 }
             }
         }
         sleep(150);
     }
-    if !seen_stale.is_empty() {
-        ctx.latency("dock-stale-after-output", stale_until * 1000.0);
+    ctx.pointer(400.0, 200.0)?;
+    if !seen.is_empty() {
+        ctx.latency("dock-stale-feed", feed_until * 1000.0);
+        ctx.latency("dock-stale-label", label_until * 1000.0);
         ctx.note(
             "dock-stale",
-            json!({"for_s": stale_until, "what": seen_stale}),
+            json!({"after": what, "feed_s": feed_until, "label_s": label_until, "what": seen}),
         );
         ctx.did(format!(
-            "running programs shown as not running for {stale_until:.1} s: {seen_stale:?}"
+            "running programs shown as not running: feed for {feed_until:.1} s, label for {label_until:.1} s: {seen:?}"
         ));
     }
     wait_outputs_agree(ctx, "after the dock's output change")?;
-    if stale_until >= 29.0 {
+    shell_whole(ctx, "after the dock's output change")?;
+    if feed_until >= 28.0 || label_until >= 28.0 {
         return violation(format!(
-            "a dock still shows a running program as not running 30 s after an output change: {seen_stale:?}"
+            "a dock still shows a running program as not running 30 s after {what}: {seen:?}"
         ));
     }
     Ok(())
@@ -5604,7 +5644,17 @@ fn gamma(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         let _ = fs::remove_file(&path);
         Ok(m)
     };
+    // The picture must be still to compare (the wallpaper fades in after a
+    // mode change): two plain screenshots half a second apart.
+    sleep(1500);
+    let p_a = shot(ctx, "plain0a", false)?;
+    sleep(500);
     let plain0 = shot(ctx, "plain0", false)?;
+    let still = match (p_a, plain0) {
+        (Some(a), Some(b)) => (0..3).all(|k| (a[k] - b[k]).abs() < 3.0),
+        _ => false,
+    };
+    let plain0 = if still { plain0 } else { None };
     let (r, g, b) = (
         rng.range(3, 9) as f64 / 10.0,
         rng.range(3, 10) as f64 / 10.0,
@@ -5846,9 +5896,14 @@ fn launcher_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     }
     sleep(300);
     let total: i64 = ctx.get("victi-launcher", "matched").parse().unwrap_or(0);
+    // The selection goes down the rows shown (`rows`), not every entry.
+    let rows: i64 = ctx
+        .get("victi-launcher", "rows")
+        .parse::<f64>()
+        .map_or(total, |r| r as i64);
     let sel0: i64 = ctx.get("victi-launcher", "sel").parse().unwrap_or(-1);
     let n = 10i64;
-    let want = (sel0 + n).min((total - 1).max(0));
+    let want = (sel0 + n).min((rows.min(total) - 1).max(0));
     let start = Instant::now();
     for _ in 0..n {
         ctx.key(DOWN)?;
@@ -5862,7 +5917,7 @@ fn launcher_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         if start.elapsed() > S(5) {
             ctx.key(ESC)?;
             return violation(format!(
-                "10 presses of Down in the launcher: sel {s} (from {sel0}, want {want}, {total} entries) 5 s later"
+                "10 presses of Down in the launcher: sel {s} (from {sel0}, want {want}, {total} entries, {rows} rows) 5 s later"
             ));
         }
         sleep(5);
@@ -6149,9 +6204,14 @@ fn fullscreen(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         ctx.metator(&["action", "toggle-floating"])?;
         ctx.did("floating first");
     }
+    let was = ctx.metator_state()?["focus"]["fullscreen"] == true;
     ctx.metator(&["action", "toggle-fullscreen"])?;
-    ctx.did(format!("fullscreen on {}", met["focus"]["app_id"]));
-    wait_flag(ctx, "fullscreen", true)?;
+    ctx.did(format!(
+        "fullscreen {} on {}",
+        if was { "off" } else { "on" },
+        met["focus"]["app_id"]
+    ));
+    wait_flag(ctx, "fullscreen", !was)?;
     ctx.settle(S(10))?;
     let mut problems = Vec::new();
     for _ in 0..rng.range(2, 6) {
