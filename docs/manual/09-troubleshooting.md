@@ -11,7 +11,7 @@ Every part logs to its standard error, and `victi-session` passes that on, so ev
 victi-session --backend drm 2> ~/victi-session.log
 ```
 
-- **From a display manager**: wherever it sends a session's output, usually the systemd journal (`journalctl -b`). Which unit depends on the display manager; the login screen's own lines are in `journalctl -u greetd -b`.
+- **From a display manager**: wherever it sends a session's output. SDDM writes it to `~/.local/share/sddm/wayland-session.log`. greetd connects a session's output to its VT, where nobody reads it; the login screen's configuration (`share/victi/greeter/greetd-config.toml`) hands it to the journal instead: `journalctl -b -t greetd-session`. The login screen's own lines (and its limen's) are in `journalctl -b -t victi-greeter`, greetd's in `journalctl -b -u greetd`.
 
 The launcher writes one line per step: `victi-session: started metator (pid ...)`, `victi-lock exited ...`, `giving up on ...`. The parts' own lines follow. To log more, set the filters before you start the session:
 
@@ -30,7 +30,7 @@ RUST_LOG=info,limen=debug METATOR_LOG=debug victi-session --backend drm 2> ~/vic
 | `victi-lock` | the same stream, each line prefixed `victi-lock: ` (it logs one line per step and never what you type) | |
 | `victi-portal` | the same stream | `VICTI_PORTAL_LOG=debug` |
 | `victi-settings` | its own standard output, one line per step | |
-| `victi-greeter` (login screen) | the journal of the display manager: `journalctl -u greetd -b` | |
+| `victi-greeter` (login screen) | the journal: `journalctl -b -t victi-greeter` (with the configuration `share/victi/greeter/greetd-config.toml`, which runs it under `systemd-cat`; greetd itself connects it to its VT) | |
 
 Who writes what: limen's lines and the launcher's are in the launcher's output; metator's, the shell's, the lock's (each line prefixed `victi-lock: `) and the portal's follow in the same stream. An error in one of your Luau scripts is in metator's lines, as `script NAME: NAME.luau:LINE: ...`, and `metator msg script list` shows each script's last error (chapter 8). An error in a settings file is in the log of the part that reads the file, never on the screen (chapter 6.1). The Settings app prints one line per step on its own standard output.
 
