@@ -6156,8 +6156,36 @@ fn focused_shown(ctx: &mut Ctx) -> R<Result<(), String>> {
         let want: Vec<u8> = (0..3)
             .map(|k| u8::from_str_radix(&colour[k * 2..k * 2 + 2], 16).unwrap_or(0))
             .collect();
+        // What is over its middle, if not itself: only a window metator
+        // calls full screen counts (floating windows rightly sit above
+        // tiled ones, cards and the shell's surfaces above everything).
+        let my_stack = f["stack"].as_i64().unwrap_or(-1);
+        let met = ctx.metator_state()?;
+        let over_full = arr(&st["windows"])
+            .iter()
+            .filter(|w| w["visible"] == true && w["stack"].as_i64().unwrap_or(-1) > my_stack)
+            .filter(|w| {
+                let q = rect(&w["rect"]);
+                cx >= q[0] && cx < q[0] + q[2] && cy >= q[1] && cy < q[1] + q[3]
+            })
+            .find(|w| {
+                arr(&met["windows"])
+                    .iter()
+                    .any(|m| m["id"] == w["identifier"] && m["fullscreen"] == true)
+            })
+            .map(|w| w["identifier"].as_str().unwrap_or("").to_string());
+        let hidden_by_unknown = arr(&st["windows"]).iter().all(|w| {
+            let q = rect(&w["rect"]);
+            !(w["visible"] == true
+                && w["stack"].as_i64().unwrap_or(-1) > my_stack
+                && cx >= q[0]
+                && cx < q[0] + q[2]
+                && cy >= q[1]
+                && cy < q[1] + q[3])
+        });
         if let Some(p) = got
             && (0..3).any(|k| (i32::from(p[k]) - i32::from(want[k])).abs() > 24)
+            && (over_full.is_some() || hidden_by_unknown)
         {
             let keep = ctx
                 .out
@@ -6165,7 +6193,7 @@ fn focused_shown(ctx: &mut Ctx) -> R<Result<(), String>> {
                 .join(format!("step-{}-fullscreen.png", ctx.step));
             let _ = fs::rename(&path, &keep);
             return Ok(Err(format!(
-                "the focused window {id} ({app}, #{colour}) is not what shows at its middle ({cx},{cy}): the screen has {:?}",
+                "the focused window {id} ({app}, #{colour}) is not what shows at its middle ({cx},{cy}): the screen has {:?} (full-screen window over it: {over_full:?})",
                 &p[..3]
             )));
         }
