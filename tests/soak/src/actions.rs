@@ -2448,9 +2448,12 @@ fn bar_mixed(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 busy.push("notifications".into());
             }
             3 => {
-                let names = output_names(&st);
+                let now = ctx.state()?;
+                let names = output_names(&now);
                 if let Some(extra) = names.iter().find(|n| n.starts_with("SOAK-")) {
-                    ctx.debug(&format!("output-remove {extra}"))?;
+                    // Gone meanwhile (limen took the removal while this
+                    // looked): nothing to do.
+                    let _ = ctx.debug(&format!("output-remove {extra}"));
                     busy.push(format!("{extra} removed"));
                 } else {
                     ctx.outputs_added += 1;
