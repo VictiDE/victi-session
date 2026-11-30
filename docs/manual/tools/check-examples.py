@@ -81,9 +81,14 @@ class Usage:
         self.try_sh = flags_of(source_text(REPO.parent, REPO.name + "/dev/try.sh", "# try.sh", "set -eu"))
         self.shell_help = source_text(root, "victi-shell/supervisor/src/main.rs", "victi-shell msg COMPONENT", "#[derive")
         actions = (root / "metator/src/bindings/actions.rs").read_text()
-        simple = re.findall(r'^\s*\("([a-z-]+)", Action::', actions, re.M)
+        simple = re.findall(r'\(\s*"([a-z-]+)",\s*Action::', actions)
+        # The ones with an argument besides the four below (ARGUMENT_ACTIONS).
+        arguments = []
+        if "pub const ARGUMENT_ACTIONS" in actions:
+            start = actions.index("pub const ARGUMENT_ACTIONS")
+            arguments = re.findall(r'"([a-z-]+)"', actions[start:actions.index("];", start)])
         # The names only the socket has are in ipc/mod.rs (`switch-layout`, `focus-output`).
-        self.actions = set(simple) | {"focus-workspace", "spawn", "set-layout", "focus-output", "switch-layout"}
+        self.actions = set(simple) | set(arguments) | {"focus-workspace", "spawn", "set-layout", "focus-output", "switch-layout"}
         self.metator_flags = flags_of((root / "metator/src/main.rs").read_text().split("struct Args")[0])
 
 

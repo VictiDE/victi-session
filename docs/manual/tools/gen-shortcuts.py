@@ -101,6 +101,71 @@ ACTIONS = {
     "move-column-to-output-right": ("Workspaces and outputs", "Send the focused column to the output on the right.", "any"),
     "move-workspace-to-output-left": ("Workspaces and outputs", "Move the shown workspace, with its windows, to the output on the left.", "any"),
     "move-workspace-to-output-right": ("Workspaces and outputs", "Move the shown workspace, with its windows, to the output on the right.", "any"),
+    # the strip, the outputs, floating windows (niri's verbs)
+    "focus-column-first": ("Focus", "Focus the first column of the strip (list layouts: the first window).", "tiling"),
+    "focus-column-last": ("Focus", "Focus the last column of the strip (list layouts: the last window).", "tiling"),
+    "focus-column-right-or-first": ("Focus", "Focus the column on the right; from the last, the first.", "any"),
+    "focus-column-left-or-last": ("Focus", "Focus the column on the left; from the first, the last.", "any"),
+    "focus-column": ("Focus", "Focus column N of the strip (list layouts: window N).", "tiling"),
+    "focus-left-or-output": ("Focus", "Focus the window to the left; with none, the output to the left.", "any"),
+    "focus-right-or-output": ("Focus", "Focus the window to the right; with none, the output to the right.", "any"),
+    "focus-up-or-output": ("Focus", "Focus the window above; with none, the output above.", "any"),
+    "focus-down-or-output": ("Focus", "Focus the window below; with none, the output below.", "any"),
+    "focus-up-or-workspace": ("Focus", "Focus the window above; with none, the workspace above.", "any"),
+    "focus-down-or-workspace": ("Focus", "Focus the window below; with none, the workspace below.", "any"),
+    "focus-down-or-left": ("Focus", "Focus the window below; with none, the one to the left.", "any"),
+    "focus-down-or-right": ("Focus", "Focus the window below; with none, the one to the right.", "any"),
+    "focus-up-or-left": ("Focus", "Focus the window above; with none, the one to the left.", "any"),
+    "focus-up-or-right": ("Focus", "Focus the window above; with none, the one to the right.", "any"),
+    "focus-down-or-top": ("Focus", "Focus the window below; from the bottom of the column, its top.", "tiling"),
+    "focus-up-or-bottom": ("Focus", "Focus the window above; from the top of the column, its bottom.", "tiling"),
+    "focus-window-top": ("Focus", "Focus the top window of the focused column.", "tiling"),
+    "focus-window-bottom": ("Focus", "Focus the bottom window of the focused column.", "tiling"),
+    "focus-window-previous": ("Focus", "Focus the window that had focus before, on the same workspace.", "any"),
+    "focus-floating": ("Focus", "Focus the topmost floating window.", "tiling"),
+    "focus-tiling": ("Focus", "Focus the tiled window that had focus last.", "tiling"),
+    "switch-focus-floating-tiling": ("Focus", "Go between the floating windows and the tiled ones with the keyboard.", "tiling"),
+    "focus-output-up": ("Focus", "Focus the output above.", "any"),
+    "focus-output-down": ("Focus", "Focus the output below.", "any"),
+    "focus-output-next": ("Focus", "Focus the next output (left to right, then top to bottom, round).", "any"),
+    "focus-output-previous": ("Focus", "Focus the previous output.", "any"),
+    "focus-output": ("Focus", "Focus the output with that connector name.", "any"),
+    "move-window-to-floating": ("Windows", "Float the focused window (nothing if it floats).", "any"),
+    "move-window-to-tiling": ("Windows", "Tile the focused window again (nothing if it is tiled).", "any"),
+    "move-column-to-first": ("Arranging tiled windows", "Move the focused column to the start of the strip (list layouts: the window to the first place).", "tiling"),
+    "move-column-to-last": ("Arranging tiled windows", "Move the focused column to the end of the strip.", "tiling"),
+    "move-column-to-index": ("Arranging tiled windows", "Move the focused column to place N of the strip.", "tiling"),
+    "move-window-up-or-to-workspace-up": ("Arranging tiled windows", "Move the window up in its column; from the top, to the workspace above.", "any"),
+    "move-window-down-or-to-workspace-down": ("Arranging tiled windows", "Move the window down in its column; from the bottom, to the workspace below.", "any"),
+    "move-column-left-or-to-output-left": ("Arranging tiled windows", "Move the column left; from the strip's start, to the output on the left.", "any"),
+    "move-column-right-or-to-output-right": ("Arranging tiled windows", "Move the column right; from the strip's end, to the output on the right.", "any"),
+    "consume-or-expel-left": ("Arranging tiled windows", "Columns: take the window out of its column to the left, or, alone, into the column on the left.", "tiling"),
+    "consume-or-expel-right": ("Arranging tiled windows", "Columns: the same to the right.", "tiling"),
+    "centre-visible-columns": ("Arranging tiled windows", "Columns: scroll so that the columns shown whole are in the middle together.", "tiling"),
+    "expand-column-to-available-width": ("Arranging tiled windows", "Columns: widen the focused column into the room the other columns on screen leave.", "tiling"),
+    "set-column-width": ("Arranging tiled windows", "Set the column's width (50%) or change it (+10%, -10%).", "tiling"),
+    "set-window-height": ("Arranging tiled windows", "Set the window's share of its column's height (50%) or change it (+10%, -10%).", "tiling"),
+    "reset-window-height": ("Arranging tiled windows", "Columns: the windows of the focused column share its height equally again.", "tiling"),
+    "move-window-to-workspace": ("Workspaces and outputs", None, "any"),
+    "move-column-to-workspace": ("Workspaces and outputs", None, "any"),
+    "move-workspace-up": ("Workspaces and outputs", "Move the shown workspace one place up on its output.", "any"),
+    "move-workspace-down": ("Workspaces and outputs", "Move the shown workspace one place down on its output.", "any"),
+    "move-workspace-to-index": ("Workspaces and outputs", "Move the shown workspace to place N on its output.", "any"),
+    "move-window-to-output-up": ("Workspaces and outputs", "Send the focused window to the output above.", "any"),
+    "move-window-to-output-down": ("Workspaces and outputs", "Send the focused window to the output below.", "any"),
+    "move-window-to-output-next": ("Workspaces and outputs", "Send the focused window to the next output.", "any"),
+    "move-window-to-output-previous": ("Workspaces and outputs", "Send the focused window to the previous output.", "any"),
+    "move-window-to-output": ("Workspaces and outputs", "Send the focused window to the output with that connector name.", "any"),
+    "move-column-to-output-up": ("Workspaces and outputs", "Send the focused column to the output above.", "any"),
+    "move-column-to-output-down": ("Workspaces and outputs", "Send the focused column to the output below.", "any"),
+    "move-column-to-output-next": ("Workspaces and outputs", "Send the focused column to the next output.", "any"),
+    "move-column-to-output-previous": ("Workspaces and outputs", "Send the focused column to the previous output.", "any"),
+    "move-column-to-output": ("Workspaces and outputs", "Send the focused column to the output with that connector name.", "any"),
+    "move-workspace-to-output-up": ("Workspaces and outputs", "Move the shown workspace to the output above.", "any"),
+    "move-workspace-to-output-down": ("Workspaces and outputs", "Move the shown workspace to the output below.", "any"),
+    "move-workspace-to-output-next": ("Workspaces and outputs", "Move the shown workspace to the next output.", "any"),
+    "move-workspace-to-output-previous": ("Workspaces and outputs", "Move the shown workspace to the previous output.", "any"),
+    "move-workspace-to-output": ("Workspaces and outputs", "Move the shown workspace to the output with that connector name.", "any"),
     # overview, switcher
     "switcher-next": ("Switcher and overview", "Open the window switcher, or move on while it is open. Let the modifier go to pick.", "any"),
     "switcher-previous": ("Switcher and overview", "The same, backwards.", "any"),
@@ -126,6 +191,34 @@ SPAWN = {
     ("victi-shell", "msg", "clipboard"): "Open the clipboard history.",
 }
 
+# Actions numbered by a workspace in the defaults: the description of one
+# binding, and of the row that gathers 1 to 9.
+WORKSPACE_ROWS = {
+    "focus-workspace": "Show workspace %s of the focused output.",
+    "move-window-to-workspace": "Send the focused window to workspace %s of its output; the view follows.",
+    "move-column-to-workspace": "Send the focused column to workspace %s of its output; the view follows.",
+}
+COLLAPSED = {
+    "focus-workspace": "Show workspace 1 to 9 of the focused output.",
+    "move-window-to-workspace": "Send the focused window to workspace 1 to 9 of its output; the view follows.",
+    "move-column-to-workspace": "Send the focused column (list layouts: window) to workspace 1 to 9; the view follows.",
+}
+
+# The actions with an argument, as the list of actions with no key writes them.
+ARGUMENTS = {
+    "focus-column": "focus-column N",
+    "move-column-to-index": "move-column-to-index N",
+    "move-window-to-workspace": "move-window-to-workspace NAME",
+    "move-column-to-workspace": "move-column-to-workspace NAME",
+    "move-workspace-to-index": "move-workspace-to-index N",
+    "focus-output": "focus-output NAME",
+    "move-window-to-output": "move-window-to-output NAME",
+    "move-column-to-output": "move-column-to-output NAME",
+    "move-workspace-to-output": "move-workspace-to-output NAME",
+    "set-column-width": "set-column-width SIZE",
+    "set-window-height": "set-window-height SIZE",
+}
+
 GROUPS = [
     "Programs and the session",
     "Windows",
@@ -148,14 +241,20 @@ def die(msg):
 
 
 def action_names(actions_rs):
-    """Every action name metator accepts: SIMPLE_ACTIONS and the four with arguments."""
+    """Every action name metator accepts: SIMPLE_ACTIONS, the four with
+    arguments and ARGUMENT_ACTIONS (where there is that list)."""
     text = actions_rs.read_text()
     start = text.index("pub const SIMPLE_ACTIONS")
     end = text.index("];", start)
-    names = re.findall(r'\(\s*"([a-z-]+)"\s*,\s*Action::\w+\s*\)', text[start:end])
+    names = re.findall(r'\(\s*"([a-z-]+)"\s*,\s*Action::\w+\s*,?\s*\)', text[start:end])
     if not names:
         die("no SIMPLE_ACTIONS found in " + str(actions_rs))
-    return names + ["focus-workspace", "spawn", "set-layout", "switch-layout"]
+    names += ["focus-workspace", "spawn", "set-layout", "switch-layout"]
+    if "pub const ARGUMENT_ACTIONS" in text:
+        start = text.index("pub const ARGUMENT_ACTIONS")
+        end = text.index("];", start)
+        names += re.findall(r'"([a-z-]+)"', text[start:end])
+    return names
 
 
 def rev(repo):
@@ -188,37 +287,39 @@ def build(root):
         label = action
         if action == "spawn":
             label = "spawn " + " ".join(b["command"])
-        if action == "focus-workspace":
-            label = "focus-workspace %d" % b["workspace"]
+        if action in WORKSPACE_ROWS:
+            label = "%s %s" % (action, b["workspace"])
         group, desc, mode = describe(action, b)
-        if action == "focus-workspace":
-            desc = "Show workspace %d of the focused output." % b["workspace"]
+        if action in WORKSPACE_ROWS:
+            desc = WORKSPACE_ROWS[action] % b["workspace"]
         rows.append((group, b["chord"], label, desc, mode))
     bound = {b["action"] for b in cfg["bindings"]}
-    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace", "switch-layout"))
+    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace", "switch-layout") and n not in ARGUMENTS)
     unbound += ["set-layout NAME", "focus-workspace NAME"]
     if "switch-layout" not in bound:
         unbound.append("switch-layout [next|N]")
+    unbound += [ARGUMENTS[n] for n in names if n in ARGUMENTS]
     return cfg, rows, unbound
 
 
 def collapse(rows):
-    """Super+1 ... Super+9 become one row."""
-    out, digits = [], []
-    for r in rows:
-        if r[2].startswith("focus-workspace ") and re.fullmatch(r"[A-Za-z+]*\d", r[1]):
-            digits.append(r)
-        else:
-            out.append(r)
-    if digits:
-        first, last = digits[0], digits[-1]
-        merged = (first[0], "%s … %s" % (first[1], last[1]), "focus-workspace N",
-                  "Show workspace 1 to 9 of the focused output.", "any")
-        # keep the merged row where the first digit was
-        idx = next(i for i, r in enumerate(rows) if r is first)
-        pos = len([r for r in rows[:idx] if r not in digits])
-        out.insert(pos, merged)
-    return out
+    """Super+1 ... Super+9 become one row, for each action numbered so."""
+    for action, text in COLLAPSED.items():
+        out, digits = [], []
+        for r in rows:
+            if r[2].startswith(action + " ") and re.fullmatch(r"[A-Za-z+]*\d", r[1]):
+                digits.append(r)
+            else:
+                out.append(r)
+        if digits:
+            first, last = digits[0], digits[-1]
+            merged = (first[0], "%s … %s" % (first[1], last[1]), action + " N", text, "any")
+            # keep the merged row where the first digit was
+            idx = next(i for i, r in enumerate(rows) if r is first)
+            pos = len([r for r in rows[:idx] if r not in digits])
+            out.insert(pos, merged)
+        rows = out
+    return rows
 
 
 def esc(s):
