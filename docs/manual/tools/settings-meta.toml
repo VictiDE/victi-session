@@ -1088,6 +1088,14 @@ note = "Lock before the system suspends or hibernates."
 
 [[key]]
 file = "shell.toml"
+path = "lock.keep_warm"
+type = "integer"
+allowed = "0 to 3600, seconds"
+live = "at start of victi-lock (restart it)"
+note = "After an unlock, keep the lock screen ready on the graphics card this long, so a lock soon after shows sooner; 0 lets go of it at once. The lock program's `--keep-warm` option wins over it."
+
+[[key]]
+file = "shell.toml"
 path = "wallpaper.enabled"
 type = "boolean"
 allowed = "true or false"
@@ -1098,9 +1106,9 @@ note = "Draw a wallpaper. Off: limen's plain background shows."
 file = "shell.toml"
 path = "wallpaper.mode"
 type = "string"
-allowed = "\"generated\", \"picture\" or \"color\""
+allowed = "\"default\", \"generated\", \"picture\" or \"color\""
 live = "yes"
-note = "`generated`: the shell's own soft gradient in the accent's family (dark or light with the scheme, flat in high contrast). `picture`: the file at `path`. `color`: the plain colour `color`."
+note = "`default`: VictiDE's own picture, Tide (`share/victi/wallpapers/victi-tide.png`, found by the shell where it is installed, so no path is written), fitted as `fit` says; where it is not installed, the gradient, with a line in the log. `generated`: the shell's own soft gradient in the accent's family (dark or light with the scheme, flat in high contrast). `picture`: the file at `path`; the other two pictures that come with VictiDE are `victi-blinds.png` and `victi-light.png` in the same folder (Settings offers all three). `color`: the plain colour `color`. A file without `mode` gets `default`; one that says `generated` keeps the gradient."
 
 [[key]]
 file = "shell.toml"
@@ -1116,7 +1124,7 @@ path = "wallpaper.fit"
 type = "string"
 allowed = "\"cover\", \"contain\", \"center\" or \"tile\""
 live = "yes"
-note = "How a picture fills a monitor. `cover`: the whole monitor, the picture cut to its shape. `contain`: the whole picture. `center`: its own pixels in the middle. `tile`: its own pixels, repeated."
+note = "How a picture (the default one too) fills a monitor. `cover`: the whole monitor, the picture cut to its shape. `contain`: the whole picture. `center`: its own pixels in the middle. `tile`: its own pixels, repeated."
 
 [[key]]
 file = "shell.toml"
@@ -1146,9 +1154,9 @@ note = "Lay one picture across every monitor that has no choice of its own, each
 file = "shell.toml"
 path = "wallpaper.outputs.NAME.mode"
 type = "string"
-allowed = "\"generated\", \"picture\" or \"color\""
+allowed = "\"default\", \"generated\", \"picture\" or \"color\""
 live = "yes"
-default = "\"generated\""
+default = "\"default\""
 note = "One monitor's own choice, by connector name (`[wallpaper.outputs.DP-1]`). It has the keys `mode`, `path`, `fit`, `color` and `background`; a key it leaves out takes the default, not the value of `[wallpaper]`."
 
 [[key]]

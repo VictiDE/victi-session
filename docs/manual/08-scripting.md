@@ -126,7 +126,7 @@ The full list:
 | `notifications centre` | Open or close the notification centre |
 | `notifications clear` | Dismiss every notification |
 | `wallpaper set PATH [cover\|contain\|center\|tile] [OUTPUT]` | A picture as the wallpaper, of every monitor or one |
-| `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]` | A plain colour; the shell's own gradient |
+| `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]`, `wallpaper generated [OUTPUT]` | A plain colour; VictiDE's own picture (Tide); the shell's own gradient |
 | `wallpaper span on\|off` | One picture across every monitor |
 | `wallpaper reset`, `wallpaper` | Back to `[wallpaper]` of `shell.toml`; what each monitor shows |
 | `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |

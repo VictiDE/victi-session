@@ -52,6 +52,7 @@ DESTDIR=/tmp/pkg just install /usr
 | `victi-portal` | `lib/victi-portal` (it is started by D-Bus or by the session, not from `PATH`) |
 | Every scene directory of victi-shell (bar, lib, wm, notifications, launcher, lock, wallpaper, osd, session, screenshot, clipboard, greeter: whatever has a scene in it) | `share/victi/scenes/` |
 | The session entry for display managers | `share/wayland-sessions/victi.desktop` |
+| The wallpapers that come with VictiDE (`victi-tide.png`, the default; `victi-blinds.png`, `victi-light.png`) | `share/victi/wallpapers/` |
 | The default settings as files | `share/victi/defaults/*.toml` |
 | The greeter's system user and state directory (`victi-greeter.sysusers.conf`, `victi-greeter.tmpfiles.conf`) | `lib/sysusers.d/`, `lib/tmpfiles.d/` |
 | An example `greetd` configuration, for you to read and copy; it is never put in `/etc/greetd` | `share/victi/greeter/greetd-config.toml` |

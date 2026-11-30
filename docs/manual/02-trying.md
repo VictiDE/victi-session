@@ -78,7 +78,7 @@ A window titled `limen` opens. Inside it you see:
 - The glass bar along the top.
 - A terminal (`foot`) and a GTK program in scrolling columns, if you have them.
 - A thin frame round each tiled window, lit in the accent colour for the focused one.
-- The shell's own wallpaper behind everything.
+- The wallpaper behind everything: VictiDE's own picture, Tide (or the shell's own gradient, if the pictures were not staged).
 
 The script prints the path of the settings copy and of the log, the X11 `DISPLAY`, and the keys.
 

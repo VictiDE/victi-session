@@ -333,7 +333,11 @@ From a terminal: `victi-shell msg screenshot [region|window|output]`. Pictures g
 
 ## The wallpaper
 
-The shell draws a wallpaper on every monitor: a soft gradient in the accent's colours by default, or a plain colour, or a picture (`[wallpaper]` in `shell.toml`, recipe 15). The Settings app's Appearance page sets it too.
+The shell draws a wallpaper on every monitor. By default it is VictiDE's own picture, **Tide** (layered waves, dark teal to mint), covering each monitor. Two more pictures come with it, **Blinds** and **Light**; the Settings app's Appearance page shows all three as thumbnails and sets any of them, your own picture, the shell's own soft gradient in the accent's colours, or a plain colour. The same choices are `[wallpaper]` in `shell.toml` (recipe 15): `mode = "default"` is Tide, `mode = "generated"` the gradient. The pictures are in `share/victi/wallpapers/` (`/usr/share/victi/wallpapers/` from the packages).
+
+A `shell.toml` that says `mode = "generated"` keeps the gradient, also after an update; one that does not say `mode` (or has no `[wallpaper]`) shows Tide. A `shell.toml` copied from the default files of an earlier version, or made by Settings from them, does say `mode = "generated"`: change it to `"default"`, or remove the line, to get Tide. Where the picture is not installed (a build without it), the shell shows the gradient and says so in its log.
+
+Each monitor gets a copy of the picture made at its own size, kept in `~/.cache/victi-shell/wallpaper/`, so later logins show it without reading the large file again. Until the picture is ready the background is a plain dark colour, and the picture fades in over it; it never shows the gradient first.
 
 A program can set the desktop wallpaper through the portal (a "set as wallpaper" command in an image viewer or browser). The first time, `xdg-desktop-portal` asks you whether that program may set backgrounds, and the portal can show the picture. The picture then covers the wallpaper until you run `victi-shell msg wallpaper reset` or change `[wallpaper]` in `shell.toml`. Setting the lock screen only is refused, because the lock screen has no wallpaper of its own. The command that does this is `wallpaper` in `portal.toml` (chapter 6.10).
 

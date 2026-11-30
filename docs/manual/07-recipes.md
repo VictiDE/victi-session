@@ -329,7 +329,7 @@ path = "~/Pictures/wall.jpg"
 fit = "cover"
 ```
 
-`fit` is `cover` (the whole monitor, the picture cut to its shape), `contain`, `center` or `tile`. A picture that is missing or cannot be read is reported in the shell's log when it is shown; `victi-config check` only checks the key. With `mode = "color"` and `color = "#1e2127"` you get a plain colour; with no `[wallpaper]` at all, the shell's own soft gradient in the accent's family. One monitor can have its own choice:
+`fit` is `cover` (the whole monitor, the picture cut to its shape), `contain`, `center` or `tile`. A picture that is missing or cannot be read is reported in the shell's log when it is shown; `victi-config check` only checks the key. With `mode = "color"` and `color = "#1e2127"` you get a plain colour; with `mode = "generated"`, the shell's own soft gradient in the accent's family; with no `[wallpaper]` at all (or `mode = "default"`), VictiDE's own picture, Tide. The other two pictures that come with VictiDE are `path = "/usr/share/victi/wallpapers/victi-blinds.png"` and `victi-light.png` (with `mode = "picture"`; under another prefix, its `share/victi/wallpapers/`). One monitor can have its own choice:
 
 ```toml shell.toml
 [wallpaper]
@@ -341,7 +341,7 @@ mode = "color"
 color = "#101418"
 ```
 
-`span = true` lays one picture across all monitors that have no choice of their own. For a quick try from a terminal: `victi-shell msg wallpaper set ~/Pictures/wall.jpg` (and `victi-shell msg wallpaper reset` to go back to the file).
+`span = true` lays one picture across all monitors that have no choice of their own. For a quick try from a terminal: `victi-shell msg wallpaper set ~/Pictures/wall.jpg` (and `victi-shell msg wallpaper reset` to go back to the file; `msg wallpaper default` is Tide, `msg wallpaper generated` the gradient).
 
 ## 16. Another default layout, and a named workspace
 
