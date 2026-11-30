@@ -1785,7 +1785,14 @@ fn on_shown_workspace(met: &Value) -> usize {
 }
 
 fn switcher(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
-    let met = ctx.metator_state()?;
+    let mut met = ctx.metator_state()?;
+    if ctx.looping && on_shown_workspace(&met) < 2 {
+        // A loop of switchers keeps a few windows to switch between.
+        for _ in 0..3 {
+            open_stub(ctx, rng, true)?;
+        }
+        met = ctx.metator_state()?;
+    }
     let n = on_shown_workspace(&met);
     if n < 2 {
         // The switcher lists the shown workspace's windows (metator's
