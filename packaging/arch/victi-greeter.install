@@ -2,18 +2,38 @@ post_install() {
     cat <<'MSG'
 ==> victi-greeter is installed but NOT enabled; nothing was configured.
     To use it as your login screen, as root:
-      1. Install greetd's configuration from the example (read it first; it picks VT 1):
+      1. greetd's configuration from the example (read it first: it picks VT 1,
+         sends the login screen's output to the journal, runs sessions through
+         the user's login shell):
+           cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
            install -Dm644 /usr/share/victi/greeter/greetd-config.toml /etc/greetd/config.toml
-         (merge by hand if /etc/greetd/config.toml exists)
-      2. Create the greeter user and its state directory:
-           systemd-sysusers victi-greeter.conf && systemd-tmpfiles --create victi-greeter.conf
-      3. Make greetd the display manager (this replaces the current one):
+      2. The login screen's keyboard layouts, if you use more than one:
+           localectl set-x11-keymap us,de      (or [input.keyboard] in /etc/victi/limen.toml)
+      3. The greeter user and its directories (pacman's hooks made them; by hand:)
+           systemd-sysusers && systemd-tmpfiles --create victi-greeter.conf
+      4. Make greetd the display manager (this replaces the current one and
+         ends its sessions: log out first):
            systemctl disable <your-display-manager>.service
-           systemctl enable greetd.service
-      Try it first from a spare VT: see /usr/share/doc/victi-greeter/README.md.
+           systemctl enable --now greetd.service
+    Logs: journalctl -b -t victi-greeter (login screen and limen), -u greetd,
+    -t greetd-session (the sessions). Back: systemctl disable greetd;
+    systemctl enable --force <your-display-manager>; reboot.
+    Read /usr/share/doc/victi-greeter/README.md first; victi-session's
+    packaging/greetd/ has scripts to check, try (on a spare VT) and switch.
 MSG
 }
 
 post_upgrade() {
-    :
+    # A configuration made from an older example: greetd connects the
+    # greeter's output to the VT, so without systemd-cat nothing of the
+    # login screen reaches the journal.
+    if grep -q victi-greeter-session /etc/greetd/config.toml 2>/dev/null &&
+        ! grep -q systemd-cat /etc/greetd/config.toml 2>/dev/null; then
+        cat <<'MSG'
+==> /etc/greetd/config.toml runs victi-greeter-session without systemd-cat:
+    the login screen's output goes to its VT, not to the journal. Compare it
+    with /usr/share/victi/greeter/greetd-config.toml (systemd-cat, the cache
+    directory, LIBSEAT_BACKEND, --login-shell, the sessions' output).
+MSG
+    fi
 }
