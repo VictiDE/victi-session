@@ -54,7 +54,7 @@ done | head -2
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Which package each scene directory must be in.
 owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
-for s in wm bar lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings; do
+for s in wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings; do
     if [ -d "$root/usr/share/victi/scenes/$s" ]; then
         want=$(owner_of "$s"); has=
         for p in "${pkgs[@]}"; do
@@ -68,7 +68,7 @@ for s in wm bar lib notifications launcher lock greeter wallpaper osd session sc
 done
 # Every scene directory in the packages is one of those above (a new one gets a line there).
 for d in "$root"/usr/share/victi/scenes/*/; do
-    case " wm bar lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings " in
+    case " wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings " in
         *" $(basename "$d") "*) ;; *) bad "scenes/$(basename "$d"): a scene directory verify.sh does not know" ;;
     esac
 done

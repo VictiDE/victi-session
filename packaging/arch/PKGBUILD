@@ -283,7 +283,7 @@ package_scaena() {
 
 package_victi-shell() {
     _root=$(_root)
-    pkgdesc='VictiDE shell: supervisor, bar, notifications, launcher, window-manager scenes, screen lock'
+    pkgdesc='VictiDE shell: supervisor, bar, dock, notifications, launcher, window-manager scenes, screen lock'
     depends=(glibc gcc-libs pam libxkbcommon util-linux "scaena=$pkgver" "victi-config=$pkgver" systemd inter-font
              "limen=$pkgver" "metator=$pkgver")
     optdepends=('networkmanager: network module of the bar'

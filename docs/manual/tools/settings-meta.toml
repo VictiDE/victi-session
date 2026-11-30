@@ -1064,6 +1064,62 @@ note = "The program and its arguments for launcher entries that run in a termina
 
 [[key]]
 file = "shell.toml"
+path = "dock.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`false`: no dock."
+
+[[key]]
+file = "shell.toml"
+path = "dock.outputs"
+type = "\"all\" or list of strings"
+allowed = "`\"all\"`, or a non-empty list of output names"
+live = "yes"
+note = "Which monitors get a dock, as `[bar] outputs`. Each dock shows the windows of its own monitor."
+
+[[key]]
+file = "shell.toml"
+path = "dock.pinned"
+type = "list of strings"
+allowed = "desktop file ids (the file name without `.desktop`; a written `.desktop` is dropped), no `/`, no spaces, none twice"
+live = "yes"
+note = "The programs kept in the dock, in order. The dock's menu (Options, Keep in Dock or Remove from Dock), `victi-shell msg dock pin|unpin|move` and Settings edit it, keeping your comments."
+
+[[key]]
+file = "shell.toml"
+path = "dock.icon_size"
+type = "integer"
+allowed = "24 to 128, logical pixels"
+live = "yes (the docks start again)"
+note = "An icon's size at rest. A monitor too narrow for them all gets smaller ones, down to 24, then the last are left out."
+
+[[key]]
+file = "shell.toml"
+path = "dock.magnification"
+type = "float"
+allowed = "1.0 to 2.5"
+live = "yes (the docks start again)"
+note = "How much the icon under the pointer grows; its neighbours less. 1.0 is off; reduced motion turns it off too."
+
+[[key]]
+file = "shell.toml"
+path = "dock.hide"
+type = "string"
+allowed = "`\"under-windows\"`, `\"always\"`, `\"never\"`"
+live = "yes"
+note = "`under-windows`: shown while no window covers it, otherwise slid below the edge until the pointer is held at the bottom edge. `always`: only then. `never`: always shown, and windows keep its strip free. A full-screen window hides it in every case."
+
+[[key]]
+file = "shell.toml"
+path = "dock.launcher_button"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The button that opens the launcher, first in the dock."
+
+[[key]]
+file = "shell.toml"
 path = "lock.idle_after"
 type = "integer"
 allowed = "0 to 86400, seconds"

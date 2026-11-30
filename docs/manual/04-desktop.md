@@ -273,6 +273,24 @@ A module whose data is missing takes no room, so the same file works on a deskto
 
 **The bar from the keyboard**: `Super+B` puts the keyboard on the bar; use the arrow keys, `Enter` and `Escape`. A ring shows where you are.
 
+## The dock
+
+A glass strip at the bottom middle of every monitor (`[dock] outputs`). Left to right: the **applications button** (a grid; it opens the launcher on that monitor), the programs **kept in the dock** (`[dock] pinned`, in that order), a thin line, and the programs **running on that monitor** that are not kept, in the order they started. Each program is one icon, whatever number of windows it has; under it, a dot per window it has on that monitor (up to four), in the accent colour for the program with the focus. A program without a desktop entry gets a plain window icon and its app id as its name.
+
+- **Click** a program that is not running to start it; its window opens on this monitor. Click a running one to go to its window you used last on this monitor (its workspace is shown, a minimized window comes back); click again, with several windows, for the next one. **Middle-click** for a new window.
+- **Right-click** for its menu: its windows (click one to go to it), **Options ▸** (**Keep in Dock** or **Remove from Dock**, and **Open at Login**, which starts the program with the session through `~/.config/autostart`), **Show All Windows**, **Minimize All Windows** (in stacking mode only) and **Quit**. A program that is not running has **Open** and **Options**.
+- **Quit** asks each window of the program to close, on every monitor, as its close button would, so a program may ask whether to save. Once all its windows have gone, a program that is still running (one that stays in the tray, such as a messenger) is sent SIGTERM, and its tray icon goes with it. If a window is still open after a few seconds (the program is asking you something), nothing more happens: a program is never ended while it asks. X11 programs and sandboxed ones (Flatpak) only have their windows closed.
+- **Hiding.** The dock takes no room from the windows. With `hide = "under-windows"` (the default) it is there on an empty desktop and slides below the edge when a window covers it, which with tiled windows is most of the time; hold the pointer at the bottom edge of the screen, under where the dock is, to bring it up; it goes again shortly after the pointer leaves it. `hide = "always"`: only at the edge. `hide = "never"`: always there, and windows leave its strip free. A full-screen window hides it.
+- **Magnification**: the icons near the pointer grow, the one under it most (`magnification`, 1.6; 1.0 turns it off, and so does reduced motion). On a monitor too narrow for every icon, the icons get smaller, down to 24 px, and then the last ones are left out.
+- **From the keyboard**: `victi-shell msg dock focus` puts the keyboard on the dock of the focused monitor (bind it to a key as for the bar); `Left` and `Right` move, `Enter` presses, `Up` opens the menu (in it: `Up`, `Down`, `Right` into Options, `Left` back, `Enter`, `Escape`), `Escape` leaves.
+- **Reordering** the kept programs: in Settings (Bar & notifications, Dock), or `victi-shell msg dock move ID PLACE`. Dragging icons along the dock is not supported.
+
+```
+victi-shell msg dock pin firefox
+victi-shell msg dock unpin firefox
+victi-shell msg dock autostart foot on
+```
+
 ## Notifications
 
 victi-shell is the notification server (`org.freedesktop.Notifications`). `notify-send hello` is the quickest test.

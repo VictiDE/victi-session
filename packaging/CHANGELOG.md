@@ -6,16 +6,24 @@ What changed for people using the desktop, by part. The revisions of each releas
 
 ### victi-shell
 
+- **A dock.** A glass strip at the bottom middle of every monitor with an applications button, the programs you keep in it and the ones running on that monitor, a dot per window. Click to start a program or go to its window, middle-click for a new window, right-click for its windows, Options (Keep in Dock, Remove from Dock, Open at Login), Show All Windows, Minimize All Windows (stacking mode) and Quit (closes its windows; a program left in the tray is then ended, never one that asks to save). It takes no room: it slides away under windows and comes back when the pointer is held at the bottom edge. The icons near the pointer grow. `[dock]` in shell.toml; `victi-shell msg dock focus|pin|unpin|move|autostart|quit`.
+
 - **VictiDE has wallpapers of its own.** At the first login every monitor shows **Tide** (layered waves, dark teal to mint), covering it; **Blinds** and **Light** come with it and can be chosen in Settings (Appearance, as thumbnails). The pictures are in `/usr/share/victi/wallpapers/` (victi-shell's package). Until the picture is ready the background is a plain dark colour and the picture fades in: the shell's gradient no longer shows first.
 - Each monitor's copy of the picture is kept in `~/.cache/victi-shell/wallpaper/` across logins (it used to be emptied at every start, so every login decoded the picture again), and is made without holding a second full-size copy of the file in memory.
 - `victi-shell msg wallpaper default` is now VictiDE's own picture; the gradient is `msg wallpaper generated`.
 
 ### victi-config
 
+- `shell.toml` has a `[dock]` table: `enabled`, `outputs`, `pinned` (none by default), `icon_size`, `magnification`, `hide` (`"under-windows"`, `"always"`, `"never"`), `launcher_button`. Files without it load as before.
 - `[wallpaper] mode` has a new value, `"default"` (VictiDE's own picture, found where the shell is installed; no path), and it is the default. A `shell.toml` that says `mode = "generated"` keeps the gradient: one copied from the default files of an earlier version, or made by Settings from them, says so; remove the line (or write `"default"`) to get Tide.
+
+### metator
+
+- The socket takes `focus-window ID`, `close-window ID` and `minimize-window ID` (a window by its `windows[].id`), which the dock uses.
 
 ### victi-settings
 
+- A Dock section on the Bar & notifications page (show it, when it hides, icon size, magnification, the applications button, the kept programs to reorder or remove), and "The dock on this display" on the Displays page.
 - The Appearance page offers the three pictures as thumbnails (Tide, Blinds, Light), next to your own picture, the gradient and a colour.
 
 ## 0.2.3 (2026-11-30)
