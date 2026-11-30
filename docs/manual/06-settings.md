@@ -7,7 +7,7 @@ VictiDE is configured with four TOML files in `~/.config/victi/` (`$XDG_CONFIG_H
 | `victi.toml` | every part | Appearance shared by all: light or dark, accent colour, font, font size, reduced motion, high contrast. |
 | `metator.toml` | metator | Key bindings, pointer bindings, window rules, window frames, focus, the starting mode, the layouts and their sizes, snapping and remembered window places, named workspaces. |
 | `limen.toml` | limen | Keyboard layouts, mouse and touchpad, monitors (mode, scale, position, rotation, VRR), cursor, motion, GPU, X11. |
-| `shell.toml` | victi-shell, victi-lock | The bar, the dock, notifications, the launcher, the lock, the wallpaper, the on-screen display, the session menu, screenshots, the clipboard history, how the scenes run, extra scenes. |
+| `shell.toml` | victi-shell, victi-lock | The bar, notifications, the launcher, the lock, the wallpaper, the on-screen display, the session menu, screenshots, the clipboard history, how the scenes run, extra scenes. |
 
 A fifth file, `portal.toml`, belongs to victi-portal and is not part of this schema (section 6.10). The Settings app (chapter 6.12) writes the four files of the schema for you.
 
@@ -71,7 +71,7 @@ Other xkb key names are not accepted. For a key that is not in the list, ask for
 
 ## 6.3 Actions
 
-`action` in `[[bindings]]` is one of these 59 names (`victi-config` and metator know the same list). Four take an argument as further keys of the same entry; an argument on any other action is an error. The same names, with the arguments as words, are what `metator msg action NAME ...` takes (chapter 8). What each does in each mode is in chapter 5.
+`action` in `[[bindings]]` is one of these 123 names (`victi-config` and metator know the same list). Fifteen take an argument as further keys of the same entry; an argument on any other action is an error. The same names, with the arguments as words, are what `metator msg action NAME ...` takes (chapter 8). What each does in each mode is in chapter 5.
 
 | Action | Argument | What it does |
 |---|---|---|
@@ -109,6 +109,35 @@ Other xkb key names are not accepted. For a key that is not in the list, ask for
 | `switcher-next`, `switcher-previous` | | The window switcher; the chord's modifiers held keep it open. |
 | `toggle-overview` | | The overview. |
 | `focus-workspace` | `workspace = N` (required): a number from 1, or the name of a `[[workspaces]]` entry | Show that workspace of the focused monitor. |
+| `focus-column-first`, `focus-column-last` | | Columns: focus the first or last column (list layouts: window). |
+| `focus-column-right-or-first`, `focus-column-left-or-last` | | Focus the column on that side; from the strip's end, the other end. |
+| `focus-column` | `column = N` (required), from 1 | Focus column N (list layouts: window N). |
+| `focus-left-or-output`, `focus-right-or-output`, `focus-up-or-output`, `focus-down-or-output` | | Move focus; with no window that way, to the monitor that way. |
+| `focus-up-or-workspace`, `focus-down-or-workspace` | | Move focus up or down; with no window that way, show the workspace above or below. |
+| `focus-down-or-left`, `focus-down-or-right`, `focus-up-or-left`, `focus-up-or-right` | | Move focus down (up); with no window that way, left (right). |
+| `focus-down-or-top`, `focus-up-or-bottom` | | Move focus down (up) in the column, round its ends. |
+| `focus-window-top`, `focus-window-bottom` | | Focus the top or bottom window of the column. |
+| `focus-window-previous` | | Focus the window that had focus before, on the same workspace. |
+| `focus-floating`, `focus-tiling`, `switch-focus-floating-tiling` | | Tiling mode: focus the topmost floating window, the tiled window that had focus last, or go between the two. |
+| `move-window-to-floating`, `move-window-to-tiling` | | Float, or tile, the focused window (nothing if it already is). |
+| `move-column-to-first`, `move-column-to-last` | | Move the focused column to the start or end of the strip (list layouts: the window to the first or last place). |
+| `move-column-to-index` | `column = N` (required), from 1 | Move the focused column to place N. |
+| `move-window-up-or-to-workspace-up`, `move-window-down-or-to-workspace-down` | | Move the window up (down) in its column; from its end, to the workspace above (below). |
+| `move-column-left-or-to-output-left`, `move-column-right-or-to-output-right` | | Move the column along the strip; from its end, to the monitor on that side. |
+| `consume-or-expel-left`, `consume-or-expel-right` | | Columns: take the window out of its column to that side, or, alone, put it into the column there. |
+| `centre-visible-columns` | | Columns: scroll so that the columns shown whole are in the middle together. |
+| `expand-column-to-available-width` | | Columns: widen the focused column into the room the other columns on screen leave. |
+| `set-column-width` | `width = "50%"`, `"+10%"` or `"-10%"` (required, whole percent) | Set the column's width as a share of the usable width, or change it. |
+| `set-window-height` | `height = "50%"`, `"+10%"` or `"-10%"` (required) | Set the window's share of its column's height, or change it. |
+| `reset-window-height` | | Columns: the column's windows share its height equally again. |
+| `move-window-to-workspace`, `move-column-to-workspace` | `workspace = N` (required): a number from 1, or a workspace's name | Send the window (the column) to that workspace, and follow it. |
+| `move-workspace-up`, `move-workspace-down` | | Move the shown workspace one place on its monitor (never past the empty one at the end). |
+| `move-workspace-to-index` | `workspace = N` (required), from 1 | Move the shown workspace to place N on its monitor. |
+| `focus-output-up`, `-down`, `-next`, `-previous` | | Focus the monitor above, below, next or previous (left to right, then top to bottom, round). |
+| `move-window-to-output-up`, `-down`, `-next`, `-previous` | | Send the window to that monitor. |
+| `move-column-to-output-up`, `-down`, `-next`, `-previous` | | Send the column to that monitor. |
+| `move-workspace-to-output-up`, `-down`, `-next`, `-previous` | | Move the shown workspace to that monitor. |
+| `focus-output`, `move-window-to-output`, `move-column-to-output`, `move-workspace-to-output` | `output = "NAME"` (required): a connector name such as `"DP-1"` | The same with the monitor named. |
 | `spawn` | `command = ["program", "arg", ...]` (required) | Run a program. It is started directly, not through a shell, with `WAYLAND_DISPLAY` set to the normal client socket; the `PATH` is the session's, with `victi-shell` and `victi-lock` first. |
 
 Scripts (chapter 8) can add key bindings and actions of their own.
@@ -185,7 +214,7 @@ font_size = 14.0
 
 <!-- BEGIN GENERATED: settings victi.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/victi.toml` and `src/schema/` (victi-config 900087a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/victi.toml` and `src/schema/` (victi-config 9dd242f). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -247,7 +276,7 @@ position = "centre"
 
 <!-- BEGIN GENERATED: settings metator.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/metator.toml` and `src/schema/` (victi-config 900087a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/metator.toml` and `src/schema/` (victi-config 9dd242f). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -263,7 +292,8 @@ position = "centre"
 | `default_width` | number | `0.5` | 0.1 to 1.0 | yes | Width of a new column, as a fraction of the usable width. A column you resized keeps its width. |
 | `gap` | number | `8.0` | 0 to 512, logical pixels | yes | Space between columns and between windows in a column. All layouts use it, not only columns. |
 | `outer_gap` | number | `8.0` | 0 to 512, logical pixels | yes | Space between the layout and the edge of the usable area. |
-| `centre` | string | `"never"` | "never", "always" or "on-overflow" | yes | Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it only when it would not be shown whole otherwise. |
+| `centre` | string | `"never"` | "never", "always" or "on-overflow" | yes | Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it when it does not fit on screen together with the column focus came from (niri's rule), otherwise as `never`. |
+| `centre_single` | boolean | `false` | true or false | yes | A workspace with a single column shows it in the middle of the screen, whatever `centre` says (niri's `always-center-single-column`). |
 | `presets` | list of numbers | `[0.3333333333333333, 0.5, 0.6666666666666666, 1.0]` | 1 to 8 widths, each 0.1 to 1.0, each larger than the one before | yes | The widths `cycle-column-width` goes through, as fractions of the usable width. |
 
 #### `[layout]`
@@ -311,9 +341,13 @@ position = "centre"
 | Key | Type | Default | Allowed | Applies | What it does |
 |---|---|---|---|---|---|
 | `chord` | string | the list in chapter 5 | modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter | yes | The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2. |
-| `action` | string | - | one of the 59 names in section 6.3 | yes | What the chord does. Required. |
+| `action` | string | - | one of the 123 names in section 6.3 | yes | What the chord does. Required. |
 | `command` | list of strings | - | non-empty; the first word is not empty. Only with `action = "spawn"` | yes | The program and its arguments. Not run through a shell. |
-| `workspace` | integer or string | - | a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = "focus-workspace"`, and then required | yes | The workspace to show: its number, counting from 1, or its name. |
+| `workspace` | integer or string | - | a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = "focus-workspace"`, `"move-window-to-workspace"` or `"move-column-to-workspace"`, and then required; with `"move-workspace-to-index"` a number | yes | The workspace to show or send to: its number, counting from 1, or its name; for `move-workspace-to-index` the place. |
+| `column` | integer | - | a number from 1. Only with `action = "focus-column"` or `"move-column-to-index"`, and then required | yes | The column to focus, or the place to move the focused column to, counting from 1. |
+| `output` | string | - | a connector name, not empty. Only with `action = "focus-output"`, `"move-window-to-output"`, `"move-column-to-output"` or `"move-workspace-to-output"`, and then required | yes | The monitor, by its connector name (`DP-1`). |
+| `width` | string | - | `"N%"` (1 to 100) to set, `"+N%"` or `"-N%"` (1 to 100) to change; whole percent. Only with `action = "set-column-width"`, and then required | yes | The column's width as a share of the usable width, or the change of it. |
+| `height` | string | - | as `width`. Only with `action = "set-window-height"`, and then required | yes | The window's share of its column's height, or the change of it. |
 | `layout` | string | - | "columns", "master-stack", "monocle", "grid", "spiral" or "dwindle". Only with `action = "set-layout"`, and then required | yes | The layout the focused workspace takes. |
 | `keyboard_layout` | string or integer | `"next"` | `"next"` or a number from 0 (the keyboard layout's place in `[input.keyboard] layout`). Only with `action = "switch-layout"`; left out it means `"next"` | yes | The keyboard layout `switch-layout` switches to: the next one (after the last, the first), or one by number. |
 
@@ -420,7 +454,7 @@ scale = 1.0
 
 <!-- BEGIN GENERATED: settings limen.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/limen.toml` and `src/schema/` (victi-config 900087a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/limen.toml` and `src/schema/` (victi-config 9dd242f). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -553,7 +587,7 @@ terminal = ["foot"]
 
 <!-- BEGIN GENERATED: settings shell.toml -->
 
-*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/shell.toml` and `src/schema/` (victi-config 900087a). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
+*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/shell.toml` and `src/schema/` (victi-config 9dd242f). The default column is read from the default file; type, allowed values and "applies" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*
 
 #### Top of the file
 
@@ -614,6 +648,7 @@ terminal = ["foot"]
 | Key | Type | Default | Allowed | Applies | What it does |
 |---|---|---|---|---|---|
 | `idle_after` | integer | `300` | 0 to 86400, seconds | yes (read before each wait) | Lock after this long without input; 0 never. The lock program's `--idle-after` option wins over it. |
+| `monitors_off_after` | integer | `600` | 0 to 86400, seconds | yes (read before each wait) | Power the monitors off after this long without input, counted like `idle_after` (with the defaults: locked at 5 minutes, dark at 10); 0 never. Any key, click or motion wakes them; a video that keeps the screen awake keeps them on. The lock program's `--monitors-off-after` option wins over it. |
 | `pam_service` | string | `"victi-lock"` | a file name in `/etc/pam.d`: letters, digits, `-`, `_`, `.`, not starting with a dot, at most 255 bytes | at start of victi-lock (restart it) | The PAM service that checks your password. victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` or `common-auth` (and only if PAM has a file for it); any other name is ignored with a line in the log and `victi-lock` is used. If that file is missing, victi-lock uses `login`. |
 | `lock_before_sleep` | boolean | `true` | true or false | at start of victi-lock (restart it) | Lock before the system suspends or hibernates. |
 | `keep_warm` | integer | `60` | 0 to 3600, seconds | at start of victi-lock (restart it) | After an unlock, keep the lock screen ready on the graphics card this long, so a lock soon after shows sooner; 0 lets go of it at once. The lock program's `--keep-warm` option wins over it. |

@@ -123,7 +123,15 @@ path = "columns.centre"
 type = "string"
 allowed = "\"never\", \"always\" or \"on-overflow\""
 live = "yes"
-note = "Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it only when it would not be shown whole otherwise."
+note = "Where the view goes for the focused column. `never`: scroll as little as possible. `always`: keep it in the middle, also at the ends of the strip. `on-overflow`: centre it when it does not fit on screen together with the column focus came from (niri's rule), otherwise as `never`."
+
+[[key]]
+file = "metator.toml"
+path = "columns.centre_single"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "A workspace with a single column shows it in the middle of the screen, whatever `centre` says (niri's `always-center-single-column`)."
 
 [[key]]
 file = "metator.toml"
@@ -269,7 +277,7 @@ note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` 
 file = "metator.toml"
 path = "bindings[].action"
 type = "string"
-allowed = "one of the 59 names in section 6.3"
+allowed = "one of the 123 names in section 6.3"
 live = "yes"
 default = "-"
 note = "What the chord does. Required."
@@ -287,10 +295,46 @@ note = "The program and its arguments. Not run through a shell."
 file = "metator.toml"
 path = "bindings[].workspace"
 type = "integer or string"
-allowed = "a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = \"focus-workspace\"`, and then required"
+allowed = "a number from 1, or the name of a workspace from `[[workspaces]]`. Only with `action = \"focus-workspace\"`, `\"move-window-to-workspace\"` or `\"move-column-to-workspace\"`, and then required; with `\"move-workspace-to-index\"` a number"
 live = "yes"
 default = "-"
-note = "The workspace to show: its number, counting from 1, or its name."
+note = "The workspace to show or send to: its number, counting from 1, or its name; for `move-workspace-to-index` the place."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].column"
+type = "integer"
+allowed = "a number from 1. Only with `action = \"focus-column\"` or `\"move-column-to-index\"`, and then required"
+live = "yes"
+default = "-"
+note = "The column to focus, or the place to move the focused column to, counting from 1."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].output"
+type = "string"
+allowed = "a connector name, not empty. Only with `action = \"focus-output\"`, `\"move-window-to-output\"`, `\"move-column-to-output\"` or `\"move-workspace-to-output\"`, and then required"
+live = "yes"
+default = "-"
+note = "The monitor, by its connector name (`DP-1`)."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].width"
+type = "string"
+allowed = "`\"N%\"` (1 to 100) to set, `\"+N%\"` or `\"-N%\"` (1 to 100) to change; whole percent. Only with `action = \"set-column-width\"`, and then required"
+live = "yes"
+default = "-"
+note = "The column's width as a share of the usable width, or the change of it."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].height"
+type = "string"
+allowed = "as `width`. Only with `action = \"set-window-height\"`, and then required"
+live = "yes"
+default = "-"
+note = "The window's share of its column's height, or the change of it."
 
 [[key]]
 file = "metator.toml"
@@ -1125,6 +1169,14 @@ type = "integer"
 allowed = "0 to 86400, seconds"
 live = "yes (read before each wait)"
 note = "Lock after this long without input; 0 never. The lock program's `--idle-after` option wins over it."
+
+[[key]]
+file = "shell.toml"
+path = "lock.monitors_off_after"
+type = "integer"
+allowed = "0 to 86400, seconds"
+live = "yes (read before each wait)"
+note = "Power the monitors off after this long without input, counted like `idle_after` (with the defaults: locked at 5 minutes, dark at 10); 0 never. Any key, click or motion wakes them; a video that keeps the screen awake keeps them on. The lock program's `--monitors-off-after` option wins over it."
 
 [[key]]
 file = "shell.toml"
