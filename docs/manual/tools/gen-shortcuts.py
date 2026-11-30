@@ -13,6 +13,8 @@ Sources, read as files (nothing is run):
 What this script adds by hand (the dictionaries below): the group of each action,
 a one-line description, and the mode(s) in which it does something. An action
 with no entry makes the script fail, so a new action cannot go undocumented.
+The "Also" column comes from each binding's switches in the defaults file
+(repeat, allow_when_locked, allow_inhibiting; left out: false, false, true).
 
 Usage:
   gen-shortcuts.py [--root DIR] [--write FILE] [--check FILE]
@@ -41,6 +43,7 @@ END = "<!-- END GENERATED: shortcuts -->"
 ACTIONS = {
     # programs
     "spawn": ("Programs and the session", None, "any"),
+    "toggle-keyboard-shortcuts-inhibit": ("Programs and the session", "Make a window that takes every key (a virtual machine, a remote desktop) give the keys back to the desktop, or take them again (¹).", "any"),
     # windows
     "close-window": ("Windows", "Close the focused window.", "any"),
     "toggle-maximize": ("Windows", "Maximize the focused window, or restore it. A tiled window's column takes the full width.", "any"),
@@ -279,7 +282,7 @@ def build(root):
         if name not in ACTIONS:
             die("action %r of metator has no entry in ACTIONS" % name)
 
-    rows = []  # (group, chord, action label, description, mode)
+    rows = []  # (group, chord, action label, description, mode, also)
     for b in cfg["bindings"]:
         action = b["action"]
         if action not in ACTIONS:
@@ -292,7 +295,7 @@ def build(root):
         group, desc, mode = describe(action, b)
         if action in WORKSPACE_ROWS:
             desc = WORKSPACE_ROWS[action] % b["workspace"]
-        rows.append((group, b["chord"], label, desc, mode))
+        rows.append((group, b["chord"], label, desc, mode, also(b)))
     bound = {b["action"] for b in cfg["bindings"]}
     unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace", "switch-layout") and n not in ARGUMENTS)
     unbound += ["set-layout NAME", "focus-workspace NAME"]
@@ -300,6 +303,21 @@ def build(root):
         unbound.append("switch-layout [next|N]")
     unbound += [ARGUMENTS[n] for n in names if n in ARGUMENTS]
     return cfg, rows, unbound
+
+
+# What a binding does besides its action, from its switches.
+LATER = "¹"
+
+
+def also(b):
+    out = []
+    if b.get("repeat", False):
+        out.append("repeats while held")
+    if b.get("allow_when_locked", False):
+        out.append("at the lock screen" + LATER)
+    if not b.get("allow_inhibiting", True):
+        out.append("over any window" + LATER)
+    return ", ".join(out)
 
 
 def collapse(rows):
@@ -313,7 +331,7 @@ def collapse(rows):
                 out.append(r)
         if digits:
             first, last = digits[0], digits[-1]
-            merged = (first[0], "%s … %s" % (first[1], last[1]), action + " N", text, "any")
+            merged = (first[0], "%s … %s" % (first[1], last[1]), action + " N", text, "any", first[5])
             # keep the merged row where the first digit was
             idx = next(i for i, r in enumerate(rows) if r is first)
             pos = len([r for r in rows[:idx] if r not in digits])
@@ -341,10 +359,13 @@ def render(root):
         part = [r for r in rows if r[0] == g]
         if not part:
             continue
-        lines += ["### " + g, "", "| Keys | Action | What it does | Works in |", "|---|---|---|---|"]
-        for _, chord, label, desc, mode in part:
-            lines.append("| `%s` | `%s` | %s | %s |" % (chord, esc(label), esc(desc), MODE_TEXT[mode]))
+        lines += ["### " + g, "", "| Keys | Action | What it does | Works in | Also |", "|---|---|---|---|---|"]
+        for _, chord, label, desc, mode, extra in part:
+            lines.append("| `%s` | `%s` | %s | %s | %s |" % (chord, esc(label), esc(desc), MODE_TEXT[mode], extra))
         lines.append("")
+    lines += [LATER + " Once limen and metator speak the next revision of their protocol; until then no key works at "
+              "the lock screen, and a window that takes every key takes these too (see \"Held keys, the lock "
+              "screen and windows that take every key\" below).", ""]
     pointer = cfg.get("pointer_bindings", [])
     lines += ["### Pointer", "", "| Keys | Action | What it does |", "|---|---|---|"]
     ptxt = {"move-window": "Move the window under the pointer while the button is held.",

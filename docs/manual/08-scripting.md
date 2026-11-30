@@ -68,7 +68,7 @@ A reader that is too slow does not hold metator up: events queue for it.
 
 `action NAME [ARGS...]` queues an action. It is applied in the next update. An unknown name or a wrong argument gives `{"ok":false,"error":...}`.
 
-Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3, 59 of them), and arguments as words:
+Every action that `[[bindings]]` can name works here, with the same names (chapter 6.3, 60 of them), and arguments as words:
 
 ```
 metator msg action toggle-mode

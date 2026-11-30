@@ -277,10 +277,37 @@ note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` 
 file = "metator.toml"
 path = "bindings[].action"
 type = "string"
-allowed = "one of the 123 names in section 6.3"
+allowed = "one of the 124 names in section 6.3"
 live = "yes"
 default = "-"
 note = "What the chord does. Required."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].repeat"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+default = "by what the binding runs (chapter 5)"
+note = "Held down, the action runs again at the keyboard's repeat delay and rate (`[input.keyboard]` of limen.toml) until the key is let go. Left out: true for the volume and backlight keys and the actions that move or resize one step, false for the rest (chapter 5)."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].allow_when_locked"
+type = "boolean"
+allowed = "true or false; true only with `action = \"spawn\"` or `\"switch-layout\"`"
+live = "yes"
+default = "by what the binding runs (chapter 5)"
+note = "The binding also works while the screen is locked. Left out: true for `switch-layout`, the shell's volume, microphone and brightness orders and `playerctl` play-pause, play, pause, stop, next, previous; false for any other program, which anyone at the locked computer could then start (chapter 5). Takes effect with the next revision of limen's window-management protocol."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].allow_inhibiting"
+type = "boolean"
+allowed = "true or false; not true with `action = \"toggle-keyboard-shortcuts-inhibit\"`"
+live = "yes"
+default = "by what the binding runs (chapter 5)"
+note = "A window that asks for every key (a virtual machine, a remote desktop) gets the chord instead. Left out: true, except for `victi-lock`, `victi-shell msg session` and `toggle-keyboard-shortcuts-inhibit`. Takes effect with the next revision of limen's window-management protocol."
 
 [[key]]
 file = "metator.toml"
