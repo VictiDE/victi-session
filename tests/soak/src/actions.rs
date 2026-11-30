@@ -307,6 +307,18 @@ pub const CLASSES: &[Class] = &[
         what: "ten Down presses at once in the launcher (one press a round: the time to the last), a held Down while the launcher closes under it",
     },
     Class {
+        name: "lock-keys",
+        weight: 5,
+        run: lock_keys,
+        what: "Caps Lock or Num Lock pressed: metator's keyboard.caps_lock/num_lock and the bar's sign follow, and back",
+    },
+    Class {
+        name: "quick-window",
+        weight: 15,
+        run: quick_window,
+        what: "a window opened next to the focused column and closed at once: the view goes back exactly",
+    },
+    Class {
         name: "power",
         weight: 0,
         run: power,
@@ -1065,7 +1077,11 @@ fn window_close(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if stubs_alive(ctx) == 0 && mapped_windows(&ctx.state()?).is_empty() {
         return skip("no window to close");
     }
-    close_some(ctx, rng)
+    close_some(ctx, rng)?;
+    if ctx.settle(S(5))? {
+        pointer_focus_check(ctx)?;
+    }
+    Ok(())
 }
 
 fn window_fast(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
@@ -6302,4 +6318,217 @@ fn shell_whole(ctx: &mut Ctx, when: &str) -> R<()> {
         }
         sleep(250);
     }
+}
+
+// ---------------------------------------------------------------- lock keys, quick windows, the pointer
+
+/// Caps Lock (and Num Lock) pressed: metator's `keyboard.caps_lock` follows,
+/// and so does the sign in the bar (`kbd.caps`); pressed again, both go.
+fn lock_keys(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let (code, field) = if rng.chance(0.7) {
+        (58, "caps_lock")
+    } else {
+        (69, "num_lock")
+    };
+    let met = ctx.metator_state()?;
+    let before = met["keyboard"][field] == true;
+    let t = Instant::now();
+    ctx.key(code)?;
+    loop {
+        let met = ctx.metator_state()?;
+        if (met["keyboard"][field] == true) != before {
+            ctx.latency("lock-key-to-wm", t.elapsed().as_secs_f64() * 1000.0);
+            break;
+        }
+        if t.elapsed() > S(5) {
+            return violation(format!(
+                "metator's keyboard.{field} is still {before} 5 s after the key"
+            ));
+        }
+        sleep(20);
+    }
+    let mut problem = None;
+    if field == "caps_lock" {
+        let st = ctx.state()?;
+        let bars = bar_names(&st);
+        let want = if before { "false" } else { "true" };
+        let t = Instant::now();
+        loop {
+            let off: Vec<&String> = bars
+                .iter()
+                .filter(|b| ctx.get(b, "kbd.caps") != want)
+                .collect();
+            if off.is_empty() {
+                ctx.latency("caps-sign", t.elapsed().as_secs_f64() * 1000.0);
+                break;
+            }
+            if t.elapsed() > S(5) {
+                problem = Some(format!(
+                    "the bars {off:?} do not show Caps Lock {want} 5 s after it changed"
+                ));
+                break;
+            }
+            sleep(100);
+        }
+    }
+    // Back as it was (a Caps Lock left on would type capitals into the lock).
+    ctx.key(code)?;
+    let t = Instant::now();
+    while (ctx.metator_state()?["keyboard"][field] == true) != before {
+        if t.elapsed() > S(5) {
+            return violation(format!("keyboard.{field} did not come back to {before}"));
+        }
+        sleep(20);
+    }
+    ctx.did(format!("{field} toggled and back"));
+    match problem {
+        Some(p) => violation(p),
+        None => Ok(()),
+    }
+}
+
+/// A quick window in the strip: opened next to the focused column and
+/// closed again with nothing else done; the view goes back exactly (the
+/// column it came from focused, at the same place).
+fn quick_window(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let met = ctx.metator_state()?;
+    if met["mode"] != "tiling" || met["layout"] != "columns" {
+        if ctx.looping {
+            if met["mode"] != "tiling" {
+                ctx.metator(&["action", "toggle-mode"])?;
+            }
+            ctx.metator(&["action", "set-layout", "columns"])?;
+            sleep(800);
+        } else {
+            return skip("not the columns layout");
+        }
+    }
+    if ctx.looping {
+        while stubs_alive(ctx) < 4 {
+            open_stub(ctx, rng, true)?;
+        }
+        if rng.chance(0.5) {
+            ctx.metator(&["action", "focus-column-first"])?;
+        }
+    }
+    let _ = ctx.settle(S(10));
+    let met = ctx.metator_state()?;
+    if met["focus"].is_null()
+        || met["focus"]["floating"] == true
+        || met["focus"]["fullscreen"] == true
+    {
+        return skip("no tiled focused window");
+    }
+    let fid = met["focus"]["window"].as_str().unwrap_or("").to_string();
+    let st = ctx.state()?;
+    let r0 = arr(&st["windows"])
+        .iter()
+        .find(|w| w["identifier"] == fid.as_str())
+        .map(|w| rect(&w["rect"]));
+    // A plain stub: a new column next to the focused one.
+    ctx.next_id += 1;
+    let app = format!("q{}", ctx.next_id);
+    let stub = ctx.bin.stub_client.clone();
+    let mut c = ctx.env.command(&stub);
+    c.args(["--window", &format!("{app}={}", rng.color())]);
+    ctx.spawn("stub", c, Some(app.clone()), None, false)?;
+    let a = app.clone();
+    ctx.wait(&format!("{app} shown"), S(20), move |s| {
+        window(s, &a).is_some_and(|w| w["mapped"] == true && w["focused"] == true)
+    })?;
+    if rng.chance(0.5) {
+        let _ = ctx.settle(S(5));
+    }
+    let before = ctx.state()?;
+    ctx.chord(&[LEFTMETA], Q)?;
+    wait_window_gone(ctx, &app, &before)?;
+    let _ = ctx.settle(S(10));
+    let met = ctx.metator_state()?;
+    let st = ctx.state()?;
+    let r1 = arr(&st["windows"])
+        .iter()
+        .find(|w| w["identifier"] == fid.as_str())
+        .map(|w| rect(&w["rect"]));
+    ctx.did(format!(
+        "{app} opened and closed; {fid} at {r0:?} then {r1:?}, focus {}",
+        met["focus"]["window"]
+    ));
+    if met["focus"]["window"] != fid.as_str() {
+        return violation(format!(
+            "after a quick window, the focus is {} not {fid}, the window it came from",
+            met["focus"]["window"]
+        ));
+    }
+    if let (Some(a), Some(b)) = (r0, r1)
+        && ((a[0] - b[0]).abs() > 2 || (a[1] - b[1]).abs() > 2)
+    {
+        return violation(format!(
+            "after a quick window, {fid} is at {b:?}, was at {a:?} (the view did not go back)"
+        ));
+    }
+    Ok(())
+}
+
+/// The pointer still: the soak's stub under it (nothing of the shell over
+/// it) must have had the pointer enter last, without any motion, after
+/// windows came and went (limen re-picks the pointer's focus).
+pub fn pointer_focus_check(ctx: &mut Ctx) -> R<()> {
+    let st = ctx.state()?;
+    if st["settled"] != true || st["lock"]["locked"] == true || visible_shells(&st) > 0 {
+        return Ok(());
+    }
+    let p = &st["pointer"];
+    let (px, py) = (p[0].as_f64().unwrap_or(-1.0), p[1].as_f64().unwrap_or(-1.0));
+    let inside = |r: [i32; 4], m: f64| {
+        px >= f64::from(r[0]) + m
+            && px < f64::from(r[0] + r[2]) - m
+            && py >= f64::from(r[1]) + m
+            && py < f64::from(r[1] + r[3]) - m
+    };
+    let over_shell = arr(&st["layers"]).iter().any(|l| {
+        l["mapped"] == true
+            && l["namespace"]
+                .as_str()
+                .is_some_and(|n| !n.starts_with("victi-wallpaper"))
+            && inside(rect(&l["rect"]), -1.0)
+    });
+    if over_shell {
+        return Ok(());
+    }
+    let under = arr(&st["windows"])
+        .iter()
+        .filter(|w| w["mapped"] == true && w["visible"] == true)
+        .filter(|w| {
+            let r = rect(&w["rect"]);
+            inside(r, -30.0)
+        })
+        .max_by_key(|w| w["stack"].as_i64().unwrap_or(-1));
+    let Some(w) = under else { return Ok(()) };
+    let r = rect(&w["rect"]);
+    if !inside(r, 6.0) {
+        return Ok(()); // near an edge: the frame's, not the window's
+    }
+    let app = w["app_id"].as_str().unwrap_or("").to_string();
+    // Only a plain stub of the soak's (no popup, no subsurface).
+    if !ctx.plain_colours.contains_key(&app) {
+        return Ok(());
+    }
+    let Some(i) = ctx.client_of(&app) else {
+        return Ok(());
+    };
+    let log = ctx.clients[i].log.clone();
+    sleep(300);
+    let text = fs::read_to_string(&log).unwrap_or_default();
+    let last = text
+        .lines()
+        .rev()
+        .find(|l| l.starts_with("pointer-enter ") || l.starts_with("pointer-leave "))
+        .unwrap_or("")
+        .to_string();
+    if !last.starts_with("pointer-enter") {
+        return violation(format!(
+            "the pointer rests on {app} at {px:.0},{py:.0} (its window {r:?}) but its last pointer event is {last:?}: the pointer's focus was not picked again without motion"
+        ));
+    }
+    Ok(())
 }
