@@ -34,7 +34,7 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `focus-keys` | 90 | Super+arrows, Super+Shift+arrows, consume, expel, grow, shrink; swaps, column widths, tabbed columns, masters, rotation through `metator msg`; sometimes the key latency probe (below) |
 | `pointer` | 50 | title bars dragged, frame corners dragged, Super+drag (move) and Super+right drag (resize), clicks and scrolls into windows, the wheel over the bar's workspaces, relative motion |
 | `layout` | 40 | tiling and stacking (Super+Space, `toggle-mode`), `set-layout` (columns, master-stack, monocle, grid, spiral, dwindle), next and previous layout |
-| `mode-burst` | 4 | 50 mode toggles without waiting; the mode must end where it started |
+| `mode-burst` | 4 | 50 mode toggles without waiting; the mode must end where it started (a loop keeps ten windows) |
 | `workspace` | 60 | Super+1..5, `focus-workspace`, Super+Page_Up/Down, windows and columns moved up and down, between outputs, the previous workspace |
 | `window-state` | 50 | fullscreen, maximize (the flag must flip, and back), float, the minimize button, snaps, always on top, all workspaces, the scratchpad |
 | `overview` | 40 | Super+Tab or `toggle-overview`; both surfaces must show; arrows; left by Escape, Enter, a click on a window or the key again; must go within 10 s |
@@ -71,6 +71,7 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `gamma` | 0 | `stub-client --gamma R,G,B`: the ramp in limen's `gamma`, kept through `power off`/`on` and an `output-set`; a plain screenshot of a still picture untinted, `screenshot-displayed` tinted; gone with its client (limen needs `LIMEN_TEST_HOOKS=1` for ramps on headless outputs: the soak sets it) |
 | `key-repeat` | 0 | with ten columns and limen.toml's repeat at 300 ms and 5/s: Super+Right held 0.7 to 1.8 s must repeat about as often and stop on release; held while the session is locked (by `victi-shell msg session lock`): no more moves after the lock; held while `focus-column-first` comes by the socket (what it does is noted) |
 | `cast-pace` | 0 | a ScreenCast of an output with an animating window (vkcube on a GPU, glxgears otherwise): buffers GStreamer received (`portal_call.py … PACE`) against limen's frames on that output over the same seconds; under 90 % is a failure |
+| `offer-probe` | 0 | a copy (sometimes), then the launcher opened by Super+D and closed: limen's count of `wl_data_offer` objects as a latency (`wl_data_offer-objects`), for the scene host's offers |
 | `selftest-hang` | 0 | the soak's own test: limen stopped with SIGSTOP, so the watchdog fires |
 
 Window counts are kept between a few and 24: the weights of opening and closing shift with how many stubs run.
