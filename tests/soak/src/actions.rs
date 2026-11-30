@@ -5237,6 +5237,8 @@ fn dock_quit(
         .map(|(p, _)| p.clone())
         .collect();
     ctx.latency("dock-quit", t.elapsed().as_secs_f64() * 1000.0);
+    // The quit program's client is reaped now (after the look at the others).
+    ctx.reap();
     if !dead.is_empty() || !restarted.is_empty() {
         let msg = format!(
             "QUIT OF {app} ENDED OTHER PROCESSES: died {dead:?}, parts started again {restarted:?}"
