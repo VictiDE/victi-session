@@ -8,7 +8,7 @@ Sources, read as files (nothing is run):
                                        `victi-config defaults metator` prints)
   metator/src/bindings/actions.rs      the names of every action metator runs
                                        (SIMPLE_ACTIONS, plus focus-workspace,
-                                       spawn and set-layout)
+                                       spawn, set-layout and switch-layout)
 
 What this script adds by hand (the dictionaries below): the group of each action,
 a one-line description, and the mode(s) in which it does something. An action
@@ -85,6 +85,7 @@ ACTIONS = {
     "next-layout": ("Mode and layout", "The next layout on the focused workspace.", "any"),
     "previous-layout": ("Mode and layout", "The previous layout on the focused workspace.", "any"),
     "set-layout": ("Mode and layout", "The focused workspace takes the named layout.", "any"),
+    "switch-layout": ("Mode and layout", "Switch the keyboard to its next layout, or to one by number (from 0).", "any"),
     # workspaces
     "focus-workspace": ("Workspaces and outputs", None, "any"),
     "switch-workspace-up": ("Workspaces and outputs", "Show the workspace above.", "any"),
@@ -147,14 +148,14 @@ def die(msg):
 
 
 def action_names(actions_rs):
-    """Every action name metator accepts: SIMPLE_ACTIONS and the three with arguments."""
+    """Every action name metator accepts: SIMPLE_ACTIONS and the four with arguments."""
     text = actions_rs.read_text()
     start = text.index("pub const SIMPLE_ACTIONS")
     end = text.index("];", start)
     names = re.findall(r'\(\s*"([a-z-]+)"\s*,\s*Action::\w+\s*\)', text[start:end])
     if not names:
         die("no SIMPLE_ACTIONS found in " + str(actions_rs))
-    return names + ["focus-workspace", "spawn", "set-layout"]
+    return names + ["focus-workspace", "spawn", "set-layout", "switch-layout"]
 
 
 def rev(repo):
@@ -194,8 +195,10 @@ def build(root):
             desc = "Show workspace %d of the focused output." % b["workspace"]
         rows.append((group, b["chord"], label, desc, mode))
     bound = {b["action"] for b in cfg["bindings"]}
-    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace"))
+    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace", "switch-layout"))
     unbound += ["set-layout NAME", "focus-workspace NAME"]
+    if "switch-layout" not in bound:
+        unbound.append("switch-layout [next|N]")
     return cfg, rows, unbound
 
 

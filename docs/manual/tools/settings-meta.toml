@@ -269,7 +269,7 @@ note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` 
 file = "metator.toml"
 path = "bindings[].action"
 type = "string"
-allowed = "one of the 58 names in section 6.3"
+allowed = "one of the 59 names in section 6.3"
 live = "yes"
 default = "-"
 note = "What the chord does. Required."
@@ -300,6 +300,15 @@ allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \
 live = "yes"
 default = "-"
 note = "The layout the focused workspace takes."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].keyboard_layout"
+type = "string or integer"
+allowed = "`\"next\"` or a number from 0 (the keyboard layout's place in `[input.keyboard] layout`). Only with `action = \"switch-layout\"`; left out it means `\"next\"`"
+live = "yes"
+default = "`\"next\"`"
+note = "The keyboard layout `switch-layout` switches to: the next one (after the last, the first), or one by number."
 
 [[key]]
 file = "metator.toml"
@@ -1067,7 +1076,7 @@ path = "lock.pam_service"
 type = "string"
 allowed = "a file name in `/etc/pam.d`: letters, digits, `-`, `_`, `.`, not starting with a dot, at most 255 bytes"
 live = "at start of victi-lock (restart it)"
-note = "The PAM service that checks your password. If the file is missing, victi-lock uses `login`."
+note = "The PAM service that checks your password. victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` or `common-auth` (and only if PAM has a file for it); any other name is ignored with a line in the log and `victi-lock` is used. If that file is missing, victi-lock uses `login`."
 
 [[key]]
 file = "shell.toml"
