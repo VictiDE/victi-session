@@ -271,6 +271,12 @@ pub const CLASSES: &[Class] = &[
         what: "the OSD shown (osd caps): frames per second while it fades in and out, its host's CPU",
     },
     Class {
+        name: "resize-wide",
+        weight: 0,
+        run: resize_wide,
+        what: "a floating window resized with Super+right drag past its output's width and up: limen must settle and no motion stay",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -3689,6 +3695,71 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         return violation(format!(
             "motion still running after {dt:.0} s at rest: {}",
             st1["motion"]
+        ));
+    }
+    Ok(())
+}
+
+/// A floating window made wider than its output by a Super+right drag
+/// (and a little shorter, as in the walk that found it), then left alone:
+/// limen must settle within 10 s and nothing may stay moving.
+fn resize_wide(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if ctx.metator_state()?["mode"] != "stacking" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.settle(S(10))?;
+    }
+    while !ctx.clients.is_empty() {
+        ctx.end_client(0, libc::SIGTERM);
+    }
+    let app = open_stub(ctx, rng, true)?;
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some(w) = window(&st, &app) else {
+        return violation(format!("{app} has no window"));
+    };
+    let c = rect(&w["rect"]);
+    let out = arr(&st["outputs"])
+        .iter()
+        .map(|o| rect(&o["rect"]))
+        .find(|o| c[0] >= o[0] && c[0] < o[0] + o[2])
+        .unwrap_or([0, 0, 1280, 720]);
+    let (x, y) = (
+        f64::from(c[0] + c[2] * 3 / 4),
+        f64::from(c[1] + c[3] * 3 / 4),
+    );
+    // Wider than the output whatever the window's size, and shorter.
+    let dx = f64::from(out[2] - c[2]) + rng.range(40, 160) as f64;
+    let dy = -(rng.range(20, 120) as f64);
+    ctx.did(format!(
+        "Super+right drag {app} ({}x{}) by {dx},{dy} on an output {}x{}",
+        c[2], c[3], out[2], out[3]
+    ));
+    drag(ctx, x, y, dx, dy, true, BTN_RIGHT, rng.range(4, 10))?;
+    let start = Instant::now();
+    let settled = ctx.settle(S(10))?;
+    ctx.latency(
+        "resize-wide-settled",
+        start.elapsed().as_secs_f64() * 1000.0,
+    );
+    let st = ctx.state()?;
+    let size = window(&st, &app).map(|w| w["content"].clone());
+    let configures = ctx
+        .client_of(&app)
+        .and_then(|i| fs::read_to_string(&ctx.clients[i].log).ok())
+        .map_or(0, |t| {
+            t.lines().filter(|l| l.starts_with("configure ")).count()
+        });
+    ctx.did(format!("now {size:?}, {configures} configures in all"));
+    if !settled || st["motion"]["moving"] == true {
+        let _ = fs::write(
+            ctx.out
+                .join("violations")
+                .join(format!("step-{}-resize-limen.json", ctx.step)),
+            serde_json::to_string_pretty(&st).unwrap_or_default(),
+        );
+        return violation(format!(
+            "not settled 10 s after a resize past the output's width: {app} at {size:?}, {configures} configures, motion {}",
+            st["motion"]
         ));
     }
     Ok(())
