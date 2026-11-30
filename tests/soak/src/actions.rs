@@ -2532,7 +2532,7 @@ fn bar_mixed(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         wait_say(ctx, scene, var, "false", S(10))
             .map_err(|_| Fail::Violation(format!("the {target}'s popup did not close")))?;
     }
-    if ctx.clicks_on_bar % 20 == 0 {
+    if ctx.clicks_on_bar.is_multiple_of(20) {
         let _ = ctx.shell_msg(&["notifications", "clear"]);
     }
     Ok(())
