@@ -6,7 +6,9 @@ Three jobs:
 
 - start a session and keep its parts running (`launcher/`, the `victi-session` binary);
 - build, check, try and install all parts together (`justfile`, `build/justfile`, `dev/`);
-- record, as submodule revisions in `repos/`, a set of the other repositories that is known to work together ([working-set.md](working-set.md)).
+- record, as submodule revisions in `repos/`, a set of the other repositories that is known to work together ([working-set.md](working-set.md)); `packaging/` makes Arch packages of that set.
+
+The parts, as the current mains have them (checked 2026-11-30): limen f4658b5, limen-protocols 12a442d, metator 4dcf12d, scaena 82168b6, victi-shell f81c0e6, victi-portal 0636230, victi-config ade5ec6, victi-settings e29c4e7. `repos/` records the 0.2.3 set, which has limen 32da904 and scaena 6407c2e instead; the others are the same (working-set.md).
 
 ## Layout
 
@@ -43,6 +45,8 @@ victi-session/
     working-set.md     how the submodules are moved
     the notes  what running the parts together showed about them
     the notes   what long randomised runs showed
+    the notes, the notes   the review records
+    manual/            the user manual (generated tables checked by manual/tools/check.sh)
     milestones/        one plan per milestone
 ```
 
@@ -54,7 +58,7 @@ victi-session/
 | window manager | `metator` | `metator [--config-dir D]` (it finds the scenes of its frames, switcher and overview itself: `VICTI_SCENES`, then where they are installed) | `METATOR_SOCKET` accepts a connection (5 s at most, then the start goes on) | `WAYLAND_SOCKET`: its connection to limen, handed in over the channel as the window manager's, a new one at every start; `WAYLAND_DISPLAY` = `METATOR_CLIENT_DISPLAY` = limen's client socket (the programs metator's key bindings start get it as their `WAYLAND_DISPLAY`); `METATOR_SOCKET`. Without the channel: `WAYLAND_DISPLAY` = `LIMEN_WM_DISPLAY` = limen's WM socket, no `WAYLAND_SOCKET` | restarted; the windows stay |
 | shell | `victi-shell` (supervisor) | `victi-shell --scenes DIR --scaena PATH [--config-dir D]` | started (it runs the bar itself, as `scaena` processes) | `WAYLAND_DISPLAY`; `METATOR_SOCKET` | restarted with back-off; a new bar |
 | lock | `victi-lock` | `victi-lock --daemon [--idle-after N] [--config-dir D] [--lock-arg ...]` (its scene: `VICTI_SCENES/lock/lock.scn`, found by itself) | started | `WAYLAND_DISPLAY`; `WAYLAND_SOCKET`: its connection to limen, handed in over the channel as the lock program's, a new one at every start; no `VICTI_SESSION_SOCKET` (it never asks the launcher) | see "The lock" |
-| portal | `victi-portal` | `victi-portal [--config-dir D]`, only when a session bus answers: ScreenCast, Screenshot and Settings (the colour scheme, accent, contrast, motion, font and cursor of `victi.toml` and `limen.toml` in D) | started (it takes its bus name itself) | `WAYLAND_DISPLAY`, the session bus | restarted with back-off |
+| portal | `victi-portal` | `victi-portal [--config-dir D]`, only when a session bus answers: ScreenCast, Screenshot, Access, Inhibit, Wallpaper and Settings (the colour scheme, accent, contrast, motion, font and cursor of `victi.toml` and `limen.toml` in D) | started (it takes its bus name itself) | `WAYLAND_DISPLAY`, the session bus | restarted with back-off |
 
 Every part runs in its own process group with standard input closed; standard output and error are the launcher's (the journal, under a display manager). limen's and victi-lock's standard output pass through the launcher, which reads them (victi-lock's lines get a `victi-lock: ` prefix).
 
@@ -105,7 +109,7 @@ metator, victi-shell and victi-portal are restarted whenever they exit, with exp
 
 Between events the launcher sleeps in one `poll`: on a pipe that its signal handlers (SIGTERM, SIGINT, SIGHUP, and SIGCHLD for a part that exited) and the readers of limen's and the lock's output write to, its request socket and the launcher channel, with the next restart or request deadline as the timeout. An idle session does not wake it (it looked at every part every 20 ms before: 50 wake-ups a second, found in a soak run; `an_idle_session_leaves_the_launcher_asleep`).
 
-A restarted metator takes the windows over where limen has them, in their frames, with the focus: metator keeps each window's workspace with the window in limen and reads it back, so every window stays on its workspace and in its column (checked by the full-session scenario). A restarted victi-shell starts a new bar; the old one went with its process group.
+A restarted metator takes the windows over where limen has them, in their frames, with the focus: metator keeps each window's state with the window in limen (its tag) and reads it back, so every window stays on its workspace, in its place in the layout, floating or tiled, minimized or not, in the mode (tiling or stacking) it was in, and each workspace keeps its layout and the strip's scroll (checked by the full-session scenario; what a tag cannot carry is listed in metator's `docs/architecture.md`, "Open"). A restarted victi-shell starts a new bar; the old one went with its process group.
 
 If limen exits, the session ends: the other parts are stopped and the launcher exits (0 if limen exited cleanly, else 1).
 
@@ -131,7 +135,9 @@ victi-lock sets logind's `LockedHint` of its session after the compositor confir
 
 The lock's settings are victi-lock's own: it reads `[lock]` of `shell.toml` in the configuration directory (`idle_after`, `pam_service`, `lock_before_sleep`). The launcher passes only `--config-dir`, and its options as overrides: `--lock-idle-after SECONDS` (or `VICTI_LOCK_IDLE_AFTER`) as the daemon's `--idle-after`, `--lock-arg ...` as they are (for example `--lock-arg --pam-service --lock-arg login`, or `--lock-arg --no-lock-before-sleep`). The daemon is started even with `idle_after = 0`: it still locks on request and before the system sleeps.
 
-PAM: victi-lock checks passwords through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`; the Arch package `victi-shell` lists it in `backup=`). Where that file is missing, victi-lock says so and uses the standard `login` service instead.
+PAM: victi-lock checks passwords through the service `victi-lock` (`/etc/pam.d/victi-lock`, installed by `just install /usr`; the Arch package `victi-shell` lists it in `backup=`). Where that file is missing, victi-lock says so and uses the standard `login` service instead. The launcher passes `[lock] pam_service` of `shell.toml` on, but victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` and `common-auth`, and only when PAM has a file for it; any other name is ignored with a line on its standard error.
+
+A lock is asked of the compositor before victi-lock's scene starts, and the lock program lets go of the graphics device after each unlock, so the lock's picture follows the black screen by about 0.1 s (lavapipe) to 0.3 s (RTX 4060). Monitors unplugged or plugged in while the daemon waits or while locked are covered: it keys monitors by an id of its own and lets go of an unplugged one (victi-lock's README).
 
 Lock before sleep is the daemon's (a delay inhibitor of logind on the system bus). `dev/try.sh` and the scenarios turn it off (`--no-lock-before-sleep`): a trial or a test must not hold the machine's sleep back.
 
@@ -191,7 +197,7 @@ On a development machine all repositories sit side by side:
 VictiDE/
   limen/  limen-protocols/  metator/  scaena/
   victi-shell/  victi-portal/  victi-config/  victi-session/
-  victi-settings/   (optional: the settings window; not in the working set, and unknown to `just build` and `dev/setup.sh`)
+  victi-settings/   (optional: the settings window; not in the working set, and unknown to `just build` and `dev/setup.sh`; the Arch packages build it from a tarball of the commit the PKGBUILD names)
 ```
 
 Each repository depends on the others by path (`../limen-protocols`). The same relative paths hold inside `repos/`, so a checkout of this repository with its submodules builds the recorded set, and the side-by-side layout builds whatever is being worked on. `dev/setup.sh [--dry-run]` clones the missing repositories side by side. `just layout=repos build` uses the submodules instead; `just parts="launcher lock" test` restricts a recipe to some parts.
@@ -213,4 +219,4 @@ A change that crosses repositories lands in order: protocols or config first, th
 - Whether parts should become systemd user units under `victi-session.target` (the lock rule and limen's `DISPLAY` would then need limen or the lock to talk to the user manager).
 - Which display manager is the reference: a login through SDDM worked on the test machine, and the own `greetd` screen (`victi-greeter`, installed by `just install`) has not run with a real `greetd`.
 - Packages beyond Arch (`packaging/` has Arch recipes and notes for Fedora, Debian and NixOS).
-- Building, installing and starting `victi-settings` (its own repository) from here: `dev/setup.sh`, `just build` and `just install` do not know it.
+- Building and installing `victi-settings` (its own repository) from here: `dev/setup.sh`, `just build` and `just install` do not know it; only the Arch packages build it. The session menu and `victi-shell msg settings` start it when it is installed; the launcher does not.

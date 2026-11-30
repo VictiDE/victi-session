@@ -14,6 +14,23 @@
 
 The URLs are relative (`../limen.git`), so the submodules come from wherever this repository was cloned from.
 
+## What is recorded now
+
+As of 2026-11-30 the gitlinks in `repos/` are the revisions of release 0.2.3, and the mains of the repositories are a few commits ahead for two of them:
+
+| Repository | Recorded in `repos/` | `main` on 2026-11-30 |
+|---|---|---|
+| limen | `32da904` | `f4658b5` |
+| limen-protocols | `12a442d` | `12a442d` |
+| metator | `4dcf12d` | `4dcf12d` |
+| scaena | `6407c2e` | `82168b6` |
+| victi-shell | `f81c0e6` | `f81c0e6` |
+| victi-portal | `0636230` | `0636230` |
+| victi-config | `ade5ec6` | `ade5ec6` |
+| victi-settings | not a submodule (the PKGBUILD names `e29c4e7`) | `e29c4e7` (no remote yet) |
+
+The recorded set is what `packaging/arch/PKGBUILD` pins (`_rev_*`; `packaging/arch/update-revisions.sh` rewrites those from the gitlinks). The manual (`docs/manual/`) was checked against the mains in the last column, not the recorded set. what is newer: in limen, answering the frame callbacks of surfaces that go or are not shown, `wl_fixes`, per-client object counts in the debug state; in scaena, what a scene or an embedder leaves in the compositor (one registry per connection, frames in shared memory, no driver surface until a swapchain is needed, a host that destroys what it bound), with tests and notes. Neither has been put through this repository's scenarios.
+
 ## Building the recorded set
 
 ```
