@@ -819,9 +819,20 @@ fn close_some(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             wait_window_gone(ctx, &app, &st)
         }
         (5, Some(app)) if decoration(&st, &app).is_some() && is_titled(&st, &app) => {
-            let d = decoration(&st, &app).unwrap();
+            // Where the button is once nothing moves: a window still on
+            // its way (a layout change a step ago) is not where its frame
+            // was a moment before.
+            ctx.settle(S(5))?;
+            let st = ctx.state()?;
+            let Some(d) = decoration(&st, &app).filter(|_| is_titled(&st, &app)) else {
+                return skip(format!("{app} has no title bar any more"));
+            };
             let (x, y) = title_button(&st, &app, d, 0);
-            ctx.did(format!("close button of {app} at {x:.0},{y:.0}"));
+            ctx.did(format!(
+                "close button of {app} at {x:.0},{y:.0} (settled {}, window moving {})",
+                st["settled"],
+                window(&st, &app).map_or(Value::Null, |w| w["moving"].clone())
+            ));
             ctx.click(x, y, BTN_LEFT)?;
             ctx.pointer(10.0, 300.0)?;
             wait_window_gone(ctx, &app, &st)
@@ -2168,6 +2179,9 @@ fn zone(ctx: &Ctx, scene: &str, name: Option<&str>, label: Option<&str>) -> Opti
 }
 
 fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    // The bar where it stays: one still sliding in (after an output
+    // change) is not where its zones say.
+    ctx.settle(S(5))?;
     let st = ctx.state()?;
     let Some(bar) = layer_named(&st, "victi-bar").cloned() else {
         return violation("no bar");
