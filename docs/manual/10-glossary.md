@@ -40,7 +40,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **high contrast**: A setting that makes glass opaque and text full strength.
 
-**layer, layer surface**: A surface that is not a window but sits on a fixed layer of the screen, such as the bar (top layer) or notifications (overlay). Its protocol is layer-shell. metator hides the top layer under a fullscreen window and under the overview.
+**layer, layer surface**: A surface that is not a window but sits on a fixed layer of the screen, such as the bar (top layer) or notifications (overlay). Its protocol is layer-shell. metator hides the top layer under a fullscreen window that covers its monitor (one that has the focus) and under the overview.
 
 **keyboard layout**: A set of letters on the keys (`us`, `ru`), from `[input.keyboard] layout` of `limen.toml`. Not the same as a *layout* of tiled windows. `switch-layout` and the bar's `EN`/`RU` label are about this one. Chapter 4.
 
