@@ -401,3 +401,44 @@ victi-shell msg night-light status
 ```
 
 There is no sunset schedule. Not tried on a real monitor yet (chapter 4, "The night light").
+
+## 18. Window animations of your own
+
+limen can draw a window opening, closing and changing size through a shader you write: a short WGSL function that gets the window's picture and how far the animation has come, and returns the colour of each pixel. Without one, windows appear, go and change size as they always have.
+
+limen's sources ship four to start from, in `examples/shaders/`: `fade-scale.wgsl` (fade in and grow, fade out and shrink), `glass-melt.wgsl` (the window dissolves into frosted glass), `wipe.wgsl` (uncovered from left to right) and `crossfade.wgsl` (a resize as a crossfade). Copy them to `~/.config/victi/shaders/`, then in `limen.toml`:
+
+```toml limen.toml
+version = 1
+
+[motion.shaders]
+open = "shaders/fade-scale.wgsl"
+close = "shaders/fade-scale.wgsl"
+resize = "shaders/crossfade.wgsl"
+open_duration = 250
+close_duration = 200
+open_curve = "ease-out"
+```
+
+Paths are relative to `~/.config/victi/`. The Appearance page of the Settings app has the same keys under "Animation shaders".
+
+A shader of your own: one function per animation, named `open_color`, `close_color` or `resize_color`, each `(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32>`. This one fades a window in:
+
+```wgsl
+fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> {
+    return window_picture(coords) * anim.progress;
+}
+```
+
+- `coords` is where the pixel is in the window: (0, 0) its top-left corner, (1, 1) its bottom-right. The function also runs a little around the window (its frame, its shadow, a margin), where `coords` goes below 0 and past 1.
+- `window_picture(coords)` is the window there, as it would be drawn: content, frame and glass in one picture. For a resize, `window_picture` is the new picture and `window_prev_picture` the old one, both stretched to the window's size as it moves.
+- `anim.progress` runs from 0 to 1 (for a close too: 0 is the whole window, 1 gone); `anim.progress_raw` is the same before clamping (it passes 1 on a curve that overshoots); `anim.time` is seconds since the start; `anim.seed` a random number per animation; `anim.size`, `anim.size_from` and `anim.size_to` sizes in logical pixels; `anim.scale` the display's scale.
+- Colours are linear light with premultiplied alpha: multiplying by a number fades, and a colour's channels must not exceed its alpha unless you mean light.
+
+The whole interface is in limen's `docs/animation-shaders.md`.
+
+**When it goes wrong.** A shader that does not compile is never used: windows open and close as without it, limen's log says once what is wrong, with the file, line and column (`[motion.shaders] open: shaders/open.wgsl:12:5: ...`; where the log is: chapter 9), and the Appearance page of the Settings app shows the same message under "Animation shaders". Fix the file and save: limen reads it again for the next window that opens (or closes, or resizes). A shader that compiles but loops for ever hangs the graphics card like any shader would; that is the shader's to fix.
+
+**Off.** Reduced motion (recipe 9) and `[motion] enabled = false` turn the shaders off too: no animation, and no picture of a closing window is kept.
+
+Tried in the project's tests on a software renderer; not yet looked at on a real graphics card.
