@@ -257,22 +257,23 @@ Whatever way you switch, the on-screen display shows the new layout's name for a
 
 ## The bar
 
-A glass bar on each monitor, top or bottom, 40 px high by default. The default has, left to right:
+Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px high by default (`[bar] height`), 8 px from the edge and from each other, so the bar keeps 46 px of the screen from the windows. The modules of each side share an island, the window title has its own, and so do the capture mark and the power button; an island grows and shrinks with what it holds, and what is on in it (the shown workspace, an open calendar, the night light) is lit: lighter, frostier glass with a soft light of the accent colour under it. The default has, left to right:
 
 | Side | Module | What it shows, and what you can do |
 |---|---|---|
-| Left | `workspaces` | The workspaces: the shown one is lit, occupied ones are marked, urgent ones flag. A click switches; the wheel cycles. |
+| Left | `workspaces` | The workspaces, as small marks: the shown one is wider and lit, occupied ones brighter, urgent ones in the warning colour. A click switches; the wheel cycles. |
 | Left | (the mode switch) | The window manager's mode. A click switches tiling and stacking. |
-| Left | `title` | The focused window's title and app id. |
-| Middle | `clock` | The time (`format`) and the date (`show_date`). A click opens a month calendar; Up and Down page through months. |
+| Left | `title` | The focused window's title and app id, in an island of its own. |
+| Middle | `clock` | The time (`format`) and the date (`show_date`). A click hangs a month calendar under it; Up and Down page through months. |
 | Right | `tray` | StatusNotifierItem icons, with their menus. Needs a D-Bus session bus. |
-| Right | `night_light` | The night light's switch: a crescent moon, filled in the accent colour while the screen is warmed, an outline while it is not. A click turns it on or off until the next scheduled change; the tooltip says what it does and until when. Takes no room where no monitor takes gamma ramps (see "The night light"). |
+| Right | `night_light` | The night light's switch: a moon, lit and with its stars in the accent colour while the screen is warmed. A click turns it on or off until the next scheduled change; the tooltip says what it does and until when. Takes no room where no monitor takes gamma ramps (see "The night light"). |
 | Right | `network` | The network state, as the kernel sees it. Only shown when it has something to say. |
 | Right | `volume` | The sound volume. The wheel changes it; a click mutes. Needs PipeWire or PulseAudio. |
 | Right | `battery` | The charge. Only on a machine with a battery. (Not tested with real battery data.) |
-| Far right | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
-| Far right | the bell | Notifications. A click opens the notification centre. |
-| Far right | capture mark | A mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
+| Right, at the end | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
+| Right, at the end | the bell | Notifications. A click opens the notification centre. |
+| Before the right island | the power button | In an island of its own: a click opens the session menu (lock, log out, suspend, restart, power off). |
+| Before the right island | capture mark | In an island of its own, only while something captures: a mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
 
 A module whose data is missing takes no room, so the same file works on a desktop and a laptop. The list of modules and their order are `modules_left`, `modules_center` and `modules_right` in `shell.toml` (recipe, chapter 6). Hover a module for half a second to see its tooltip.
 
@@ -280,13 +281,13 @@ A module whose data is missing takes no room, so the same file works on a deskto
 
 ## The dock
 
-A glass strip at the bottom middle of every monitor (`[dock] outputs`). Left to right: the **applications button** (a grid; it opens the launcher on that monitor), the programs **kept in the dock** (`[dock] pinned`, in that order), a thin line, and the programs **running on that monitor** that are not kept, in the order they started. Each program is one icon, whatever number of windows it has; under it, a dot per window it has on that monitor (up to four), in the accent colour for the program with the focus. A program without a desktop entry gets a plain window icon and its app id as its name.
+A glass strip at the bottom middle of every monitor (`[dock] outputs`). Left to right: the **applications button** (a grid; it opens the launcher on that monitor), the programs **kept in the dock** (`[dock] pinned`, in that order), a thin line, and the programs **running on that monitor** that are not kept, in the order they started. Each program is one icon, whatever number of windows it has; under a running one, a short mark, and a wider one shading from the accent colour to its second hue for the program with the focus (how many windows it has is said to screen readers: "running, 3 windows"). A program without a desktop entry gets a plain window icon and its app id as its name.
 
 - **Click** a program that is not running to start it; its window opens on this monitor. Click a running one to go to its window you used last on this monitor (its workspace is shown, a minimized window comes back); click again, with several windows, for the next one. **Middle-click** for a new window.
 - **Right-click** for its menu: its windows (click one to go to it), **Options ▸** (**Keep in Dock** or **Remove from Dock**, and **Open at Login**, which starts the program with the session through `~/.config/autostart`), **Show All Windows**, **Minimize All Windows** (in stacking mode only) and **Quit**. A program that is not running has **Open** and **Options**.
 - **Quit** asks each window of the program to close, on every monitor, as its close button would, so a program may ask whether to save. Once all its windows have gone, a program that is still running (one that stays in the tray, such as a messenger) is sent SIGTERM, and its tray icon goes with it. If a window is still open after a few seconds (the program is asking you something), nothing more happens: a program is never ended while it asks. X11 programs and sandboxed ones (Flatpak) only have their windows closed.
 - **Hiding.** The dock takes no room from the windows. With `hide = "under-windows"` (the default) it is there on an empty desktop and slides below the edge when a window covers it, which with tiled windows is most of the time; hold the pointer at the bottom edge of the screen, under where the dock is, to bring it up; it goes again shortly after the pointer leaves it. `hide = "always"`: only at the edge. `hide = "never"`: always there, and windows leave its strip free. A full-screen window hides it while it covers the monitor (while it has the focus).
-- **Magnification**: the icons near the pointer grow, the one under it most (`magnification`, 1.6; 1.0 turns it off, and so does reduced motion). On a monitor too narrow for every icon, the icons get smaller, down to 24 px, and then the last ones are left out.
+- **Magnification**: the icons near the pointer grow, the one under it most (`magnification`, 1.4; 1.0 turns it off, and so does reduced motion). On a monitor too narrow for every icon, the icons get smaller, down to 24 px, and then the last ones are left out.
 - **From the keyboard**: `victi-shell msg dock focus` puts the keyboard on the dock of the focused monitor (bind it to a key as for the bar); `Left` and `Right` move, `Enter` presses, `Up` opens the menu (in it: `Up`, `Down`, `Right` into Options, `Left` back, `Enter`, `Escape`), `Escape` leaves.
 - **Reordering** the kept programs: in Settings (Bar & notifications, Dock), or `victi-shell msg dock move ID PLACE`. Dragging icons along the dock is not supported.
 
@@ -381,7 +382,7 @@ Not yet tried on a real monitor: the project's tests run it on limen's headless 
 
 ## The on-screen display
 
-The volume, microphone and backlight keys show a small card with the new level, on the primary monitor. It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
+The volume, microphone and backlight keys show a small pill with the new level, hanging under the bar's islands in the middle of the primary monitor (above them with a bottom bar). It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
 
 ## Screen sharing, and screenshots from other programs
 
