@@ -373,6 +373,12 @@ pub const CLASSES: &[Class] = &[
         what: "copies and pastes while outputs come and go and the launcher takes the keyboard: the bytes the same, the host's data offers counted",
     },
     Class {
+        name: "no-output",
+        weight: 0,
+        run: no_output,
+        what: "every output unplugged, then one plugged in again: metator has every window back, a new window shows",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -6953,7 +6959,7 @@ fn night_disturb(ctx: &mut Ctx, rng: &mut Rng) -> R<String> {
             ctx.debug(&format!("output-add {spec}"))?;
             format!("output-add {spec}")
         }
-        0..=2 if !soak.is_empty() => {
+        0..=2 if !soak.is_empty() && names.len() > 1 => {
             let name = rng.pick(&soak).clone();
             ctx.debug(&format!("output-remove {name}"))?;
             format!("output-remove {name}")
@@ -7549,6 +7555,11 @@ fn open_submenu(ctx: &mut Ctx, scene: &str, rect0: [i32; 4], when: &str) -> R<()
             break l.split(',').next().unwrap_or("").trim().to_string();
         }
         if t.elapsed() > S(10) {
+            // The walk's settings can keep nothing in the dock, and no
+            // program may run on this output.
+            if when == "before" {
+                return skip(format!("{scene}: no program item in 10 s"));
+            }
             return violation(format!("{scene} ({when}): no program item in 10 s"));
         }
         sleep(300);
@@ -7624,7 +7635,9 @@ fn clip_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .cloned()
         .collect();
     let mut undo = None;
-    if soak.is_empty() || names.len() < 3 && rng.chance(0.6) {
+    // Never the last output: with none, nothing is shown (the walk's
+    // `output` class keeps one too).
+    if soak.is_empty() || names.len() < 2 || (names.len() < 3 && rng.chance(0.6)) {
         ctx.outputs_added += 1;
         let name = format!("SOAK-{}", ctx.outputs_added);
         let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
@@ -7673,4 +7686,67 @@ fn clip_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .sum();
     ctx.latency("host-data-offers", offers as f64);
     r
+}
+
+/// Every output unplugged, then one plugged in again (a laptop's lid closed
+/// with no monitor on, a dock's cable pulled and put back): the windows
+/// open before must be metator's again and every mapped window of limen's
+/// known to it within 30 s; a new window must show.
+fn no_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    while stubs_alive(ctx) < 3 {
+        open_stub(ctx, rng, true)?;
+    }
+    ctx.settle(S(10))?;
+    let ids = |met: &Value| -> Vec<String> {
+        arr(&met["windows"])
+            .iter()
+            .filter_map(|w| w["id"].as_str().map(String::from))
+            .collect()
+    };
+    let before = ids(&ctx.metator_state()?);
+    let st = ctx.state()?;
+    for n in output_names(&st) {
+        ctx.debug(&format!("output-remove {n}"))?;
+    }
+    let dark = rng.range(300, 4000) as u64;
+    sleep(dark);
+    let during = ids(&ctx.metator_state()?).len();
+    let spec = output_spec(ctx, rng, "HEADLESS-1", Some(0));
+    ctx.debug(&format!("output-add {spec}"))?;
+    ctx.did(format!(
+        "every output removed; {during} of {} windows known to metator after {dark} ms without one; output-add {spec}",
+        before.len()
+    ));
+    let t = Instant::now();
+    loop {
+        let met = ctx.metator_state()?;
+        let st = ctx.state()?;
+        let now = ids(&met);
+        let lost: Vec<&String> = before.iter().filter(|w| !now.contains(w)).collect();
+        let limen_ids: Vec<String> = arr(&st["windows"])
+            .iter()
+            .filter(|w| w["mapped"] == true)
+            .filter_map(|w| w["identifier"].as_str().map(String::from))
+            .collect();
+        let unknown: Vec<&String> = limen_ids.iter().filter(|w| !now.contains(w)).collect();
+        let homeless = arr(&met["windows"])
+            .iter()
+            .filter(|w| w["output"].is_null())
+            .count();
+        if lost.is_empty() && unknown.is_empty() && homeless == 0 && !output_names(&st).is_empty() {
+            ctx.latency(
+                "windows-back-after-no-output",
+                t.elapsed().as_secs_f64() * 1000.0,
+            );
+            break;
+        }
+        if t.elapsed() > S(30) {
+            return violation(format!(
+                "30 s after an output came back from none: metator lost {lost:?}, does not know limen's {unknown:?}, {homeless} without an output"
+            ));
+        }
+        sleep(200);
+    }
+    wait_outputs_agree(ctx, "after an output came back from none")?;
+    open_stub(ctx, rng, true).map(|_| ())
 }
