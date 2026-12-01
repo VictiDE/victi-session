@@ -14,6 +14,8 @@ On `main` since 0.2.4-1: metator 0b13da4, scaena cce498f, victi-shell 2397625, v
 
 ### Changed and fixed
 
+- **The look** (victi-shell, victi-config, victi-settings): the shell takes over the glass of an earlier design. The bar is floating islands; what is on is lit glass (lighter, frostier, the accent's light under it); icons are Phosphor Light (MIT); the on-screen display is a pill under the bar; notifications, the session menu and the launcher are restyled; the dock shows one mark under a running program and defaults to 44 px icons at 1.4 magnification.
+- **`[bar] height` now means the height of the bar's islands** (default 30, was the whole bar's, 40). The bar keeps that and 8 px either side (46 px at 30). A shell.toml that sets `height = 40` now gets 40 px islands and a 56 px bar: set 30, or remove the line ([UPGRADE-next.md](UPGRADE-next.md)). Settings calls it "Island height".
 - **The dock**: the app ids of one desktop entry are one item, so a program whose windows say two app ids (its desktop id and its `StartupWMClass`, an X11 class beside a Wayland id, the same id in another case) is one item, running and kept, its presses going round the windows of both. Options in its menu has a solid submenu arrow pointing the way the submenu opens; where it opens to the left, Left enters it and Right leaves it.
 - victi-settings: on the Dock section, a kept program is dragged with the pointer to another place in the list, the others making room; `[dock] pinned` is written once, on the drop.
 - The screenshot tool's window picker stacks the windows as metator does (fullscreen ones below or above the others as focus says).
