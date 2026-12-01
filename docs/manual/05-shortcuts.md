@@ -42,7 +42,7 @@ The last column says: **both modes**; **tiling mode, tiled windows** (the key is
 | `XF86MonBrightnessUp` | `spawn victi-shell msg osd brightness up` | Raise the backlight by a step and show it (where there is one). | both modes | repeats while held, at the lock screen¹ |
 | `XF86MonBrightnessDown` | `spawn victi-shell msg osd brightness down` | Lower the backlight by a step and show it (where there is one). | both modes | repeats while held, at the lock screen¹ |
 | `Print` | `spawn victi-shell msg screenshot region` | Take a screenshot of a region you drag over the frozen screen. | both modes |  |
-| `Shift+Print` | `spawn victi-shell msg screenshot output` | Take a screenshot of the whole focused output at once. | both modes |  |
+| `Shift+Print` | `spawn victi-shell msg screenshot output` | Take a screenshot of the whole output the pointer is on, at once. | both modes |  |
 | `Super+Shift+S` | `spawn victi-shell msg screenshot region` | Take a screenshot of a region you drag over the frozen screen. | both modes |  |
 | `Super+Shift+W` | `spawn victi-shell msg screenshot window` | Take a screenshot of one window you pick. | both modes |  |
 | `Super+Escape` | `spawn victi-shell msg session` | Open the session menu (lock, log out, suspend, restart, power off). | both modes | over any window¹ |

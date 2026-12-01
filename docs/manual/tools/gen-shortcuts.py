@@ -188,7 +188,7 @@ SPAWN = {
     ("victi-shell", "msg", "osd", "brightness", "up"): "Raise the backlight by a step and show it (where there is one).",
     ("victi-shell", "msg", "osd", "brightness", "down"): "Lower the backlight by a step and show it (where there is one).",
     ("victi-shell", "msg", "screenshot", "region"): "Take a screenshot of a region you drag over the frozen screen.",
-    ("victi-shell", "msg", "screenshot", "output"): "Take a screenshot of the whole focused output at once.",
+    ("victi-shell", "msg", "screenshot", "output"): "Take a screenshot of the whole output the pointer is on, at once.",
     ("victi-shell", "msg", "screenshot", "window"): "Take a screenshot of one window you pick.",
     ("victi-shell", "msg", "session"): "Open the session menu (lock, log out, suspend, restart, power off).",
     ("victi-shell", "msg", "clipboard"): "Open the clipboard history.",
