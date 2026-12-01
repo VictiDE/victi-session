@@ -139,6 +139,10 @@ The full list:
 | `session lock`, `session logout`, `session suspend`, `session hibernate`, `session reboot`, `session poweroff` | Lock now; or the menu, asking before it does that |
 | `screenshot [region\|window\|output]` | Pick a region or a window over a frozen picture, or take the whole focused monitor now |
 | `clipboard [toggle\|open\|close]`, `clipboard clear` | The clipboard history; forget it |
+| `widgets [toggle]`, `widgets edit`, `widgets done` | The desktop widgets' edit mode, on every monitor |
+| `widgets add TYPE [OUTPUT]` | A widget (`clock`, `calendar`, `media`, `system`… chapter 6.9) on that monitor, else the one the pointer is on, at the first free place; answers its id |
+| `widgets remove ID`, `widgets move ID X Y`, `widgets size ID [s\|m\|l\|xl]`, `widgets set ID KEY VALUE` | Remove a widget; move it (it lands as a drag does: on the grid, lined up with its neighbours); its next size, or the one named; an option (`widgets set clock-1 seconds on`) |
+| `widgets list`, `widgets on\|off` | Every widget as a line of JSON, with the monitor it is on now; show or hide them all (`[widgets] enabled`) |
 | `night-light on\|off\|toggle` | The night light, for the moment: on until the next morning time of `[night_light]`, off until the next evening time (with `schedule = "manual"`, until `[night_light]` is edited). Answers with the state |
 | `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, or a component of `shell.toml` |
