@@ -176,7 +176,7 @@ ACTIONS = {
 }
 
 SPAWN = {
-    ("foot",): "Open a terminal (foot).",
+    ("victi-shell", "terminal"): "Open the default terminal (Settings, Default apps; foot when none is chosen).",
     ("victi-shell", "msg", "launcher", "toggle"): "Open or close the launcher.",
     ("victi-lock",): "Lock the screen.",
     ("victi-shell", "msg", "notifications", "centre"): "Open or close the notification centre.",

@@ -1129,9 +1129,9 @@ note = "`false`: no launcher."
 file = "shell.toml"
 path = "launcher.terminal"
 type = "list of strings"
-allowed = "non-empty; the first word is not empty"
+allowed = "empty, or a list whose first word is not empty"
 live = "yes"
-note = "The program and its arguments for launcher entries that run in a terminal (`Terminal=true`). The entry's command is added after them."
+note = "Empty: launcher and dock entries that run in a terminal (`Terminal=true`) open in the default terminal (`xdg-terminals.list`, chosen on Settings' Default apps page), through `victi-shell terminal`. Otherwise the program and its arguments for them; the entry's command is added after them."
 
 [[key]]
 file = "shell.toml"
