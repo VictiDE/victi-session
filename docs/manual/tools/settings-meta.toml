@@ -1113,6 +1113,69 @@ note = "1.0 settles without overshoot; less bounces."
 
 [[key]]
 file = "limen.toml"
+path = "motion.shaders.open"
+type = "string"
+default = "unset: no shader"
+allowed = "a WGSL file (relative to `~/.config/victi/`, `~/...` or absolute), or WGSL itself (a value with a newline or a `{`); at most 64 KiB"
+live = "yes, from the next window that opens; a changed file is read again then"
+note = "A shader that draws windows as they open (section 7.18). One that cannot be used leaves the built-in look and is reported in limen's log and on the Appearance page of Settings."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close"
+type = "string"
+default = "unset: no shader"
+allowed = "as `open`"
+live = "yes, from the next window that closes"
+note = "A shader that draws windows as they close, from a picture of the window taken as it goes."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.resize"
+type = "string"
+default = "unset: no shader"
+allowed = "as `open`"
+live = "yes, from the next resize"
+note = "A shader that draws a window changing size from its old picture and its new one. It follows the window's spring, so it has no duration of its own; not while you resize with the pointer."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.open_duration"
+type = "integer"
+default = "`250`"
+allowed = "50 to 5000, milliseconds"
+live = "yes, from the next window that opens"
+note = "How long the opening shader runs."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close_duration"
+type = "integer"
+default = "`200`"
+allowed = "50 to 5000, milliseconds"
+live = "yes, from the next window that closes"
+note = "How long the closing shader runs."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.open_curve"
+type = "string or array"
+default = "\"ease-out\""
+allowed = "\"linear\", \"ease\", \"ease-in\", \"ease-out\", \"ease-in-out\", `[x1, y1, x2, y2]` (a cubic Bézier: x within 0 to 1, y within -2 to 3), or \"spring\" (the spring above; the duration is then the spring's)"
+live = "yes, from the next window that opens"
+note = "How the opening shader's progress runs from 0 to 1. A curve whose y goes past 1 overshoots: the shader sees that in `progress_raw`."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close_curve"
+type = "string or array"
+default = "\"ease-out\""
+allowed = "as `open_curve`"
+live = "yes, from the next window that closes"
+note = "How the closing shader's progress runs from 0 to 1."
+
+[[key]]
+file = "limen.toml"
 path = "render.gpu"
 type = "string"
 allowed = "not empty; part of a GPU's name, or \"software\""
