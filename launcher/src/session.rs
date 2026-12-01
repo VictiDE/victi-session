@@ -51,6 +51,12 @@ const LOCK_REQUEST_PATIENCE: Duration = Duration::from_secs(60);
 /// How often the start-up waits look again (limen, metator coming up).
 const TICK: Duration = Duration::from_millis(20);
 
+/// How long limen is given to exit once its end of the launcher channel is
+/// found closed (it closes with limen), before the broken channel itself is
+/// taken for the end of the session: limen's exit, if it comes, says why
+/// (status 3: it stopped while the session was locked).
+const LIMEN_GOING: Duration = Duration::from_secs(2);
+
 /// The launcher's own process id, given to every part.
 pub const SESSION_PID_VAR: &str = "VICTI_SESSION_PID";
 
@@ -292,17 +298,13 @@ pub fn run(cfg: &Config) -> u8 {
         log!("limen's state file says the session was locked");
     }
     let held = noted || written == Some(true);
-    let locked_end = match &end {
-        Some(End::LimenExited(_, status)) => stopped_while_locked(*status, held),
-        // Stopped by the launcher (a signal, the channel lost): limen says
-        // with its status whether it was locked; the notes too.
-        Some(End::Signal | End::ChannelLost) => {
-            held || s
-                .limen_stopped
-                .is_some_and(|st| stopped_while_locked(st, held))
-        }
-        _ => false,
-    };
+    // limen stopped by the launcher: how it ended says why too (status 3).
+    if let (Some(End::Signal | End::ChannelLost), Some(status)) = (&end, s.limen_stopped) {
+        log!("limen ended ({})", describe(status));
+    }
+    let locked_end = end
+        .as_ref()
+        .is_some_and(|end| ended_while_locked(end, held, s.limen_stopped));
     for (waiter, _) in s.lock_waiters.drain(..) {
         request::answer(&waiter, "error: the session ended");
     }
@@ -314,6 +316,23 @@ pub fn run(cfg: &Config) -> u8 {
         let _ = std::fs::remove_dir_all(dir);
     }
     code
+}
+
+/// Whether the session ended while it was locked, so that the login
+/// session must end too: never an unlocked desktop, nor a console, after a
+/// locked one. `held`: the session was known to be locked (the lock
+/// program's word, limen's `L`, its state file); `limen_stopped`: how limen
+/// ended when the launcher stopped it.
+fn ended_while_locked(end: &End, held: bool, limen_stopped: Option<ExitStatus>) -> bool {
+    match end {
+        End::LimenExited(_, status) => stopped_while_locked(*status, held),
+        // Stopped by the launcher (a signal, the channel lost): limen says
+        // with its status whether it was locked; the notes too.
+        End::Signal | End::ChannelLost => {
+            held || limen_stopped.is_some_and(|st| stopped_while_locked(st, held))
+        }
+        End::NothingLeft => false,
+    }
 }
 
 /// Whether limen, ended with `status`, stopped while the session was
@@ -1572,7 +1591,7 @@ impl Session<'_> {
                 return End::LimenExited(how, status);
             }
             if self.channel_lost {
-                return End::ChannelLost;
+                return self.channel_lost_end();
             }
             self.serve_requests(now);
             if limen_runs {
@@ -1596,7 +1615,7 @@ impl Session<'_> {
                 }
             }
             if self.channel_lost {
-                return End::ChannelLost;
+                return self.channel_lost_end();
             }
             if !limen_runs
                 && self
@@ -1608,6 +1627,30 @@ impl Session<'_> {
             }
             self.idle();
         }
+    }
+
+    /// The launcher channel was found broken (sending a connection failed:
+    /// limen's end is closed). limen closes it as it exits, so this is most
+    /// often limen going, seen before its exit: a lock program that lost its
+    /// compositor died first, and the take-over started for it found the
+    /// channel closed. limen's exit, if it comes within [`LIMEN_GOING`], is
+    /// the end of the session and its cause, whichever of the two the
+    /// launcher saw first; else the broken channel is.
+    fn channel_lost_end(&mut self) -> End {
+        if self.cfg.selected(PartId::Limen) {
+            let deadline = Instant::now() + LIMEN_GOING;
+            loop {
+                if let Some((how, status)) = self.poll_limen_exit() {
+                    self.part(PartId::Limen).state = State::Stopped;
+                    return End::LimenExited(how, status);
+                }
+                if Instant::now() >= deadline {
+                    break;
+                }
+                sleep(TICK);
+            }
+        }
+        End::ChannelLost
     }
 
     /// Reads what limen replied on the launcher channel, without waiting:
@@ -1903,6 +1946,29 @@ mod tests {
         // A clean exit is limen saying it was not locked.
         assert!(!stopped_while_locked(code(0), true));
         assert!(!stopped_while_locked(code(1), false));
+    }
+
+    /// The end of a locked session does not depend on which death the
+    /// launcher saw first: limen's exit (its status says it was locked), or
+    /// the lock program's, whose take-over found the channel closed (the
+    /// notes say it was locked, and limen's status when it was stopped).
+    #[test]
+    fn a_locked_end_whichever_death_was_seen_first() {
+        let code = |c: i32| ExitStatus::from_raw(c << 8);
+        let limen_first = End::LimenExited("exit code 3".into(), code(3));
+        assert!(ended_while_locked(&limen_first, true, None));
+        assert!(ended_while_locked(&limen_first, false, None));
+        // The lock program's death first, the channel then found closed.
+        assert!(ended_while_locked(&End::ChannelLost, true, None));
+        assert!(ended_while_locked(&End::ChannelLost, true, Some(code(3))));
+        assert!(ended_while_locked(&End::ChannelLost, false, Some(code(3))));
+        // Unlocked: a broken channel or limen's clean exit end only the
+        // desktop.
+        assert!(!ended_while_locked(&End::ChannelLost, false, Some(code(0))));
+        assert!(!ended_while_locked(&End::ChannelLost, false, None));
+        let clean = End::LimenExited("exit code 0".into(), code(0));
+        assert!(!ended_while_locked(&clean, true, None));
+        assert!(!ended_while_locked(&End::NothingLeft, true, None));
     }
 
     #[test]

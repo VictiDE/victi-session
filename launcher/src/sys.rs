@@ -133,7 +133,7 @@ pub fn is_socket(path: &Path) -> bool {
 
 /// True if something accepts connections on the socket at `path`.
 pub fn socket_accepts(path: &Path) -> bool {
-    UnixStream::connect(path).is_ok()
+    crate::sockpath::connect(path).is_ok()
 }
 
 /// Marks every descriptor above standard error close-on-exec: whatever

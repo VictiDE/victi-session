@@ -495,22 +495,43 @@ fn limen_gone_while_locked_ends_the_login_session() {
     s.assert_nothing_left();
     drop(s);
 
-    // Stopped with SIGTERM: limen says itself (status 3) it was locked.
+    // Stopped with SIGTERM: limen says itself (status 3) it was locked. The
+    // lock program loses its compositor at the same moment, and the launcher
+    // may see either death first (its take-over then finds limen's channel
+    // closed): the outcome is the same either way.
     let out = output_dir("locked-exit-term");
     let (mut s, limen) = locked_session("lockedterm", &out);
     unsafe {
         libc::kill(limen, libc::SIGTERM);
     }
     let status = s.wait_exit();
-    assert_eq!(status.code(), Some(1), "{}", s.log());
-    assert!(
-        s.log().contains("limen exited (exit code 3)"),
-        "{}",
-        s.log()
-    );
+    let log = s.log();
+    // The property: the login session ends, after every part was stopped,
+    // and nothing of the session is left (never an unlocked desktop).
+    assert_eq!(status.code(), Some(1), "{log}");
     assert_eq!(
         s.loginctl_calls(),
-        [format!("terminate-session {SESSION_ID}")]
+        [format!("terminate-session {SESSION_ID}")],
+        "{log}"
+    );
+    // Nothing was started once limen had gone (metator and victi-lock may
+    // have died by themselves first, losing their compositor, and been due
+    // for a restart): no part of the session came back.
+    let gone = log
+        .find("limen exited")
+        .or_else(|| log.find("limen ended"))
+        .or_else(|| log.find("the launcher channel is closed"))
+        .expect("limen's end in the log");
+    let ended = log.find("ending login session").expect("the word");
+    assert!(gone < ended, "{log}");
+    assert!(
+        !log[gone..].contains("victi-session: started"),
+        "a part was started after limen had gone:\n{log}"
     );
     s.assert_nothing_left();
+    // And the cause is said, whichever death came first.
+    assert!(
+        log.contains("limen exited (exit code 3)") || log.contains("limen ended (exit code 3)"),
+        "{log}"
+    );
 }
