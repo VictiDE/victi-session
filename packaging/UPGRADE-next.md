@@ -2,6 +2,10 @@
 
 What changed is in [CHANGELOG.md](CHANGELOG.md), "Unreleased". This note is filled in when the release is made; for now it holds what a person upgrading must do by hand.
 
+## Every package at once
+
+limen-protocols is at the sixth revision of the window-manager protocol: limen and metator of the next release refuse those of 0.2.4. Install every VictiDE package in one transaction and start a new session (log out and in); never upgrade limen or metator alone under a running session.
+
 ## The settings files in `~/.config/victi/`
 
 ### shell.toml: `[bar] height` is the islands' height
