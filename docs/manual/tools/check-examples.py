@@ -88,7 +88,7 @@ class Usage:
             start = actions.index("pub const ARGUMENT_ACTIONS")
             arguments = re.findall(r'"([a-z-]+)"', actions[start:actions.index("];", start)])
         # The names only the socket has are in ipc/mod.rs (`switch-layout`, `focus-output`).
-        self.actions = set(simple) | set(arguments) | {"focus-workspace", "spawn", "set-layout", "focus-output", "switch-layout"}
+        self.actions = set(simple) | set(arguments) | {"focus-workspace", "spawn", "set-layout", "set-mode", "focus-output", "switch-layout"}
         self.metator_flags = flags_of((root / "metator/src/main.rs").read_text().split("struct Args")[0])
 
 
