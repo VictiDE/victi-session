@@ -15,8 +15,10 @@
 //!   there, so `org.freedesktop.secrets` is owned at once and unlocked; with
 //!   no daemon yet it starts one (locked: the keyring asks for its password
 //!   when first used). What it prints (`GNOME_KEYRING_CONTROL`, and
-//!   `SSH_AUTH_SOCK` when the ssh component is asked for) is given to the
-//!   parts and imported into the user manager and D-Bus activation. GNOME
+//!   `SSH_AUTH_SOCK` when the ssh component is asked for, as versions
+//!   before 46 print them; 51 prints nothing, its clients finding
+//!   `$XDG_RUNTIME_DIR/keyring` by themselves) is given to the parts and
+//!   imported into the user manager and D-Bus activation. GNOME
 //!   Keyring 46 and later has no ssh agent of its own (gcr's
 //!   `gcr-ssh-agent.socket` is): with `ssh` asked for, its socket
 //!   (`$XDG_RUNTIME_DIR/gcr/ssh`) is `SSH_AUTH_SOCK` when it is there.
@@ -386,15 +388,38 @@ mod tests {
                 Duration::from_secs(10),
             )
             .unwrap();
+            // GNOME Keyring 51 says nothing when it reaches a running
+            // daemon (its clients find `$XDG_RUNTIME_DIR/keyring` by
+            // themselves); earlier ones print the control directory.
             let vars = variables(&printed, &list(&["secrets"]));
-            assert_eq!(
-                vars,
-                [(
-                    "GNOME_KEYRING_CONTROL".to_string(),
-                    run.join("keyring").display().to_string()
-                )],
+            assert!(
+                vars.is_empty()
+                    || vars
+                        == [(
+                            "GNOME_KEYRING_CONTROL".to_string(),
+                            run.join("keyring").display().to_string()
+                        )],
                 "{printed}"
             );
+            // The Secret Service is owned now, before anything asked for it.
+            if let Some(send) = crate::sys::resolve("dbus-send") {
+                let out = cmd(&send)
+                    .args([
+                        "--session",
+                        "--print-reply",
+                        "--dest=org.freedesktop.DBus",
+                        "/org/freedesktop/DBus",
+                        "org.freedesktop.DBus.NameHasOwner",
+                        "string:org.freedesktop.secrets",
+                    ])
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&out.stdout);
+                assert!(
+                    said.contains("boolean true"),
+                    "org.freedesktop.secrets has no owner: {said}"
+                );
+            }
             let (stored, _) = fed(
                 secret_tool,
                 &["store", "--label=VictiDE test", "victi-test", "round-trip"],
