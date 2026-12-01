@@ -199,14 +199,10 @@ pub fn kill_pid(pid: i32, signal: i32) {
 /// `gst-plugin-scanner` (started by `gst-launch-1.0` for a screen cast) on
 /// the NVIDIA card, its nvcodec and GL plugins opening the card while the
 /// registry was built.
-pub const OFF_THE_CARD: [(&str, &str); 3] = [
+pub const OFF_THE_CARD: [(&str, &str); 2] = [
     ("CUDA_VISIBLE_DEVICES", ""),
     (
         "__EGL_VENDOR_LIBRARY_FILENAMES",
         "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
-    ),
-    (
-        "GST_PLUGIN_FEATURE_RANK",
-        "nvh264dec:NONE,nvh265dec:NONE,cudaupload:NONE",
     ),
 ];
