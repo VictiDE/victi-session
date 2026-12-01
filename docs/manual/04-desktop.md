@@ -350,6 +350,30 @@ Which program opens a web link, a `mailto:` link, a folder, a text file, a pictu
 - **What follows it in VictiDE.** `Super+Return` runs `victi-shell terminal`, which opens the default terminal (foot when none is chosen and foot is installed, else another installed terminal); the launcher's and the dock's entries that run in a terminal open in it; a screenshot's Open opens the default image viewer; Settings opens its files in the default text editor and folders in the default file manager.
 - **Overrides.** `[launcher] terminal` in `shell.toml` still names a program for terminal entries; a `Super+Return` binding of your own runs what it says (recipe 4).
 
+## Networks and Bluetooth
+
+VictiDE runs no network daemon of its own: NetworkManager and BlueZ (bluetoothd) do the work, as on any desktop, and VictiDE's parts speak to them over D-Bus.
+
+- **Settings.** The **Network** page (`victi-settings --page network`) has airplane mode; Wi-Fi (the switch, the networks in range with their strength and whether they ask for a password, joining one by Enter on it, a hidden one by its name); the wired devices (connect, disconnect, the link speed); the VPNs and WireGuard tunnels (up and down, and **Import a VPN from a file**: a WireGuard `.conf` as wg-quick reads it, or an OpenVPN `.ovpn` when NetworkManager's OpenVPN plugin, `networkmanager-openvpn`, is installed); and every saved connection, whose sheet shows what it has in effect (addresses, gateway, DNS, link speed) and changes its IPv4 and IPv6 method, addresses and DNS servers, whether it is metered, whether it connects by itself, or forgets it. The **Bluetooth** page (`--page bluetooth`) has the adapter's switch, whether other devices can see it, the paired devices (connected or not, their battery when they report it), and while the page is shown the devices nearby: Enter on one pairs it, and what pairing asks (a number to compare, a PIN or a passkey to type, a code to type on the device) is asked in the window. A paired device's sheet connects or disconnects it, trusts it, names it, forgets it. The pages scan for networks and devices only while they are shown.
+- **Passwords: the network dialog.** Settings never takes a Wi-Fi or VPN password. Joining a network that needs one, NetworkManager asks the session's *secret agent*, which is the shell's network dialog (`victi-shell/netagent/`): a card over the screen with a hidden field. A wrong password is asked again; Escape cancels. The same dialog asks a Bluetooth device that pairs by itself (BlueZ's default agent), and whether a paired, untrusted device may use a service. Its hook-up into the shell comes after the bar's restyle; until then start it by hand: `scaena --scene /usr/share/victi/scenes/netagent/netagent.scn &`. Without it, joining a new secured network fails and the Network page says that no password was given.
+- **Where a password is kept** is NetworkManager's to say, per connection: by default NetworkManager keeps it with the connection (system-owned: the network is joined before anyone logs in); a connection whose secret is marked as its agent's (`psk-flags=1`) keeps it in your keyring (GNOME Keyring, which the session starts), where the dialog finds it the next time without asking; one marked never to be saved is asked every time. Settings makes new connections system-owned, unless your polkit rules let you change only your own connections: then it makes it yours, with its password in your keyring.
+- **Administrator's password.** Changing a connection for the whole machine, and on some systems turning the radio off, is a polkit action of NetworkManager's: the polkit dialog asks for an administrator's password when your account is not allowed it outright. Without the polkit agent, NetworkManager refuses, and the page says "not allowed".
+- **States the pages say.** NetworkManager or bluetoothd not running (the page follows them once they start), no Wi-Fi device, no Bluetooth adapter, and a radio kept off by rfkill (a hardware switch, or airplane mode).
+
+### Trying it on a machine whose network matters
+
+The order below never takes the connection you are using away until the last step. Every step but the last is undone by itself or by one click.
+
+1. Open **Network**: check that the list matches `nmcli device` and `nmcli connection show` (devices, saved connections, VPNs, the network in use marked). Nothing is changed by looking.
+2. Open a saved connection that is *not* the one in use (a tunnel that is down, a Wi-Fi network not in range): its sheet shows its settings; press Back without saving.
+3. Open the wired connection you are using: the sheet shows its live addresses, gateway, DNS and speed. Do not save.
+4. Bring a tunnel you already use up and down from its switch (`nmcli connection show --active` confirms). If its password is asked, the network dialog must come up (started by hand, above).
+5. Import a test WireGuard file you do not need (any valid `.conf`; it is saved with autoconnect off and stays down), see it listed, then forget it from its sheet.
+6. Turn Wi-Fi off and on while the wired connection carries your traffic; then join a Wi-Fi network: one already saved first, then a new one, giving its password in the dialog (once wrong, to see it asked again). The wired connection stays the main one.
+7. Bluetooth: turn visibility on and off; pair a device (a pair of headphones), compare its number, connect, disconnect, forget it, pair it again.
+8. Airplane mode last, while sitting at the machine: it turns Wi-Fi (and the Bluetooth adapter) off but not the wired link; turn it off again from the same switch.
+9. Only on a machine you can reach by hand: disconnect the wired device from its switch, and connect it again.
+
 ## The lock screen
 
 `Super+L` locks the screen. A password box on a blurred backdrop shows the clock, date and the user's name on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.

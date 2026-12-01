@@ -847,6 +847,8 @@ How it behaves:
 
 Its own tests run it under a headless limen and metator. It is not part of this repository's end-to-end scenarios, and the project has not tried it on the test machine's console session.
 
+The **Network** and **Bluetooth** pages write no file: they speak to NetworkManager and BlueZ, which keep their own settings (`/etc/NetworkManager/system-connections/`, `/var/lib/bluetooth/`). See chapter 4, "Networks and Bluetooth".
+
 ## 6.11 Keeping this chapter true
 
 The block of each file is made by `tools/gen-settings.py` from three inputs:

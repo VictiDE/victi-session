@@ -135,6 +135,10 @@ X11 programs run through `xwayland-satellite`, which limen starts and which must
 - Nothing is captured while the screen is locked: the portal refuses at once.
 - A program that asks for remote control (`RemoteDesktop`) gets nothing: it is not done.
 
+## No password dialog when joining a Wi-Fi network (or a VPN)
+
+Settings' Network page says "no password was given, or it was refused": NetworkManager asked the session's secret agent and none answered. The agent is the shell's network dialog; start it (`scaena --scene /usr/share/victi/scenes/netagent/netagent.scn &`) and join again. `nmcli agent secret` in a terminal is another agent, for a terminal. If the dialog shows and the password is right but it is asked again, the network refused it (a wrong password, or a WPA3-only network the card does not support): `journalctl -u NetworkManager` says why. "Not allowed" means polkit refused: the polkit dialog must be running to ask for the administrator's password.
+
 ## Slow, stuttering, or fans spinning
 
 - `--software` (lavapipe) renders on the CPU. It is for testing, not for use.
