@@ -349,6 +349,30 @@ pub const CLASSES: &[Class] = &[
         what: "a ScreenCast of an output with an animating window: buffers received against limen's frames (≥ 90 %)",
     },
     Class {
+        name: "night-light",
+        weight: 8,
+        run: night_light,
+        what: "the night light on, off or toggled around an output change, a power-off or an edit: the shell's word and limen's ramps agree",
+    },
+    Class {
+        name: "scale-tiling",
+        weight: 10,
+        run: scale_tiling,
+        what: "plain windows tiled on an output at 1.1, 1.25, 1.5 or 1.75: every tile edge on the grid of whole physical pixels (I-G14)",
+    },
+    Class {
+        name: "dock-restart",
+        weight: 4,
+        run: dock_restart,
+        what: "the dock's nested Options submenu open while the scene host, the supervisor, the dock's settings or its output change: the dock back, no grab left, the menu again",
+    },
+    Class {
+        name: "clip-output",
+        weight: 6,
+        run: clip_output,
+        what: "copies and pastes while outputs come and go and the launcher takes the keyboard: the bytes the same, the host's data offers counted",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -3513,7 +3537,9 @@ fn output_spec(ctx: &mut Ctx, rng: &mut Rng, name: &str, x: Option<i64>) -> Stri
         "1600x900",
         "1920x1080",
     ]);
-    let scale = *rng.pick(&["1", "1", "1.25", "1.5", "2"]);
+    // Revision 6 keeps scales on 120ths and tiles on whole physical pixels:
+    // 1.1 and 1.75 are the scales whose grid is coarsest (10 and 4 px).
+    let scale = *rng.pick(&["1", "1", "1.1", "1.25", "1.5", "1.75", "2"]);
     let t = *rng.pick(TRANSFORMS);
     let pos = x.map(|x| format!("+{x}+0")).unwrap_or_default();
     let _ = ctx;
@@ -3817,9 +3843,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             let Some(pid) = ctx.part_pid("victi-shell") else {
                 return violation("no victi-shell running");
             };
-            if part_age(ctx, "victi-shell") < 12.0 {
-                return skip("the supervisor started less than 12 s ago");
-            }
+            old_enough(ctx, part_age(ctx, "victi-shell"), "the supervisor")?;
             let st = ctx.state()?;
             let old: Vec<String> = arr(&st["layers"])
                 .iter()
@@ -3875,10 +3899,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             }
             let p = hosts[rng.range(0, hosts.len() as i64 - 1) as usize];
             let scene = p.role.clone();
-            let age = proc_age(p.pid);
-            if age < 12.0 {
-                return skip(format!("{scene} started {age:.0} s ago"));
-            }
+            old_enough(ctx, proc_age(p.pid), &scene)?;
             let (pid, role) = (p.pid, p.role.clone());
             crate::env::kill_pid(pid, libc::SIGKILL);
             ctx.did(format!("scene {role} ({pid}) killed"));
@@ -3919,9 +3940,7 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             let Some(pid) = ctx.part_pid("victi-portal") else {
                 return violation("no victi-portal running");
             };
-            if part_age(ctx, "victi-portal") < 12.0 {
-                return skip("the portal started less than 12 s ago");
-            }
+            old_enough(ctx, part_age(ctx, "victi-portal"), "the portal")?;
             let starts = ctx.log.start_count("victi-portal");
             ctx.killed("victi-portal");
             crate::env::kill_pid(
@@ -3957,6 +3976,21 @@ fn kill_part(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             Ok(())
         }
     }
+}
+
+/// A part younger than 12 s is not killed (the launcher would count a
+/// quick failure): a walk skips it, a loop waits it out.
+fn old_enough(ctx: &Ctx, age: f64, what: &str) -> R<()> {
+    if age >= 12.0 {
+        return Ok(());
+    }
+    if ctx.looping {
+        sleep(((12.0 - age) * 1000.0) as u64 + 200);
+        return Ok(());
+    }
+    skip(format!(
+        "{what} started {age:.0} s ago (the launcher would count a quick failure)"
+    ))
 }
 
 fn proc_age(pid: i32) -> f64 {
@@ -4025,11 +4059,7 @@ fn restart_metator(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let Some(pid) = ctx.part_pid("metator") else {
         return violation("no metator running");
     };
-    if part_age(ctx, "metator") < 12.0 {
-        return skip(
-            "metator started less than 12 s ago (the launcher would count a quick failure)",
-        );
-    }
+    old_enough(ctx, part_age(ctx, "metator"), "metator")?;
     ctx.settle(S(10))?;
     let before = ctx.metator_state()?;
     // Where each window is and its states (floating, maximized, full
@@ -6866,4 +6896,721 @@ fn offer_probe(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     ctx.latency("wl_data_offer-objects", offers as f64);
     ctx.did(format!("{offers} wl_data_offer objects in limen"));
     Ok(())
+}
+
+// ---------------------------------------------------------------- night light, pixel grid, restarts under menus, copies under outputs
+
+/// The night light as the supervisor says it: on or off.
+fn night_on(ctx: &mut Ctx) -> R<(bool, String)> {
+    let s = ctx.shell_msg(&["night-light", "status"])?;
+    Ok((s.contains("night light: on"), s.trim().replace('\n', " | ")))
+}
+
+/// limen's gamma controls: (output, holds a ramp).
+fn ramps(st: &Value) -> Vec<(String, bool)> {
+    arr(&st["gamma"])
+        .iter()
+        .filter_map(|g| Some((g["output"].as_str()?.to_string(), g["ramp"] == true)))
+        .collect()
+}
+
+/// How often the supervisor's night-light thread was switched to so far
+/// (voluntary and involuntary), or None without one.
+fn night_thread_switches(ctx: &Ctx) -> Option<u64> {
+    let pid = ctx.part_pid("victi-shell")?;
+    let tasks = fs::read_dir(format!("/proc/{pid}/task")).ok()?;
+    for t in tasks.flatten() {
+        let comm = fs::read_to_string(t.path().join("comm")).unwrap_or_default();
+        if comm.trim() != "night-light" {
+            continue;
+        }
+        let status = fs::read_to_string(t.path().join("status")).ok()?;
+        let n: u64 = status
+            .lines()
+            .filter(|l| l.contains("ctxt_switches"))
+            .filter_map(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+            .sum();
+        return Some(n);
+    }
+    None
+}
+
+/// One thing done to the outputs (or the shell) around a night-light
+/// order, not waited for: what it was.
+fn night_disturb(ctx: &mut Ctx, rng: &mut Rng) -> R<String> {
+    let st = ctx.state()?;
+    let names = output_names(&st);
+    let soak: Vec<String> = names
+        .iter()
+        .filter(|n| n.starts_with("SOAK-"))
+        .cloned()
+        .collect();
+    Ok(match rng.below(8) {
+        0 | 1 if names.len() < 3 => {
+            ctx.outputs_added += 1;
+            let name = format!("SOAK-{}", ctx.outputs_added);
+            let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+            ctx.debug(&format!("output-add {spec}"))?;
+            format!("output-add {spec}")
+        }
+        0..=2 if !soak.is_empty() => {
+            let name = rng.pick(&soak).clone();
+            ctx.debug(&format!("output-remove {name}"))?;
+            format!("output-remove {name}")
+        }
+        3 => {
+            let name = rng.pick(&names).clone();
+            let x = arr(&st["outputs"])
+                .iter()
+                .find(|o| o["name"] == name.as_str())
+                .map(|o| o["rect"][0].as_i64().unwrap_or(0));
+            let spec = output_spec(ctx, rng, &name, x);
+            let spec = spec.split(':').next().unwrap_or("1280x720").to_string()
+                + &format!(":transform={}", rng.pick(TRANSFORMS));
+            ctx.debug(&format!("output-set {name} {spec}"))?;
+            format!("output-set {name} {spec}")
+        }
+        4 => {
+            let name = rng.pick(&names).clone();
+            ctx.debug(&format!("power off {name}"))?;
+            format!("power off {name}")
+        }
+        5 => {
+            // An edit of shell.toml hands the night light back to the file.
+            let on = rng.chance(0.5);
+            let k = rng.range(25, 55) * 100;
+            let text = format!(
+                "version = 1\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\n[lock]\nmonitors_off_after = {}\n[night_light]\nenabled = {on}\nschedule = \"manual\"\ntemperature = {k}\n",
+                ctx.monitors_off
+            );
+            ctx.write_config("shell.toml", &text)
+                .map_err(|e| Fail::Skip(format!("writing shell.toml: {e}")))?;
+            format!("shell.toml [night_light] enabled = {on}, {k} K")
+        }
+        _ => "nothing".to_string(),
+    })
+}
+
+/// The night light (the supervisor's gamma thread, `msg night-light`):
+/// on, off or toggled by hand, just before or just after something done to
+/// the outputs (one plugged in or removed, another size, scale or turn,
+/// one powered off) or an edit of `[night_light]`, not waited for. Within
+/// 15 s the supervisor's word and limen's controls must agree: on, a ramp
+/// on every output; off, none held. Toggle and on/off must have done what
+/// they say (unless an edit came after them); a light that holds must not
+/// wake its thread; what an output shows (`screenshot-displayed`) is its
+/// frame through the ramp, and plain screenshots are not tinted.
+fn night_light(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let _ = wake_if_dark(ctx);
+    let (was_on, _) = night_on(ctx)?;
+    let order = *rng.pick(&["on", "off", "toggle", "toggle"]);
+    let first = rng.chance(0.5);
+    let mut done = Vec::new();
+    let mut edited = false;
+    if first {
+        let d = night_disturb(ctx, rng)?;
+        edited |= d.starts_with("shell.toml");
+        done.push(d);
+    }
+    let t = Instant::now();
+    let reply = ctx.shell_msg(&["night-light", order])?;
+    ctx.latency("night-light-order", t.elapsed().as_secs_f64() * 1000.0);
+    done.push(format!(
+        "night-light {order}: {}",
+        reply.trim().replace('\n', " | ")
+    ));
+    if !first {
+        if rng.chance(0.3) {
+            sleep(rng.range(0, 400) as u64);
+        }
+        let d = night_disturb(ctx, rng)?;
+        edited |= d.starts_with("shell.toml");
+        done.push(d);
+    }
+    ctx.did(done.join("; "));
+    // Wake what was powered off, after a moment dark.
+    sleep(rng.range(100, 1200) as u64);
+    let st = ctx.state()?;
+    if !all_on(&st) {
+        for n in output_names(&st) {
+            let _ = ctx.debug(&format!("power on {n}"));
+        }
+    }
+    let _ = wait_outputs_agree(ctx, "around a night-light order");
+    // The supervisor's word and limen's controls agree.
+    let t = Instant::now();
+    let (on, status, st) = loop {
+        let (on, status) = night_on(ctx)?;
+        let st = ctx.state()?;
+        let outs = output_names(&st);
+        let r = ramps(&st);
+        let agree = if on {
+            outs.iter()
+                .all(|o| r.iter().any(|(n, ramp)| n == o && *ramp))
+        } else {
+            r.iter().all(|(_, ramp)| !ramp)
+        };
+        if agree {
+            ctx.latency("night-light-agree", t.elapsed().as_secs_f64() * 1000.0);
+            break (on, status, st);
+        }
+        if t.elapsed() > S(15) {
+            return violation(format!(
+                "night light: 15 s after {:?} the supervisor says {status:?} but limen holds {r:?} on outputs {outs:?}",
+                done
+            ));
+        }
+        sleep(200);
+    };
+    if !edited {
+        let want = match order {
+            "on" => Some(true),
+            "off" => Some(false),
+            _ => Some(!was_on),
+        };
+        // An edit before the order hands back to the file, then the order wins.
+        if let Some(w) = want
+            && w != on
+        {
+            return violation(format!(
+                "night light: `{order}` (it was {}) left it {} ({status})",
+                if was_on { "on" } else { "off" },
+                if on { "on" } else { "off" }
+            ));
+        }
+    }
+    // Holding: the thread sleeps.
+    if let Some(a) = night_thread_switches(ctx) {
+        sleep(3000);
+        if let Some(b) = night_thread_switches(ctx) {
+            ctx.latency("night-light-wakes-3s", (b - a) as f64);
+            if b - a > 3 && !status.contains("fading") {
+                return violation(format!(
+                    "night light: its thread woke {} times in 3 s while holding ({status})",
+                    b - a
+                ));
+            }
+        }
+    } else {
+        return violation("the supervisor has no night-light thread");
+    }
+    // What the first output shows, now and then.
+    if rng.chance(0.3) {
+        let _ = ctx.settle(S(10));
+        let out = output_names(&st).first().cloned().unwrap_or_default();
+        let shot = |ctx: &mut Ctx, displayed: bool| -> R<Option<[f64; 3]>> {
+            let path = ctx.env.scratch.join(format!(
+                "n-{}-{}.png",
+                ctx.step,
+                if displayed { "shown" } else { "frame" }
+            ));
+            let req = if displayed {
+                "screenshot-displayed"
+            } else {
+                "screenshot"
+            };
+            ctx.debug(&format!("{req} {} {out}", path.display()))?;
+            let m = mean_rgb(&path);
+            let _ = fs::remove_file(&path);
+            Ok(m)
+        };
+        let frame = shot(ctx, false)?;
+        let shown = shot(ctx, true)?;
+        if let (Some(f), Some(s)) = (frame, shown) {
+            ctx.did(format!("{out}: frame {f:.0?}, shown {s:.0?}"));
+            let dmax: f64 = (0..3).map(|k| (f[k] - s[k]).abs()).fold(0.0, f64::max);
+            if !on && dmax > 2.0 {
+                return violation(format!(
+                    "night light off but {out} shows {s:.0?} for its frame {f:.0?}"
+                ));
+            }
+            if on && f[2] > 40.0 && s[2] > f[2] - 2.0 {
+                return violation(format!(
+                    "night light on but {out} shows its frame untinted ({f:.0?} → {s:.0?}, {status})"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Tiles on whole physical pixels (metator, protocol revision 6, I-G14):
+/// the focused output given a fractional scale (1.1, 1.25, 1.5, 1.75)
+/// sometimes, two to six plain stub windows tiled, a layout and some
+/// column and window sizes changed; once settled, every edge of a tiled
+/// window's box (frame included) that is not an edge of its output or of
+/// the output's usable area lies on the output's grid of whole physical
+/// pixels: `(x - output.x) × scale` is whole, the scale as limen keeps it.
+fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    let met = ctx.metator_state()?;
+    if met["mode"] != "tiling" {
+        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.did("tiling mode");
+    }
+    let st = ctx.state()?;
+    let focused = arr(&met["outputs"])
+        .iter()
+        .find(|o| o["focused"] == true)
+        .and_then(|o| o["name"].as_str())
+        .unwrap_or("HEADLESS-1")
+        .to_string();
+    let scale_of = |st: &Value, name: &str| {
+        arr(&st["outputs"])
+            .iter()
+            .find(|o| o["name"] == name)
+            .and_then(|o| o["scale"].as_f64())
+            .unwrap_or(1.0)
+    };
+    let s = scale_of(&st, &focused);
+    if (s.fract() == 0.0 && ctx.looping) || rng.chance(0.3) {
+        let x = arr(&st["outputs"])
+            .iter()
+            .find(|o| o["name"] == focused.as_str())
+            .map(|o| o["rect"][0].as_i64().unwrap_or(0))
+            .unwrap_or(0);
+        let spec = format!(
+            "{}@{}+{x}+0:transform={}",
+            rng.pick(&["1280x720", "1600x900", "1920x1080", "1366x768", "1024x768"]),
+            rng.pick(&["1.1", "1.25", "1.5", "1.75", "1.1", "1.25"]),
+            rng.pick(&["normal", "normal", "normal", "90"])
+        );
+        ctx.debug(&format!("output-set {focused} {spec}"))?;
+        ctx.did(format!("output-set {focused} {spec}"));
+        wait_outputs_agree(ctx, "after a new scale")?;
+    }
+    // Plain windows on the focused output's shown workspace.
+    let want = rng.range(2, 6) as usize;
+    let shown_here = |met: &Value| {
+        arr(&met["windows"])
+            .iter()
+            .filter(|w| w["visible"] == true && w["output"] == focused.as_str())
+            .count()
+    };
+    let mut opened = 0;
+    while shown_here(&ctx.metator_state()?) < want && opened < 6 && stubs_alive(ctx) < 20 {
+        ctx.next_id += 1;
+        let app_id = format!("s{}", ctx.next_id);
+        let colour = rng.color();
+        ctx.plain_colours.insert(app_id.clone(), colour.clone());
+        let stub = ctx.bin.stub_client.clone();
+        let mut c = ctx.env.command(&stub);
+        c.args(["--window", &format!("{app_id}={colour}")]);
+        ctx.spawn("stub", c, Some(app_id.clone()), None, false)?;
+        let a = app_id.clone();
+        ctx.wait(&format!("{app_id} shown"), S(30), move |st| {
+            window(st, &a).is_some_and(|w| w["mapped"] == true)
+        })?;
+        opened += 1;
+    }
+    let mut acts = Vec::new();
+    if rng.chance(0.6) {
+        let l = *rng.pick(&[
+            "columns",
+            "master-stack",
+            "grid",
+            "spiral",
+            "dwindle",
+            "columns",
+        ]);
+        ctx.metator(&["action", "set-layout", l])?;
+        acts.push(format!("set-layout {l}"));
+    }
+    for _ in 0..rng.range(0, 4) {
+        let a = *rng.pick(&[
+            "set-column-width +10%",
+            "set-column-width -10%",
+            "set-column-width 50%",
+            "set-window-height +10%",
+            "set-window-height -10%",
+            "cycle-column-width",
+            "consume-into-column-left",
+            "expel-from-column",
+            "swap-left",
+            "swap-right",
+            "focus-left",
+            "focus-right",
+            "increase-masters",
+            "rotate-layout",
+            "centre-column",
+        ]);
+        let args: Vec<&str> = std::iter::once("action").chain(a.split(' ')).collect();
+        ctx.metator(&args)?;
+        acts.push(a.to_string());
+    }
+    ctx.did(format!("{opened} opened; {}", acts.join(", ")));
+    if !ctx.settle(S(20))? {
+        return violation("not settled 20 s after the tiling changes");
+    }
+    sleep(300);
+    let st = ctx.state()?;
+    let met = ctx.metator_state()?;
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for o in arr(&met["outputs"]) {
+        let name = o["name"].as_str().unwrap_or("");
+        let s120 = (scale_of(&st, name) * 120.0).round() as i64;
+        if s120 % 120 == 0 {
+            continue;
+        }
+        let r = rect(&o["rect"]);
+        let u = rect(&o["usable_area"]);
+        let tiled: Vec<&Value> = arr(&met["windows"])
+            .iter()
+            .filter(|w| {
+                w["output"] == name
+                    && w["visible"] == true
+                    && w["tiled"] == true
+                    && w["maximized"] != true
+                    && w["fullscreen"] != true
+                    && w["rect"].is_array()
+            })
+            .collect();
+        // Only plain stubs: no size of their own, no minimum (I-G13 wins).
+        if tiled.iter().any(|w| {
+            !w["app_id"]
+                .as_str()
+                .is_some_and(|a| ctx.plain_colours.contains_key(a))
+        }) {
+            continue;
+        }
+        for w in tiled {
+            checked += 1;
+            let [x, y, ww, hh] = rect(&w["rect"]);
+            let xs = [(x, "left"), (x + ww, "right")];
+            let ys = [(y, "top"), (y + hh, "bottom")];
+            for (v, side) in xs {
+                if [r[0], r[0] + r[2], u[0], u[0] + u[2]].contains(&v) {
+                    continue;
+                }
+                if (i64::from(v - r[0]) * s120) % 120 != 0 {
+                    bad.push(format!(
+                        "{} {side} edge at x {v} on {name} (x {}, scale {}/120)",
+                        w["app_id"].as_str().unwrap_or("?"),
+                        r[0],
+                        s120
+                    ));
+                }
+            }
+            for (v, side) in ys {
+                if [r[1], r[1] + r[3], u[1], u[1] + u[3]].contains(&v) {
+                    continue;
+                }
+                if (i64::from(v - r[1]) * s120) % 120 != 0 {
+                    bad.push(format!(
+                        "{} {side} edge at y {v} on {name} (y {}, scale {}/120)",
+                        w["app_id"].as_str().unwrap_or("?"),
+                        r[1],
+                        s120
+                    ));
+                }
+            }
+        }
+    }
+    ctx.latency("grid-windows-checked", checked as f64);
+    if !bad.is_empty() {
+        let path = ctx
+            .out
+            .join("violations")
+            .join(format!("step-{}-grid-metator.json", ctx.step));
+        let _ = fs::create_dir_all(path.parent().unwrap_or(&ctx.out));
+        let _ = fs::write(
+            &path,
+            serde_json::to_string_pretty(&met).unwrap_or_default(),
+        );
+        let lpath = ctx
+            .out
+            .join("violations")
+            .join(format!("step-{}-grid-limen.json", ctx.step));
+        let _ = fs::write(
+            &lpath,
+            serde_json::to_string_pretty(&st).unwrap_or_default(),
+        );
+        return violation(format!(
+            "tiles off the pixel grid (I-G14) after {:?}: {}",
+            acts,
+            bad.join("; ")
+        ));
+    }
+    if checked == 0 {
+        return skip("no tiled plain window on a fractional output to check");
+    }
+    Ok(())
+}
+
+/// The dock's Options submenu (a popup in a popup on a layer surface;
+/// nested popups are on by default since revision 6) held open while the
+/// scenes restart under it: the scene host killed, the supervisor killed,
+/// the dock's size changed in shell.toml (its scene starts again from a new
+/// copy), or its output given another scale. Afterwards a dock on every
+/// output within 40 s, no popup grab without a popup and none holding the
+/// keyboard, and the new dock's menu and submenu open and close again.
+fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    ctx.settle(S(10))?;
+    let st = ctx.state()?;
+    let Some((output, scene, rect0)) = docks(&st).into_iter().next() else {
+        return skip("no dock shown");
+    };
+    open_submenu(ctx, &scene, rect0, "before")?;
+    let how = rng.below(4);
+    let what = match how {
+        0 => {
+            let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
+            let Some(p) = procs.iter().find(|p| p.role == "scaena:victi-host") else {
+                return violation("no scene host scaena:victi-host");
+            };
+            let pid = p.pid;
+            old_enough(ctx, proc_age(pid), "scaena:victi-host")?;
+            crate::env::kill_pid(pid, libc::SIGKILL);
+            format!("scaena:victi-host {pid} killed")
+        }
+        1 => {
+            let Some(pid) = ctx.part_pid("victi-shell") else {
+                return violation("no victi-shell running");
+            };
+            old_enough(ctx, part_age(ctx, "victi-shell"), "the supervisor")?;
+            ctx.killed("victi-shell");
+            let sig = if rng.chance(0.6) {
+                libc::SIGKILL
+            } else {
+                libc::SIGTERM
+            };
+            crate::env::kill_pid(pid, sig);
+            format!("victi-shell {pid} killed ({sig})")
+        }
+        2 => {
+            let text = format!(
+                "version = 1\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {}\nmagnification = {:.1}\n[lock]\nmonitors_off_after = {}\n",
+                rng.pick(&["32", "40", "48", "56", "64"]),
+                rng.pick(&[1.0, 1.2, 1.4, 1.6, 2.0]),
+                ctx.monitors_off
+            );
+            ctx.write_config("shell.toml", &text)
+                .map_err(|e| Fail::Skip(format!("writing shell.toml: {e}")))?;
+            format!("shell.toml rewritten: {}", text.replace('\n', " "))
+        }
+        _ => {
+            let x = arr(&st["outputs"])
+                .iter()
+                .find(|o| o["name"] == output.as_str())
+                .map(|o| o["rect"][0].as_i64().unwrap_or(0))
+                .unwrap_or(0);
+            let spec = format!(
+                "{}@{}+{x}+0",
+                rng.pick(&["1280x720", "1600x900", "1024x768"]),
+                rng.pick(&["1", "1.1", "1.25", "1.5", "1.75", "2"])
+            );
+            ctx.debug(&format!("output-set {output} {spec}"))?;
+            format!("output-set {output} {spec}")
+        }
+    };
+    ctx.did(format!("with the submenu open: {what}"));
+    let t = Instant::now();
+    if how == 1 {
+        // The supervisor's successor first.
+        sleep(500);
+    }
+    // A dock on every output again (a new one where its scene restarted).
+    let (_, ms) = ctx.wait("a dock on every output again", S(40), |s| {
+        let outs = output_names(s);
+        let d = docks(s);
+        outs.iter().all(|o| d.iter().any(|(n, _, _)| n == o))
+    })?;
+    ctx.latency("dock-back-after-restart", ms);
+    let (_, ms) = ctx.wait("no popup grab left holding the keyboard", S(10), |s| {
+        s["keyboard"]["grab_consistent"] != false && s["keyboard"]["popup"] != true
+    })?;
+    ctx.latency("grab-gone-after-restart", ms);
+    if how == 1 {
+        shell_whole(
+            ctx,
+            "after the supervisor was killed under the dock's submenu",
+        )?;
+    }
+    sleep(1000);
+    let st = ctx.state()?;
+    let Some((_, scene, rect0)) = docks(&st).into_iter().find(|(o, _, _)| *o == output) else {
+        return Ok(()); // its output went (a rescale keeps it; nothing else removes it)
+    };
+    // Its scene answering again, up or down at the edge.
+    loop {
+        if zone_labelled(ctx, &scene, "Dock").is_some()
+            || zone_labelled(ctx, &scene, "Show the dock").is_some()
+        {
+            ctx.latency(
+                "dock-answers-after-restart",
+                t.elapsed().as_secs_f64() * 1000.0,
+            );
+            break;
+        }
+        if t.elapsed() > S(40) {
+            return violation(format!(
+                "{scene}: its scene did not answer with a dock or its edge 40 s after {what}"
+            ));
+        }
+        sleep(250);
+    }
+    let st = ctx.state()?;
+    let rect0 = docks(&st)
+        .into_iter()
+        .find(|(o, _, _)| *o == output)
+        .map_or(rect0, |d| d.2);
+    if let Err(e) = open_submenu(ctx, &scene, rect0, "after") {
+        let _ = ctx.key(ESC);
+        let _ = ctx.key(ESC);
+        return Err(e);
+    }
+    ctx.key(ESC)?;
+    sleep(200);
+    ctx.key(ESC)?;
+    let t = Instant::now();
+    while ctx.get(&scene, "menu_open") == "true" {
+        if t.elapsed() > S(5) {
+            return violation(format!(
+                "{scene}: the menu still open 5 s after two Escapes (after {what})"
+            ));
+        }
+        sleep(100);
+    }
+    let st = ctx.state()?;
+    if st["keyboard"]["grab_consistent"] == false {
+        return violation(format!(
+            "a popup grab without its popup after the dock's menu closed (after {what})"
+        ));
+    }
+    Ok(())
+}
+
+/// The dock's menu of its first program item, and the Options submenu in it.
+fn open_submenu(ctx: &mut Ctx, scene: &str, rect0: [i32; 4], when: &str) -> R<()> {
+    let t = Instant::now();
+    let name = loop {
+        dock_summon(ctx, scene, rect0)?;
+        let items = dock_items(ctx, scene);
+        if let Some((l, _)) = items
+            .iter()
+            .find(|(l, _)| l != "Applications" && !l.is_empty())
+        {
+            break l.split(',').next().unwrap_or("").trim().to_string();
+        }
+        if t.elapsed() > S(10) {
+            return violation(format!("{scene} ({when}): no program item in 10 s"));
+        }
+        sleep(300);
+    };
+    let Some((_, _, label, _)) = dock_aim(ctx, scene, rect0, &name)? else {
+        return skip(format!("{name} left the dock meanwhile"));
+    };
+    let t = Instant::now();
+    ctx.button(BTN_RIGHT, true)?;
+    sleep(30);
+    ctx.button(BTN_RIGHT, false)?;
+    let rows = loop {
+        let rows = dock_menu_rows(ctx, scene);
+        if ctx.get(scene, "menu_open") == "true" && rows.iter().any(|(l, _, _)| l == "Options") {
+            ctx.latency("dock-menu-open", t.elapsed().as_secs_f64() * 1000.0);
+            break rows;
+        }
+        if t.elapsed() > S(5) {
+            return violation(format!(
+                "{scene} ({when}): a right press on {label:?} opened no menu in 5 s"
+            ));
+        }
+        sleep(100);
+    };
+    sleep(300);
+    let rows = {
+        let again = dock_menu_rows(ctx, scene);
+        if again.is_empty() { rows } else { again }
+    };
+    let Some((_, rb, part)) = rows.iter().find(|r| r.0 == "Options").cloned() else {
+        return violation(format!("{scene} ({when}): the menu has no Options row"));
+    };
+    let (x, y) = centre_of(rb, dock_menu_origin(ctx, scene, rect0, &part));
+    ctx.pointer(x, y)?;
+    let t = Instant::now();
+    loop {
+        if ctx.get(scene, "sub_shown") == "true" {
+            ctx.latency("dock-submenu", t.elapsed().as_secs_f64() * 1000.0);
+            break;
+        }
+        if t.elapsed() > S(3) {
+            let _ = ctx.key(ESC);
+            return violation(format!(
+                "{scene} ({when}): the Options submenu did not open with the pointer on its row"
+            ));
+        }
+        sleep(50);
+    }
+    ctx.did(format!(
+        "{scene}: {label:?} menu and its Options submenu open ({when})"
+    ));
+    Ok(())
+}
+
+/// Copies while outputs come and go: an output added or removed (not
+/// waited for), sometimes the launcher opened (a scene of the host takes
+/// the keyboard, and with it the selection), a copy and its pastes
+/// (`clipboard`), the output change undone; the scene host's
+/// `wl_data_offer` objects in limen afterwards (`host-data-offers`).
+fn clip_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
+    if !ctx.caps.wl_clipboard {
+        return skip("no wl-clipboard");
+    }
+    let st = ctx.state()?;
+    let names = output_names(&st);
+    let soak: Vec<String> = names
+        .iter()
+        .filter(|n| n.starts_with("SOAK-"))
+        .cloned()
+        .collect();
+    let mut undo = None;
+    if soak.is_empty() || names.len() < 3 && rng.chance(0.6) {
+        ctx.outputs_added += 1;
+        let name = format!("SOAK-{}", ctx.outputs_added);
+        let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+        ctx.debug(&format!("output-add {spec}"))?;
+        ctx.did(format!("output-add {spec}"));
+        if rng.chance(0.5) {
+            undo = Some(name);
+        }
+    } else {
+        let name = rng.pick(&soak).clone();
+        ctx.debug(&format!("output-remove {name}"))?;
+        ctx.did(format!("output-remove {name}"));
+    }
+    let launcher = rng.chance(0.4);
+    if launcher {
+        ctx.chord(&[LEFTMETA], D)?;
+        ctx.did("Super+D");
+    }
+    let r = clipboard(ctx, rng);
+    if launcher {
+        let _ = ctx.wait("the launcher up", S(10), |s| {
+            layer_named(s, "victi-launcher").is_some()
+        });
+        ctx.key(ESC)?;
+        ctx.wait("the launcher gone", S(10), |s| {
+            layer_named(s, "victi-launcher").is_none()
+        })?;
+    }
+    if let Some(name) = undo {
+        ctx.debug(&format!("output-remove {name}"))?;
+        ctx.did(format!("output-remove {name}"));
+    }
+    wait_outputs_agree(ctx, "after the copies under output changes")?;
+    let st = ctx.state()?;
+    let host_pids: Vec<i64> = crate::monitor::discover(&ctx.runtime, &[], &[])
+        .iter()
+        .filter(|p| p.role == "scaena:victi-host")
+        .map(|p| i64::from(p.pid))
+        .collect();
+    let offers: u64 = arr(&st["clients"])
+        .iter()
+        .filter(|c| c["pid"].as_i64().is_some_and(|p| host_pids.contains(&p)))
+        .flat_map(|c| arr(&c["interfaces"]).iter())
+        .filter(|i| i[0] == "wl_data_offer")
+        .filter_map(|i| i[1].as_u64())
+        .sum();
+    ctx.latency("host-data-offers", offers as f64);
+    r
 }
