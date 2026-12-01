@@ -196,6 +196,9 @@ check:
     echo "== scenes"
     SCAENA="$root/scaena/target/release/scaena" sh "$root/victi-shell/tests/check.sh" \
         || failed="$failed\n  scenes (needs just build for scaena)"
+    echo "== the manual (generated tables, examples)"
+    VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
+        || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"
     if [ -n "$failed" ]; then
         printf "failed:%b\n" "$failed"
         exit 1
