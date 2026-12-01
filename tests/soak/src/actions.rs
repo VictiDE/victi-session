@@ -7830,9 +7830,9 @@ fn no_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 /// setting from a leak per restart.
 fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
     let (h, icon) = if ctx.step % 2 == 0 {
-        (30, 48)
+        (40, 48)
     } else {
-        (44, 32)
+        (48, 32)
     };
     let text = format!(
         "version = 1\n[bar]\nheight = {h}\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {icon}\n[lock]\nmonitors_off_after = {}\n",
