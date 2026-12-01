@@ -68,18 +68,27 @@ bin_name() { case "$1" in
     *) echo "$1" ;;
 esac; }
 # The scene directories of victi-shell (bar lib wm notifications launcher
-# lock ...): every top-level directory with a .scn file in it.
+# lock ...): every top-level directory with a .scn file in it, but tests/ (the
+# end-to-end test's own scenes, never installed).
 scene_dirs() { for d in "$root"/victi-shell/*/; do
     d=${d%/}
+    [ "$(basename "$d")" = tests ] && continue
     [ -n "$(find "$d" -path '*/target' -prune -o -name '*.scn' -print | head -n 1)" ] \
         && basename "$d"
 done; }
 # The files of a scene directory a scene can load: everything in it but the Rust
 # crate (src, tests, Cargo files), build output, documentation, the part's own data
 # and PAM files, and scripts. By exclusion, so that a new kind of scene file
-# (shaders, fonts, sounds, ...) is installed without a change here.
-scene_files() { (cd "$root/victi-shell/$1" && find . \( -name target -o -name src -o -name tests \
-    -o -name data -o -name docs -o -name examples -o -name pam.d -o -name .git \) -prune -o -type f \
+# (shaders, fonts, sounds, ...) is installed without a change here. The crate's and
+# the part's own directories are those at its top only, and data/ is the part's own
+# only where the part is a crate (the greeter's sysusers and tmpfiles lines): elsewhere
+# it is a folder of scenes (widgets/data, which widgets.scn includes).
+scene_files() { (cd "$root/victi-shell/$1" || exit 1
+    own_data=
+    if [ -f Cargo.toml ]; then own_data="-o -path ./data"; fi
+    # shellcheck disable=SC2086
+    find . \( -name target -o -path ./src -o -path ./tests $own_data \
+    -o -path ./docs -o -path ./examples -o -path ./pam.d -o -name .git \) -prune -o -type f \
     ! -name '*.rs' ! -name 'Cargo.*' ! -name '*.md' ! -name '*.py' ! -name '*.sh' \
     ! -name '.gitignore' -print | sed 's|^\./||' | sort); }
 # The pictures victi-shell ships as wallpapers (wallpapers/*.png; the default is
