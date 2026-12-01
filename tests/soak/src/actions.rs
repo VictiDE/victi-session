@@ -7291,6 +7291,17 @@ fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                     && w["rect"].is_array()
             })
             .collect();
+        // A maximized or full-screen window of a layout fills the area as
+        // limen gives it, and in scrolling columns its whole strip is left
+        // off the grid (I-G14's exception): such a workspace is not judged.
+        if arr(&met["windows"]).iter().any(|w| {
+            w["output"] == name
+                && w["visible"] == true
+                && w["tiled"] == true
+                && (w["maximized"] == true || w["fullscreen"] == true)
+        }) {
+            continue;
+        }
         // Only plain stubs: no size of their own, no minimum (I-G13 wins).
         if tiled.iter().any(|w| {
             !w["app_id"]
