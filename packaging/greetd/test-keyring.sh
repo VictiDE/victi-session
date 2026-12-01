@@ -82,5 +82,5 @@ check "a stack the file lacks: its line at the end" \
     '[ "$(sed -n 3p "$work/auth-only-gnome")" = "-auth      optional     pam_gnome_keyring.so" ] &&
      tail -1 "$work/auth-only-gnome" | grep -q "^-password"'
 
-[ "$failed" = 0 ] && say "all checks passed" || say "FAILED"
+if [ "$failed" = 0 ]; then say "all checks passed"; else say "FAILED"; fi
 exit "$failed"

@@ -165,9 +165,9 @@ pam_with_keyring() {
         function stack(line,   t) { t = line; sub(/^[[:space:]]*-?/, "", t); split(t, w, /[[:space:]]+/); return w[1] }
         NR == FNR { if ($0 !~ /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*$/) last[stack($0)] = FNR; next }
         { print }
-        FNR == last["auth"] && a != "" { print mark; print a }
-        FNR == last["session"] && s != "" { print mark; print s }
-        FNR == last["password"] && p != "" { print mark; print p }
+        ("auth" in last) && FNR == last["auth"] && a != "" { print mark; print a }
+        ("session" in last) && FNR == last["session"] && s != "" { print mark; print s }
+        ("password" in last) && FNR == last["password"] && p != "" { print mark; print p }
         END {
             if (!("auth" in last) && a != "") { print mark; print a }
             if (!("session" in last) && s != "") { print mark; print s }
