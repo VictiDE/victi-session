@@ -9,7 +9,7 @@ Both need the programs built first. Chapter 3 explains building; the short versi
 - Linux with a Vulkan driver. On NVIDIA that is the proprietary driver with its DRM kernel modesetting on (`nvidia_drm.modeset=1`). Without a usable GPU driver, use `--software` (lavapipe, software Vulkan), which is slow.
 - A Rust toolchain and [`just`](https://github.com/casey/just).
 - For the window: a running Wayland desktop (niri and KWin were tried), and `dbus-daemon`.
-- Optional, each adds something to the trial: `foot` (a terminal; the default `Super+Return`), a GTK 4 program (the script looks for `gtk4-widget-factory`, `gtk4-demo`, `gnome-text-editor`, `gnome-calculator` or `zenity`), `xwayland-satellite` (X11 programs), `pipewire` and `xdg-desktop-portal` (the portal: GTK and Qt programs come up dark, screenshots, screen sharing).
+- Optional, each adds something to the trial: a terminal (`foot`, or any other: `Super+Return` opens the default one), a GTK 4 program (the script looks for `gtk4-widget-factory`, `gtk4-demo`, `gnome-text-editor`, `gnome-calculator` or `zenity`), `xwayland-satellite` (X11 programs), `pipewire` and `xdg-desktop-portal` (the portal: GTK and Qt programs come up dark, screenshots, screen sharing).
 
 The project does not list its build dependencies. From its `Cargo.toml` files they include libwayland, libxkbcommon, libinput, libudev, libseat, libgbm, PAM and PipeWire development files. Your distribution's package names are yours to find; the build stops with a clear message when one is missing.
 
