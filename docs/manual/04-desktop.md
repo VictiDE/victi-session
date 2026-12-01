@@ -279,7 +279,7 @@ Whatever way you switch, the on-screen display shows the new layout's name for a
 
 ## The bar
 
-Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px high by default (`[bar] height`), 8 px from the edge and from each other, so the bar keeps 46 px of the screen from the windows. The modules of each side share an island, the window title has its own, and so do the capture mark and the power button; an island grows and shrinks with what it holds, and what is on in it (the shown workspace, an open calendar, the night light) is lit: lighter, frostier glass with a soft light of the accent colour under it. The default has, left to right:
+Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px high by default (`[bar] height`), 8 px from the edge and from each other, so the bar keeps 46 px of the screen from the windows. The modules of each side share an island, the window title has its own, and so do the capture mark and the power button; an island grows and shrinks with what it holds, and what is on in it (the shown workspace, an open calendar, the night light) is lit: lighter, frostier glass with a soft light of the accent colour under it. What opens from the bar (the calendar, a tray icon's menu, a tooltip) flows out of its island: a short neck grows, then the sheet widens and swells, one piece of glass with the island. One is open at a time; a click anywhere else, or `Escape`, closes it, and the click does nothing more. With reduced motion it appears at once. On a compositor other than limen the sheet is its own piece under the island. The default has, left to right:
 
 | Side | Module | What it shows, and what you can do |
 |---|---|---|
@@ -353,7 +353,7 @@ Which program opens a web link, a `mailto:` link, a folder, a text file, a pictu
 
 ## The lock screen
 
-`Super+L` locks the screen. A password box on a blurred backdrop shows the clock, date and the user's name on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.
+`Super+L` locks the screen. Over your wallpaper, blurred, a large clock and the date, your picture (`~/.face`, else your initial) in a ring of lit glass, your name and the password field, on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.
 
 - **Typing the password.** The lock reads the keyboard itself, with the layout in effect and the locale's compose table: dead keys and the Compose key work (on US international, `'` then `e` types é), and each layout types its own letters, so a password with Cyrillic letters is typed with the Russian layout active. Key bindings do not work on the lock screen.
 - A wrong password clears the field and says so. From the third wrong try in a row, the next try waits 5 seconds, then 10, and so on up to 60.
@@ -427,7 +427,7 @@ Not yet tried on a real monitor: the project's tests run it on limen's headless 
 
 ## The on-screen display
 
-The volume, microphone and backlight keys show a small pill with the new level, hanging under the bar's islands in the middle of the primary monitor (above them with a bottom bar). It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
+The volume, microphone and backlight keys show the new level in a small sheet that flows out of the bar's middle island on the primary monitor, one piece of glass with it (on limen; while a sheet already hangs from that island it shows nothing). Over a full-screen window, with no bar there, or on another compositor, it is a small pill hanging under the bar's islands instead (above them with a bottom bar). It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
 
 ## Screen sharing, and screenshots from other programs
 
