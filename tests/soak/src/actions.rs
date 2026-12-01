@@ -7455,32 +7455,53 @@ fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         outs.iter().all(|o| d.iter().any(|(n, _, _)| n == o))
     })?;
     ctx.latency("dock-back-after-restart", ms);
-    match ctx.wait("no popup grab left holding the keyboard", S(10), |s| {
+    // The menus may go with what restarted, or be kept (an output's new
+    // scale keeps the scene): no grab left, or the menu still open with a
+    // grab that has its popup. Kept menus must close with Escape.
+    let sc = scene.clone();
+    let waited = ctx.wait("no popup grab left, or the menu kept", S(10), |s| {
         s["keyboard"]["grab_consistent"] != false && s["keyboard"]["popup"] != true
-    }) {
-        Ok((_, ms)) => ctx.latency("grab-gone-after-restart", ms),
+    });
+    let kept = match waited {
+        Ok((_, ms)) => {
+            ctx.latency("grab-gone-after-restart", ms);
+            false
+        }
         Err(Fail::Violation(m)) => {
-            // What the dock thinks, and what the screen shows.
-            let facts: Vec<String> = ["menu_open", "sub_shown", "summoned", "dock.overlay"]
-                .iter()
-                .map(|v| format!("{v} {:?}", ctx.get(&scene, v)))
-                .collect();
-            let shot = ctx
-                .out
-                .join("violations")
-                .join(format!("step-{}-dock-grab.png", ctx.step));
-            let _ = ctx.debug(&format!("screenshot-layout {}", shot.display()));
-            let parts: Vec<String> = ctx
-                .describe(&scene)
-                .iter()
-                .map(|p| p["name"].as_str().unwrap_or("?").to_string())
-                .collect();
-            return violation(format!(
-                "{m} after {what}: the dock says {}; its parts {parts:?}",
-                facts.join(", ")
-            ));
+            if ctx.get(&sc, "menu_open") != "true" {
+                return dock_grab_violation(ctx, &sc, &format!("{m} after {what}"));
+            }
+            true
         }
         Err(e) => return Err(e),
+    };
+    if kept {
+        ctx.did(format!(
+            "the menu kept after {what} (sub_shown {:?}); Escape twice",
+            ctx.get(&sc, "sub_shown")
+        ));
+        ctx.key(ESC)?;
+        sleep(300);
+        ctx.key(ESC)?;
+        let t = Instant::now();
+        loop {
+            let st = ctx.state()?;
+            if ctx.get(&sc, "menu_open") != "true" && st["keyboard"]["popup"] != true {
+                ctx.latency("kept-menu-closed", t.elapsed().as_secs_f64() * 1000.0);
+                break;
+            }
+            if t.elapsed() > S(5) {
+                return dock_grab_violation(
+                    ctx,
+                    &sc,
+                    &format!(
+                        "the dock's menu, kept open after {what}, did not close with two Escapes in 5 s (limen keyboard {})",
+                        st["keyboard"]
+                    ),
+                );
+            }
+            sleep(150);
+        }
     }
     if how == 1 {
         shell_whole(
@@ -7540,6 +7561,28 @@ fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         ));
     }
     Ok(())
+}
+
+/// A popup grab that stays: what the dock thinks, its parts and a picture.
+fn dock_grab_violation(ctx: &mut Ctx, scene: &str, m: &str) -> R<()> {
+    let facts: Vec<String> = ["menu_open", "sub_shown", "summoned", "dock.overlay"]
+        .iter()
+        .map(|v| format!("{v} {:?}", ctx.get(scene, v)))
+        .collect();
+    let shot = ctx
+        .out
+        .join("violations")
+        .join(format!("step-{}-dock-grab.png", ctx.step));
+    let _ = ctx.debug(&format!("screenshot-layout {}", shot.display()));
+    let parts: Vec<String> = ctx
+        .describe(scene)
+        .iter()
+        .map(|p| p["name"].as_str().unwrap_or("?").to_string())
+        .collect();
+    violation(format!(
+        "{m}: the dock says {}; its parts {parts:?}",
+        facts.join(", ")
+    ))
 }
 
 /// The dock's menu of its first program item, and the Options submenu in it.
