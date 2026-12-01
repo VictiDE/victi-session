@@ -7140,7 +7140,9 @@ fn night_light(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 /// column and window sizes changed; once settled, every edge of a tiled
 /// window's box (frame included) that is not an edge of its output or of
 /// the output's usable area lies on the output's grid of whole physical
-/// pixels: `(x - output.x) × scale` is whole, the scale as limen keeps it.
+/// pixels: `(x - output.x) × scale` is whole, the scale as limen keeps it;
+/// not on an axis where a tile is shorter than three grid steps (metator
+/// rounds that axis as at an integer scale, I-G14's exception).
 fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let met = ctx.metator_state()?;
     if met["mode"] != "tiling" {
@@ -7273,12 +7275,30 @@ fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         }) {
             continue;
         }
+        // metator's own exception (`grid::TINY_STEPS`): an axis where a
+        // tile is shorter than three grid steps is rounded as at an integer
+        // scale for the whole layout.
+        let step = 120 / gcd(s120, 120);
+        let tiny = |i: usize| {
+            tiled
+                .iter()
+                .any(|w| i64::from(rect(&w["rect"])[i]) < 3 * step)
+        };
+        let (tiny_x, tiny_y) = (tiny(2), tiny(3));
         for w in tiled {
             checked += 1;
             let [x, y, ww, hh] = rect(&w["rect"]);
-            let xs = [(x, "left"), (x + ww, "right")];
-            let ys = [(y, "top"), (y + hh, "bottom")];
-            for (v, side) in xs {
+            let xs: &[(i32, &str)] = if tiny_x {
+                &[]
+            } else {
+                &[(x, "left"), (x + ww, "right")]
+            };
+            let ys: &[(i32, &str)] = if tiny_y {
+                &[]
+            } else {
+                &[(y, "top"), (y + hh, "bottom")]
+            };
+            for &(v, side) in xs {
                 if [r[0], r[0] + r[2], u[0], u[0] + u[2]].contains(&v) {
                     continue;
                 }
@@ -7291,7 +7311,7 @@ fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                     ));
                 }
             }
-            for (v, side) in ys {
+            for &(v, side) in ys {
                 if [r[1], r[1] + r[3], u[1], u[1] + u[3]].contains(&v) {
                     continue;
                 }
@@ -7335,6 +7355,14 @@ fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         return skip("no tiled plain window on a fractional output to check");
     }
     Ok(())
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs().max(1)
+    } else {
+        gcd(b, a % b)
+    }
 }
 
 /// The dock's Options submenu (a popup in a popup on a layer surface;
