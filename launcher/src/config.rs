@@ -3,6 +3,8 @@
 
 use std::{path::PathBuf, time::Duration};
 
+use crate::keyring::{self, Keyring};
+
 pub const USAGE: &str = "\
 usage: victi-session [options]
 
@@ -75,8 +77,18 @@ Session:
                                  limen.toml says [xwayland] enabled = false, and prints
                                  DISPLAY=:N, which the parts and the user manager get)
   --no-env-import                do not touch the systemd user manager or the D-Bus
-                                 activation environment: no environment import and no
-                                 victi-session.target
+                                 activation environment: no environment import, no
+                                 victi-session.target and no keyring
+  --keyring gnome|kwallet|none   the password store (Secret Service) the session starts
+                                 once PAM has opened it with the login password: gnome
+                                 runs gnome-keyring-daemon --start (the daemon PAM's
+                                 pam_gnome_keyring started, its components and
+                                 GNOME_KEYRING_CONTROL into the session); kwallet runs
+                                 kwallet-pam's pam_kwallet_init; none leaves it to the
+                                 programs (default: gnome)           [VICTI_KEYRING]
+  --keyring-components LIST      GNOME Keyring's components, of secrets, pkcs11, ssh
+                                 (ssh: SSH_AUTH_SOCK from the daemon, or gcr's agent
+                                 socket) (default: secrets)  [VICTI_KEYRING_COMPONENTS]
 
 Supervision:
   --restart-delay-ms N           first restart delay, doubled per quick failure (500)
@@ -157,7 +169,7 @@ impl PartId {
 /// (victi-lock, for one, reads `VICTI_SHELL` as the shell's directory, not as
 /// a program). `VICTI_SCENES` is then set again for the parts, to the scene
 /// directory the session uses.
-pub const LAUNCHER_VARS: [&str; 12] = [
+pub const LAUNCHER_VARS: [&str; 14] = [
     "VICTI_LIMEN",
     "VICTI_METATOR",
     "VICTI_SHELL",
@@ -170,6 +182,8 @@ pub const LAUNCHER_VARS: [&str; 12] = [
     "VICTI_CONFIG_DIR",
     "VICTI_LOCK_IDLE_AFTER",
     "VICTI_DEV_ROOT",
+    "VICTI_KEYRING",
+    "VICTI_KEYRING_COMPONENTS",
 ];
 
 /// What happens when limen stops while the session is locked.
@@ -252,6 +266,10 @@ pub struct Config {
     pub wm_ready_timeout: Duration,
     /// `WAYLAND_DISPLAY` the launcher was started with: the host of a nested limen.
     pub host_display: Option<String>,
+    /// The password store started with the session (crate::keyring).
+    pub keyring: Keyring,
+    /// GNOME Keyring's components (`--keyring-components`).
+    pub keyring_components: Vec<String>,
 }
 
 pub enum Parsed {
@@ -319,7 +337,17 @@ impl Config {
             ready_timeout: Duration::from_secs(30),
             wm_ready_timeout: Duration::from_secs(5),
             host_display: host_display.clone(),
+            keyring: Keyring::Gnome,
+            keyring_components: vec!["secrets".into()],
         };
+        if let Some(v) = e("VICTI_KEYRING") {
+            c.keyring = Keyring::parse(&v).ok_or(format!(
+                "VICTI_KEYRING: unknown keyring {v:?} (gnome, kwallet, none)"
+            ))?;
+        }
+        if let Some(v) = e("VICTI_KEYRING_COMPONENTS") {
+            c.keyring_components = keyring::parse_components(&v)?;
+        }
         let mut backend = e("VICTI_BACKEND");
         if let Some(v) = e("VICTI_LOCK_IDLE_AFTER") {
             c.lock_idle_after = Some(seconds(&v)?);
@@ -368,6 +396,16 @@ impl Config {
                     c.only = Some(ids);
                 }
                 "--no-env-import" => c.env_import = false,
+                "--keyring" => {
+                    let v = value("--keyring")?;
+                    c.keyring = Keyring::parse(&v).ok_or(format!(
+                        "--keyring: unknown keyring {v:?} (gnome, kwallet, none)"
+                    ))?
+                }
+                "--keyring-components" => {
+                    c.keyring_components =
+                        keyring::parse_components(&value("--keyring-components")?)?
+                }
                 "--no-xwayland" => c.xwayland = false,
                 "--restart-delay-ms" => {
                     c.policy.base_delay = millis(&value("--restart-delay-ms")?)?
@@ -566,6 +604,29 @@ mod tests {
         assert!(parse(&["--bogus"], &[]).is_err());
         assert!(parse(&["--lock-idle-after", "0"], &[]).is_err());
         assert!(parse(&["--lock-idle-after", "soon"], &[]).is_err());
+    }
+
+    #[test]
+    fn the_keyring_is_gnome_with_secrets_unless_told() {
+        let c = parse(&[], &[]).unwrap();
+        assert_eq!(
+            (c.keyring, c.keyring_components.clone()),
+            (Keyring::Gnome, vec!["secrets".to_string()])
+        );
+        let c = parse(&["--keyring", "kwallet"], &[("VICTI_KEYRING", "none")]).unwrap();
+        assert_eq!(c.keyring, Keyring::Kwallet);
+        assert_eq!(
+            parse(&[], &[("VICTI_KEYRING", "none")]).unwrap().keyring,
+            Keyring::None
+        );
+        let c = parse(&["--keyring-components", "secrets,ssh"], &[]).unwrap();
+        assert_eq!(c.keyring_components, ["secrets", "ssh"]);
+        assert!(parse(&["--keyring", "pass"], &[]).is_err());
+        assert!(parse(&["--keyring-components", "gpg"], &[]).is_err());
+        assert!(
+            parse(&[], &[("VICTI_KEYRING_COMPONENTS", "")]).is_ok(),
+            "an empty variable is no variable"
+        );
     }
 
     #[test]
