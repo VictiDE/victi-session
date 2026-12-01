@@ -7379,7 +7379,12 @@ fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         return skip("no dock shown");
     };
     open_submenu(ctx, &scene, rect0, "before")?;
-    let how = rng.below(4);
+    // VICTI_SOAK_DOCK_RESTART=0..3 keeps to one kind (a loop that isolates it).
+    let how = std::env::var("VICTI_SOAK_DOCK_RESTART")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|v| *v < 4)
+        .unwrap_or_else(|| rng.below(4));
     let what = match how {
         0 => {
             let procs = crate::monitor::discover(&ctx.runtime, &[], &[]);
@@ -7444,10 +7449,33 @@ fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         outs.iter().all(|o| d.iter().any(|(n, _, _)| n == o))
     })?;
     ctx.latency("dock-back-after-restart", ms);
-    let (_, ms) = ctx.wait("no popup grab left holding the keyboard", S(10), |s| {
+    match ctx.wait("no popup grab left holding the keyboard", S(10), |s| {
         s["keyboard"]["grab_consistent"] != false && s["keyboard"]["popup"] != true
-    })?;
-    ctx.latency("grab-gone-after-restart", ms);
+    }) {
+        Ok((_, ms)) => ctx.latency("grab-gone-after-restart", ms),
+        Err(Fail::Violation(m)) => {
+            // What the dock thinks, and what the screen shows.
+            let facts: Vec<String> = ["menu_open", "sub_shown", "summoned", "dock.overlay"]
+                .iter()
+                .map(|v| format!("{v} {:?}", ctx.get(&scene, v)))
+                .collect();
+            let shot = ctx
+                .out
+                .join("violations")
+                .join(format!("step-{}-dock-grab.png", ctx.step));
+            let _ = ctx.debug(&format!("screenshot-layout {}", shot.display()));
+            let parts: Vec<String> = ctx
+                .describe(&scene)
+                .iter()
+                .map(|p| p["name"].as_str().unwrap_or("?").to_string())
+                .collect();
+            return violation(format!(
+                "{m} after {what}: the dock says {}; its parts {parts:?}",
+                facts.join(", ")
+            ));
+        }
+        Err(e) => return Err(e),
+    }
     if how == 1 {
         shell_whole(
             ctx,
