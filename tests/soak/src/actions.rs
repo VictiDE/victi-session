@@ -7829,7 +7829,7 @@ fn no_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 /// rewrites that come back to the same two settings, to tell a cache per
 /// setting from a leak per restart.
 fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
-    let (h, icon) = if ctx.step % 2 == 0 {
+    let (h, icon) = if ctx.step.is_multiple_of(2) {
         (40, 48)
     } else {
         (48, 32)
