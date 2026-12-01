@@ -475,6 +475,60 @@ impl Sampler {
         (Value::Object(out), grew)
     }
 
+    /// `scaena --say NAME memory` of every scene host (its name from
+    /// `--answer-as` in its command line): malloc's counts, the stages
+    /// alive, each device's objects and bytes, as numbers.
+    fn host_memory(&self, ctx: &Ctx) -> Value {
+        let mut out = Vec::new();
+        for p in self.procs.iter().filter(|p| p.role.starts_with("scaena:")) {
+            let cmd = fs::read(format!("/proc/{}/cmdline", p.pid)).unwrap_or_default();
+            let args: Vec<String> = cmd
+                .split(|b| *b == 0)
+                .map(|a| String::from_utf8_lossy(a).into_owned())
+                .collect();
+            let Some(name) = args
+                .windows(2)
+                .find(|w| w[0] == "--answer-as")
+                .map(|w| w[1].clone())
+            else {
+                continue;
+            };
+            let Some(text) = ctx.say(&name, &["memory"]) else {
+                out.push(json!({"role": p.role, "pid": p.pid, "name": name, "answered": false}));
+                continue;
+            };
+            let mut m = serde_json::Map::new();
+            let mut devices = Vec::new();
+            for line in text.lines() {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let Some((&kind, rest)) = words.split_first() else {
+                    continue;
+                };
+                let mut d = serde_json::Map::new();
+                if rest.len() == 1 {
+                    m.insert(kind.to_string(), json!(rest[0].parse::<u64>().ok()));
+                    continue;
+                }
+                for pair in rest.chunks(2) {
+                    if let [k, v] = pair {
+                        d.insert(k.to_string(), json!(v.parse::<u64>().ok()));
+                    }
+                }
+                if kind == "device" {
+                    devices.push(Value::Object(d));
+                } else if !d.is_empty() {
+                    m.insert(kind.to_string(), Value::Object(d));
+                }
+            }
+            m.insert("devices".into(), json!(devices));
+            m.insert("role".into(), json!(p.role));
+            m.insert("pid".into(), json!(p.pid));
+            m.insert("name".into(), json!(name));
+            out.push(Value::Object(m));
+        }
+        json!(out)
+    }
+
     fn full(&mut self, ctx: &mut Ctx, w: &mut Writer) {
         let t = ctx.secs();
         self.last_full = t;
@@ -603,8 +657,19 @@ impl Sampler {
         } else {
             Value::Null
         };
+        // The scene hosts' own word on their memory (`scaena --say HOST
+        // memory`: malloc's counts, live stages, each device's objects and
+        // bytes), with the frame counters.
+        let host_memory = if self.fulls % 3 == 1 {
+            self.host_memory(ctx)
+        } else {
+            Value::Null
+        };
         let line = json!({
             "t": t, "step": ctx.step, "procs": procs, "limen": limen, "objects": objects,
+            "limen_memory": st.as_ref().map(|s| s["memory"].clone()),
+            "limen_gpu": st.as_ref().map(|s| s["gpu"]["objects"].clone()),
+            "host_memory": host_memory,
             "limen_smaps": self.procs.iter().find(|p| p.role == "limen").map(|p| monitor::smaps_kinds(p.pid)),
             "metator_smaps": self.procs.iter().find(|p| p.role == "metator").map(|p| monitor::smaps_kinds(p.pid)),
             "scene_frames": frames, "power": st.as_ref().map(|s| s["power"].clone()),
