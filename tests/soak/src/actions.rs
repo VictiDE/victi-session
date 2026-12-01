@@ -3497,6 +3497,13 @@ fn clipboard(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             break;
         }
         got = if r.ok { r.stdout } else { r.text() };
+        // What a paste that was not the copy gave (slow pastes).
+        ctx.did(format!(
+            "paste {} B at {:.0} ms, not the copy: {:?}",
+            got.len(),
+            start.elapsed().as_secs_f64() * 1000.0,
+            got.chars().take(24).collect::<String>()
+        ));
         sleep(300);
     }
     let ms = start.elapsed().as_secs_f64() * 1000.0;
