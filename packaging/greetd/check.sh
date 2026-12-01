@@ -163,6 +163,15 @@ for d in /var/lib/victi-greeter /var/lib/victi-greeter/cache; do
     fi
 done
 
+pub=/var/lib/victi-greeter-public
+if [ -d "$pub" ]; then
+    st=$(stat -c '%a %U:%G' "$pub")
+    if [ "$st" = "3733 root:greeter" ]; then ok "$pub ($st): sessions publish their wallpaper here"
+    else warn "$pub is $st, not 3733 root:greeter: the login screen may not show people's wallpapers (prepare.sh)"; fi
+else
+    warn "no $pub: the login screen shows its own backdrop, not people's wallpapers (prepare.sh, or the package's tmpfiles line)"
+fi
+
 section "/etc/greetd/config.toml"
 if [ -f /etc/greetd/config.toml ]; then
     grep -v '^[[:space:]]*#' /etc/greetd/config.toml | grep -v '^[[:space:]]*$' | sed 's/^/  /'
