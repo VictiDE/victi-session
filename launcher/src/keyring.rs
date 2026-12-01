@@ -287,14 +287,38 @@ mod tests {
         );
     }
 
+    /// What pam_gnome_keyring's `auth` step does with a running daemon
+    /// (gnome-keyring's `pam/gkr-pam-client.c`): over the daemon's control
+    /// socket, one byte for the credentials (the daemon reads the peer's
+    /// with SO_PEERCRED), then a packet `[length, GKD_CONTROL_OP_UNLOCK (1),
+    /// the password as length and bytes]`, every number a big-endian u32;
+    /// the answer is `[length, result]`, 0 for done. (`gnome-keyring-daemon
+    /// --unlock` does not reach a daemon that runs already.)
+    fn unlock_through_control(control: &Path, password: &str) -> std::io::Result<u32> {
+        use std::io::Write;
+        let mut s = std::os::unix::net::UnixStream::connect(control)?;
+        s.write_all(&[0])?;
+        let mut packet = Vec::new();
+        let len = 4 + 4 + 4 + password.len() as u32;
+        packet.extend(len.to_be_bytes());
+        packet.extend(1u32.to_be_bytes());
+        packet.extend((password.len() as u32).to_be_bytes());
+        packet.extend(password.as_bytes());
+        s.write_all(&packet)?;
+        let mut answer = [0u8; 8];
+        s.read_exact(&mut answer)?;
+        Ok(u32::from_be_bytes([
+            answer[4], answer[5], answer[6], answer[7],
+        ]))
+    }
+
     /// The headless check: a private session bus and runtime directory, a
     /// keyring daemon started the way PAM's `auto_start` starts it (the
     /// password on its standard input) and then the way the session does
     /// (`--start --components=secrets`, this module's call), and libsecret's
     /// `secret-tool` storing and finding a password; then the login keyring
-    /// locked and unlocked with the password as a screen unlock does (the
-    /// daemon's `--unlock`, which takes it on standard input as
-    /// pam_gnome_keyring hands it over). The real keyring of whoever runs
+    /// locked and unlocked with the password as a screen unlock does (over the
+    /// daemon's control socket, as pam_gnome_keyring's `auth` step does). The real keyring of whoever runs
     /// the tests is never touched (its own HOME, XDG_* and bus). Skipped,
     /// saying why, without gnome-keyring, libsecret's tool or dbus-daemon.
     #[test]
@@ -447,8 +471,8 @@ mod tests {
                 "",
             );
             assert!(locked, "secret-tool lock: {said}");
-            let (unlocked, said) = fed(gkd, &["--unlock"], &password);
-            assert!(unlocked, "gnome-keyring-daemon --unlock: {said}");
+            let result = unlock_through_control(&run.join("keyring/control"), &password).unwrap();
+            assert_eq!(result, 0, "the daemon's answer to the unlock (0: done)");
             let (found, value) = fed(secret_tool, &["lookup", "victi-test", "round-trip"], "");
             assert!(
                 found && value == "the secret",
