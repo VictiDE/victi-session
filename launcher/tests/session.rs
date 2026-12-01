@@ -590,6 +590,98 @@ fn imports_the_environment_and_starts_the_target_unless_told_not_to() {
     h.assert_nothing_left();
 }
 
+/// The password store PAM opened at login: `gnome-keyring-daemon --start`
+/// before the parts (after the session's variables are imported), what it
+/// prints given to the parts and imported, and only the keyring's own
+/// variables; `SSH_AUTH_SOCK` only with the ssh component.
+#[test]
+fn the_keyring_is_started_and_its_variables_reach_the_parts_and_the_user_manager() {
+    for (components, ssh) in [(None, false), (Some("secrets,ssh"), true)] {
+        let mut h = Harness::new();
+        h.services(&["limen", "metator"]);
+        h.fake(
+            "victi-shell",
+            &format!(
+                "echo \"shell GK=${{GNOME_KEYRING_CONTROL-unset}} SA=${{SSH_AUTH_SOCK-unset}} P=$PATH\" >> \"$LOG\"\n{}",
+                service_body("victi-shell", "")
+            ),
+        );
+        h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+        h.fake(
+            "dbus-update-activation-environment",
+            r#"echo "dbus $*" >> "$LOG""#,
+        );
+        h.fake(
+            "gnome-keyring-daemon",
+            r#"echo "keyring $*" >> "$LOG"
+echo GNOME_KEYRING_CONTROL=/run/test/keyring
+echo SSH_AUTH_SOCK=/run/test/keyring/ssh
+echo PATH=/not/this"#,
+        );
+        h.serve_sockets();
+        let mut args = vec!["--only", "limen,metator,shell"];
+        if let Some(c) = components {
+            args.extend(["--keyring-components", c]);
+        }
+        h.start_with(&args, false);
+        h.wait_for("the target", |h| {
+            h.stderr().contains("ran systemctl --user start")
+        });
+        let lines = h.lines();
+        let keyring = index_of(&lines, "keyring ");
+        assert_eq!(
+            lines[keyring],
+            format!("keyring --start --components={}", components.unwrap_or("secrets"))
+        );
+        // After the session's own variables, before any part but limen.
+        assert!(index_of(&lines, "systemctl --user import-environment WAYLAND_DISPLAY") < keyring);
+        assert!(keyring < index_of(&lines, "start metator"), "{lines:#?}");
+        let import = index_of(&lines, "systemctl --user import-environment GNOME_KEYRING_CONTROL");
+        let want = if ssh {
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL SSH_AUTH_SOCK"
+        } else {
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL"
+        };
+        assert_eq!(lines[import], want);
+        assert!(lines.iter().any(|l| l.starts_with("dbus GNOME_KEYRING_CONTROL")));
+        let shell = &lines[index_of(&lines, "shell GK=")];
+        assert!(shell.contains("GK=/run/test/keyring "), "{shell}");
+        assert_eq!(shell.contains("SA=/run/test/keyring/ssh "), ssh, "{shell}");
+        assert!(!shell.contains("/not/this"), "{shell}");
+        assert!(h.terminate().success());
+        // Unset with the rest on the way out.
+        let lines = h.lines();
+        let unset = &lines[index_of(&lines, "systemctl --user unset-environment")];
+        assert!(unset.contains(" GNOME_KEYRING_CONTROL"), "{unset}");
+        h.assert_nothing_left();
+    }
+}
+
+/// `--keyring none`, and a trial or a test (`--no-env-import`, whose runtime
+/// directory is the desktop's around it): the keyring is left alone.
+#[test]
+fn the_keyring_is_left_alone_when_told_or_without_the_environment_import() {
+    for (args, import) in [(vec!["--keyring", "none"], true), (vec![], false)] {
+        let mut h = Harness::new();
+        h.services(&["limen", "metator", "victi-shell"]);
+        h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+        h.fake("dbus-update-activation-environment", "true");
+        h.fake("gnome-keyring-daemon", r#"echo "keyring $*" >> "$LOG""#);
+        h.serve_sockets();
+        let mut all = vec!["--only", "limen,metator,shell"];
+        all.extend(args.iter().copied());
+        h.start_with(&all, !import);
+        h.wait_for("the shell", |h| !h.lines_with("start victi-shell").is_empty());
+        sleep(Duration::from_millis(300));
+        assert!(h.lines_with("keyring").is_empty(), "{:#?}", h.lines());
+        if import {
+            assert!(h.stderr().contains("keyring: none"), "{}", h.stderr());
+        }
+        assert!(h.terminate().success());
+        h.assert_nothing_left();
+    }
+}
+
 #[test]
 fn only_starts_a_subset_and_missing_parts_are_skipped() {
     let mut h = Harness::new();

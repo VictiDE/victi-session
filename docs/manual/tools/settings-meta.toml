@@ -1287,6 +1287,14 @@ note = "Lay one picture across every monitor that has no choice of its own, each
 
 [[key]]
 file = "shell.toml"
+path = "wallpaper.login_screen"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Show this wallpaper on the login screen and the lock too: the session publishes a smaller copy of the picture (the name of one VictiDE ships, a colour as it is) where the login screen can read it. Off: both show their own backdrop."
+
+[[key]]
+file = "shell.toml"
 path = "wallpaper.outputs.NAME.mode"
 type = "string"
 allowed = "\"default\", \"generated\", \"picture\" or \"color\""
@@ -1521,6 +1529,14 @@ type = "boolean"
 allowed = "true or false"
 live = "yes"
 note = "Run the scenes in two shared `scaena host` processes. Off: a process for each scene (slower to start; a crash takes down one scene only). The environment variable `VICTI_SHELL_HOST=on|off` overrides it."
+
+[[key]]
+file = "shell.toml"
+path = "polkit.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The shell's own polkit authentication agent: the dialog that asks for a password when a program needs an administrator's (pkexec, mounting, system settings). It stays passive while another agent holds the session and takes over when that one goes. Off: the shell runs none (chapter 4, \"Authorisation dialogs\")."
 
 [[key]]
 file = "shell.toml"

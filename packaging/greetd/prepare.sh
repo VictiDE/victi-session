@@ -18,10 +18,20 @@
 #   --limen-toml FILE      use FILE as /etc/victi/limen.toml instead (checked)
 #   --victi-toml FILE      copy FILE to /etc/victi/victi.toml (the login screen's look)
 #   --no-login-shell       sessions do not run through the user's login shell
+#   --keyring gnome|kwallet|none|keep
+#                          which password store the login password opens:
+#                          lines for pam_gnome_keyring (default) or
+#                          pam_kwallet5 added to /etc/pam.d/greetd (auth and
+#                          session, `-` and optional: harmless without the
+#                          module), none takes ours out again, keep leaves
+#                          the file alone
 #
 # Writes: /etc/greetd/config.toml (the one there first is kept as
 # config.toml.orig, once), /etc/victi/limen.toml (with --layout or
-# --limen-toml), /etc/victi/victi.toml (with --victi-toml). Runs
+# --limen-toml), /etc/victi/victi.toml (with --victi-toml), /etc/pam.d/greetd
+# (with --keyring; the file greetd's package installed is kept, once, as
+# /var/lib/victi-greetd-kit/greetd.pam.orig: not in /etc/pam.d, where every
+# file is a PAM service). Runs
 # systemd-sysusers and makes /var/lib/victi-greeter and its cache/ (0700,
 # greeter), and /var/lib/victi-greeter-public (3733 root:greeter, where the
 # sessions publish their wallpaper for the login screen; the package's
@@ -33,11 +43,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
 
-vt=1 prefix=/usr layout='' variant='' options='' model='' outputs='' limen_toml='' victi_toml='' login_shell=1
+vt=1 prefix=/usr layout='' variant='' options='' model='' outputs='' limen_toml='' victi_toml='' login_shell=1 keyring=gnome
 while [ $# -gt 0 ]; do
     case $1 in
         --dry-run) DRY=1; shift ;;
-        --vt | --prefix | --layout | --variant | --options | --model | --output | --limen-toml | --victi-toml)
+        --vt | --prefix | --layout | --variant | --options | --model | --output | --limen-toml | --victi-toml | --keyring)
             [ $# -ge 2 ] || die "$1 needs a value"
             case $1 in
                 --vt) vt=$2 ;;
@@ -50,15 +60,17 @@ while [ $# -gt 0 ]; do
 $2" ;;
                 --limen-toml) limen_toml=$2 ;;
                 --victi-toml) victi_toml=$2 ;;
+                --keyring) keyring=$2 ;;
             esac
             shift 2 ;;
         --no-login-shell) login_shell=0; shift ;;
-        -h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown argument '$1' (see --help)" ;;
     esac
 done
 need_root
 case $vt in '' | *[!0-9]*) die "--vt takes a number" ;; esac
+case $keyring in gnome | kwallet | none | keep) ;; *) die "--keyring takes gnome, kwallet, none or keep" ;; esac
 [ -z "$limen_toml" ] || [ -z "$layout$outputs" ] || die "--limen-toml or --layout/--output, not both"
 [ -z "$limen_toml" ] || [ -r "$limen_toml" ] || die "cannot read $limen_toml"
 [ -z "$victi_toml" ] || [ -r "$victi_toml" ] || die "cannot read $victi_toml"
@@ -143,6 +155,24 @@ EOF
 fi
 [ -z "$victi_toml" ] || cp "$victi_toml" "$work/victi.toml"
 
+# --- /etc/pam.d/greetd: the keyring opened with the login password
+pam=/etc/pam.d/greetd
+if [ "$keyring" != keep ]; then
+    if [ -f "$pam" ]; then
+        pam_with_keyring "$pam" "$keyring" > "$work/greetd.pam"
+        case $keyring in
+            gnome) mod=pam_gnome_keyring.so ;;
+            kwallet) mod=pam_kwallet5.so ;;
+            *) mod= ;;
+        esac
+        if [ -n "$mod" ] && ! pam_module "$mod" >/dev/null; then
+            say "note: $mod is not installed: PAM skips its lines (they start with -) until it is"
+        fi
+    else
+        say "note: no $pam yet (greetd's package installs it): run prepare.sh again after installing greetd for the keyring's lines"
+    fi
+fi
+
 # victi-config's checker on what was written (greetd's own parser cannot be
 # asked safely as root: `greetd --config` would start greetd).
 if have victi-config; then
@@ -172,12 +202,18 @@ place() {
     if [ "$dst" = /etc/greetd/config.toml ] && [ -f "$dst" ] && [ ! -f "$dst.orig" ]; then
         run cp -p "$dst" "$dst.orig"
     fi
+    # Not beside it: every file in /etc/pam.d is a PAM service.
+    if [ "$dst" = /etc/pam.d/greetd ] && [ ! -f "$KIT_STATE/greetd.pam.orig" ]; then
+        run install -d -m 0755 "$KIT_STATE"
+        run cp -p "$dst" "$KIT_STATE/greetd.pam.orig"
+    fi
     run install -D -m "$mode" "$src" "$dst"
 }
 
 place "$work/config.toml" /etc/greetd/config.toml 644
 [ -f "$work/limen.toml" ] && place "$work/limen.toml" /etc/victi/limen.toml 644
 [ -f "$work/victi.toml" ] && place "$work/victi.toml" /etc/victi/victi.toml 644
+[ -f "$work/greetd.pam" ] && place "$work/greetd.pam" /etc/pam.d/greetd 644
 
 # --- the greeter user and its directories
 if getent passwd greeter >/dev/null 2>&1; then
