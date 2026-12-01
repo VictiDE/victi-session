@@ -631,19 +631,34 @@ echo PATH=/not/this"#,
         let keyring = index_of(&lines, "keyring ");
         assert_eq!(
             lines[keyring],
-            format!("keyring --start --components={}", components.unwrap_or("secrets"))
+            format!(
+                "keyring --start --components={}",
+                components.unwrap_or("secrets")
+            )
         );
         // After the session's own variables, before any part but limen.
-        assert!(index_of(&lines, "systemctl --user import-environment WAYLAND_DISPLAY") < keyring);
+        assert!(
+            index_of(
+                &lines,
+                "systemctl --user import-environment WAYLAND_DISPLAY"
+            ) < keyring
+        );
         assert!(keyring < index_of(&lines, "start metator"), "{lines:#?}");
-        let import = index_of(&lines, "systemctl --user import-environment GNOME_KEYRING_CONTROL");
+        let import = index_of(
+            &lines,
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL",
+        );
         let want = if ssh {
             "systemctl --user import-environment GNOME_KEYRING_CONTROL SSH_AUTH_SOCK"
         } else {
             "systemctl --user import-environment GNOME_KEYRING_CONTROL"
         };
         assert_eq!(lines[import], want);
-        assert!(lines.iter().any(|l| l.starts_with("dbus GNOME_KEYRING_CONTROL")));
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("dbus GNOME_KEYRING_CONTROL"))
+        );
         let shell = &lines[index_of(&lines, "shell GK=")];
         assert!(shell.contains("GK=/run/test/keyring "), "{shell}");
         assert_eq!(shell.contains("SA=/run/test/keyring/ssh "), ssh, "{shell}");
@@ -671,7 +686,9 @@ fn the_keyring_is_left_alone_when_told_or_without_the_environment_import() {
         let mut all = vec!["--only", "limen,metator,shell"];
         all.extend(args.iter().copied());
         h.start_with(&all, !import);
-        h.wait_for("the shell", |h| !h.lines_with("start victi-shell").is_empty());
+        h.wait_for("the shell", |h| {
+            !h.lines_with("start victi-shell").is_empty()
+        });
         sleep(Duration::from_millis(300));
         assert!(h.lines_with("keyring").is_empty(), "{:#?}", h.lines());
         if import {

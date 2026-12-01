@@ -918,10 +918,18 @@ impl Session<'_> {
     fn start_keyring(&mut self) {
         let cfg = self.cfg;
         match cfg.keyring {
-            Keyring::None => log!("keyring: none (--keyring none): programs that keep passwords start their own"),
+            Keyring::None => {
+                log!("keyring: none (--keyring none): programs that keep passwords start their own")
+            }
             Keyring::Kwallet => {
-                let Some(init) = keyring::KWALLET_INIT.iter().map(Path::new).find(|p| p.exists()) else {
-                    log!("keyring: kwallet: pam_kwallet_init (kwallet-pam) is not installed; the wallet asks for its password");
+                let Some(init) = keyring::KWALLET_INIT
+                    .iter()
+                    .map(Path::new)
+                    .find(|p| p.exists())
+                else {
+                    log!(
+                        "keyring: kwallet: pam_kwallet_init (kwallet-pam) is not installed; the wallet asks for its password"
+                    );
                     return;
                 };
                 let init = init.to_string_lossy().into_owned();
@@ -929,11 +937,18 @@ impl Session<'_> {
             }
             Keyring::Gnome => {
                 let Some(daemon) = sys::resolve("gnome-keyring-daemon") else {
-                    log!("keyring: gnome-keyring-daemon is not installed: no Secret Service unless a program brings one");
+                    log!(
+                        "keyring: gnome-keyring-daemon is not installed: no Secret Service unless a program brings one"
+                    );
                     return;
                 };
                 let components = format!("--components={}", cfg.keyring_components.join(","));
-                let mut vars = match keyring::output_of(&daemon, &["--start", &components], &self.env, cfg.grace) {
+                let mut vars = match keyring::output_of(
+                    &daemon,
+                    &["--start", &components],
+                    &self.env,
+                    cfg.grace,
+                ) {
                     Ok(out) => keyring::variables(&out, &cfg.keyring_components),
                     Err(e) => {
                         log!("keyring: {e}");
@@ -941,13 +956,18 @@ impl Session<'_> {
                     }
                 };
                 if !vars.iter().any(|(n, _)| n == "SSH_AUTH_SOCK")
-                    && let Some(sock) = keyring::gcr_ssh_socket(self.runtime_dir.as_deref(), &cfg.keyring_components)
+                    && let Some(sock) = keyring::gcr_ssh_socket(
+                        self.runtime_dir.as_deref(),
+                        &cfg.keyring_components,
+                    )
                 {
                     vars.push(("SSH_AUTH_SOCK".into(), sock.to_string_lossy().into_owned()));
                 }
                 log!(
                     "keyring: gnome-keyring-daemon --start {components}{}",
-                    vars.iter().map(|(n, v)| format!(", {n}={v}")).collect::<String>()
+                    vars.iter()
+                        .map(|(n, v)| format!(", {n}={v}"))
+                        .collect::<String>()
                 );
                 for (n, v) in &vars {
                     self.set_env(n, v);

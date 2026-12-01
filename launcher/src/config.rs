@@ -341,7 +341,9 @@ impl Config {
             keyring_components: vec!["secrets".into()],
         };
         if let Some(v) = e("VICTI_KEYRING") {
-            c.keyring = Keyring::parse(&v).ok_or(format!("VICTI_KEYRING: unknown keyring {v:?} (gnome, kwallet, none)"))?;
+            c.keyring = Keyring::parse(&v).ok_or(format!(
+                "VICTI_KEYRING: unknown keyring {v:?} (gnome, kwallet, none)"
+            ))?;
         }
         if let Some(v) = e("VICTI_KEYRING_COMPONENTS") {
             c.keyring_components = keyring::parse_components(&v)?;
@@ -396,11 +398,13 @@ impl Config {
                 "--no-env-import" => c.env_import = false,
                 "--keyring" => {
                     let v = value("--keyring")?;
-                    c.keyring =
-                        Keyring::parse(&v).ok_or(format!("--keyring: unknown keyring {v:?} (gnome, kwallet, none)"))?
+                    c.keyring = Keyring::parse(&v).ok_or(format!(
+                        "--keyring: unknown keyring {v:?} (gnome, kwallet, none)"
+                    ))?
                 }
                 "--keyring-components" => {
-                    c.keyring_components = keyring::parse_components(&value("--keyring-components")?)?
+                    c.keyring_components =
+                        keyring::parse_components(&value("--keyring-components")?)?
                 }
                 "--no-xwayland" => c.xwayland = false,
                 "--restart-delay-ms" => {
@@ -605,15 +609,24 @@ mod tests {
     #[test]
     fn the_keyring_is_gnome_with_secrets_unless_told() {
         let c = parse(&[], &[]).unwrap();
-        assert_eq!((c.keyring, c.keyring_components.clone()), (Keyring::Gnome, vec!["secrets".to_string()]));
+        assert_eq!(
+            (c.keyring, c.keyring_components.clone()),
+            (Keyring::Gnome, vec!["secrets".to_string()])
+        );
         let c = parse(&["--keyring", "kwallet"], &[("VICTI_KEYRING", "none")]).unwrap();
         assert_eq!(c.keyring, Keyring::Kwallet);
-        assert_eq!(parse(&[], &[("VICTI_KEYRING", "none")]).unwrap().keyring, Keyring::None);
+        assert_eq!(
+            parse(&[], &[("VICTI_KEYRING", "none")]).unwrap().keyring,
+            Keyring::None
+        );
         let c = parse(&["--keyring-components", "secrets,ssh"], &[]).unwrap();
         assert_eq!(c.keyring_components, ["secrets", "ssh"]);
         assert!(parse(&["--keyring", "pass"], &[]).is_err());
         assert!(parse(&["--keyring-components", "gpg"], &[]).is_err());
-        assert!(parse(&[], &[("VICTI_KEYRING_COMPONENTS", "")]).is_ok(), "an empty variable is no variable");
+        assert!(
+            parse(&[], &[("VICTI_KEYRING_COMPONENTS", "")]).is_ok(),
+            "an empty variable is no variable"
+        );
     }
 
     #[test]

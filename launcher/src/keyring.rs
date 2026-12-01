@@ -164,7 +164,10 @@ pub fn output_of(
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{} took longer than {timeout:?}", program.display()));
+                return Err(format!(
+                    "{} took longer than {timeout:?}",
+                    program.display()
+                ));
             }
             Err(e) => return Err(format!("waiting for {}: {e}", program.display())),
         }
@@ -234,7 +237,13 @@ mod tests {
             ]
         );
         // Anything else said is left out; an empty value is no value.
-        assert!(variables("PATH=/evil\nGNOME_KEYRING_CONTROL=\nnoise\n", &list(&["secrets"])).is_empty());
+        assert!(
+            variables(
+                "PATH=/evil\nGNOME_KEYRING_CONTROL=\nnoise\n",
+                &list(&["secrets"])
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -265,7 +274,15 @@ mod tests {
         .unwrap();
         assert_eq!(out, "A=1\nB=2\n");
         assert!(started.elapsed() < Duration::from_secs(3));
-        assert!(output_of(Path::new("/bin/sh"), &["-c", "exit 3"], &[], Duration::from_secs(2)).is_err());
+        assert!(
+            output_of(
+                Path::new("/bin/sh"),
+                &["-c", "exit 3"],
+                &[],
+                Duration::from_secs(2)
+            )
+            .is_err()
+        );
     }
 
     /// The headless check: a private session bus and runtime directory, a
@@ -315,14 +332,24 @@ mod tests {
         let cmd = |program: &Path| {
             let mut c = Command::new(program);
             // Nothing of a desktop around the test: no display to prompt on.
-            for v in ["DISPLAY", "WAYLAND_DISPLAY", "GNOME_KEYRING_CONTROL", "SSH_AUTH_SOCK"] {
+            for v in [
+                "DISPLAY",
+                "WAYLAND_DISPLAY",
+                "GNOME_KEYRING_CONTROL",
+                "SSH_AUTH_SOCK",
+            ] {
                 c.env_remove(v);
             }
             c.envs(env.iter().map(|(k, v)| (k, v)));
             c
         };
         let mut daemon_bus = cmd(dbus)
-            .args(["--session", &format!("--address=unix:path={}", bus.display()), "--nofork", "--nopidfile"])
+            .args([
+                "--session",
+                &format!("--address=unix:path={}", bus.display()),
+                "--nofork",
+                "--nopidfile",
+            ])
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
@@ -342,7 +369,10 @@ mod tests {
             use std::io::Write;
             let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
             let out = child.wait_with_output().unwrap();
-            (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+            (
+                out.status.success(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+            )
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // PAM's session step with auto_start.
@@ -372,7 +402,10 @@ mod tests {
             );
             assert!(stored, "secret-tool store");
             let (found, value) = fed(secret_tool, &["lookup", "victi-test", "round-trip"], "");
-            assert!(found && value == "the secret", "secret-tool lookup gave {value:?}");
+            assert!(
+                found && value == "the secret",
+                "secret-tool lookup gave {value:?}"
+            );
             // Locked (as Seahorse or a timeout would) and unlocked with the
             // login password, as victi-lock's PAM line does.
             let (locked, _) = fed(secret_tool, &["lock", "--collection=login"], "");
@@ -380,7 +413,10 @@ mod tests {
             let (unlocked, _) = fed(gkd, &["--unlock"], &password);
             assert!(unlocked, "gnome-keyring-daemon --unlock");
             let (found, value) = fed(secret_tool, &["lookup", "victi-test", "round-trip"], "");
-            assert!(found && value == "the secret", "after the unlock: {value:?}");
+            assert!(
+                found && value == "the secret",
+                "after the unlock: {value:?}"
+            );
         }));
         // Whatever this test started, by its runtime directory, and the bus.
         let mine = format!("XDG_RUNTIME_DIR={}", run.display());
