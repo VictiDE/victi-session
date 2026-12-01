@@ -7083,11 +7083,11 @@ fn night_light(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if let Some(a) = night_thread_switches(ctx) {
         sleep(3000);
         if let Some(b) = night_thread_switches(ctx) {
-            ctx.latency("night-light-wakes-3s", (b - a) as f64);
-            if b - a > 3 && !status.contains("fading") {
+            let woke = b.saturating_sub(a);
+            ctx.latency("night-light-wakes-3s", woke as f64);
+            if woke > 3 && !status.contains("fading") {
                 return violation(format!(
-                    "night light: its thread woke {} times in 3 s while holding ({status})",
-                    b - a
+                    "night light: its thread woke {woke} times in 3 s while holding ({status})"
                 ));
             }
         }
@@ -7312,7 +7312,7 @@ fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             .out
             .join("violations")
             .join(format!("step-{}-grid-metator.json", ctx.step));
-        let _ = fs::create_dir_all(path.parent().unwrap_or(&ctx.out));
+        let _ = fs::create_dir_all(path.parent().unwrap_or(ctx.out.as_path()));
         let _ = fs::write(
             &path,
             serde_json::to_string_pretty(&met).unwrap_or_default(),
