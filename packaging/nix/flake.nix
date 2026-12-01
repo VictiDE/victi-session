@@ -91,11 +91,13 @@
           install -Dm755 ${victi-portal}/bin/victi-portal $out/lib/victi-portal
 
           # Scenes: what build/justfile's scene_files copies (the scene sources only).
+          # tests/ holds the end-to-end test's own scenes: never installed.
           for d in victi-shell/*/; do
             d=''${d%/}
+            [ "$(basename $d)" != tests ] || continue
             [ -n "$(find $d -name '*.scn' -print -quit)" ] || continue
-            (cd $d && find . -type f \( -name '*.scn' -o -name '*.luau' -o -name '*.png' -o -name '*.svg' \
-               -o -name '*.ttf' -o -name '*.otf' \) -exec install -Dm644 {} $out/share/victi/scenes/$(basename $d)/{} \;)
+            (cd $d && find . -type f \( -name '*.scn' -o -name '*.luau' -o -name '*.wgsl' -o -name '*.png' -o -name '*.svg' \
+               -o -name '*.ttf' -o -name '*.otf' -o -name '*.LICENSE.txt' \) -exec install -Dm644 {} $out/share/victi/scenes/$(basename $d)/{} \;)
           done
           # The wallpapers victi-shell ships, beside the scenes where it looks for them.
           install -Dm644 -t $out/share/victi/wallpapers victi-shell/wallpapers/*.png
