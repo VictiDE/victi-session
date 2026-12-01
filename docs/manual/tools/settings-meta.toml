@@ -1041,7 +1041,7 @@ note = "Which outputs get a bar."
 file = "shell.toml"
 path = "bar.modules_left"
 type = "list of strings"
-allowed = "any of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`; a module may appear once in all three lists together"
+allowed = "any of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`, `night_light`; a module may appear once in all three lists together"
 live = "yes"
 note = "Left side, in order. A file that sets one side keeps the defaults of the sides it does not set, so moving a module also means emptying its old side (`[]` is allowed)."
 
@@ -1465,6 +1465,54 @@ type = "boolean"
 allowed = "true or false"
 live = "yes"
 note = "Keep pictures too. Off keeps text only."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The night light: a warmer screen at night, on every monitor (also one plugged in later), through the monitors' gamma ramps. Screenshots and screen sharing are not tinted. The bar's switch and `victi-shell msg night-light` change it for the moment."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.temperature"
+type = "integer"
+allowed = "2500 to 6500, kelvin"
+live = "yes"
+note = "The colour temperature at night. Lower is warmer; 6500 is no tint."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.schedule"
+type = "string"
+allowed = "`\"times\"` or `\"manual\"`"
+live = "yes"
+note = "`\"times\"`: from `from` to `to` every day, on the local clock. `\"manual\"`: always on while `enabled`. There is no sunset or location schedule."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.from"
+type = "string"
+allowed = "`\"HH:MM\"`, 24 hours (`\"7:00\"` is read too); must differ from `to` while `schedule = \"times\"`"
+live = "yes"
+note = "When the evening fade begins, local time."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.to"
+type = "string"
+allowed = "as `from`"
+live = "yes"
+note = "When the morning fade begins, local time. A night may cross midnight (the default does)."
+
+[[key]]
+file = "shell.toml"
+path = "night_light.transition"
+type = "integer"
+allowed = "0 to 120, minutes"
+live = "yes"
+note = "How long each fade lasts; 0 changes at once. A fade never lasts longer than the part of the day it begins."
 
 [[key]]
 file = "shell.toml"

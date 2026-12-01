@@ -371,3 +371,27 @@ metator msg action focus-workspace chat
 ```
 
 Workspaces that exist when you save the file keep the layout they have.
+
+## 17. A warmer screen at night
+
+`shell.toml`:
+
+```toml shell.toml
+version = 1
+
+[night_light]
+enabled = true
+temperature = 3400
+from = "22:30"
+to = "06:30"
+transition = 30
+```
+
+From 22:30 the screen fades to 3400 K over half an hour, and from 06:30 back. The Displays page of the Settings app has the same settings. To keep it on all the time while it is enabled, `schedule = "manual"`. For a moment, without editing the file (until the next scheduled change):
+
+```
+victi-shell msg night-light toggle
+victi-shell msg night-light status
+```
+
+There is no sunset schedule. Not tried on a real monitor yet (chapter 4, "The night light").

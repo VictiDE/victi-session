@@ -266,6 +266,7 @@ A glass bar on each monitor, top or bottom, 40 px high by default. The default h
 | Left | `title` | The focused window's title and app id. |
 | Middle | `clock` | The time (`format`) and the date (`show_date`). A click opens a month calendar; Up and Down page through months. |
 | Right | `tray` | StatusNotifierItem icons, with their menus. Needs a D-Bus session bus. |
+| Right | `night_light` | The night light's switch: a crescent moon, filled in the accent colour while the screen is warmed, an outline while it is not. A click turns it on or off until the next scheduled change; the tooltip says what it does and until when. Takes no room where no monitor takes gamma ramps (see "The night light"). |
 | Right | `network` | The network state, as the kernel sees it. Only shown when it has something to say. |
 | Right | `volume` | The sound volume. The wheel changes it; a click mutes. Needs PipeWire or PulseAudio. |
 | Right | `battery` | The charge. Only on a machine with a battery. (Not tested with real battery data.) |
@@ -362,6 +363,21 @@ A `shell.toml` that says `mode = "generated"` keeps the gradient, also after an 
 Each monitor gets a copy of the picture made at its own size, kept in `~/.cache/victi-shell/wallpaper/`, so later logins show it without reading the large file again. Until the picture is ready the background is a plain dark colour, and the picture fades in over it; it never shows the gradient first.
 
 A program can set the desktop wallpaper through the portal (a "set as wallpaper" command in an image viewer or browser). The first time, `xdg-desktop-portal` asks you whether that program may set backgrounds, and the portal can show the picture. The picture then covers the wallpaper until you run `victi-shell msg wallpaper reset` or change `[wallpaper]` in `shell.toml`. Setting the lock screen only is refused, because the lock screen has no wallpaper of its own. The command that does this is `wallpaper` in `portal.toml` (chapter 6.10).
+
+## The night light
+
+The night light makes every monitor warmer (less blue) in the evening. It is off by default. Turn it on on the Displays page of the Settings app, or with `[night_light]` in `shell.toml` (chapter 6.9, recipe 17):
+
+- **When.** Between two times every day, on your local clock: by default from 21:00 to 07:00. Each time is when a fade begins: at 21:00 the screen fades from its own white to the night's temperature over `transition` minutes (20 by default), at 07:00 it fades back. A night may cross midnight. The times stay right on the days the clocks change for daylight saving. Or always (`schedule = "manual"`): on whenever it is enabled. **There is no sunset or sunrise schedule**: VictiDE does not know where you are, and this version has only fixed times.
+- **How warm.** `temperature`, from 2500 K (very warm) to 6500 K (the screen's own white, no tint); 4000 K by default.
+- **For the moment.** The bar's moon switch, or `victi-shell msg night-light on`, `off` or `toggle`, changes it without touching the file. On a schedule, "on" lasts until the next morning time and "off" until the next evening time; after that the schedule takes over. With `schedule = "manual"` (or with the night light off in the file) it lasts until you log out or edit `[night_light]`. Any edit of `[night_light]` applies at once and ends what you switched by hand. `victi-shell msg night-light status` says what it is doing.
+- **Every monitor**, also one you plug in later.
+- **Screenshots and screen sharing are not tinted.** The shell sets each monitor's gamma ramps (`wlr-gamma-control`), which the display applies after the picture is made; screenshots and screen casts read the picture before that, as on other Wayland desktops.
+- **It goes with the shell.** If the shell stops or crashes, the monitors are back to their own colours at once.
+- **Another night light program** (`wlsunset`, `gammastep`) and this one cannot both hold a monitor: whichever asks first gets it. Leave this one off while you use another.
+- **Where it does nothing.** Inside another desktop (`just try`, limen nested) there are no gamma ramps: the host desktop's own night light already applies to the window. The bar's switch is then not shown.
+
+Not yet tried on a real monitor: the project's tests run it on limen's headless backend, which applies the ramp in software. How limen hands the ramp to the graphics card (the CRTC's `GAMMA_LUT`) is written and unit-tested in limen but has not been seen on a monitor; on NVIDIA in particular, whether the driver takes each new ramp of a fade without a mode set is still open (limen's `docs/drm.md`, its gamma checklist). If the screen flickers black at each step of a fade, set `transition = 0`, and report it (chapter 9).
 
 ## The on-screen display
 

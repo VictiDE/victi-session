@@ -139,6 +139,8 @@ The full list:
 | `session lock`, `session logout`, `session suspend`, `session hibernate`, `session reboot`, `session poweroff` | Lock now; or the menu, asking before it does that |
 | `screenshot [region\|window\|output]` | Pick a region or a window over a frozen picture, or take the whole focused monitor now |
 | `clipboard [toggle\|open\|close]`, `clipboard clear` | The clipboard history; forget it |
+| `night-light on\|off\|toggle` | The night light, for the moment: on until the next morning time of `[night_light]`, off until the next evening time (with `schedule = "manual"`, until `[night_light]` is edited). Answers with the state |
+| `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, or a component of `shell.toml` |
 | `status` | What runs: the groups and their process ids |
 

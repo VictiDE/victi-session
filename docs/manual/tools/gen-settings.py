@@ -78,6 +78,7 @@ STRUCTS = {
     "SessionConfig": ("shell.toml", "session"),
     "ScreenshotConfig": ("shell.toml", "screenshot"),
     "ClipboardConfig": ("shell.toml", "clipboard"),
+    "NightLightConfig": ("shell.toml", "night_light"),
     "HostConfig": ("shell.toml", "shell"),
     "ComponentConfig": ("shell.toml", "components.NAME"),
 }
@@ -96,7 +97,8 @@ TABLE_FIELDS = {
     ("ShellConfig", "bar"), ("ShellConfig", "notifications"), ("ShellConfig", "launcher"), ("ShellConfig", "dock"),
     ("ShellConfig", "lock"), ("ShellConfig", "components"),
     ("ShellConfig", "wallpaper"), ("ShellConfig", "osd"), ("ShellConfig", "session"),
-    ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "shell"),
+    ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "night_light"),
+    ("ShellConfig", "shell"),
     ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),
 }
