@@ -318,9 +318,10 @@ mod tests {
     /// (`--start --components=secrets`, this module's call), and libsecret's
     /// `secret-tool` storing and finding a password; then the login keyring
     /// locked and unlocked with the password as a screen unlock does (over the
-    /// daemon's control socket, as pam_gnome_keyring's `auth` step does). The real keyring of whoever runs
-    /// the tests is never touched (its own HOME, XDG_* and bus). Skipped,
-    /// saying why, without gnome-keyring, libsecret's tool or dbus-daemon.
+    /// daemon's control socket, as pam_gnome_keyring's `auth` step does).
+    /// The real keyring of whoever runs the tests is never touched (its own
+    /// HOME, XDG_* and bus). Skipped, saying why, without gnome-keyring,
+    /// libsecret's tool or dbus-daemon.
     #[test]
     fn secret_tool_round_trips_with_a_keyring_started_as_the_session_starts_it() {
         let Some(tools) = ["gnome-keyring-daemon", "secret-tool", "dbus-daemon"]
