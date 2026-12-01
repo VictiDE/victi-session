@@ -1874,6 +1874,63 @@ note = "The shell's own polkit authentication agent: the dialog that asks for a 
 
 [[key]]
 file = "shell.toml"
+path = "network.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The shell's network dialog as NetworkManager's secret agent: it asks for a Wi-Fi or VPN password when a network is joined. It leaves that to nm-applet while nm-applet runs, and takes it back when it quits. Off: the shell asks for none, and joining a new secured network needs another agent (chapter 4, \"Networks and Bluetooth\")."
+
+[[key]]
+file = "shell.toml"
+path = "bluetooth.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The same dialog as BlueZ's default pairing agent: a device that pairs by itself, or a paired untrusted one that wants a service, asks here. It leaves that to blueman-applet while blueman-applet runs."
+
+[[key]]
+file = "shell.toml"
+path = "updates.check"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Count the pending updates: an arrow and the number in the bar's status island, a sheet that lists them, Update… and Later. Off by default: the default `command` asks your mirrors. Never counts on a metered connection or on a battery below 20 % (chapter 4, \"Updates\")."
+
+[[key]]
+file = "shell.toml"
+path = "updates.interval"
+type = "integer"
+allowed = "1 to 168 (hours)"
+live = "yes"
+note = "Hours between two counts. The first is a minute after the session starts when the last one is older than this."
+
+[[key]]
+file = "shell.toml"
+path = "updates.command"
+type = "list of strings"
+allowed = "not empty; never `sudo`, `doas`, `pkexec`, `su` or `run0` first"
+live = "yes"
+note = "What counts them: a program printing a line an update (`name old -> new`, as pacman-contrib's `checkupdates` prints them), exiting 0 with some and 2 with none. Run as you, at the lowest priority, for at most ten minutes."
+
+[[key]]
+file = "shell.toml"
+path = "updates.aur_command"
+type = "list of strings"
+allowed = "empty, or a command"
+live = "yes"
+default = "`[]`"
+note = "A second count, for the AUR: an AUR helper's, such as `[\"paru\", \"-Qua\"]`. Its failure leaves the system's count standing."
+
+[[key]]
+file = "shell.toml"
+path = "updates.action"
+type = "list of strings"
+allowed = "not empty; never `sudo`, `doas`, `pkexec`, `su` or `run0` first"
+live = "yes"
+note = "What the bar's Update… runs: by default the default terminal (`victi-shell terminal`) with `sudo pacman -Syu` in it, where you read pacman and type your password. The count is taken again once it ends."
+
+[[key]]
+file = "shell.toml"
 path = "components.NAME.enabled"
 type = "boolean"
 allowed = "true or false"
