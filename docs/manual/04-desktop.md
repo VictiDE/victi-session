@@ -347,6 +347,20 @@ victi-shell msg notifications clear
 
 From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
 
+### Finding files
+
+Typing in the launcher also finds **files by their names** (never by what is in them), in a section below the applications: two letters or more, each word in the name (or in a folder above it, as long as one word is in the name). Each row shows a sign for the kind of file, the name with what you typed lit, the folder it is in (`~` is your home folder; a long one is cut in the middle) and when it was last changed. The best matches come first; files changed lately, files you opened from the launcher before, and files nearer the top of their folder rise.
+
+- `Enter` opens the chosen file in the default application for its type (Settings, Default apps). Nothing found is ever run as a program: a desktop entry (`.desktop`) or a script opens in your text editor, and a program is shown in its folder instead.
+- `Ctrl+O` shows the file in your file manager (Files, Dolphin and others that offer it; otherwise its folder opens). `Alt+C` copies its full path (it goes into the clipboard history too). (`Ctrl+Enter` and `Ctrl+C` are the search field's own: Enter with any modifier opens, Ctrl+C copies selected text.)
+- Typing a path, starting with `/` or `~/`, lists what is in that folder that starts with what follows the last `/` (folders first; hidden ones only after a dot); `Tab` takes the chosen one into the box, so you can go on typing.
+
+**What is searched.** By default: your own folders (Desktop, Documents, Downloads, Music, Pictures, Videos, wherever `~/.config/user-dirs.dirs` puts them) all the way down, and your home folder itself two levels down. Left out: hidden files and folders (names starting with a dot), build, version control and cache folders (`node_modules`, `target`, `.git`, `__pycache__`, `venv`, `cache`…), compiled and temporary files (`*.pyc`, `*.o`, `*.swp`, `*~`, `*.part`…), and any folder holding a file named `.noindex` (make one to keep a folder out: `touch ~/Private/.noindex`). Symbolic links are listed but never followed; other disks and network folders are not entered unless you add them. Settings, **Bar & notifications**, "Files in the launcher" and "File index", or `[launcher.files]` in `shell.toml` (chapter 6): turn it off, add folders, show hidden files, change what is left out, ask `plocate` too.
+
+**What it keeps, and where.** The shell keeps a list of the names (not the contents) in memory and in `~/.cache/victi-shell/files.idx`, a file only you can read; nothing leaves your computer. It follows changes as they happen (the kernel tells it), so a file you save or rename is found by its new name at once, and does nothing while nothing changes. The first time, and after a change of folders, it reads the folders at the lowest priority (a million files take a few seconds); at the next login it reads only the folders that changed meanwhile. It waits while the battery is below 20 % or a window is full screen. With it turned off, there is no list and no file. `victi-shell msg files status` says how many files it knows, `victi-shell msg files rebuild` reads everything again (Settings has a button for it).
+
+- **Limits.** At most 500 000 files and folders by default (`max_files`; about 45 bytes of memory each). A folder past the system's limit of folders followed (`fs.inotify.max_user_watches`, half of it at most, 100 000 at most) is looked at again when the launcher opens, at most every ten minutes. A user folder made after the session started is searched (beyond the home folder's two levels) from the next login or a rebuild.
+
 ## Default applications
 
 Which program opens a web link, a `mailto:` link, a folder, a text file, a picture, a film, music, a PDF or an archive, and which terminal opens, is not a VictiDE setting: it is the freedesktop.org standard every program follows, so the choice holds for all of them (GTK and Qt programs, links opened through the portal, `xdg-open`, VictiDE's own parts).

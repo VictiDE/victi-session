@@ -73,6 +73,7 @@ STRUCTS = {
     "ClockConfig": ("shell.toml", "bar.clock"),
     "NotificationsConfig": ("shell.toml", "notifications"),
     "LauncherConfig": ("shell.toml", "launcher"),
+    "FilesConfig": ("shell.toml", "launcher.files"),
     "DockConfig": ("shell.toml", "dock"),
     "LockConfig": ("shell.toml", "lock"),
     "WallpaperConfig": ("shell.toml", "wallpaper"),
@@ -111,6 +112,7 @@ TABLE_FIELDS = {
     ("WidgetsConfig", "weather"), ("WidgetsConfig", "items"),
     ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),
+    ("LauncherConfig", "files"),
 }
 # Struct field name in Rust -> name in the file.
 RENAMED = {("LimenConfig", "outputs"): "output"}

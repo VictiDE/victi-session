@@ -1366,6 +1366,70 @@ note = "Empty: launcher and dock entries that run in a terminal (`Terminal=true`
 
 [[key]]
 file = "shell.toml"
+path = "launcher.files.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The launcher finds files by name too, from the shell's own index of the folders below (in `~/.cache/victi-shell/files.idx`, readable by you alone; nothing leaves the computer). `false`: no index, no folder read, the index file removed."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.user_folders"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Your own folders (Desktop, Documents, Downloads, Music, Pictures, Videos, wherever `~/.config/user-dirs.dirs` puts them) all the way down, and the home folder itself to `home_depth`."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.home_depth"
+type = "integer"
+allowed = "0 to 8"
+live = "yes"
+note = "How many levels of the home folder itself are searched with `user_folders`: 2 is what is in it and in the folders directly in it; 0 leaves it out."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.folders"
+type = "list of strings"
+allowed = "full paths, or paths starting with `~/`"
+live = "yes"
+note = "More folders, searched all the way down. Another disk or a network folder is entered only when listed here."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.exclude"
+type = "list of strings"
+allowed = "non-empty glob patterns"
+live = "yes"
+note = "Names left out, with everything under a folder of such a name: `*` any letters, `?` one; a pattern with a `/` is matched against the whole path (`~/` is the home folder, `**` crosses folders). A list written here replaces the default one. A folder holding a file named `.noindex`, or a `CACHEDIR.TAG`, is left out too."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.hidden"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Names that start with a dot too."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.max_files"
+type = "integer"
+allowed = "1000 to 10000000"
+live = "yes"
+note = "At most this many files and folders are kept in the index (about 45 bytes of memory each)."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.files.locate"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Also ask `plocate`, where it is installed, for files of the home folder outside these folders (its list is the system's, made once a day; slow on a large disk, so its rows come after the index's)."
+
+[[key]]
+file = "shell.toml"
 path = "dock.enabled"
 type = "boolean"
 allowed = "true or false"
