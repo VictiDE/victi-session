@@ -12,6 +12,15 @@ Scripts and the supervised procedure for bringing `victi-greeter` (victi-shell `
 
 All are POSIX sh with `set -eu`, take `--dry-run` (says what it would do, changes nothing; `prepare.sh --dry-run` also shows the files it would write and checks them), are non-interactive and idempotent, and say each command they run (`run: ...`). `lib.sh` is shared by them. Copy the whole directory to the machine, e.g. `/root/victi-greetd-kit/` (so it is there without ssh too, for the way back).
 
+## Before the next run (after the first trial, 2026-12-01)
+
+The first trial (step 5, a staged build: victi-shell `greetd` 708d202, scaena 36342f6) came up, logged in and came back after kills. What it showed, and what changed since (victi-shell, scaena, victi-config, victi-settings and this kit, the greeter work):
+
+- **Use a build of current main**, the packaged `victi-greeter` (victi-session's `just install`, or the Arch package), not `/home/build/victi-greetd-stage` (708d202): everything below is only in the new build. `stage.sh --remove` takes the staged one out; `prepare.sh` without `--prefix` points greetd at `/usr`.
+- **The last login was not shown.** The login screen remembers the last user and their session only once greetd starts a session, and the trial's memory was a directory under `/run/victi-greetd-trial`, removed with each trial: every trial started at the list (and T3 had the maintainer choose from it anyway). The real login screen (`/var/lib/victi-greeter`) would have been empty at its first start too, after SDDM. Now: with nothing remembered, the greeter takes the last login at the screen from `/var/log/wtmp` (SDDM's, tty7); the trial keeps its memory in `/var/lib/victi-greeter/trial` from one trial to the next; the card has an "Other users" button besides Escape. A start after a login is straight at that person's password with their session on the bar.
+- **The desktop's wallpaper on the login screen** (and the lock): each session publishes it in `/var/lib/victi-greeter-public/UID/` (tmpfiles, `prepare.sh`); `[wallpaper] login_screen = false` in shell.toml keeps it off. The maintainer's session publishes it only once it runs the new victi-shell, so the trial shows the gradient until they have logged into a new session once (a re-login after the upgrade).
+- **NVIDIA Xid 13** (`Illegal Instruction Encoding`, `name=victi-greeter`, some 16 s after the first frame, with nothing wrong on the screen): the shaders were checked and fixed where software Vulkan forgives what a hardware compiler need not (victi-shell `greeter/README.md`, "A GPU fault"); unproven on the card. Rows G1 to G5 below find where it comes from if it comes again.
+
 ## Why it is done this way (what was found before the run)
 
 Read from greetd 0.10.3's sources (tag `0.10.3`, `git.sr.ht/~kennylevinsen/greetd`), its man pages, the CachyOS/Arch package (`greetd-0.10.3-2.1`), the machine's PAM and udev files, limen's `docs/drm.md`, and tested without root (below). By risk.
@@ -54,7 +63,7 @@ Roles: **C** is the administrator (root, over ssh; runs the scripts, reads logs)
 
 ### 0. Build the greeter (C, as an ordinary user, no root)
 
-A release build laid out for `stage.sh` is ready on the test machine: `/home/build/victi-greetd-stage` (`bin/`, `share/victi/scenes/{greeter,lib}`, `REVISION`: victi-shell `greetd` 708d202, scaena `main` 36342f6, victi-config `main` fcd30ed, limen-protocols 12a442d; built 2026-11-30, run under the real greetd by `tests/real-greetd/run.sh`). To build anew instead, in a working set where `scaena`, `limen-protocols`, `victi-config` (all at `main`) and `victi-shell` (branch of work or later) sit side by side:
+Use the packaged victi-greeter (victi-session's `just install`, or the Arch package) where it is installed; `stage.sh` is for a build that is not packaged. To build one, in a checkout where `scaena`, `limen-protocols`, `victi-config` and `victi-shell` sit side by side:
 
 ```
 cd victi-shell/greeter && cargo build --release
@@ -145,13 +154,15 @@ What only the machine can show. O does and looks; C reads (`J` = `journalctl -b 
 |---|---|---|---|
 | T1 | the switch to VT 8: the login screen on both monitors, the card with the clock and bar on HDMI-A-1 (primary), no logo; nothing of a console in between? | `J -t victi-greeter`: `kiosk: limen runs victi-greeter`, `sockets closed: ...`, `shown`; limen: `session opened ... active=true`, `output configured` for HDMI-A-1 and DP-1, `keymap layout="us,ru" ... source="limen.toml"`, `NO INPUT DEVICE` absent (README 1) | both monitors drawn, `shown` |
 | T2 | moves the pointer to DP-1 and back: the card follows | `focus`/`form` lines | the card moves (README 9) |
-| T3 | keyboard only: Down/Up through the list, Enter on their name; the password field; Caps Lock on: it says so | `phase prompt` | (README 2) |
+| T3 | keyboard only: the first trial with nothing remembered: their name picked from wtmp (`last login from /var/log/wtmp`), the password field at once; Escape: the list, their name selected; Down/Up, Enter on their name; the password field; Caps Lock on: it says so | `last login from`, `phase prompt` | no choosing to get to the password (README 2, 6) |
 | T4 | "Other user…", types a few letters, Alt+Shift, a few letters of the second layout: they appear as typed (an open field); the layout button on the bar switches too; Escape back | `layout ...` lines | the second layout's letters appear; nothing typed in the log (README 2, 13) |
 | T5 | a wrong password once | `phase failed`, `cancel_session`, `create_session` | "Wrong password", the field empty, the next try works (README 3) |
 | T6 | their password (with a letter of the second layout if it has one) | `start_session`, `started`, `session next`; `J -t greetd-session`: `trial session: ... XDG_SESSION_TYPE=wayland`, `logind Class=user`, `Type=wayland`, `VTNr=8`, `Seat=seat0`, `Service=greetd`, `from the login screen: nothing`, `PATH=` with the person's own additions (login shell) | "the login worked" on the screen, then the login screen again within ~6 s; what was on the screen between the login screen and that text (README 4) |
 | T7 | Ctrl+Alt+F7 to their desktop and Ctrl+Alt+F8 back, twice, also while typing | limen: `session paused`/`session active`, no `NO INPUT DEVICE`; their desktop survives | the login screen back with keys working, the typed field kept (README 8) |
 | T8 | (C) `pkill -ABRT -u greeter -x victi-greeter` | `J -t victi-greeter`: `limen exited (exit status: 134)`; `J -u victi-greetd-trial`: `greeter exited without creating a session`, then a new start; `systemctl show -p NRestarts victi-greetd-trial` grows | the login screen comes back within a few seconds; O says what showed in between (README 12) |
 | T9 | (C) `pkill -KILL -u greeter -x limen` | as T8 | the login screen comes back |
+| T9b | after T6, and again after a second `trial.sh` | `J -t victi-greeter`: `create_session` before any key, `phase prompt` | the login screen comes back at their password, "Trial session" on the bar; "Other users" (the button) goes to the list |
+| T9c | (only if O has logged into a new VictiDE session since the upgrade) the backdrop | `wallpaper picture` | their desktop's wallpaper behind the card, under a veil; the gradient for another person picked |
 | T10 | (C) afterwards | `J -t victi-greeter -t greetd-session -u victi-greetd-trial`, saved to a file O searches for their password themselves; C looks for user names: none in the login screen's lines | (README 11) |
 
 **With the real sessions (step 6) or after the switch (step 7):**
@@ -172,5 +183,16 @@ What only the machine can show. O does and looks; C reads (`J` = `journalctl -b 
 | B12 | (C) README 12 again with greetd.service: `pkill -ABRT -u greeter -x victi-greeter`; then `chmod -x /opt/victi-greeter/bin/victi-greeter` (**put it back**: `chmod +x`) | `systemctl status greetd`: after 5 starts in 30 s `start-limit-hit` | the empty console, never a shell; Ctrl+Alt+F2 has a login; `chmod +x`, `systemctl reset-failed greetd; systemctl start greetd` brings the login screen back |
 | B13 | (C) `ls -la /run/user/$(id -u greeter)` while the login screen is up | | only `victi-greeter-session.*` (0700, no socket inside) and the user manager's own files (`bus`, `systemd/`) (README 1) |
 | B14 | with fprintd or a second factor, if ever set up | | messages shown, questions answered (README 10) |
+| B15 | their desktop's wallpaper on the login screen and the lock; `[wallpaper] login_screen = false` in Settings, log out | `ls -la /var/lib/victi-greeter-public/` (root): `drwx-wS--T root greeter`, their `UID/` `drwxr-s---`; after the switch off it is gone | the wallpaper behind the card; after the switch, the gradient (greeter README "Wallpapers") |
+
+**If Xid 13 comes again** (C watches `journalctl -k -f | grep -E 'NVRM|Xid'` as root through every part; run `trial.sh` once for each row, the command changed with `--config FILE`, a copy of `/etc/greetd/config.toml` with the change, or with `prepare.sh` writing it):
+
+| # | Change in the login screen's command | Passes when |
+|---|---|---|
+| G1 | none: two minutes; O moves the pointer to DP-1 and back, types, opens the session menu, waits | note whether Xid 13 comes and what was done just before it (`J -t victi-greeter -o short-precise` and `journalctl -k -o short-precise` side by side) |
+| G2 | `--plain-backdrop` after `--` | no Xid: the backdrop's shader (`greeter/backdrop.wgsl`) |
+| G3 | `--no-glass` | no Xid: the card's glass |
+| G4 | `/usr/bin/env PLEAMAR_NO_DITHER=1 ...` (and then `PLEAMAR_NO_MATERIALS=1`, `PLEAMAR_NO_LENS=1`, one at a time) | no Xid: the dithering in every element / the glass drawn by limen / the bent glass |
+| G5 | G2 and G3 together, with `PLEAMAR_NO_DITHER=1` | an Xid still: text, pictures or plain shapes, or the driver: collect `nvidia-bug-report.sh` |
 
 What C collects after each part: the trial's directory (`/var/log/victi-greetd-trial/DATE`: `summary.txt` first, then `greeter.log`, `greetd.log`, `sessions.log`, `logind.log`, `kernel.log`); after the switch `J -t victi-greeter -t greetd-session -u greetd -u systemd-logind > ...` and `journalctl -k -b`. What O says: what each monitor showed at each hand-over (login screen → session, session → login screen, crash → login screen) and for how long, and anything that looked wrong.

@@ -23,7 +23,9 @@
 # config.toml.orig, once), /etc/victi/limen.toml (with --layout or
 # --limen-toml), /etc/victi/victi.toml (with --victi-toml). Runs
 # systemd-sysusers and makes /var/lib/victi-greeter and its cache/ (0700,
-# greeter). With --dry-run it writes the files into a temporary directory
+# greeter), and /var/lib/victi-greeter-public (3733 root:greeter, where the
+# sessions publish their wallpaper for the login screen; the package's
+# tmpfiles line makes it too). With --dry-run it writes the files into a temporary directory
 # instead, shows them and what would change, checks them with victi-config
 # and greetd's parser where those are installed, and runs nothing.
 set -eu
@@ -192,6 +194,16 @@ for d in /var/lib/victi-greeter /var/lib/victi-greeter/cache; do
         run install -d -o greeter -g greeter -m 0700 "$d"
     fi
 done
+
+# Where sessions publish their wallpaper for the login screen: anyone makes an
+# entry, nobody lists it or touches another's, entries belong to group greeter.
+pub=/var/lib/victi-greeter-public
+if [ -d "$pub" ] && [ "$(stat -c '%a %U:%G' "$pub")" = "3733 root:greeter" ]; then
+    say "unchanged: $pub"
+else
+    run install -d -o root -g greeter -m 3733 "$pub"
+    run chmod 3733 "$pub"
+fi
 
 say ""
 say "Not done here (on purpose): greetd is not enabled, SDDM is untouched. Next: check.sh, then trial.sh."

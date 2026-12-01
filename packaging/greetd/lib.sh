@@ -4,12 +4,15 @@
 
 # The names below are used by the scripts that source this file.
 # shellcheck disable=SC2034
-KIT_VERSION=1
+KIT_VERSION=2
 DRY=0
 # The trial's fixed names.
 TRIAL_UNIT=victi-greetd-trial.service
 TRIAL_WATCHDOG=victi-greetd-trial-watchdog
 TRIAL_DIR=/run/victi-greetd-trial
+# What the trial's login screen remembers, kept from one trial to the next
+# (TRIAL_DIR goes with each trial).
+TRIAL_STATE=/var/lib/victi-greeter/trial
 KIT_STATE=/var/lib/victi-greetd-kit
 
 say() { printf '%s\n' "$*"; }
