@@ -2,6 +2,25 @@
 
 What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
 
+## Unreleased
+
+On `main` since 0.2.4-1: metator 0b13da4, scaena cce498f, victi-shell 2397625, victi-portal 979a3d5, victi-config 13533ef, victi-settings 4a82f90; limen and limen-protocols unchanged (2661d90, 0f87ea3), so the window-manager protocol is the same fifth revision.
+
+### New
+
+- **The night light** (victi-shell): a warmer screen at night on every monitor (also one plugged in later), through the compositor's gamma ramps. `[night_light]` in shell.toml: off by default; 4000 K from 21:00 to 07:00 on the local clock with 20-minute fades, or always (`schedule = "manual"`). The bar's `night_light` switch (a crescent, filled while it is on; shown only on monitors that take ramps) and `victi-shell msg night-light on|off|toggle|status` change it for the moment, until the next scheduled change. Screenshots and screen sharing are not tinted. No sunset or location schedule. Not yet tried on a real monitor, only on headless limen's test path (manual, chapter 4, "The night light").
+- victi-config: the `[night_light]` table (`enabled`, `temperature` 2500 to 6500 K, `schedule`, `from`, `to`, `transition`) and the `night_light` bar module, which the default bar has on its right side. Files without them load as before.
+- victi-settings: a Night light section on the Displays page (on, the temperature on a slider, between two times or always, the times, the fade), and the `night_light` module among the bar's.
+
+### Changed and fixed
+
+- **The dock**: the app ids of one desktop entry are one item, so a program whose windows say two app ids (its desktop id and its `StartupWMClass`, an X11 class beside a Wayland id, the same id in another case) is one item, running and kept, its presses going round the windows of both. Options in its menu has a solid submenu arrow pointing the way the submenu opens; where it opens to the left, Left enters it and Right leaves it.
+- victi-settings: on the Dock section, a kept program is dragged with the pointer to another place in the list, the others making room; `[dock] pinned` is written once, on the drop.
+- The screenshot tool's window picker stacks the windows as metator does (fullscreen ones below or above the others as focus says).
+- The wheel and the touchpad: in the launcher and the clipboard history the choice moves a row a notch, a touchpad's and a high-resolution wheel's small steps added up into notches (not a row each); the notification centre scrolls about a row a notch.
+- metator, victi-portal, victi-settings: a modifier (Shift, Super …) held as the keyboard leaves a scene's surface is no longer taken as still held when the keyboard comes back (`wl_keyboard.leave` is passed to scaena's host).
+- scaena: two races that could end a scene host's Wayland connection with a clipboard offer's id (and so restart the shell's scenes in that host) are fixed: the vendored smithay-client-toolkit destroys each offer with a read of the connection held, and a stopping scene's data device is kept until the compositor has read its release.
+
 ## 0.2.4 (2026-12-01)
 
 Revisions: limen 2661d90, limen-protocols 0f87ea3, metator a786780, scaena ebedf87 (a452c03 and a docs-only commit adding the vendored accesskit_atspi_common to its THIRD-PARTY.md), victi-shell 6ef6e64, victi-portal 08af850, victi-config 74d8395, victi-settings d72f045; victi-session: the packaging branch's commit in `/usr/share/doc/victi-session/REVISION`. Upgrading: [UPGRADE-0.2.4.md](UPGRADE-0.2.4.md), from 0.2.3 or from the preview 0.2.4-0.1.
