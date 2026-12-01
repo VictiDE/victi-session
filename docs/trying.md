@@ -39,7 +39,7 @@ just try
 
 ### What you see
 
-- A window titled `limen`. Inside, along the top, the glass bar: on the left the workspaces (the one shown is lit; a click switches, the wheel cycles), the tiling/stacking switch and the focused window's title; the clock with the date in the middle (a click opens a month calendar); on the right the tray, network, volume and battery where there is something to show, and the notification bell.
+- A window titled `limen`. Inside, along the top, the glass bar: on the left the workspaces (the one shown is lit; a click switches, the wheel cycles), the mode switch (scrolling, tiling, stacking) and the focused window's title; the clock with the date in the middle (a click opens a month calendar); on the right the tray, network, volume and battery where there is something to show, and the notification bell.
 - A foot terminal and a GTK program (zenity's info dialog, dark through the portal) in scrolling columns. Tiled windows have a thin frame that is lit in the accent colour for the focused one; in stacking mode (Super+Space) every window has a glass title bar with minimize, maximize and close buttons (a double click on it maximizes, a right click opens the window menu, a drag moves the window, the edges resize).
 - The terminal is inside the session: `notify-send hello` shows a notification card at the top right, `metator msg state` and `victi-shell msg status` talk to the session's parts, X11 programs (`xterm`, `glxgears`) open as windows of VictiDE (`DISPLAY` is limen's xwayland-satellite, printed by try.sh).
 - Settings are a temporary copy (path printed at start): `victi.toml`, `metator.toml`, `limen.toml`, `shell.toml`. Edits apply live: try `mode = "stacking"` in `metator.toml`, `accent` or `scheme` in `victi.toml`, the bar's modules in `shell.toml`.
@@ -60,7 +60,7 @@ Your desktop keeps its own shortcuts until you grab the input:
 | Super+1 .. Super+9 | workspace 1 .. 9 |
 | Super+Page_Up / Page_Down | the workspace above / below |
 | Super+Shift+Page_Up / Page_Down | move the window to the workspace above / below |
-| Super+Space | tiling and stacking |
+| Super+Space | the next mode: scrolling, tiling, stacking |
 | Super+F | float the focused window (tiling mode) |
 | Super+M | maximize |
 | Super+Shift+F | fullscreen |

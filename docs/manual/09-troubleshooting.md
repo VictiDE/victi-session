@@ -32,7 +32,7 @@ RUST_LOG=info,limen=debug METATOR_LOG=debug victi-session --backend drm 2> ~/vic
 | `victi-settings` | its own standard output, one line per step | |
 | `victi-greeter` (login screen) | the journal: `journalctl -b -t victi-greeter` (with the configuration `share/victi/greeter/greetd-config.toml`, which runs it under `systemd-cat`; greetd itself connects it to its VT) | |
 
-Who writes what: limen's lines and the launcher's are in the launcher's output; metator's, the shell's, the lock's (each line prefixed `victi-lock: `) and the portal's follow in the same stream. An error in one of your Luau scripts is in metator's lines, as `script NAME: NAME.luau:LINE: ...`, and `metator msg script list` shows each script's last error (chapter 8). An error in a settings file is in the log of the part that reads the file, never on the screen (chapter 6.1). The Settings app prints one line per step on its own standard output.
+Who writes what: limen's lines and the launcher's are in the launcher's output; metator's, the shell's, the lock's (each line prefixed `victi-lock: `) and the portal's follow in the same stream. An error in one of your Luau scripts is in metator's lines, as `script NAME: NAME.luau:LINE: ...`, and `metator msg script list` shows each script's last error (chapter 8). An error in a settings file is in the log of the part that reads the file, never on the screen (chapter 6.1); the one exception is a window animation shader limen cannot use, which the Settings app also shows on its Appearance page (recipe 18). The Settings app prints one line per step on its own standard output.
 
 Parts that keep failing: a part that stops is started again after 0.5 s, doubling up to 30 s. After five quick failures in a row (it ran less than 10 s each time) the launcher gives it up and the session goes on without it; the log says `giving up on ...`. If **limen** stops, the session ends. If the lock program dies while the screen is locked, the launcher starts a new one at once, which takes over.
 
@@ -134,6 +134,10 @@ X11 programs run through `xwayland-satellite`, which limen starts and which must
 - **A program's screenshot or screen share** needs `xdg-desktop-portal` and `victi-portal` (see above). A screenshot that needs no choice shows an "Allow ... to take a screenshot?" dialog first, which comes from VictiDE's portal; if the permission store says no, the program is refused without a dialog. Screen sharing shows a picker and needs PipeWire.
 - Nothing is captured while the screen is locked: the portal refuses at once.
 - A program that asks for remote control (`RemoteDesktop`) gets nothing: it is not done.
+
+## No password dialog when joining a Wi-Fi network (or a VPN)
+
+Settings' Network page (or the bar's network sheet) says "no password was given, or it was refused": NetworkManager asked the session's secret agent and none answered. The agent is the shell's network dialog, which the shell keeps running: `victi-shell msg status` says `network agent: …`. `off ([network] agent = false)`: turn it on (Settings, Network, "Ask for network passwords"). `passive: nm-applet holds it`: nm-applet answers instead (its own window); quit it, or keep it. `not registered`: NetworkManager is not on the system bus. Then join again. `nmcli agent secret` in a terminal is another agent, for a terminal. If the dialog shows and the password is right but it is asked again, the network refused it (a wrong password, or a WPA3-only network the card does not support): `journalctl -u NetworkManager` says why. "Not allowed" means polkit refused: the polkit dialog must be running to ask for the administrator's password.
 
 ## Slow, stuttering, or fans spinning
 

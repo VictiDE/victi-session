@@ -88,7 +88,7 @@ class Usage:
             start = actions.index("pub const ARGUMENT_ACTIONS")
             arguments = re.findall(r'"([a-z-]+)"', actions[start:actions.index("];", start)])
         # The names only the socket has are in ipc/mod.rs (`switch-layout`, `focus-output`).
-        self.actions = set(simple) | set(arguments) | {"focus-workspace", "spawn", "set-layout", "focus-output", "switch-layout"}
+        self.actions = set(simple) | set(arguments) | {"focus-workspace", "spawn", "set-layout", "set-mode", "focus-output", "switch-layout"}
         self.metator_flags = flags_of((root / "metator/src/main.rs").read_text().split("struct Args")[0])
 
 
@@ -147,7 +147,7 @@ def check_command(usage, where, words):
             args = [w for w in rest[1:]]
             if args[:1] == ["--socket"]:
                 args = args[2:]
-            if not args or args[0] not in ("state", "subscribe", "version", "action", "--help"):
+            if not args or args[0] not in ("state", "subscribe", "version", "action", "script", "corners", "corner", "--help"):
                 fail(where, "metator msg has no request %r" % (args[:1],))
             elif args[0] == "action" and (len(args) < 2 or (args[1] not in usage.actions and not args[1].isupper())):
                 fail(where, "metator has no action %r" % (args[1:2],))

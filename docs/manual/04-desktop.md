@@ -1,38 +1,43 @@
 # 4. The desktop
 
-This chapter describes what you see and do. Every key named here is in chapter 5, with its action name and whether it works in tiling mode, stacking mode or both. Where a behaviour can be changed, the setting is named and chapter 6 describes it.
+This chapter describes what you see and do. Every key named here is in chapter 5, with its action name and the modes it works in. Where a behaviour can be changed, the setting is named and chapter 6 describes it.
 
-## Windows: two modes
+## Windows: three modes
 
-VictiDE has **one switch for the whole system**: tiling or stacking.
+VictiDE has **one switch for the whole system**, with three positions:
 
-- **Tiling**: the windows of a workspace are arranged for you by the workspace's *layout*. They do not overlap.
+- **Scrolling** (the default): the windows of every workspace sit in columns on a strip wider than the screen. A new window opens in a new column to the right, and the strip scrolls; with two windows of half the width each the screen looks split in two, but a third goes past the edge instead of squeezing the others.
+- **Tiling**: the windows of a workspace share the screen in the workspace's *layout* (a master window beside a stack, one at a time, a grid, a spiral). They do not overlap and nothing scrolls.
 - **Stacking**: windows are free-floating rectangles that overlap, each with a title bar.
 
-Switch with `Super+Space`, or click the mode icon in the bar. The change is one animation: every window moves to its new place at once.
+`Super+Space` goes to the next one: scrolling, tiling, stacking, scrolling again. The bar's mode button does the same, and says the mode in words when you rest the pointer on it. The change is one animation: every window moves to its new place at once. From a terminal, `metator msg action set-mode tiling` (or `scrolling`, `stacking`) goes straight to one.
 
-Every window keeps **both places**. Its slot in the layout is kept while it floats, and the size and position you gave it are kept while it is tiled. Switch back and each window returns to where it was.
+Every window keeps **its places**. Its slot is kept while it floats, and the size and position you gave it are kept while it is tiled. Switch back and each window returns to where it was: from tiling back to scrolling, the columns come back as they were (their widths, which windows shared a column, tabs) as long as the same windows are there; from scrolling back to tiling, each workspace finds the layout it had.
 
-A window can also float by itself in tiling mode: `Super+F` takes the focused window out of the layout and floats it above the others; again to tile it. Dialogs, and windows that cannot be resized, float by themselves, centred over their parent. Floating windows always stay above the tiled ones.
+A window can also float by itself in scrolling or tiling mode: `Super+F` takes the focused window out of the layout and floats it above the others; again to tile it. Dialogs, and windows that cannot be resized, float by themselves, centred over their parent. Floating windows always stay above the tiled ones.
 
-The mode a session starts in is `mode` in `metator.toml`. A running session keeps its own mode when you edit the file.
+The mode a session starts in is `mode` in `metator.toml` (the Settings app's Windows page, "Window arrangement"). Writing another mode there switches the running session too.
+
+A `metator.toml` from before 0.3 (VictiDE 0.2.4 and older) said `mode = "tiling"` for scrolling columns, which were then tiling mode's first layout: such a file still means scrolling, without an edit. It means tiling only where its `[layout] default` names another layout, as it did then.
 
 ## Layouts
 
-A layout decides where the tiled windows of **one workspace** go. Each workspace has its own. New workspaces get scrolling columns. Change the focused workspace's layout with `Super+Shift+Space` (next) and `Super+Ctrl+Space` (previous), which go through all six in order, or from a terminal:
+In tiling mode, a layout decides where the tiled windows of **one workspace** go. Each workspace has its own; new workspaces get `[layout] default` (master and stack). Change the focused workspace's layout with `Super+Shift+Space` (next) and `Super+Ctrl+Space` (previous), which go through the five tiling layouts in order, or from a terminal:
 
 ```
 metator msg action set-layout grid
 metator msg action next-layout
 ```
 
-The layout names are `columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`. When a workspace changes layout, its tiled windows go along in the same order with the same window active. What only the old layout knew (a column's width, tabs) is not kept.
+The layout keys do nothing in scrolling and stacking mode: no key turns a scrolling workspace into tiles by accident. `set-layout` with a name is a choice of the mode as well: `set-layout grid` switches to tiling mode with the grid on the focused workspace, and `set-layout columns` switches to scrolling mode.
 
-The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings are in the file too: `[layout]` (which layout new workspaces get, and which layouts the cycle visits), `[layout.master_stack]` (the master area's share, the number of masters, the side), `[layout.spiral]` (the split ratio) and `[columns]` (centring, the preset widths). Chapter 6 has them all; they apply live. A workspace that exists keeps the layout it has when you change `[layout] default`.
+The tiling layout names are `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`. When a workspace changes layout, its tiled windows go along in the same order with the same window active; going back to a layout finds what only it knew (a ratio you changed) again.
 
-### Scrolling columns (`columns`)
+The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings are in the file too: `[layout]` (which tiling layout new workspaces get, and which layouts the cycle visits), `[layout.master_stack]` (the master area's share, the number of masters, the side), `[layout.spiral]` (the split ratio) and `[columns]` (scrolling mode's width, centring, the preset widths). Chapter 6 has them all; they apply live. A workspace that exists keeps the layout it has when you change `[layout] default`.
 
-The default. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar. On a touchpad, three fingers move the strip (see "Touchpad gestures").
+### Scrolling columns (scrolling mode)
+
+The default mode. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar. On a touchpad, three fingers move the strip (see "Touchpad gestures").
 
 ```
 the strip:    | A | B1 | C | D |        B has two windows: B1 above B2
@@ -117,7 +122,7 @@ spiral, 4 windows:        dwindle, 4 windows:
 
 ### In stacking mode
 
-The layout keys (`Super+Shift+Left`, `Super+[` ... `Super+C`, `Super+I`, `Super+O` and the others of "Arranging tiled windows" in chapter 5) do nothing in stacking mode, and nothing on a floating window. `Super+Left` and the other focus keys then go to the nearest window in that direction.
+The layout keys (`Super+Shift+Left`, `Super+[` ... `Super+C`, `Super+I`, `Super+O` and the others of "Arranging tiled windows" in chapter 5) do nothing in stacking mode, and nothing on a floating window; the column keys (`Super+[`, `Super+W`, `Super+R` ...) act in scrolling mode only, the master keys (`Super+I`, `Super+O`) in tiling mode only. `Super+Left` and the other focus keys then go to the nearest window in that direction.
 
 ## Frames
 
@@ -146,7 +151,7 @@ A window that wants your attention (it asks for focus on another workspace, or r
 
 ### The window menu
 
-A right click on a title bar. It lists, for that window: Minimize; Maximize or Restore; Fullscreen; Float or Tile (in tiling mode); Move to workspace above and Move to workspace below (when there is one); Always on top or Not always on top; On all workspaces or Only on this workspace; and Close. Use Up, Down, Home, End, Return and Escape, or the pointer.
+A right click on a title bar. It lists, for that window: Minimize; Maximize or Restore; Fullscreen; Float or Tile (in scrolling and tiling mode); Move to workspace above and Move to workspace below (when there is one); Always on top or Not always on top; On all workspaces or Only on this workspace; and Close. Use Up, Down, Home, End, Return and Escape, or the pointer.
 
 ## Moving and resizing
 
@@ -219,6 +224,28 @@ Three and four fingers on a touchpad do these things. They are fixed: `metator.t
 
 A swipe's direction is decided after the fingers have moved 16 px and stays. If a finger is added or lifted, the gesture is cancelled and does nothing (a strip it moved springs back). While the overview or the switcher is open, three fingers do nothing. Gestures act on the monitor with the focus, as the keys do, not on the one under the pointer. A gesture that starts while the strip is still moving starts from where the strip is heading, so the view may jump there first. The project tests the gestures against limen with simulated input; no real touchpad is among the hardware it reports having tried (chapter 1).
 
+## Hot corners
+
+A **hot corner** runs something when you rest the mouse pointer in a corner of a monitor: the overview, the launcher, any action a shortcut can run. None is set up by default. Settings, Windows, "Hot corners" sets them (each of the four corners: an action from a list, or a command of your own, its delay, and whether it works over a fullscreen window), or `metator.toml`:
+
+```toml metator.toml
+[[hot_corners.corner]]
+corner = "top-left"
+action = "toggle-overview"
+
+[[hot_corners.corner]]
+corner = "bottom-right"
+action = "spawn"
+command = ["victi-shell", "msg", "launcher", "toggle"]
+```
+
+- **Rest, not touch.** The corner runs when the pointer has stayed in it for a moment (200 ms; `[hot_corners] delay`, or `delay` on one corner), and once: rest there as long as you like, nothing more happens. Move away and come back to run it again.
+- **Not by accident.** Nothing runs while you hold a mouse button (dragging a file or a window into the corner), while a menu or the launcher has the pointer, while a game has locked or confined the pointer, at the lock screen, or while the switcher or a window's menu is open. Something that happens while the pointer waits in the corner cancels it until you leave and come back.
+- **Games and films.** Over a fullscreen window a corner does nothing, so a game that needs the corner of the screen keeps it. `in_fullscreen = true` on a corner makes it work there too.
+- **Between two monitors.** Where two monitors meet (side by side: the right corners of the left monitor touch the left corners of the right one), the pointer crosses the corner on its way to the other monitor, so those corners do nothing unless the corner says `inner = true`. With it, the corner is the last column of pixels before the other monitor: stop the pointer there, just under the top edge (or above the bottom edge), and wait. Crossing over at any normal speed runs nothing. The outer corners (the far left and far right ones) are the easy ones: push the pointer into them.
+- **One monitor or all.** A corner runs on every monitor unless it says `on_output = "DP-1"`; a monitor's own entry wins over one for every monitor.
+- `metator msg corners` shows where the corners are and which ran last; `metator msg corner trigger DP-1 top-left` runs one without the mouse.
+
 ## The overview
 
 `Super+Tab` shows the windows of the focused monitor's shown workspace (at most 24, minimized ones too) as live, scaled copies on a grid. The desktop behind them is blurred and darkened, and the bar hides. At the bottom a strip shows the workspaces.
@@ -257,22 +284,34 @@ Whatever way you switch, the on-screen display shows the new layout's name for a
 
 ## The bar
 
-A glass bar on each monitor, top or bottom, 40 px high by default. The default has, left to right:
+Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px high by default (`[bar] height`), 8 px from the edge and from each other, so the bar keeps 46 px of the screen from the windows. The modules of each side share an island, the window title has its own, and so do the capture mark and the power button; an island grows and shrinks with what it holds, and what is on in it (the shown workspace, an open calendar, the night light) is lit: lighter, frostier glass with a soft light of the accent colour under it. What opens from the bar (the calendar, a tray icon's menu, a tooltip) flows out of its island: a short neck grows, then the sheet widens and swells, one piece of glass with the island. One is open at a time; a click anywhere else, or `Escape`, closes it, and the click does nothing more. With reduced motion it appears at once. On a compositor other than limen the sheet is its own piece under the island. The default has, left to right:
 
 | Side | Module | What it shows, and what you can do |
 |---|---|---|
-| Left | `workspaces` | The workspaces: the shown one is lit, occupied ones are marked, urgent ones flag. A click switches; the wheel cycles. |
-| Left | (the mode switch) | The window manager's mode. A click switches tiling and stacking. |
-| Left | `title` | The focused window's title and app id. |
-| Middle | `clock` | The time (`format`) and the date (`show_date`). A click opens a month calendar; Up and Down page through months. |
+| Left | `workspaces` | The workspaces, as small marks: the shown one is wider and lit, occupied ones brighter, urgent ones in the warning colour. A click switches; the wheel cycles. |
+| Left | (the mode switch) | The window manager's mode, as a glyph: columns with one more on the right (scrolling), a master beside a stack (tiling), windows over each other (stacking). Resting the pointer on it names the mode in words. A click goes to the next mode, as `Super+Space` does. |
+| Left | `title` | The focused window's title and app id, in an island of its own. |
+| Middle | `clock` | The time (`format`) and the date (`show_date`). A click hangs a month calendar under it; Up and Down page through months. |
 | Right | `tray` | StatusNotifierItem icons, with their menus. Needs a D-Bus session bus. |
-| Right | `night_light` | The night light's switch: a crescent moon, filled in the accent colour while the screen is warmed, an outline while it is not. A click turns it on or off until the next scheduled change; the tooltip says what it does and until when. Takes no room where no monitor takes gamma ramps (see "The night light"). |
-| Right | `network` | The network state, as the kernel sees it. Only shown when it has something to say. |
+| Right | `night_light` | The night light's switch: a moon, lit and with its stars in the accent colour while the screen is warmed. A click turns it on or off until the next scheduled change; the tooltip says what it does and until when. Takes no room where no monitor takes gamma ramps (see "The night light"). |
+| Right | `network` | The connection: wired, Wi-Fi (its strength), offline or airplane mode. A click drops the network's sheet (below). Only shown when it has something to say. |
+| Right, beside `network` | Bluetooth | Bluetooth's rune (with its arcs while a device is connected, struck through while the adapter is off), only on a machine with an adapter. A click drops Bluetooth's sheet. It goes in the network's island; it is not one of the `modules_` lists. |
+| Right, beside `network` | updates | An arrow and the number of pending updates, only while `[updates] check` is on and there are some (see "Updates"). A click drops the updates' sheet. |
 | Right | `volume` | The sound volume. The wheel changes it; a click mutes. Needs PipeWire or PulseAudio. |
-| Right | `battery` | The charge. Only on a machine with a battery. (Not tested with real battery data.) |
-| Far right | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
-| Far right | the bell | Notifications. A click opens the notification centre. |
-| Far right | capture mark | A mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
+| Right | `battery` | The charge, on a machine with a battery; the power mode's glyph (a leaf, scales, a gauge) on one without a battery but with power-profiles-daemon. A click drops the power sheet. Takes no room with neither. (Not tested with real battery data.) |
+| Right, at the end | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
+| Right, at the end | the bell | Notifications. A click opens the notification centre. |
+| Before the right island | the power button | In an island of its own: a click opens the session menu (lock, log out, suspend, restart, power off). |
+| Before the right island | capture mark | In an island of its own, only while something captures: a mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
+
+**The status island's sheets.** The network's, Bluetooth's and the battery's modules drop sheets as the clock drops its calendar:
+
+- **Network**: Wi-Fi's switch; the connection in use; the networks in range, the strongest first, each with its strength, a padlock when it needs a password, a tick on the one in use and "Saved" on one this computer knows (the sheet asks for a scan only while it is open); a click joins one: a saved network as it was saved, an open one at once, a new secured one by asking its password in the network dialog (below, "Networks and Bluetooth"); airplane mode; what did not work ("No password was given, or it was wrong"); **Network settings…**, which opens Settings on its Network page.
+- **Bluetooth**: the adapter's switch; the paired devices, the connected first, with their kind and battery; a click connects one, or disconnects it if it is connected; **Bluetooth settings…** (pairing new devices is there).
+- **Power**: the battery's charge and whether it charges, when there is one; the power mode, three tiles: Power saver, Balanced, Performance (power-profiles-daemon; one the machine does not offer is dimmed), with why performance is held back ("the computer is on a lap", "too hot") and which program holds a mode; **Power settings…** (Settings, Lock & power). Without power-profiles-daemon there are no tiles.
+- **Updates**: see "Updates".
+
+From the keyboard: Up and Down move between a sheet's rows, `Enter` presses one, Left and Right choose the power mode beside, `Escape` closes.
 
 A module whose data is missing takes no room, so the same file works on a desktop and a laptop. The list of modules and their order are `modules_left`, `modules_center` and `modules_right` in `shell.toml` (recipe, chapter 6). Hover a module for half a second to see its tooltip.
 
@@ -280,13 +319,13 @@ A module whose data is missing takes no room, so the same file works on a deskto
 
 ## The dock
 
-A glass strip at the bottom middle of every monitor (`[dock] outputs`). Left to right: the **applications button** (a grid; it opens the launcher on that monitor), the programs **kept in the dock** (`[dock] pinned`, in that order), a thin line, and the programs **running on that monitor** that are not kept, in the order they started. Each program is one icon, whatever number of windows it has; under it, a dot per window it has on that monitor (up to four), in the accent colour for the program with the focus. A program without a desktop entry gets a plain window icon and its app id as its name.
+A glass strip at the bottom middle of every monitor (`[dock] outputs`). Left to right: the **applications button** (a grid; it opens the launcher on that monitor), the programs **kept in the dock** (`[dock] pinned`, in that order), a thin line, and the programs **running on that monitor** that are not kept, in the order they started. Each program is one icon, whatever number of windows it has; under a running one, a short mark, and a wider one shading from the accent colour to its second hue for the program with the focus (how many windows it has is said to screen readers: "running, 3 windows"). A program without a desktop entry gets a plain window icon and its app id as its name.
 
 - **Click** a program that is not running to start it; its window opens on this monitor. Click a running one to go to its window you used last on this monitor (its workspace is shown, a minimized window comes back); click again, with several windows, for the next one. **Middle-click** for a new window.
 - **Right-click** for its menu: its windows (click one to go to it), **Options ▸** (**Keep in Dock** or **Remove from Dock**, and **Open at Login**, which starts the program with the session through `~/.config/autostart`), **Show All Windows**, **Minimize All Windows** (in stacking mode only) and **Quit**. A program that is not running has **Open** and **Options**.
 - **Quit** asks each window of the program to close, on every monitor, as its close button would, so a program may ask whether to save. Once all its windows have gone, a program that is still running (one that stays in the tray, such as a messenger) is sent SIGTERM, and its tray icon goes with it. If a window is still open after a few seconds (the program is asking you something), nothing more happens: a program is never ended while it asks. X11 programs and sandboxed ones (Flatpak) only have their windows closed.
 - **Hiding.** The dock takes no room from the windows. With `hide = "under-windows"` (the default) it is there on an empty desktop and slides below the edge when a window covers it, which with tiled windows is most of the time; hold the pointer at the bottom edge of the screen, under where the dock is, to bring it up; it goes again shortly after the pointer leaves it. `hide = "always"`: only at the edge. `hide = "never"`: always there, and windows leave its strip free. A full-screen window hides it while it covers the monitor (while it has the focus).
-- **Magnification**: the icons near the pointer grow, the one under it most (`magnification`, 1.6; 1.0 turns it off, and so does reduced motion). On a monitor too narrow for every icon, the icons get smaller, down to 24 px, and then the last ones are left out.
+- **Magnification**: the icons near the pointer grow, the one under it most (`magnification`, 1.4; 1.0 turns it off, and so does reduced motion). On a monitor too narrow for every icon, the icons get smaller, down to 24 px, and then the last ones are left out.
 - **From the keyboard**: `victi-shell msg dock focus` puts the keyboard on the dock of the focused monitor (bind it to a key as for the bar); `Left` and `Right` move, `Enter` presses, `Up` opens the menu (in it: `Up`, `Down`, `Right` into Options, `Left` back, `Enter`, `Escape`), `Escape` leaves.
 - **Reordering** the kept programs: in Settings (Bar & notifications, Dock), or `victi-shell msg dock move ID PLACE`. Dragging icons along the dock is not supported.
 
@@ -315,13 +354,56 @@ victi-shell msg notifications clear
 
 ## The launcher
 
-`Super+D` opens a search box over the screen. Type to filter the installed applications (their desktop entries); the ones you use most, and most recently, come first. `Up` and `Down`, `Tab` and `Shift+Tab`, or `Ctrl+N` and `Ctrl+P` choose; `Enter` starts the program; `Escape` closes the launcher. The same key closes it again. Entries that need a terminal (`Terminal=true`) open in `[launcher] terminal` (`foot`).
+`Super+D` opens a search box over the screen. Type to filter the installed applications (their desktop entries); the ones you use most, and most recently, come first. `Up` and `Down`, `Tab` and `Shift+Tab`, or `Ctrl+N` and `Ctrl+P` choose; `Enter` starts the program; `Escape` closes the launcher. The same key closes it again. Entries that need a terminal (`Terminal=true`) open in the default terminal (see "Default applications" below), or in `[launcher] terminal` when it names a program.
 
 From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
 
+## Default applications
+
+Which program opens a web link, a `mailto:` link, a folder, a text file, a picture, a film, music, a PDF or an archive, and which terminal opens, is not a VictiDE setting: it is the freedesktop.org standard every program follows, so the choice holds for all of them (GTK and Qt programs, links opened through the portal, `xdg-open`, VictiDE's own parts).
+
+- **Choosing.** The Settings app's **Default apps** page (`victi-settings --page default-apps`) has a row for each: Web browser, Mail, Calendar, File manager, Terminal, Text editor, Document viewer, Archive manager, Image viewer, Video player, Music player. Each lists the installed programs that open that kind of file (their desktop entries say so), with their icons; "None installed" when there is none. A default that names a program no longer installed is said under the row, with the one used instead.
+- **Where it is written.** `~/.config/mimeapps.list`, `[Default Applications]`: for every type of the kind (the browser gets `x-scheme-handler/http` and `https`, `text/html`, `x-scheme-handler/about` and `unknown`; the image viewer every picture type it opens; …). The rest of the file is kept as it was. The terminal is the first line of `~/.config/xdg-terminals.list` (the proposed xdg-terminal-exec standard). You can edit both files by hand; the page reads them each time it is shown. Files under `/etc` and `/usr` are never written. The session names the desktop `victi:X-victi`, so `~/.config/victi-mimeapps.list` and `~/.config/victi-xdg-terminals.list`, if you make them, win over the plain files for VictiDE only; Settings changes the lines they already have.
+- **What follows it in VictiDE.** `Super+Return` runs `victi-shell terminal`, which opens the default terminal (foot when none is chosen and foot is installed, else another installed terminal); the launcher's and the dock's entries that run in a terminal open in it; a screenshot's Open opens the default image viewer; Settings opens its files in the default text editor and folders in the default file manager.
+- **Overrides.** `[launcher] terminal` in `shell.toml` still names a program for terminal entries; a `Super+Return` binding of your own runs what it says (recipe 4).
+
+## Networks and Bluetooth
+
+VictiDE runs no network daemon of its own: NetworkManager and BlueZ (bluetoothd) do the work, as on any desktop, and VictiDE's parts speak to them over D-Bus.
+
+- **Settings.** The **Network** page (`victi-settings --page network`) has airplane mode; Wi-Fi (the switch, the networks in range with their strength and whether they ask for a password, joining one by Enter on it, a hidden one by its name); the wired devices (connect, disconnect, the link speed); the VPNs and WireGuard tunnels (up and down, and **Import a VPN from a file**: a WireGuard `.conf` as wg-quick reads it, or an OpenVPN `.ovpn` when NetworkManager's OpenVPN plugin, `networkmanager-openvpn`, is installed); and every saved connection, whose sheet shows what it has in effect (addresses, gateway, DNS, link speed) and changes its IPv4 and IPv6 method, addresses and DNS servers, whether it is metered, whether it connects by itself, or forgets it. The **Bluetooth** page (`--page bluetooth`) has the adapter's switch, whether other devices can see it, the paired devices (connected or not, their battery when they report it), and while the page is shown the devices nearby: Enter on one pairs it, and what pairing asks (a number to compare, a PIN or a passkey to type, a code to type on the device) is asked in the window. A paired device's sheet connects or disconnects it, trusts it, names it, forgets it. The pages scan for networks and devices only while they are shown.
+- **Passwords: the network dialog.** Settings and the bar never take a Wi-Fi or VPN password. Joining a network that needs one, NetworkManager asks the session's *secret agent*, which is the shell's network dialog (`victi-shell/netagent/`): a card over the screen on the monitor the pointer is on, with a hidden field. A wrong password is asked again; Escape cancels. The same dialog asks a Bluetooth device that pairs by itself (BlueZ's default agent), and whether a paired, untrusted device may use a service. The shell keeps it running (it comes back by itself if it fails), hides it while the screen is locked (its field emptied; a question asked meanwhile waits, and NetworkManager gives up after two minutes), and leaves its work to **nm-applet** or **blueman-applet** while they run (each role on its own: NetworkManager asks the agent registered last first, and BlueZ has one default agent, so two would fight), taking it back when they quit. `victi-shell msg status` says where each role stands (`network agent: … · bluetooth agent: …`). `[network] agent` and `[bluetooth] agent` in `shell.toml` turn the roles off (Settings: the Network page's "Ask for network passwords", the Bluetooth page's "Answer pairing requests"). With the network role off and no other agent, joining a new secured network fails and the Network page says that no password was given.
+- **Where a password is kept** is NetworkManager's to say, per connection: by default NetworkManager keeps it with the connection (system-owned: the network is joined before anyone logs in); a connection whose secret is marked as its agent's (`psk-flags=1`) keeps it in your keyring (GNOME Keyring, which the session starts), where the dialog finds it the next time without asking; one marked never to be saved is asked every time. Settings makes new connections system-owned, unless your polkit rules let you change only your own connections: then it makes it yours, with its password in your keyring.
+- **Administrator's password.** Changing a connection for the whole machine, and on some systems turning the radio off, is a polkit action of NetworkManager's: the polkit dialog asks for an administrator's password when your account is not allowed it outright. Without the polkit agent, NetworkManager refuses, and the page says "not allowed".
+- **States the pages say.** NetworkManager or bluetoothd not running (the page follows them once they start), no Wi-Fi device, no Bluetooth adapter, and a radio kept off by rfkill (a hardware switch, or airplane mode).
+
+### Trying it on a machine whose network matters
+
+The order below never takes the connection you are using away until the last step. Every step but the last is undone by itself or by one click.
+
+1. Open **Network**: check that the list matches `nmcli device` and `nmcli connection show` (devices, saved connections, VPNs, the network in use marked). Nothing is changed by looking.
+2. Open a saved connection that is *not* the one in use (a tunnel that is down, a Wi-Fi network not in range): its sheet shows its settings; press Back without saving.
+3. Open the wired connection you are using: the sheet shows its live addresses, gateway, DNS and speed. Do not save.
+4. Bring a tunnel you already use up and down from its switch (`nmcli connection show --active` confirms). If its password is asked, the network dialog must come up (`victi-shell msg status` says `network agent: NetworkManager's secret agent`).
+5. Import a test WireGuard file you do not need (any valid `.conf`; it is saved with autoconnect off and stays down), see it listed, then forget it from its sheet.
+6. Turn Wi-Fi off and on while the wired connection carries your traffic; then join a Wi-Fi network: one already saved first, then a new one, giving its password in the dialog (once wrong, to see it asked again). The wired connection stays the main one.
+7. Bluetooth: turn visibility on and off; pair a device (a pair of headphones), compare its number, connect, disconnect, forget it, pair it again.
+8. Airplane mode last, while sitting at the machine: it turns Wi-Fi (and the Bluetooth adapter) off but not the wired link; turn it off again from the same switch.
+9. Only on a machine you can reach by hand: disconnect the wired device from its switch, and connect it again.
+
+## Updates
+
+VictiDE has no updater: updating a running system from a button is not safe (a library replaced under the running desktop, a kernel without its modules until the restart, a question pacman asks that a button cannot answer). It can **count** pending updates and open a terminal that installs them.
+
+- **Off by default.** `[updates] check = true` in `shell.toml` (Settings: Bar & notifications, Updates) turns it on. The default count, pacman-contrib's `checkupdates`, downloads the package lists into a private copy of the database: that is a request to your mirrors, every `interval` hours (6 by default), which is why it is off until you choose it. It never counts while the connection is metered (NetworkManager's metered flag: a phone's hotspot) or while the machine runs on a battery below 20 %; it tries again half an hour later.
+- **In the bar**: an arrow and the number, in the status island, only while there are some. Its sheet lists them (the first eight by name and new version, then how many more), with **Update…**, which runs `action` (by default the default terminal with `sudo pacman -Syu` in it: you read what pacman says and type your password there), and **Later**, which hides the count until the list changes. Once the terminal closes, the count is taken again.
+- **A notification** only when updates appear after the system was up to date (the last count was 0), not at every count.
+- **As you, never as root.** The count runs as your user at the lowest priority; a `command` or an `action` that starts with `sudo`, `doas`, `pkexec`, `su` or `run0` is refused (an action opens a terminal, and sudo runs inside it). `aur_command` adds an AUR helper's count (`["paru", "-Qua"]`).
+- `victi-shell msg updates` says where it stands; `msg updates check` counts now (also with `check` off); `later` and `run` are the sheet's buttons.
+
 ## The lock screen
 
-`Super+L` locks the screen. A password box on a blurred backdrop shows the clock, date and the user's name on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.
+`Super+L` locks the screen. Over your wallpaper, blurred, a large clock and the date, your picture (`~/.face`, else your initial) in a ring of lit glass, your name and the password field, on every monitor. Type your account's password and press `Enter`. `Backspace` deletes a character; `Escape` or `Ctrl+U` clears the field. Caps Lock is said on the screen, and so is the active keyboard layout when there is more than one.
 
 - **Typing the password.** The lock reads the keyboard itself, with the layout in effect and the locale's compose table: dead keys and the Compose key work (on US international, `'` then `e` types é), and each layout types its own letters, so a password with Cyrillic letters is typed with the Russian layout active. Key bindings do not work on the lock screen.
 - A wrong password clears the field and says so. From the third wrong try in a row, the next try waits 5 seconds, then 10, and so on up to 60.
@@ -333,6 +415,25 @@ From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
 - **The picture comes a moment late.** The lock is asked of the compositor before the lock program draws anything, so after `Super+L` the screen goes black first and the lock's picture follows after a fraction of a second (the project measured about 0.1 s on software rendering and 0.3 s on the test machine's GPU). The session is hidden from the moment the lock starts.
 - **Monitors plugged in or out while locked, or while the daemon is idle,** are covered: a monitor that appears while locked gets a lock surface, and one unplugged is let go of, so a later lock covers every monitor that is there. The project tests this with made-up monitors; hot-plugging a real monitor has not been tried (chapter 1). Up to four monitors show the lock's picture; any further monitor is plain dark.
 - **Screen readers.** The lock screen is a window "Lock screen" for assistive technologies: they can read the clock, the date, the user's name, the field named "Password" (with the layout's name when there is more than one), the message under it ("Wrong password", the countdown), Caps Lock and the layout. The password is not there, and neither is how many characters you have typed, so nothing a screen reader or another program on the accessibility bus can read tells that.
+
+## Authorisation dialogs
+
+When a program asks for something only an administrator may do (`pkexec`, mounting a disk, changing a system setting, restarting while someone else is logged in), the system's polkit asks the session for a password, and the shell shows its own dialog over everything on the monitor the pointer is on: what is wanted, the action's name in small print, whose password it takes ("As root", or your own name when you are an administrator), and a password field. Type it and press `Enter` (or Authenticate); `Escape` (or Cancel) refuses, and the program is told so. A wrong password shakes the card, says so, empties the field and asks again; after three wrong tries the program is refused. Caps Lock and the keyboard layout (when there is more than one) are shown under the field, as on the lock screen.
+
+- **One at a time.** When several programs ask at once, the dialog shows them one after the other; from the second on, its corner says "Request 2", "Request 3".
+- **Never while the screen is locked.** A request that comes while locked waits, unseen, and the dialog shows it after you unlock; one that was open when the screen locked is hidden, its field emptied, and comes back after the unlock.
+- **The password goes to polkit only.** The dialog hands what you type to polkit's own helper, which checks it; nothing is written in a log, the field is emptied after every answer, and the shell keeps no copy. Copying from the field (`Ctrl+A`, `Ctrl+C`) does not reach the clipboard history; the clipboard gets back what it had before.
+- **Only one agent per session.** If you start another polkit agent yourself (polkit-kde-agent, polkit-gnome), it answers instead and the shell's stays out of the way, taking over when that one quits. `victi-shell msg status` says which (`polkit agent: …`). To run your own agent for good, set `[polkit] agent = false` in `shell.toml` (Settings: Lock & power, "Ask for passwords").
+
+## Passwords and the keyring
+
+Programs keep their passwords in the session's **keyring**, through the Secret Service (`org.freedesktop.secrets`): browsers, mail programs, `git`'s credential helper (`git-credential-libsecret`), NetworkManager's per-user Wi-Fi passwords. VictiDE writes no keyring of its own: it uses GNOME Keyring, and opens it with your login password, so nothing asks for a keyring password after you log in.
+
+- **At login,** PAM hands your password to the keyring: the display manager's PAM file needs `pam_gnome_keyring.so` in its `auth` and `session` stacks. SDDM's file on Arch has them already. greetd's does not: the login screen's kit adds them (`packaging/greetd/prepare.sh --keyring gnome`, chapter 3; the lines start with `-` and are `optional`, so they do nothing where GNOME Keyring is not installed). Then `victi-session` asks the keyring for its Secret Service component (`gnome-keyring-daemon --start --components=secrets`) before the desktop's parts start, so the name is there, unlocked, from the first moment (GNOME Keyring before version 46 also printed `GNOME_KEYRING_CONTROL`, which the parts and the user manager then get; version 51 prints nothing, and programs find it in the runtime directory). `victi-session --keyring-components secrets,pkcs11,ssh` asks for more; with `ssh`, `SSH_AUTH_SOCK` is set to the keyring's agent (GNOME Keyring 46 and later has none of its own: then gcr's, `systemctl --user enable --now gcr-ssh-agent.socket`).
+- **At unlock,** the lock screen's PAM file (`/etc/pam.d/victi-lock`) unlocks the keyring too if something locked it meanwhile.
+- **When it still asks:** if your keyring's password is not your login password (you changed one without the other), or a program wants a keyring that does not exist yet, GNOME Keyring asks in a small window of its own (gcr's prompter, a GTK program, `/usr/lib/gcr-prompter`, started on demand). To make the keyring's password your login password again, change it in Seahorse ("Passwords and Keys": right-click "Login", Change Password).
+- **KWallet instead.** `victi-session --keyring kwallet` runs kwallet-pam's `pam_kwallet_init` at login instead of GNOME Keyring, and `prepare.sh --keyring kwallet` writes `pam_kwallet5.so` into greetd's PAM file (SDDM's has both). KWallet serves the Secret Service once its own Secret Service support is on (KWallet's settings). Do not use both: whichever takes `org.freedesktop.secrets` first serves it, and with GNOME Keyring installed its D-Bus activation file starts GNOME Keyring for a program that asks before KWallet has taken the name. `--keyring none` starts neither.
+- **Is it working?** In a terminal of the session: `busctl --user status org.freedesktop.secrets` names the daemon (gnome-keyring-daemon), and `secret-tool store --label=test victi test` then `secret-tool lookup victi test` gives back what you typed without a prompt.
 
 ## Screenshots
 
@@ -359,6 +460,20 @@ Keys: `Space` plays and pauses, `Left`/`Right` seek 5 seconds, `N` and `P` the n
 **Lyrics are off by default**, because they come from the internet: with `[player] lyrics = true` in `shell.toml` (or "Lyrics from the internet" on the Settings app's Bar page) the shell asks lrclib.net for the lyrics of what plays while the player is open, sending the artist, title, album and length and nothing else, and keeps the answers in `~/.cache/victi-shell/lyrics`. Timed lyrics scroll with the song, the line being sung large; click a line to go to it. With the setting off, nothing is asked. `[player]` also turns the spectrum off (then the player does not listen to the sound at all) or changes its bands (chapter 6.9).
 
 The player shows what programs say through MPRIS (most music and video players, browsers). A program that does not let itself be moved through the song has no line to click; one that does not let itself be controlled has its shuffle, loop and volume dimmed. A cover the program gives as a web address is fetched from there.
+
+## Desktop widgets
+
+Widgets are small glass plates on the desktop, under every window and over the wallpaper: a clock (digital or analog), the month, the moon, what plays (with its cover and controls, and a button for the full-screen player where the shell has one), a visualizer of what plays, the volume, the battery, the network, the batteries of Bluetooth devices, the notifications waiting and do not disturb, the workspaces, the keyboard layout, the night light, a note, a row of programs to start, the machine's figures (processor, memory, temperature, graphics card), their history over the last minute and a half, the network's throughput, the disks, the busiest processes, and the weather. Each monitor has its own.
+
+**There are none until you add one.** `victi-shell msg widgets edit` (or **Edit the desktop** on the Settings app's Widgets page, or a right-click on a widget) opens the edit mode on every monitor: the widgets rise over the windows, the desktop dims and shows its grid, and a sheet at the foot lists the widgets there are; a press adds one to that monitor at the first free place. Drag a widget to move it: it snaps to the grid as it goes and, let go, lines up with the widgets beside it. The letter at its top left is its size (S, M, L, XL, as the widget allows); a press takes the next. The cross at its top right removes it. From the keyboard: `Tab` chooses the next widget, the arrows move it a grid step (`Shift`: a whole cell), `S` sizes it, `Delete` removes it. **Done** or `Escape` ends the edit mode.
+
+Outside the edit mode a widget takes no keyboard and no room from the windows: a note takes the keyboard only while you write in it (a press on it; `Enter`, `Escape` or a press elsewhere ends it), the media, volume, notifications, workspaces, keyboard layout, night light and shortcuts widgets take presses, the others let nothing through but a right-click.
+
+Where they are is saved in `shell.toml` as `[[widgets.item]]` tables, the file's comments kept (chapter 6.9): each widget's monitor by its make and model, so it follows the monitor to another connector and comes back when it is plugged in again; with two monitors of one kind, by make, model and connector. A note's text is kept apart, in `~/.local/share/scaena/widgets/note-ID.txt`.
+
+**What they cost.** A monitor without widgets runs nothing for them. A widget reads its data only while it is shown: under a full-screen window, or with the monitor off, the widgets' surface is closed and the clock's seconds, the visualizer's sound and the machine's figures stop being read (the clock's minute goes on). The clock wakes the desktop once a minute unless a clock there shows the seconds.
+
+**The weather asks the internet, so it is off.** A weather widget says "Weather is off" until `[widgets.weather]` has `enabled = true` and a `location` (a town, or latitude and longitude, typed in: the place is never found out by itself); Settings has both on its Widgets page. Then the shell asks Open-Meteo (open-meteo.com) every 30 minutes while a weather widget is shown, sending only the place, and keeps the answer in `~/.cache/victi-shell/weather.json`. No other widget asks the internet for anything.
 
 ## The session menu
 
@@ -391,7 +506,7 @@ Not yet tried on a real monitor: the project's tests run it on limen's headless 
 
 ## The on-screen display
 
-The volume, microphone and backlight keys show a small card with the new level, on the primary monitor. It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
+The volume, microphone and backlight keys show the new level in a small sheet that flows out of the bar's middle island on the primary monitor, one piece of glass with it (on limen; while a sheet already hangs from that island it shows nothing). Over a full-screen window, with no bar there, or on another compositor, it is a small pill hanging under the bar's islands instead (above them with a bottom bar). It also shows the keyboard layout name whenever the active layout changes, however you changed it. It does **not** show Caps Lock or Num Lock by itself: metator does not know their state. They appear only when something asks, with `victi-shell msg osd caps on` (or `off`) and `victi-shell msg osd num on` (or `off`). The backlight keys do nothing visible on a machine without a backlight. `[osd]` in `shell.toml` changes how long it stays and the step of the keys.
 
 ## Screen sharing, and screenshots from other programs
 

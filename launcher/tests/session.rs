@@ -590,6 +590,115 @@ fn imports_the_environment_and_starts_the_target_unless_told_not_to() {
     h.assert_nothing_left();
 }
 
+/// The password store PAM opened at login: `gnome-keyring-daemon --start`
+/// before the parts (after the session's variables are imported), what it
+/// prints given to the parts and imported, and only the keyring's own
+/// variables; `SSH_AUTH_SOCK` only with the ssh component.
+#[test]
+fn the_keyring_is_started_and_its_variables_reach_the_parts_and_the_user_manager() {
+    for (components, ssh) in [(None, false), (Some("secrets,ssh"), true)] {
+        let mut h = Harness::new();
+        h.services(&["limen", "metator"]);
+        h.fake(
+            "victi-shell",
+            &format!(
+                "echo \"shell GK=${{GNOME_KEYRING_CONTROL-unset}} SA=${{SSH_AUTH_SOCK-unset}} P=$PATH\" >> \"$LOG\"\n{}",
+                service_body("victi-shell", "")
+            ),
+        );
+        h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+        h.fake(
+            "dbus-update-activation-environment",
+            r#"echo "dbus $*" >> "$LOG""#,
+        );
+        h.fake(
+            "gnome-keyring-daemon",
+            r#"echo "keyring $*" >> "$LOG"
+echo GNOME_KEYRING_CONTROL=/run/test/keyring
+echo SSH_AUTH_SOCK=/run/test/keyring/ssh
+echo PATH=/not/this"#,
+        );
+        h.serve_sockets();
+        let mut args = vec!["--only", "limen,metator,shell"];
+        if let Some(c) = components {
+            args.extend(["--keyring-components", c]);
+        }
+        h.start_with(&args, false);
+        h.wait_for("the target", |h| {
+            h.stderr().contains("ran systemctl --user start")
+        });
+        let lines = h.lines();
+        let keyring = index_of(&lines, "keyring ");
+        assert_eq!(
+            lines[keyring],
+            format!(
+                "keyring --start --components={}",
+                components.unwrap_or("secrets")
+            )
+        );
+        // After the session's own variables, before any part but limen.
+        assert!(
+            index_of(
+                &lines,
+                "systemctl --user import-environment WAYLAND_DISPLAY"
+            ) < keyring
+        );
+        assert!(keyring < index_of(&lines, "start metator"), "{lines:#?}");
+        let import = index_of(
+            &lines,
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL",
+        );
+        let want = if ssh {
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL SSH_AUTH_SOCK"
+        } else {
+            "systemctl --user import-environment GNOME_KEYRING_CONTROL"
+        };
+        assert_eq!(lines[import], want);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("dbus GNOME_KEYRING_CONTROL"))
+        );
+        let shell = &lines[index_of(&lines, "shell GK=")];
+        assert!(shell.contains("GK=/run/test/keyring "), "{shell}");
+        assert_eq!(shell.contains("SA=/run/test/keyring/ssh "), ssh, "{shell}");
+        assert!(!shell.contains("/not/this"), "{shell}");
+        assert!(h.terminate().success());
+        // Unset with the rest on the way out.
+        let lines = h.lines();
+        let unset = &lines[index_of(&lines, "systemctl --user unset-environment")];
+        assert!(unset.contains(" GNOME_KEYRING_CONTROL"), "{unset}");
+        h.assert_nothing_left();
+    }
+}
+
+/// `--keyring none`, and a trial or a test (`--no-env-import`, whose runtime
+/// directory is the desktop's around it): the keyring is left alone.
+#[test]
+fn the_keyring_is_left_alone_when_told_or_without_the_environment_import() {
+    for (args, import) in [(vec!["--keyring", "none"], true), (vec![], false)] {
+        let mut h = Harness::new();
+        h.services(&["limen", "metator", "victi-shell"]);
+        h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+        h.fake("dbus-update-activation-environment", "true");
+        h.fake("gnome-keyring-daemon", r#"echo "keyring $*" >> "$LOG""#);
+        h.serve_sockets();
+        let mut all = vec!["--only", "limen,metator,shell"];
+        all.extend(args.iter().copied());
+        h.start_with(&all, !import);
+        h.wait_for("the shell", |h| {
+            !h.lines_with("start victi-shell").is_empty()
+        });
+        sleep(Duration::from_millis(300));
+        assert!(h.lines_with("keyring").is_empty(), "{:#?}", h.lines());
+        if import {
+            assert!(h.stderr().contains("keyring: none"), "{}", h.stderr());
+        }
+        assert!(h.terminate().success());
+        h.assert_nothing_left();
+    }
+}
+
 #[test]
 fn only_starts_a_subset_and_missing_parts_are_skipped() {
     let mut h = Harness::new();
@@ -1483,6 +1592,20 @@ fn helper_limen(log: &Path) {
     let replies = std::env::var_os("CHANNEL_REPLIES").is_some();
     let refuse = std::env::var("CHANNEL_REFUSE").ok();
     let lock_reply = std::env::var_os("CHANNEL_LOCK_REPLY").is_some();
+    // limen going (`LIMEN_EXIT_FILE` appears): its channel and its clients'
+    // connections close at once, the process exits `LIMEN_EXIT_DELAY_MS`
+    // later with `LIMEN_EXIT_CODE`, as a limen stopping does.
+    let exit_file = std::env::var_os("LIMEN_EXIT_FILE").map(PathBuf::from);
+    let exit_delay = Duration::from_millis(
+        std::env::var("LIMEN_EXIT_DELAY_MS")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0),
+    );
+    let exit_code: i32 = std::env::var("LIMEN_EXIT_CODE")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
     let reply = |fd: RawFd, byte: u8| {
         unsafe {
             libc::send(
@@ -1499,6 +1622,16 @@ fn helper_limen(log: &Path) {
         if TERMINATED.load(Ordering::SeqCst) {
             note(log, "stop limen");
             return;
+        }
+        if exit_file.as_ref().is_some_and(|f| f.exists()) {
+            if let Some(fd) = channel.take() {
+                unsafe { libc::close(fd) };
+            }
+            kept.clear();
+            note(log, "limen going");
+            sleep(exit_delay);
+            note(log, "limen gone");
+            std::process::exit(exit_code);
         }
         let Some(fd) = channel else {
             sleep(Duration::from_millis(50));
@@ -2061,6 +2194,100 @@ while :; do sleep 0.05; done"#,
     let answer = ask(&h, "lock");
     assert!(answer.contains("no lock program"), "{answer}");
     h.terminate();
+}
+
+/// A session with the launcher channel, locked by its lock daemon; limen
+/// goes once `DIR/limen-exit` exists (its channel and connections close at
+/// once, it exits with status 3 `delay_ms` later), and the lock program
+/// dies once `DIR/lock-die` exists.
+fn locked_channel_session(h: &mut Harness, delay_ms: u64, session_id: &str) {
+    channel_limen(
+        h,
+        &format!(
+            "LIMEN_EXIT_FILE=$DIR/limen-exit LIMEN_EXIT_DELAY_MS={delay_ms} LIMEN_EXIT_CODE=3"
+        ),
+    );
+    h.services(&["metator"]);
+    h.fake(
+        "victi-lock",
+        &format!(
+            r#"{}
+LOG=$LOG VICTI_TEST_HELPER=client HELPER_NAME=victi-lock "$HELPER" --exact helper --nocapture -q > /dev/null 2>&1 &
+echo locking; echo locked
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+while [ ! -e "$DIR/lock-die" ]; do sleep 0.05; done
+echo "victi-lock died" >> "$LOG"
+exit 1"#,
+            start_line("victi-lock")
+        ),
+    );
+    h.fake("loginctl", r#"echo "loginctl $*" >> "$LOG""#);
+    h.serve_sockets();
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--no-env-import",
+            "--only",
+            "limen,metator,lock",
+            "--on-locked-exit",
+            "end-login-session",
+        ],
+        &[("XDG_SESSION_ID", session_id)],
+    );
+    h.wait_for("the lock", |h| h.stdout().contains("victi-lock: locked"));
+}
+
+/// The security property of a locked session's end, whichever of limen's
+/// exit and the lock program's death the launcher sees first: the login
+/// session ends once every part is stopped, and the launcher says limen's
+/// exit was the cause. Before, a lock program that died first (it lost its
+/// compositor) was taken over; the take-over found limen's channel closed,
+/// and the session ended as for a broken channel, without limen's exit in
+/// the log (the scenario `limen_gone_while_locked_ends_the_login_session`,
+/// once under load).
+#[test]
+fn a_locked_session_ends_the_login_session_whichever_death_is_seen_first() {
+    let assert_locked_end = |h: &mut Harness, id: &str| {
+        assert_eq!(h.wait_exit().code(), Some(1), "{}", h.stderr());
+        let lines = h.lines();
+        let ended = index_of(&lines, &format!("loginctl terminate-session {id}"));
+        assert!(index_of(&lines, "stop metator") < ended, "{lines:#?}");
+        assert_eq!(h.lines_with("loginctl").len(), 1, "{lines:#?}");
+        let stderr = h.stderr();
+        assert!(stderr.contains("limen exited (exit code 3)"), "{stderr}");
+        assert!(
+            stderr.contains(&format!("ending login session {id}")),
+            "{stderr}"
+        );
+        h.assert_nothing_left();
+    };
+
+    // The lock program dies first: limen has closed its channel and its
+    // clients' connections, and exits 0.8 s later.
+    let mut h = Harness::new();
+    locked_channel_session(&mut h, 800, "c21");
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_for("limen going", |h| !h.lines_with("limen going").is_empty());
+    fs::write(h.dir.join("lock-die"), "").unwrap();
+    h.wait_for("the lock's death", |h| {
+        !h.lines_with("victi-lock died").is_empty()
+    });
+    assert_locked_end(&mut h, "c21");
+    let lines = h.lines();
+    assert!(
+        index_of(&lines, "victi-lock died") < index_of(&lines, "limen gone"),
+        "{lines:#?}"
+    );
+
+    // limen exits first; the lock program would die after it.
+    let mut h = Harness::new();
+    locked_channel_session(&mut h, 0, "c22");
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_for("limen gone", |h| !h.lines_with("limen gone").is_empty());
+    sleep(Duration::from_millis(300));
+    fs::write(h.dir.join("lock-die"), "").unwrap();
+    assert_locked_end(&mut h, "c22");
 }
 
 /// A fake lock daemon that locks at once, and a limen that exits with

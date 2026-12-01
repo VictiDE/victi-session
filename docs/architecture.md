@@ -134,7 +134,7 @@ A separate process in Rust, written from scratch for the own protocol. orilla is
 
 ### 5.2. Behaviour
 
-- **Tiling and stacking.** One switch for the whole system. A single window can be raised above the tiled layout as floating; dialogs and windows matched by rules do that by themselves.
+- **Scrolling, tiling and stacking.** One switch for the whole system, three positions (scrolling columns, tiling layouts, free windows). A single window can be raised above the tiled layout as floating; dialogs and windows matched by rules do that by themselves.
 - **Two states per window.** Each window has a place in the tiled layout and a free geometry. When the mode switches, windows animate from one to the other, and the free geometry is remembered.
 - **Layouts are replaceable modules.** The first and main one is scrolling columns on an endless strip, as in niri. Others are added when needed.
 - **Workspaces.** Each monitor has its own, created as needed: there is always an empty one at the end, and spare ones go away. When a monitor is unplugged, its workspaces move to the remaining one and come back when it returns. There are no tags; "show on all workspaces" is a window flag.

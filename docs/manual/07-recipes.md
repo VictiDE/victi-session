@@ -68,9 +68,15 @@ scale = 1.5
 
 ## 4. Change the terminal
 
-Two places: the key that opens a terminal, and the program the launcher uses for entries that run in a terminal.
+The Settings app's Default apps page chooses the terminal for `Super+Return` and for the launcher's and dock's entries that run in a terminal (chapter 4, "Default applications"). By hand, the same is the first line of `~/.config/xdg-terminals.list`, a desktop entry's name:
 
-The launcher, in `shell.toml`:
+```
+kitty.desktop
+```
+
+`victi-shell terminal` opens it, so a new choice counts at the next terminal. To run something else than the default terminal, there are two places: the key that opens a terminal, and the program the launcher uses for entries that run in a terminal.
+
+The launcher, in `shell.toml` (empty, the default, means the default terminal):
 
 ```toml shell.toml
 version = 1
@@ -96,7 +102,7 @@ action = "spawn"
 command = ["alacritty"]
 ```
 
-(In the copied file this replaces the existing `foot` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults, and a key a newer version adds is not there until you copy it in.
+(In the copied file this replaces the existing `victi-shell terminal` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults, and a key a newer version adds is not there until you copy it in.
 
 ## 5. Two monitors side by side
 
@@ -226,7 +232,7 @@ command = ["sh", "-c", "notify-send \"$(date)\""]
 
 `playerctl` is a separate program; the commands are examples and have not been run on VictiDE. A `playerctl` binding like the first works at the lock screen too (its `allow_when_locked` is on by default, chapter 5); the second would need `allow_when_locked = true` written, and then anyone at the locked computer could run it. Use `["sh", "-c", "..."]` when you need pipes or variables. Programs started this way get the session's `PATH` and its normal Wayland socket. A chord bound twice in the file is an error, and that includes a default chord you copied: if you want `Super+E` for something else, delete the default entry of that chord first (there is none for `Super+E`). The volume, backlight, screenshot and clipboard keys are in the default list already (chapter 5).
 
-Every action of chapter 6.3 can be bound, with its arguments. A key for the grid layout:
+Every action of chapter 6.3 can be bound, with its arguments. A key for tiling mode with the grid layout:
 
 ```toml metator.toml
 [[bindings]]
@@ -343,16 +349,17 @@ color = "#101418"
 
 `span = true` lays one picture across all monitors that have no choice of their own. For a quick try from a terminal: `victi-shell msg wallpaper set ~/Pictures/wall.jpg` (and `victi-shell msg wallpaper reset` to go back to the file; `msg wallpaper default` is Tide, `msg wallpaper generated` the gradient).
 
-## 16. Another default layout, and a named workspace
+## 16. Tiling mode, another cycle, and a named workspace
 
 `metator.toml`:
 
 ```toml metator.toml
 version = 1
+mode = "tiling"
 
 [layout]
 default = "master-stack"
-cycle = ["master-stack", "columns", "monocle"]
+cycle = ["master-stack", "grid", "monocle"]
 
 [layout.master_stack]
 ratio = 0.6
@@ -364,7 +371,7 @@ name = "chat"
 layout = "monocle"
 ```
 
-New workspaces get `master-stack`; `Super+Shift+Space` goes through the three layouts of `cycle`. The workspace `chat` is made at the top of the first monitor and stays when it is empty. Show it with a binding of `focus-workspace` with `workspace = "chat"` (recipe 10 shows how to add one), or from a terminal:
+The session starts in tiling mode (write `mode = "tiling"` with a tiling layout in `[layout] default`: a file that says tiling and no layout, or `"columns"`, is one from before 0.3 and means scrolling). New workspaces get `master-stack`; `Super+Shift+Space` goes through the three layouts of `cycle`, in tiling mode. The workspace `chat` is made at the top of the first monitor and stays when it is empty. Show it with a binding of `focus-workspace` with `workspace = "chat"` (recipe 10 shows how to add one), or from a terminal:
 
 ```
 metator msg action focus-workspace chat
@@ -395,3 +402,44 @@ victi-shell msg night-light status
 ```
 
 There is no sunset schedule. Not tried on a real monitor yet (chapter 4, "The night light").
+
+## 18. Window animations of your own
+
+limen can draw a window opening, closing and changing size through a shader you write: a short WGSL function that gets the window's picture and how far the animation has come, and returns the colour of each pixel. Without one, windows appear, go and change size as they always have.
+
+limen's sources ship four to start from, in `examples/shaders/`: `fade-scale.wgsl` (fade in and grow, fade out and shrink), `glass-melt.wgsl` (the window dissolves into frosted glass), `wipe.wgsl` (uncovered from left to right) and `crossfade.wgsl` (a resize as a crossfade). Copy them to `~/.config/victi/shaders/`, then in `limen.toml`:
+
+```toml limen.toml
+version = 1
+
+[motion.shaders]
+open = "shaders/fade-scale.wgsl"
+close = "shaders/fade-scale.wgsl"
+resize = "shaders/crossfade.wgsl"
+open_duration = 250
+close_duration = 200
+open_curve = "ease-out"
+```
+
+Paths are relative to `~/.config/victi/`. The Appearance page of the Settings app has the same keys under "Animation shaders".
+
+A shader of your own: one function per animation, named `open_color`, `close_color` or `resize_color`, each `(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32>`. This one fades a window in:
+
+```wgsl
+fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> {
+    return window_picture(coords) * anim.progress;
+}
+```
+
+- `coords` is where the pixel is in the window: (0, 0) its top-left corner, (1, 1) its bottom-right. The function also runs a little around the window (its frame, its shadow, a margin), where `coords` goes below 0 and past 1.
+- `window_picture(coords)` is the window there, as it would be drawn: content, frame and glass in one picture. For a resize, `window_picture` is the new picture and `window_prev_picture` the old one, both stretched to the window's size as it moves.
+- `anim.progress` runs from 0 to 1 (for a close too: 0 is the whole window, 1 gone); `anim.progress_raw` is the same before clamping (it passes 1 on a curve that overshoots); `anim.time` is seconds since the start; `anim.seed` a random number per animation; `anim.size`, `anim.size_from` and `anim.size_to` sizes in logical pixels; `anim.scale` the display's scale.
+- Colours are linear light with premultiplied alpha: multiplying by a number fades, and a colour's channels must not exceed its alpha unless you mean light.
+
+The whole interface is in limen's `docs/animation-shaders.md`.
+
+**When it goes wrong.** A shader that does not compile is never used: windows open and close as without it, limen's log says once what is wrong, with the file, line and column (`[motion.shaders] open: shaders/open.wgsl:12:5: ...`; where the log is: chapter 9), and the Appearance page of the Settings app shows the same message under "Animation shaders". Fix the file and save: limen reads it again for the next window that opens (or closes, or resizes). A shader that compiles but loops for ever hangs the graphics card like any shader would; that is the shader's to fix.
+
+**Off.** Reduced motion (recipe 9) and `[motion] enabled = false` turn the shaders off too: no animation, and no picture of a closing window is kept.
+
+Tried in the project's tests on a software renderer; not yet looked at on a real graphics card.

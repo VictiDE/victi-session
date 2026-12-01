@@ -247,7 +247,7 @@ if w:
 before=$(focused | cut -d" " -f1)
 mmsg action spawn foot "$rt/typer.sh" > /dev/null 2>&1
 f=; for _ in $(seq 1 60); do f=$(focused); [ -n "$f" ] && [ "${f%% *}" != "$before" ] && break; sleep 0.5; done
-mmsg action toggle-mode > /dev/null 2>&1
+mmsg action set-mode stacking > /dev/null 2>&1
 for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = stacking ] && break; sleep 0.25; done
 for _ in $(seq 1 40); do f=$(focused); [ "${f##* }" = 1 ] && break; sleep 0.25; done
 read -r wid x y w h ox oy pops settled <<< "$f"
@@ -302,8 +302,8 @@ else fail "after the second right click no window menu is open"; fi
 dbg key 1 press > /dev/null; dbg key 1 release > /dev/null
 for _ in $(seq 1 40); do mmsg state > /dev/null 2>&1 && break; sleep 0.5; done
 mmsg action close-window > /dev/null 2>&1
-mmsg action toggle-mode > /dev/null 2>&1
-for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = tiling ] && break; sleep 0.25; done
+mmsg action set-mode scrolling > /dev/null 2>&1
+for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state",r).get("mode"))')" = scrolling ] && break; sleep 0.25; done
 # 2e. animations run their whole length (0.2.2's release builds ended a motion after its first frame:
 # unchanged frames were not paced, so "30 unchanged frames end the motion" came at once). limen's
 # debug state is sampled while metator moves windows on their springs: a column moved left (both
@@ -515,8 +515,8 @@ else
 fi
 if mmsg action set-layout grid > "$out/set-layout.log" 2>&1; then
     sleep 1
-    l=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); print(r.get("state", r).get("layout"))')
-    [ "$l" = grid ] && echo "metator msg action set-layout grid: layout is now $l" || fail "set-layout grid: layout is $l"
+    l=$(mmsg state 2>/dev/null | python3 -I -c 'import json,sys; r=json.load(sys.stdin); s=r.get("state", r); print(s.get("mode"), s.get("layout"))')
+    [ "$l" = "tiling grid" ] && echo "metator msg action set-layout grid: mode and layout are now $l" || fail "set-layout grid: mode and layout are $l (tiling grid expected)"
 else
     fail "metator msg action set-layout grid: $(cat "$out/set-layout.log")"
 fi

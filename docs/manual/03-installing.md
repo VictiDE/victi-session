@@ -9,7 +9,7 @@ This chapter describes what `victi-session`'s `just` recipes do on `main`: build
 - A Rust toolchain. The code uses edition 2024 and let-chains, so Rust 1.88 or newer. The project does not state a minimum.
 - [`just`](https://github.com/casey/just), `git`, `sh`.
 - Development files for libwayland, libxkbcommon, libinput, libudev, libseat, libgbm, PAM and PipeWire. This is inferred from the `Cargo.toml` files and is not an official list.
-- To run the full session: `xwayland-satellite` (X11 programs), `foot` (the default terminal), `xdg-desktop-portal` and `xdg-desktop-portal-gtk` (the file chooser comes from it), PipeWire, and a D-Bus session bus. The session starts without them, and the matching function is missing: no X11 programs without `xwayland-satellite`, `Super+Return` does nothing without `foot` (change it, recipe 4), no dark GTK programs, screenshots or screen sharing without the portal and PipeWire.
+- To run the full session: `xwayland-satellite` (X11 programs), a terminal (`foot`, or any other: section "Default applications" of chapter 4), `xdg-desktop-portal` and `xdg-desktop-portal-gtk` (the file chooser comes from it), PipeWire, and a D-Bus session bus. The session starts without them, and the matching function is missing: no X11 programs without `xwayland-satellite`, `Super+Return` does nothing without a terminal (any installed one is taken; recipe 4 chooses one), no dark GTK programs, screenshots or screen sharing without the portal and PipeWire.
 
 ## Build
 

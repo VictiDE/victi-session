@@ -89,9 +89,9 @@ note = "The schema version."
 file = "metator.toml"
 path = "mode"
 type = "string"
-allowed = "\"tiling\" or \"stacking\""
-live = "at start"
-note = "The mode the session starts in. A running session keeps its own mode when you edit this; switch with `toggle-mode` (Super+Space)."
+allowed = "\"scrolling\", \"tiling\" or \"stacking\""
+live = "yes: at start, and another mode written switches at once"
+note = "How windows are arranged, for every workspace: scrolling columns, tiling layouts or free windows. `toggle-mode` (Super+Space) goes to the next, `set-mode` to one. A file from before 0.3 that says `\"tiling\"` with `[layout] default = \"columns\"` or no default means scrolling (left out: scrolling, unless `[layout] default` names a tiling layout: tiling)."
 
 [[key]]
 file = "metator.toml"
@@ -145,17 +145,17 @@ note = "The widths `cycle-column-width` goes through, as fractions of the usable
 file = "metator.toml"
 path = "layout.default"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\", from older files: master-stack, and scrolling at start)"
 live = "yes, for new workspaces"
-note = "The layout a new workspace gets. Workspaces that exist keep theirs."
+note = "The tiling layout a new workspace gets, shown in tiling mode. Workspaces that exist keep theirs."
 
 [[key]]
 file = "metator.toml"
 path = "layout.cycle"
 type = "list of strings"
-allowed = "at least one layout name, each at most once"
+allowed = "at least one layout name, each at most once (\"columns\", from older files, is left out)"
 live = "yes"
-note = "The layouts `next-layout` and `previous-layout` go through, in this order."
+note = "The tiling layouts `next-layout` and `previous-layout` go through in tiling mode, in this order. In scrolling and stacking mode they do nothing."
 
 [[key]]
 file = "metator.toml"
@@ -259,10 +259,10 @@ note = "The monitor it is made on. Without it, the first monitor that has none o
 file = "metator.toml"
 path = "workspaces[].layout"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\": none of its own)"
 live = "yes"
 default = "-"
-note = "The workspace's layout, instead of `[layout] default`."
+note = "The workspace's tiling layout, instead of `[layout] default` (shown in tiling mode)."
 
 [[key]]
 file = "metator.toml"
@@ -370,7 +370,16 @@ type = "string"
 allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\". Only with `action = \"set-layout\"`, and then required"
 live = "yes"
 default = "-"
-note = "The layout the focused workspace takes."
+note = "The tiling layout the focused workspace takes, in tiling mode (switched to if it is not on); \"columns\" switches to scrolling mode."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].mode"
+type = "string"
+allowed = "\"scrolling\", \"tiling\" or \"stacking\". Only with `action = \"set-mode\"`, and then required"
+live = "yes"
+default = "-"
+note = "The mode `set-mode` switches to."
 
 [[key]]
 file = "metator.toml"
@@ -396,6 +405,165 @@ type = "string"
 allowed = "\"focus\", \"smart\" or \"urgent\""
 live = "yes"
 note = "What a window asking for attention gets. `focus`: always focus it and show its workspace. `smart`: focus it if it is on the shown workspace of the focused output, otherwise mark it urgent. `urgent`: only mark it."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Every hot corner on, or off without losing the list. No corner is configured by default: add a `[[hot_corners.corner]]` for each (chapter 4, \"Hot corners\")."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.size"
+type = "integer"
+allowed = "1 to 64, logical pixels"
+live = "yes"
+note = "The side of a corner's square. A corner two monitors share (`inner = true`) is one pixel thick on the shared side whatever this says."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.delay"
+type = "integer"
+allowed = "0 to 5000, milliseconds"
+live = "yes"
+note = "How long the pointer must rest in a corner before its action runs, for the corners that do not set their own."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].corner"
+type = "string"
+allowed = "\"top-left\", \"top-right\", \"bottom-left\" or \"bottom-right\""
+live = "yes"
+default = "-"
+note = "Which corner. Required. Two entries for the same corner of the same monitor (or both of every monitor) are an error."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].on_output"
+type = "string"
+allowed = "a connector name such as \"DP-1\", not empty"
+live = "yes"
+default = "every monitor"
+note = "Only that monitor's corner. An entry for one monitor wins over one for every monitor."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].action"
+type = "string"
+allowed = "one of the names in section 6.3, as for `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "What runs. Required. It takes the same arguments as a binding's (`command`, `workspace`, `column`, `output`, `width`, `height`, `layout`, `keyboard_layout`), with the same rules."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].delay"
+type = "integer"
+allowed = "0 to 5000, milliseconds"
+live = "yes"
+default = "`[hot_corners] delay`"
+note = "This corner's own delay."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].in_fullscreen"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+default = "false"
+note = "Also when a fullscreen window (a game, a film) covers that monitor. Left out, the corner does nothing over one."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].inner"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+default = "false"
+note = "Also where another monitor continues past the corner (between two monitors side by side). The pointer then has to stop on the corner's last pixel column (or row) before the other monitor, so crossing to it near the edge runs nothing. Left out, such corners do nothing."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].command"
+type = "list of strings"
+allowed = "non-empty; the first word is not empty. Only with `action = \"spawn\"`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`: the program and its arguments."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].workspace"
+type = "integer or string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].column"
+type = "integer"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].output"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`: the monitor `focus-output` and the `move-...-to-output` actions act on (not the corner's monitor: that is `on_output`)."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].width"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].height"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].layout"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].mode"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
+path = "hot_corners.corner[].keyboard_layout"
+type = "string or integer"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
 
 [[key]]
 file = "metator.toml"
@@ -527,10 +695,10 @@ note = "How opaque the window is."
 file = "metator.toml"
 path = "rules[].layout"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\": leaves it as it is)"
 live = "yes, for windows that open afterwards"
 default = "unset"
-note = "The layout of the workspace the window opens on, when it is the first window there."
+note = "The tiling layout of the workspace the window opens on, when it is the first window there (shown in tiling mode; the mode stays)."
 
 [[key]]
 file = "metator.toml"
@@ -963,6 +1131,69 @@ note = "1.0 settles without overshoot; less bounces."
 
 [[key]]
 file = "limen.toml"
+path = "motion.shaders.open"
+type = "string"
+default = "unset: no shader"
+allowed = "a WGSL file (relative to `~/.config/victi/`, `~/...` or absolute), or WGSL itself (a value with a newline or a `{`); at most 64 KiB"
+live = "yes, from the next window that opens; a changed file is read again then"
+note = "A shader that draws windows as they open (section 7.18). One that cannot be used leaves the built-in look and is reported in limen's log and on the Appearance page of Settings."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close"
+type = "string"
+default = "unset: no shader"
+allowed = "as `open`"
+live = "yes, from the next window that closes"
+note = "A shader that draws windows as they close, from a picture of the window taken as it goes."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.resize"
+type = "string"
+default = "unset: no shader"
+allowed = "as `open`"
+live = "yes, from the next resize"
+note = "A shader that draws a window changing size from its old picture and its new one. It follows the window's spring, so it has no duration of its own; not while you resize with the pointer."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.open_duration"
+type = "integer"
+default = "`250`"
+allowed = "50 to 5000, milliseconds"
+live = "yes, from the next window that opens"
+note = "How long the opening shader runs."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close_duration"
+type = "integer"
+default = "`200`"
+allowed = "50 to 5000, milliseconds"
+live = "yes, from the next window that closes"
+note = "How long the closing shader runs."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.open_curve"
+type = "string or array"
+default = "\"ease-out\""
+allowed = "\"linear\", \"ease\", \"ease-in\", \"ease-out\", \"ease-in-out\", `[x1, y1, x2, y2]` (a cubic Bézier: x within 0 to 1, y within -2 to 3), or \"spring\" (the spring above; the duration is then the spring's)"
+live = "yes, from the next window that opens"
+note = "How the opening shader's progress runs from 0 to 1. A curve whose y goes past 1 overshoots: the shader sees that in `progress_raw`."
+
+[[key]]
+file = "limen.toml"
+path = "motion.shaders.close_curve"
+type = "string or array"
+default = "\"ease-out\""
+allowed = "as `open_curve`"
+live = "yes, from the next window that closes"
+note = "How the closing shader's progress runs from 0 to 1."
+
+[[key]]
+file = "limen.toml"
 path = "render.gpu"
 type = "string"
 allowed = "not empty; part of a GPU's name, or \"software\""
@@ -1027,7 +1258,7 @@ path = "bar.height"
 type = "integer"
 allowed = "16 to 256, logical pixels"
 live = "yes"
-note = "The bar's height."
+note = "The height of the bar's islands. They float 8 px from the edge, and the bar keeps that and 8 px either side from the windows (46 px at 30). It grows when the text needs more (twice the body text)."
 
 [[key]]
 file = "shell.toml"
@@ -1129,9 +1360,9 @@ note = "`false`: no launcher."
 file = "shell.toml"
 path = "launcher.terminal"
 type = "list of strings"
-allowed = "non-empty; the first word is not empty"
+allowed = "empty, or a list whose first word is not empty"
 live = "yes"
-note = "The program and its arguments for launcher entries that run in a terminal (`Terminal=true`). The entry's command is added after them."
+note = "Empty: launcher and dock entries that run in a terminal (`Terminal=true`) open in the default terminal (`xdg-terminals.list`, chosen on Settings' Default apps page), through `victi-shell terminal`. Otherwise the program and its arguments for them; the entry's command is added after them."
 
 [[key]]
 file = "shell.toml"
@@ -1284,6 +1515,14 @@ type = "boolean"
 allowed = "true or false"
 live = "yes"
 note = "Lay one picture across every monitor that has no choice of its own, each showing its part."
+
+[[key]]
+file = "shell.toml"
+path = "wallpaper.login_screen"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Show the first monitor's wallpaper on the login screen and the lock too: a smaller copy (or the name of VictiDE's own picture, or the colour) is published where the login screen can read it, so it is seen before anyone logs in. False keeps it to the desktop."
 
 [[key]]
 file = "shell.toml"
@@ -1548,11 +1787,179 @@ note = "How long each fade lasts; 0 changes at once. A fade never lasts longer t
 
 [[key]]
 file = "shell.toml"
+path = "widgets.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The desktop widgets. On by default with none on the desktop: a monitor without widgets runs nothing for them. False hides every widget and keeps where they are."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.grid"
+type = "integer"
+allowed = "1 to 64"
+live = "yes"
+note = "The step, in logical pixels, a moved widget lands on; it also lines up with the edges of the widgets beside it (within 12 px, or 16 px apart). 1: no grid."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.weather.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The weather widget may ask Open-Meteo (open-meteo.com) for the weather of `location`, every 30 minutes while a weather widget is shown (https, 10 s at most, through `curl`), keeping the answer in `~/.cache/victi-shell/weather.json`. Nothing is asked until this is true **and** a location is written."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.weather.location"
+type = "string"
+allowed = "a town (`\"Berlin\"`, looked up through Open-Meteo's place search) or `\"latitude, longitude\"`"
+live = "yes"
+note = "Where the weather is for, as typed: never found out by itself."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.weather.units"
+type = "string"
+allowed = "`\"metric\"` (°C, km/h) or `\"imperial\"` (°F, mph)"
+live = "yes"
+note = "How the weather says its figures."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].id"
+type = "string"
+default = "none: each `[[widgets.item]]` has one"
+allowed = "1 to 64 letters, digits, `-`, `_`; unique"
+live = "yes"
+note = "What the edit mode and `victi-shell msg widgets remove ID` name it by. The shell writes `[[widgets.item]]` itself (the edit mode, `msg widgets`, Settings), keeping the file's comments."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].type"
+type = "string"
+default = "none"
+allowed = "`clock`, `analog`, `calendar`, `moon`, `media`, `visualizer`, `volume`, `battery`, `network`, `devices`, `notifications`, `workspaces`, `keyboard`, `nightlight`, `note`, `shortcuts`, `system`, `monitor`, `netspeed`, `disks`, `processes`, `weather`"
+live = "yes"
+note = "What it is. A type this version does not know is kept and shown as a plate that says so."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].output"
+type = "string"
+default = "none"
+allowed = "a monitor's make and model (`\"Dell Inc. DELL U2720Q\"`), with its connector when two of one kind are plugged in, or a connector (`\"DP-1\"`)"
+live = "yes"
+note = "The monitor whose desktop it is on; by make and model it follows the monitor to another connector."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].x"
+type = "integer"
+default = "none"
+allowed = "-100000 to 100000"
+live = "yes"
+note = "Logical pixels from the monitor's left edge; the shell keeps the widget on its monitor whatever this says."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].y"
+type = "integer"
+default = "none"
+allowed = "-100000 to 100000"
+live = "yes"
+note = "Logical pixels from the monitor's top edge."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].size"
+type = "string"
+default = "`\"m\"`"
+allowed = "`\"s\"` (2 × 2 cells), `\"m\"` (4 × 2), `\"l\"` (4 × 4), `\"xl\"` (6 × 4), as the type allows; a cell is 72 px, 16 between two"
+live = "yes"
+note = "A size the type does not come in is its default size."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].options"
+type = "table"
+default = "none"
+allowed = "switches, integers, words and lists of words"
+live = "yes"
+note = "What it shows: `seconds` and `date` (clock), `seconds` (analog clock), `monday` (calendar), `mirror` (visualizer), `apps` (shortcuts: desktop ids; without them the dock's kept programs), `count` (top processes, 3 to 8). An option of another kind is its default; one a type does not know is kept."
+
+[[key]]
+file = "shell.toml"
 path = "shell.host"
 type = "boolean"
 allowed = "true or false"
 live = "yes"
 note = "Run the scenes in two shared `scaena host` processes. Off: a process for each scene (slower to start; a crash takes down one scene only). The environment variable `VICTI_SHELL_HOST=on|off` overrides it."
+
+[[key]]
+file = "shell.toml"
+path = "polkit.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The shell's own polkit authentication agent: the dialog that asks for a password when a program needs an administrator's (pkexec, mounting, system settings). It stays passive while another agent holds the session and takes over when that one goes. Off: the shell runs none (chapter 4, \"Authorisation dialogs\")."
+
+[[key]]
+file = "shell.toml"
+path = "network.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The shell's network dialog as NetworkManager's secret agent: it asks for a Wi-Fi or VPN password when a network is joined. It leaves that to nm-applet while nm-applet runs, and takes it back when it quits. Off: the shell asks for none, and joining a new secured network needs another agent (chapter 4, \"Networks and Bluetooth\")."
+
+[[key]]
+file = "shell.toml"
+path = "bluetooth.agent"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The same dialog as BlueZ's default pairing agent: a device that pairs by itself, or a paired untrusted one that wants a service, asks here. It leaves that to blueman-applet while blueman-applet runs."
+
+[[key]]
+file = "shell.toml"
+path = "updates.check"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Count the pending updates: an arrow and the number in the bar's status island, a sheet that lists them, Update… and Later. Off by default: the default `command` asks your mirrors. Never counts on a metered connection or on a battery below 20 % (chapter 4, \"Updates\")."
+
+[[key]]
+file = "shell.toml"
+path = "updates.interval"
+type = "integer"
+allowed = "1 to 168 (hours)"
+live = "yes"
+note = "Hours between two counts. The first is a minute after the session starts when the last one is older than this."
+
+[[key]]
+file = "shell.toml"
+path = "updates.command"
+type = "list of strings"
+allowed = "not empty; never `sudo`, `doas`, `pkexec`, `su` or `run0` first"
+live = "yes"
+note = "What counts them: a program printing a line an update (`name old -> new`, as pacman-contrib's `checkupdates` prints them), exiting 0 with some and 2 with none. Run as you, at the lowest priority, for at most ten minutes."
+
+[[key]]
+file = "shell.toml"
+path = "updates.aur_command"
+type = "list of strings"
+allowed = "empty, or a command"
+live = "yes"
+default = "`[]`"
+note = "A second count, for the AUR: an AUR helper's, such as `[\"paru\", \"-Qua\"]`. Its failure leaves the system's count standing."
+
+[[key]]
+file = "shell.toml"
+path = "updates.action"
+type = "list of strings"
+allowed = "not empty; never `sudo`, `doas`, `pkexec`, `su` or `run0` first"
+live = "yes"
+note = "What the bar's Update… runs: by default the default terminal (`victi-shell terminal`) with `sudo pacman -Syu` in it, where you read pacman and type your password. The count is taken again once it ends."
 
 [[key]]
 file = "shell.toml"

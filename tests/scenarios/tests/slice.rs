@@ -1,8 +1,9 @@
 //! The first-milestone slice, headless: `victi-session` starts limen,
 //! metator and the shell (the bar); stub clients open one, two and three
 //! windows, each in metator's frame (a thin border while tiled, a title bar
-//! when stacked); the toggle-mode binding switches to stacking and back; the
-//! close binding closes the focused window.
+//! when stacked); metator's socket switches to stacking (`set-mode`) and
+//! the toggle-mode binding (from stacking, the next mode is scrolling) back;
+//! the close binding closes the focused window.
 //!
 //! Every step checks the geometry limen reports on its debug socket and
 //! the picture of the last frame. Pictures (`NN-step.png`) and scene dumps
@@ -13,7 +14,9 @@ use victi_scenarios::{
 };
 
 /// The columns layout made explicit, so the expected geometry below does
-/// not depend on metator's defaults. The bindings are the defaults.
+/// not depend on metator's defaults. The bindings are the defaults. The
+/// mode as files before scrolling was a mode of its own say it: tiling with
+/// scrolling columns, which is scrolling.
 const METATOR_TOML: &str = "\
 version = 1
 mode = \"tiling\"
@@ -24,8 +27,11 @@ outer_gap = 8.0
 ";
 
 const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
-/// The bar is 40 px high (victi-shell/bar/bar.scn) and reserves all of it.
-const BAR_HEIGHT: i32 = 40;
+/// The bar reserves 46 px (victi-shell/bar/bar.scn): its islands, 30 px high
+/// (`[bar] height`), and a gap of 8 px above and below them.
+const BAR_HEIGHT: i32 = 46;
+const ISLAND: f64 = 30.0;
+const ISLAND_GAP: f64 = 8.0;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
 /// limen's background, where nothing is drawn.
 const BACKGROUND: [u8; 3] = [0x20, 0x28, 0x38];
@@ -52,8 +58,9 @@ fn tile(column: i32) -> [i32; 4] {
     ]
 }
 
-/// The bar: a top layer across the output, 40 px high, a strip of glass
-/// with its rim lit and the clock's text in the middle.
+/// The bar: a top layer across the output, 46 px high, with three islands
+/// of glass (one at each end, the clock's in the middle), their rims lit,
+/// the clock's text in the middle and nothing drawn between them.
 fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     macro_rules! ensure {
         ($cond:expr, $($msg:tt)+) => {
@@ -80,49 +87,63 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
         rect(&state["output"]["usable_area"])
     );
 
-    // The glass is limen's (limen_materials_v1): the bar declares material
-    // regions across its whole width, and the scene leaves their pixels to
-    // the compositor.
+    // The glass is limen's (limen_materials_v1): the bar declares a material
+    // region for each island, and the scene leaves their pixels to the
+    // compositor.
     let glass = bar["glass"]
         .as_array()
         .ok_or("limen reports no glass for the bar")?;
-    let spans = |g: &serde_json::Value| {
-        let r = &g["rect"];
-        let (x, w) = (
-            r[0].as_f64().unwrap_or(f64::NAN),
-            r[2].as_f64().unwrap_or(f64::NAN),
-        );
-        x <= 1.0 && x + w >= f64::from(OUTPUT[2]) - 1.0
-    };
+    let islands: Vec<[f64; 4]> = glass
+        .iter()
+        .map(|g| std::array::from_fn(|i| g["rect"][i].as_f64().unwrap_or(f64::NAN)))
+        .filter(|r: &[f64; 4]| (r[1] - ISLAND_GAP).abs() <= 1.0 && (r[3] - ISLAND).abs() <= 1.0)
+        .collect();
+    let at_left = islands.iter().any(|r| r[0] <= ISLAND_GAP + 1.0);
+    let at_right = islands
+        .iter()
+        .any(|r| r[0] + r[2] >= f64::from(OUTPUT[2]) - ISLAND_GAP - 1.0);
+    let middle = islands
+        .iter()
+        .any(|r| r[0] <= 640.0 && r[0] + r[2] >= 640.0);
     ensure!(
-        glass.iter().any(spans),
-        "the bar has no compositor glass across it: {glass:?}"
+        at_left && at_right && middle,
+        "the bar's glass is not its islands (one at each end, one in the middle): {glass:?}"
     );
-    // The rim of the glass is lit along its top edge, across the whole bar.
-    for x in [20, 400, 900, 1260] {
-        let luma = image.luma(x, 0);
+    let mid_y = BAR_HEIGHT / 2;
+    for r in &islands {
+        // The rim of each island is lit along its top edge.
+        let x = (r[0] + r[2] / 2.0) as i32;
+        let y = r[1] as i32;
+        let luma = image.luma(x, y);
         ensure!(
             luma > 100.0,
-            "no lit rim at ({x}, 0) of the bar: luma {luma:.0}"
+            "no lit rim at ({x}, {y}) of the island {r:?}: luma {luma:.0}"
         );
-    }
-    // The strip is not the desktop background, and no window shows in it.
-    for x in [20, 300, 1000] {
-        let px = image.pixel(x, BAR_HEIGHT / 2);
+        // Inside, it is not the desktop background, and no window shows.
+        let px = image.pixel(r[0] as i32 + 4, mid_y);
         ensure!(
             px != BACKGROUND,
-            "the bar strip at ({x}, 20) is the bare background"
+            "the island {r:?} is the bare background at its left end"
         );
         for color in [RED.1, GREEN.1, BLUE.1] {
             ensure!(
                 px.iter().zip(color).any(|(a, b)| a.abs_diff(b) > 40),
-                "a window shows through the bar at ({x}, 20)"
+                "a window shows through the island {r:?}"
             );
         }
     }
-    // The clock: bright text, centred in the bar.
+    // Between the islands nothing is drawn: no window comes up into the
+    // bar's room.
+    for x in [300, 1000] {
+        let px = image.pixel(x, mid_y);
+        ensure!(
+            px == BACKGROUND,
+            "({x}, {mid_y}) between the islands is {px:?}, not the bare background"
+        );
+    }
+    // The clock: bright text, centred in the middle island.
     let clock = image
-        .bright_box([540, 3, 200, BAR_HEIGHT - 6], 150.0)
+        .bright_box([540, ISLAND_GAP as i32 + 3, 200, ISLAND as i32 - 6], 150.0)
         .ok_or("no clock text in the middle of the bar")?;
     let [x0, y0, x1, y1] = clock;
     let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
@@ -131,7 +152,7 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
         "the clock is not centred across: {clock:?}"
     );
     ensure!(
-        (cy - BAR_HEIGHT / 2).abs() <= 4,
+        (cy - mid_y).abs() <= 4,
         "the clock is not centred in the bar's height: {clock:?}"
     );
     ensure!(
@@ -262,10 +283,12 @@ fn thin_slice() {
     assert_bar(&state, &image);
     assert_windows(&state, &image, &three);
 
-    // 5. Super+Space: stacking. Windows on screen keep their place and
-    // size; the one scrolled off is gathered in the middle of the usable
-    // area, keeping its size.
-    s.chord(&[key::LEFTMETA], key::SPACE);
+    // 5. Stacking (`set-mode stacking`; Super+Space would go to tiling
+    // first). Windows on screen keep their place and size; the one
+    // scrolled off is gathered in the middle of the usable area, keeping
+    // its size.
+    assert_eq!(s.metator(&["state"])["state"]["mode"], "scrolling");
+    s.metator(&["action", "set-mode", "stacking"]);
     let gathered = {
         let [_, _, w, h] = tile(0);
         [
@@ -308,14 +331,15 @@ fn thin_slice() {
         "focus kept by the mode switch"
     );
 
-    // 6. Super+Space again: back to the columns.
+    // 6. Super+Space: from stacking the next mode is scrolling, back to
+    // the columns.
     s.chord(&[key::LEFTMETA], key::SPACE);
-    let state = s.wait_for("tiling mode again", |st| {
+    let state = s.wait_for("scrolling mode again", |st| {
         three
             .iter()
             .all(|(id, r, _)| window(st, id).is_some_and(|w| rect(&w["rect"]) == *r))
     });
-    let image = s.snapshot("06-tiling-again");
+    let image = s.snapshot("06-scrolling-again");
     assert_bar(&state, &image);
     assert_windows(&state, &image, &three);
 

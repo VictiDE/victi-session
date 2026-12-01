@@ -184,6 +184,10 @@ check() {
     done
     # Every scene parses and type-checks (scaena --check, no display needed).
     SCAENA=$target/release/scaena sh "$_root/victi-shell/tests/check.sh" || failed+=(scenes)
+    # The manual's generated tables are those of these sources (their stamp is a hash of
+    # the files, which needs no git), and its examples pass victi-config check.
+    VICTI_CONFIG=$target/release/victi-config sh "$_root/victi-session/docs/manual/tools/check.sh" "$_root" \
+        || failed+=(manual)
     (( ${#failed[@]} == 0 )) || { echo "tests failed in: ${failed[*]}" >&2; return 1; }
 }
 # Unit and integration tests of every program that need neither a GPU nor a compositor
@@ -288,6 +292,8 @@ package_scaena() {
 package_victi-shell() {
     _root=$(_root)
     pkgdesc='VictiDE shell: supervisor, bar, dock, notifications, launcher, window-manager scenes, screen lock'
+    # GPL-3.0 and the Phosphor Light icon font's MIT (THIRD-PARTY-phosphor-icons.txt).
+    license=(GPL-3.0-only MIT)
     depends=(glibc gcc-libs pam libxkbcommon util-linux "scaena=$pkgver" "victi-config=$pkgver" systemd inter-font
              "limen=$pkgver" "metator=$pkgver")
     optdepends=('networkmanager: network module of the bar'
@@ -306,6 +312,11 @@ package_victi-shell() {
     # The wallpapers it ships (the default one, victi-tide.png, and the two Settings offers).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
     _legal victi-shell victi-shell LICENSE victi-shell-supervisor victi-shell-lock
+    # The shell's icons are the Phosphor Light font (MIT), installed with the scenes
+    # (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
+    install -Dm644 "$_root/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
+        "$pkgdir/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt"
+    install -Dm644 "$_root/victi-shell/THIRD-PARTY.md" "$pkgdir/usr/share/doc/victi-shell/THIRD-PARTY.md"
     _docs victi-shell victi-shell
 }
 

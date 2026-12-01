@@ -11,6 +11,10 @@ Reads, as files:
                                    (written by hand from the schema's validation
                                    code; this is the part that is not generated)
 
+Each block names its sources by a hash of the files above (every one the
+script reads), not by a commit: `--check` fails when one of them changed, and
+only then, with or without git.
+
 It fails when the schema has a key that settings-meta.toml lacks, or the other
 way round, so a key cannot be added, renamed or removed unnoticed. A default
 comes from the default file wherever the file sets the key; otherwise from the
@@ -25,10 +29,10 @@ Usage:
 Without either, the blocks are printed.
 """
 import argparse
+import hashlib
 import json
 import pathlib
 import re
-import subprocess
 import sys
 import tomllib
 
@@ -51,6 +55,8 @@ STRUCTS = {
     "WorkspaceConfig": ("metator.toml", "workspaces[]"),
     "RawBinding": ("metator.toml", "bindings[]"),
     "FocusConfig": ("metator.toml", "focus"),
+    "HotCornersConfig": ("metator.toml", "hot_corners"),
+    "RawCorner": ("metator.toml", "hot_corners.corner[]"),
     "PointerBinding": ("metator.toml", "pointer_bindings[]"),
     "Rule": ("metator.toml", "rules[]"),
     "FramesConfig": ("metator.toml", "frames"),
@@ -63,6 +69,7 @@ STRUCTS = {
     "Position": ("limen.toml", "output[].position"),
     "CursorConfig": ("limen.toml", "cursor"),
     "MotionConfig": ("limen.toml", "motion"),
+    "ShadersConfig": ("limen.toml", "motion.shaders"),
     "RenderConfig": ("limen.toml", "render"),
     "XwaylandConfig": ("limen.toml", "xwayland"),
     "ShellConfig": ("shell.toml", ""),
@@ -80,7 +87,14 @@ STRUCTS = {
     "ClipboardConfig": ("shell.toml", "clipboard"),
     "PlayerConfig": ("shell.toml", "player"),
     "NightLightConfig": ("shell.toml", "night_light"),
+    "WidgetsConfig": ("shell.toml", "widgets"),
+    "WeatherConfig": ("shell.toml", "widgets.weather"),
+    "WidgetItem": ("shell.toml", "widgets.item[]"),
     "HostConfig": ("shell.toml", "shell"),
+    "PolkitConfig": ("shell.toml", "polkit"),
+    "NetworkConfig": ("shell.toml", "network"),
+    "BluetoothConfig": ("shell.toml", "bluetooth"),
+    "UpdatesConfig": ("shell.toml", "updates"),
     "ComponentConfig": ("shell.toml", "components.NAME"),
 }
 # Fields that are tables or lists of tables, documented through their own
@@ -90,28 +104,34 @@ TABLE_FIELDS = {
     ("MetatorConfig", "columns"), ("MetatorConfig", "bindings"), ("MetatorConfig", "focus"),
     ("MetatorConfig", "pointer_bindings"), ("MetatorConfig", "rules"), ("MetatorConfig", "frames"),
     ("MetatorConfig", "layout"), ("MetatorConfig", "stacking"), ("MetatorConfig", "workspaces"),
+    ("MetatorConfig", "hot_corners"), ("HotCornersConfig", "corners"),
     ("LayoutConfig", "master_stack"), ("LayoutConfig", "spiral"),
     ("FramesConfig", "rules"),
     ("LimenConfig", "input"), ("LimenConfig", "outputs"), ("LimenConfig", "cursor"),
     ("LimenConfig", "motion"), ("LimenConfig", "render"), ("LimenConfig", "xwayland"),
+    ("MotionConfig", "shaders"),
     ("InputConfig", "keyboard"), ("InputConfig", "pointer"), ("InputConfig", "touchpad"),
     ("ShellConfig", "bar"), ("ShellConfig", "notifications"), ("ShellConfig", "launcher"), ("ShellConfig", "dock"),
     ("ShellConfig", "lock"), ("ShellConfig", "components"),
     ("ShellConfig", "wallpaper"), ("ShellConfig", "osd"), ("ShellConfig", "session"),
     ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "player"),
     ("ShellConfig", "night_light"),
-    ("ShellConfig", "shell"),
+    ("ShellConfig", "shell"), ("ShellConfig", "widgets"), ("ShellConfig", "polkit"),
+    ("ShellConfig", "network"), ("ShellConfig", "bluetooth"), ("ShellConfig", "updates"),
+    ("WidgetsConfig", "weather"), ("WidgetsConfig", "items"),
     ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),
 }
 # Struct field name in Rust -> name in the file.
 RENAMED = {("LimenConfig", "outputs"): "output"}
+# A key whose field in Rust has another name (`#[serde(rename = …)]`).
+FIELD_RENAMED = {("WidgetItem", "kind"): "type"}
 # A table that is documented but whose fields come with the path of another.
 EXTRA_TABLES = {
     "output[].position": "position",
 }
 
-SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs"]
+SCHEMA_FILES = ["shared.rs", "metator.rs", "corners.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs", "widgets.rs"]
 
 
 def die(msg):
@@ -130,13 +150,20 @@ def schema_keys(root):
                 continue  # InputConfig, ComponentName ... hold no keys of their own
             seen_structs.add(struct)
             fname, table = STRUCTS[struct]
+            skip = False  # a field `#[serde(skip)]` is not in the file
             for line in body.splitlines():
+                if line.strip() == "#[serde(skip)]":
+                    skip = True
+                    continue
                 fm = re.match(r"\s+(?:pub )?(\w+):\s", line)
                 if not fm:
                     continue
+                if skip:
+                    skip = False
+                    continue
                 if (struct, fm.group(1)) in TABLE_FIELDS:
                     continue
-                key = fm.group(1)
+                key = FIELD_RENAMED.get((struct, fm.group(1)), fm.group(1))
                 found.add((fname, (table + "." if table else "") + key))
     missing = set(STRUCTS) - seen_structs
     if missing:
@@ -179,11 +206,24 @@ def md(s):
     return s.replace("|", "\\|")
 
 
-def rev(repo):
-    try:
-        return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], text=True).strip()
-    except Exception:
-        return "unknown"
+def inputs(root):
+    """Every file the tables are made from, as (name in the stamp, path)."""
+    files = [("victi-config/src/schema/" + n, root / "victi-config/src/schema" / n) for n in SCHEMA_FILES]
+    files += [("victi-config/defaults/" + f, root / "victi-config/defaults" / f) for f in FILES]
+    files.append(("docs/manual/tools/settings-meta.toml", HERE / "settings-meta.toml"))
+    return files
+
+
+def stamp(files):
+    """A hash of exactly these files' names and contents: the tables change
+    only when it does, and it needs no git (a tree copied without .git, a
+    source tarball)."""
+    h = hashlib.sha256()
+    for name, path in files:
+        data = path.read_bytes()
+        h.update(b"%s\0%d\0" % (name.encode(), len(data)))
+        h.update(data)
+    return h.hexdigest()[:16]
 
 
 def table_title(table):
@@ -252,12 +292,13 @@ def render(root):
     if problems:
         die("\n  ".join(problems))
     out = {}
+    sources = stamp(inputs(root))
     for f in FILES:
         defaults = tomllib.loads((root / "victi-config/defaults" / f).read_text())
         head = ("*Generated by `docs/manual/tools/gen-settings.py` from `victi-config/defaults/%s` and `src/schema/` "
-                "(victi-config %s). The default column is read from the default file; type, allowed values and "
-                "\"applies\" were written by hand from the schema and the parts' code (`tools/settings-meta.toml`).*\n\n") % (
-                    f, rev(root / "victi-config"))
+                "(sources %s: a hash of every file the script reads). The default column is read from the default "
+                "file; type, allowed values and \"applies\" were written by hand from the schema and the parts' code "
+                "(`tools/settings-meta.toml`).*\n\n") % (f, sources)
         out[f] = head + block(f, entries, defaults)
     return out
 

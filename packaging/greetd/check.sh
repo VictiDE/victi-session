@@ -146,6 +146,40 @@ else say "no /etc/pam.d/greetd-greeter: the login screen's session uses 'greetd'
 deny=$(sed -n 's/^[[:space:]]*deny[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' /etc/security/faillock.conf 2>/dev/null | tail -1)
 say "pam_faillock deny=${deny:-3 (default)}$([ "${deny:-3}" = 0 ] && echo ': accounts are never locked' || echo ': that many wrong passwords lock the account for unlock_time')"
 
+section "Passwords: the keyring opened with the login password"
+# Not required for the login screen: what is missing here is said, not counted.
+gk=$(pkg_version gnome-keyring)
+if have gnome-keyring-daemon; then ok "gnome-keyring ${gk:-(version unknown)}: $(command -v gnome-keyring-daemon)"
+else warn "gnome-keyring is not installed: no Secret Service at login (pacman -S gnome-keyring libsecret)"; fi
+for m in pam_gnome_keyring.so pam_kwallet5.so; do
+    if p=$(pam_module "$m"); then say "PAM module $m: $p"; else say "PAM module $m: not installed"; fi
+done
+if [ -f /etc/pam.d/greetd ]; then
+    st=$(pam_keyring_state /etc/pam.d/greetd)
+    ours=$(grep -c -x -F "$KEYRING_MARK" /etc/pam.d/greetd 2>/dev/null || true)
+    if [ "$st" = none ]; then
+        warn "/etc/pam.d/greetd opens no keyring: programs ask for the keyring's password after a login through greetd (prepare.sh --keyring gnome)"
+    else
+        ok "/etc/pam.d/greetd opens: $st$([ "${ours:-0}" -gt 0 ] && echo " ($ours lines of prepare.sh's)")"
+    fi
+    [ -f "$KIT_STATE/greetd.pam.orig" ] && say "greetd's own PAM file is kept as $KIT_STATE/greetd.pam.orig"
+fi
+# SDDM's stack is SDDM's: read, never changed here.
+[ -f /etc/pam.d/sddm ] && say "/etc/pam.d/sddm (SDDM, untouched) opens: $(pam_keyring_state /etc/pam.d/sddm)"
+if [ -f /etc/pam.d/victi-lock ]; then
+    lk=$(pam_keyring_state /etc/pam.d/victi-lock)
+    if [ "$lk" = none ] && grep -q '^[[:space:]]*auth[[:space:]]*include[[:space:]]*login' /etc/pam.d/victi-lock; then
+        lk="through login: $(pam_keyring_state /etc/pam.d/login)"
+    fi
+    say "/etc/pam.d/victi-lock (the screen lock) unlocks: $lk"
+fi
+for p in /usr/lib/gcr-prompter /usr/libexec/gcr-prompter /usr/lib/gcr4/gcr-prompter; do
+    [ -x "$p" ] && { say "gcr's prompter (a keyring whose password differs asks through it): $p"; break; }
+done
+for p in /usr/lib/pam_kwallet_init /usr/libexec/pam_kwallet_init; do
+    [ -x "$p" ] && { say "kwallet-pam's pam_kwallet_init (victi-session --keyring kwallet runs it): $p"; break; }
+done
+
 section "The greeter user"
 if pw=$(getent passwd greeter); then
     ok "greeter: $pw"
@@ -162,6 +196,15 @@ for d in /var/lib/victi-greeter /var/lib/victi-greeter/cache; do
         miss "$d (prepare.sh makes it)"
     fi
 done
+
+pub=/var/lib/victi-greeter-public
+if [ -d "$pub" ]; then
+    st=$(stat -c '%a %U:%G' "$pub")
+    if [ "$st" = "3733 root:greeter" ]; then ok "$pub ($st): sessions publish their wallpaper here"
+    else warn "$pub is $st, not 3733 root:greeter: the login screen may not show people's wallpapers (prepare.sh)"; fi
+else
+    warn "no $pub: the login screen shows its own backdrop, not people's wallpapers (prepare.sh, or the package's tmpfiles line)"
+fi
 
 section "/etc/greetd/config.toml"
 if [ -f /etc/greetd/config.toml ]; then

@@ -67,7 +67,8 @@ impl Requests {
             }
             std::fs::remove_file(path)?;
         }
-        let listener = UnixListener::bind(path)?;
+        // However long the runtime directory (`sockpath`).
+        let listener = crate::sockpath::bind(path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         listener.set_nonblocking(true)?;
         Ok(Requests {
@@ -237,6 +238,33 @@ mod tests {
         assert_eq!(BufReader::new(&c).read_line(&mut line).unwrap(), 0);
         drop(r);
         assert!(!path.exists(), "the socket goes with the launcher");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The socket in a runtime directory of 200 characters, past the 107
+    /// bytes a socket address holds: listened on, a lock request taken, and
+    /// a second launcher finds it in use (`sockpath`).
+    #[test]
+    fn the_socket_in_a_long_runtime_directory_takes_requests() {
+        let d = dir();
+        let mut long = d.clone();
+        while long.as_os_str().len() < 200 {
+            long.push("a-rather-long-runtime-directory");
+        }
+        std::fs::create_dir_all(&long).unwrap();
+        let path = long.join("victi-session-wayland-1.sock");
+        assert!(path.as_os_str().len() > crate::sockpath::MAX_PATH);
+        let mut r = Requests::bind(&path).unwrap();
+        assert!(Requests::bind(&path).is_err(), "in use");
+        let mut c = crate::sockpath::connect(&path).unwrap();
+        c.write_all(b"lock\n").unwrap();
+        let asked = poll_until(&mut r, 1);
+        assert_eq!(asked.len(), 1);
+        answer(&asked[0], "locked");
+        let mut line = String::new();
+        BufReader::new(&c).read_line(&mut line).unwrap();
+        assert_eq!(line, "locked\n");
+        drop(r);
         let _ = std::fs::remove_dir_all(&d);
     }
 
