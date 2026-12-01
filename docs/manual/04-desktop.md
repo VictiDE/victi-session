@@ -219,6 +219,28 @@ Three and four fingers on a touchpad do these things. They are fixed: `metator.t
 
 A swipe's direction is decided after the fingers have moved 16 px and stays. If a finger is added or lifted, the gesture is cancelled and does nothing (a strip it moved springs back). While the overview or the switcher is open, three fingers do nothing. Gestures act on the monitor with the focus, as the keys do, not on the one under the pointer. A gesture that starts while the strip is still moving starts from where the strip is heading, so the view may jump there first. The project tests the gestures against limen with simulated input; no real touchpad is among the hardware it reports having tried (chapter 1).
 
+## Hot corners
+
+A **hot corner** runs something when you rest the mouse pointer in a corner of a monitor: the overview, the launcher, any action a shortcut can run. None is set up by default. Settings, Windows, "Hot corners" sets them (each of the four corners: an action from a list, or a command of your own, its delay, and whether it works over a fullscreen window), or `metator.toml`:
+
+```toml metator.toml
+[[hot_corners.corner]]
+corner = "top-left"
+action = "toggle-overview"
+
+[[hot_corners.corner]]
+corner = "bottom-right"
+action = "spawn"
+command = ["victi-shell", "msg", "launcher", "toggle"]
+```
+
+- **Rest, not touch.** The corner runs when the pointer has stayed in it for a moment (200 ms; `[hot_corners] delay`, or `delay` on one corner), and once: rest there as long as you like, nothing more happens. Move away and come back to run it again.
+- **Not by accident.** Nothing runs while you hold a mouse button (dragging a file or a window into the corner), while a menu or the launcher has the pointer, while a game has locked or confined the pointer, at the lock screen, or while the switcher or a window's menu is open. Something that happens while the pointer waits in the corner cancels it until you leave and come back.
+- **Games and films.** Over a fullscreen window a corner does nothing, so a game that needs the corner of the screen keeps it. `in_fullscreen = true` on a corner makes it work there too.
+- **Between two monitors.** Where two monitors meet (side by side: the right corners of the left monitor touch the left corners of the right one), the pointer crosses the corner on its way to the other monitor, so those corners do nothing unless the corner says `inner = true`. With it, the corner is the last column of pixels before the other monitor: stop the pointer there, just under the top edge (or above the bottom edge), and wait. Crossing over at any normal speed runs nothing. The outer corners (the far left and far right ones) are the easy ones: push the pointer into them.
+- **One monitor or all.** A corner runs on every monitor unless it says `on_output = "DP-1"`; a monitor's own entry wins over one for every monitor.
+- `metator msg corners` shows where the corners are and which ran last; `metator msg corner trigger DP-1 top-left` runs one without the mouse.
+
 ## The overview
 
 `Super+Tab` shows the windows of the focused monitor's shown workspace (at most 24, minimized ones too) as live, scaled copies on a grid. The desktop behind them is blurred and darkened, and the bar hides. At the bottom a strip shows the workspaces.

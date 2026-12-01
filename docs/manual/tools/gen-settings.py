@@ -51,6 +51,8 @@ STRUCTS = {
     "WorkspaceConfig": ("metator.toml", "workspaces[]"),
     "RawBinding": ("metator.toml", "bindings[]"),
     "FocusConfig": ("metator.toml", "focus"),
+    "HotCornersConfig": ("metator.toml", "hot_corners"),
+    "RawCorner": ("metator.toml", "hot_corners.corner[]"),
     "PointerBinding": ("metator.toml", "pointer_bindings[]"),
     "Rule": ("metator.toml", "rules[]"),
     "FramesConfig": ("metator.toml", "frames"),
@@ -92,6 +94,7 @@ TABLE_FIELDS = {
     ("MetatorConfig", "columns"), ("MetatorConfig", "bindings"), ("MetatorConfig", "focus"),
     ("MetatorConfig", "pointer_bindings"), ("MetatorConfig", "rules"), ("MetatorConfig", "frames"),
     ("MetatorConfig", "layout"), ("MetatorConfig", "stacking"), ("MetatorConfig", "workspaces"),
+    ("MetatorConfig", "hot_corners"), ("HotCornersConfig", "corners"),
     ("LayoutConfig", "master_stack"), ("LayoutConfig", "spiral"),
     ("FramesConfig", "rules"),
     ("LimenConfig", "input"), ("LimenConfig", "outputs"), ("LimenConfig", "cursor"),
@@ -115,7 +118,7 @@ EXTRA_TABLES = {
     "output[].position": "position",
 }
 
-SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs", "widgets.rs"]
+SCHEMA_FILES = ["shared.rs", "metator.rs", "corners.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs", "widgets.rs"]
 
 
 def die(msg):
