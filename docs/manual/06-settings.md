@@ -615,7 +615,7 @@ terminal = ["foot"]
 |---|---|---|---|---|---|
 | `enabled` | boolean | `true` | true or false | yes | `false`: no bar. |
 | `position` | string | `"top"` | "top" or "bottom" | yes | The edge the bar sits on. |
-| `height` | integer | `30` | 16 to 256, logical pixels | yes | The bar's height. |
+| `height` | integer | `30` | 16 to 256, logical pixels | yes | The height of the bar's islands. They float 8 px from the edge, and the bar keeps that and 8 px either side from the windows (46 px at 30). It grows when the text needs more (twice the body text). |
 | `outputs` | string or list of strings | `"all"` | "all", or a non-empty list of connector names without empty names | yes | Which outputs get a bar. |
 | `modules_left` | list of strings | `["workspaces", "title"]` | any of `workspaces`, `title`, `clock`, `tray`, `battery`, `network`, `volume`, `night_light`; a module may appear once in all three lists together | yes | Left side, in order. A file that sets one side keeps the defaults of the sides it does not set, so moving a module also means emptying its old side (`[]` is allowed). |
 | `modules_center` | list of strings | `["clock"]` | as `modules_left` | yes | The middle. |
