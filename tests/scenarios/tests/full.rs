@@ -28,7 +28,11 @@ use victi_scenarios::{
 // Super+D, the lock on Super+L, columns of width 0.5 with gaps of 8, which
 // [`tile`] follows.
 
-const BAR_HEIGHT: i32 = 40;
+/// The bar reserves 46 px (victi-shell/bar/bar.scn): its islands, 30 px
+/// high (`[bar] height`), and a gap of 8 px above and below them.
+const BAR_HEIGHT: i32 = 46;
+const ISLAND: f64 = 30.0;
+const ISLAND_GAP: f64 = 8.0;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
 
 /// limen's background, where nothing is drawn.
@@ -61,28 +65,47 @@ fn bar(state: &Value) -> Option<&Value> {
     layer_named(state, "victi-bar")
 }
 
-/// The bar is there, reserves its height and has compositor glass across it.
+/// The bar is there, reserves its height and has compositor glass in its
+/// islands: one at each end and one round the middle (the clock).
 fn bar_ready(state: &Value) -> bool {
     bar(state).is_some_and(|b| {
         b["exclusive_zone"] == BAR_HEIGHT
             && rect(&b["rect"]) == [0, 0, 1280, BAR_HEIGHT]
-            && b["glass"].as_array().is_some_and(|g| {
-                g.iter().any(|r| {
-                    let x = r["rect"][0].as_f64().unwrap_or(f64::NAN);
-                    let w = r["rect"][2].as_f64().unwrap_or(f64::NAN);
-                    x <= 1.0 && x + w >= 1279.0
-                })
-            })
+            && b["glass"].as_array().is_some_and(|g| islands(g).is_ok())
     }) && rect(&state["output"]["usable_area"]) == USABLE
 }
 
-/// In the picture: the glass's lit rim along the top of the bar.
+/// The bar's islands among its glass regions (x, y, w, h): each `ISLAND`
+/// high, `ISLAND_GAP` below the top; one starts at the left gap, one ends at
+/// the right one and one holds the middle of the output.
+fn islands(glass: &[Value]) -> Result<Vec<[f64; 4]>, String> {
+    let all: Vec<[f64; 4]> = glass
+        .iter()
+        .map(|g| std::array::from_fn(|i| g["rect"][i].as_f64().unwrap_or(f64::NAN)))
+        .filter(|r: &[f64; 4]| (r[1] - ISLAND_GAP).abs() <= 1.0 && (r[3] - ISLAND).abs() <= 1.0)
+        .collect();
+    let left = all.iter().any(|r| r[0] <= ISLAND_GAP + 1.0);
+    let right = all.iter().any(|r| r[0] + r[2] >= 1280.0 - ISLAND_GAP - 1.0);
+    let middle = all.iter().any(|r| r[0] <= 640.0 && r[0] + r[2] >= 640.0);
+    if left && right && middle {
+        Ok(all)
+    } else {
+        Err(format!("the bar's glass is not its islands: {glass:?}"))
+    }
+}
+
+/// Where the islands' rims are looked at: the left island, the clock's in
+/// the middle, the right one.
+const RIM: [i32; 3] = [20, 640, 1240];
+
+/// In the picture: the glass's lit rim along the top of the islands.
 fn assert_bar_picture(image: &Image) {
-    for x in [20, 640, 1260] {
-        let luma = image.luma(x, 0);
+    let y = ISLAND_GAP as i32;
+    for x in RIM {
+        let luma = image.luma(x, y);
         assert!(
             luma > 100.0,
-            "no lit rim at ({x}, 0): luma {luma:.0} ({})",
+            "no lit rim at ({x}, {y}): luma {luma:.0} ({})",
             image.path.display()
         );
     }
@@ -367,7 +390,10 @@ fn full_session() {
     let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
     loop {
         let image = s.snapshot("01-bar");
-        if (0..3).all(|i| image.luma([20, 640, 1260][i], 0) > 100.0) {
+        if RIM
+            .iter()
+            .all(|&x| image.luma(x, ISLAND_GAP as i32) > 100.0)
+        {
             break;
         }
         if std::time::Instant::now() > deadline {
@@ -764,7 +790,7 @@ fn full_session() {
     let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
     let image = loop {
         let image = s.snapshot("13-shell-restarted");
-        if image.luma(640, 0) > 100.0 || std::time::Instant::now() > deadline {
+        if image.luma(640, ISLAND_GAP as i32) > 100.0 || std::time::Instant::now() > deadline {
             break image;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1159,9 +1185,11 @@ fn two_outputs() {
     let image = s.snapshot_layout("01-two-bars");
     // The layout picture is at some scale of the logical layout (2560 wide).
     let k = f64::from(image.width) / 2560.0;
-    for x in [20, 640, 1260, 1300, 1920, 2540] {
+    // The rims along the top of the islands on each (as `RIM`).
+    let y = (ISLAND_GAP * k) as i32;
+    for x in [20, 640, 1240, 1300, 1920, 2520] {
         let px = (f64::from(x) * k) as i32;
-        let luma = image.luma(px, 0);
+        let luma = image.luma(px, y);
         assert!(
             luma > 100.0,
             "no lit bar rim at x = {x}: luma {luma:.0} ({})",
