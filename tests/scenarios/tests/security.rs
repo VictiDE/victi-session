@@ -514,11 +514,19 @@ fn limen_gone_while_locked_ends_the_login_session() {
         [format!("terminate-session {SESSION_ID}")],
         "{log}"
     );
-    // (victi-lock may have died by itself first.)
+    // Nothing was started once limen had gone (metator and victi-lock may
+    // have died by themselves first, losing their compositor, and been due
+    // for a restart): no part of the session came back.
+    let gone = log
+        .find("limen exited")
+        .or_else(|| log.find("limen ended"))
+        .or_else(|| log.find("the launcher channel is closed"))
+        .expect("limen's end in the log");
     let ended = log.find("ending login session").expect("the word");
+    assert!(gone < ended, "{log}");
     assert!(
-        log.find("stopped metator").is_some_and(|at| at < ended),
-        "metator stopped after the end:\n{log}"
+        !log[gone..].contains("victi-session: started"),
+        "a part was started after limen had gone:\n{log}"
     );
     s.assert_nothing_left();
     // And the cause is said, whichever death came first.
