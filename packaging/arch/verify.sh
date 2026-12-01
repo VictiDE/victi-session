@@ -52,9 +52,11 @@ for p in "${pkgs[@]}"; do
 done | head -2
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
+# Every scene directory the packages must have (each with a line here; a new one too).
+scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player portal settings"
 # Which package each scene directory must be in.
 owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
-for s in wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings; do
+for s in $scene_dirs; do
     if [ -d "$root/usr/share/victi/scenes/$s" ]; then
         want=$(owner_of "$s"); has=
         for p in "${pkgs[@]}"; do
@@ -68,12 +70,16 @@ for s in wm bar dock lib notifications launcher lock greeter wallpaper osd sessi
 done
 # Every scene directory in the packages is one of those above (a new one gets a line there).
 for d in "$root"/usr/share/victi/scenes/*/; do
-    case " wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard portal settings " in
+    case " $scene_dirs " in
         *" $(basename "$d") "*) ;; *) bad "scenes/$(basename "$d"): a scene directory verify.sh does not know" ;;
     esac
 done
 [ -f "$root/usr/share/victi/scenes/lock/lock.scn" ] || bad "lock.scn"
-for f in portal/picker.scn portal/access.scn settings/settings.scn settings/icons.scn lib/theme.scn; do
+# The scenes a scene directory includes from folders of its own (widgets/data), the parts' scenes,
+# and the icon font with its licence beside it (the licence also in the licences' folder).
+for f in portal/picker.scn portal/access.scn settings/settings.scn settings/icons.scn lib/theme.scn \
+         widgets/widgets.scn widgets/data/clock.scn widgets/lib/frame.scn polkit/polkit.scn netagent/netagent.scn \
+         player/player.scn lib/fonts/Phosphor-Light.ttf lib/fonts/Phosphor-Light.LICENSE.txt; do
     [ -f "$root/usr/share/victi/scenes/$f" ] || bad "scenes/$f"
 done
 for f in limen metator scaena victi-shell victi-lock victi-greeter victi-greeter-session victi-config victi-session victi-settings; do [ -x "$root/usr/bin/$f" ] || bad "usr/bin/$f"; done
@@ -82,6 +88,17 @@ for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.
     [ -f "$root/$f" ] || bad "$f"
 done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
+[ -f "$root/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt" ] || bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
+# Every file a scene includes is installed (an include of a missing file fails the scene at its start).
+scenes_root=$root/usr/share/victi/scenes
+missing=$(find "$scenes_root" -name '*.scn' | while read -r f; do
+    sed -n 's/^[[:space:]]*\(import\|include\)[[:space:]]*"\([^"]*\)".*/\2/p' "$f" | while read -r inc; do
+        case "$inc" in /*) continue ;; esac
+        [ -f "$(dirname "$f")/$inc" ] || [ -f "$scenes_root/$inc" ] || [ -f "$scenes_root/lib/$inc" ] || echo "${f#"$scenes_root"/}: $inc"
+    done
+done | sort -u)
+[ -z "$missing" ] && echo "  every included or imported scene file is installed" || { echo "$missing" | sed 's/^/  missing: /'; bad "scene files included but not installed"; }
+[ -e "$scenes_root/tests" ] && bad "scenes/tests: the end-to-end test's scenes must not be installed"
 # The wallpapers, beside the scenes where the shell and Settings look: victi-shell's alone.
 for w in victi-tide victi-blinds victi-light; do
     f=usr/share/victi/wallpapers/$w.png
