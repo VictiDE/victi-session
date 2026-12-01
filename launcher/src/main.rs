@@ -6,6 +6,9 @@ mod find;
 mod keyring;
 mod request;
 mod session;
+// The same file in every VictiDE part: never reformatted here (see its head).
+#[rustfmt::skip]
+mod sockpath;
 mod sys;
 
 use std::process::ExitCode;
