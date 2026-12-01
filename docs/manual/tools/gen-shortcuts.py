@@ -192,6 +192,7 @@ SPAWN = {
     ("victi-shell", "msg", "screenshot", "window"): "Take a screenshot of one window you pick.",
     ("victi-shell", "msg", "session"): "Open the session menu (lock, log out, suspend, restart, power off).",
     ("victi-shell", "msg", "clipboard"): "Open the clipboard history.",
+    ("victi-shell", "msg", "player", "toggle"): "Open or close the full-screen player (what plays now).",
 }
 
 # Actions numbered by a workspace in the defaults: the description of one

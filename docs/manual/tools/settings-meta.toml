@@ -1468,6 +1468,38 @@ note = "Keep pictures too. Off keeps text only."
 
 [[key]]
 file = "shell.toml"
+path = "player.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The full-screen player (`Super+Alt+M`): what plays now, over its own cover."
+
+[[key]]
+file = "shell.toml"
+path = "player.lyrics"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Synced lyrics from lrclib.net. Off by default. On, the artist, title, album and length of what plays are sent there while the player is open (nothing else), and the answers are kept in `~/.cache/victi-shell/lyrics`. Off, nothing is asked."
+
+[[key]]
+file = "shell.toml"
+path = "player.spectrum"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The spectrum of what plays along the player's bottom edge. Off, the player does not listen to the sound at all."
+
+[[key]]
+file = "shell.toml"
+path = "player.bands"
+type = "integer"
+allowed = "8 to 48"
+live = "yes"
+note = "How many bands the spectrum has."
+
+[[key]]
+file = "shell.toml"
 path = "night_light.enabled"
 type = "boolean"
 allowed = "true or false"
