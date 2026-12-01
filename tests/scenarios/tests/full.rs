@@ -29,8 +29,11 @@ use victi_scenarios::{
 // [`tile`] follows.
 
 /// The bar reserves 46 px (victi-shell/bar/bar.scn): its islands, 30 px
-/// high (`[bar] height`), and a gap of 8 px above and below them.
+/// high (`[bar] height`), and a gap of 8 px above and below them. Its
+/// surface is the whole output (`OUTPUT`): its sheets drop from the islands
+/// on it, and the pointer goes through it everywhere else.
 const BAR_HEIGHT: i32 = 46;
+const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
 const ISLAND: f64 = 30.0;
 const ISLAND_GAP: f64 = 8.0;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
@@ -65,12 +68,13 @@ fn bar(state: &Value) -> Option<&Value> {
     layer_named(state, "victi-bar")
 }
 
-/// The bar is there, reserves its height and has compositor glass in its
-/// islands: one at each end and one round the middle (the clock).
+/// The bar is there, over the whole output, reserves its height and has
+/// compositor glass in its islands: one at each end and one round the
+/// middle (the clock).
 fn bar_ready(state: &Value) -> bool {
     bar(state).is_some_and(|b| {
         b["exclusive_zone"] == BAR_HEIGHT
-            && rect(&b["rect"]) == [0, 0, 1280, BAR_HEIGHT]
+            && rect(&b["rect"]) == OUTPUT
             && b["glass"].as_array().is_some_and(|g| islands(g).is_ok())
     }) && rect(&state["output"]["usable_area"]) == USABLE
 }
@@ -1172,7 +1176,7 @@ fn two_outputs() {
     );
     let two_bars = |st: &Value| {
         bars(st).iter().map(|(_, r)| *r).collect::<Vec<_>>()
-            == [[0, 0, 1280, BAR_HEIGHT], [1280, 0, 1280, BAR_HEIGHT]]
+            == [[0, 0, 1280, 720], [1280, 0, 1280, 720]]
     };
     let state = s.wait_for("a bar on each output", two_bars);
     assert_eq!(
@@ -1249,7 +1253,7 @@ fn two_outputs() {
     );
     assert_eq!(
         bars(&state),
-        [("victi-bar-HEADLESS-1".to_string(), [0, 0, 1280, BAR_HEIGHT])],
+        [("victi-bar-HEADLESS-1".to_string(), OUTPUT)],
         "the second bar went with its output"
     );
     s.snapshot("03-unplugged");

@@ -28,7 +28,9 @@ outer_gap = 8.0
 
 const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
 /// The bar reserves 46 px (victi-shell/bar/bar.scn): its islands, 30 px high
-/// (`[bar] height`), and a gap of 8 px above and below them.
+/// (`[bar] height`), and a gap of 8 px above and below them. Its surface is
+/// the whole output (its sheets drop from the islands on it); the pointer
+/// goes through it everywhere but its islands.
 const BAR_HEIGHT: i32 = 46;
 const ISLAND: f64 = 30.0;
 const ISLAND_GAP: f64 = 8.0;
@@ -58,9 +60,10 @@ fn tile(column: i32) -> [i32; 4] {
     ]
 }
 
-/// The bar: a top layer across the output, 46 px high, with three islands
-/// of glass (one at each end, the clock's in the middle), their rims lit,
-/// the clock's text in the middle and nothing drawn between them.
+/// The bar: a top layer over the whole output that reserves 46 px at its
+/// top, with three islands of glass there (one at each end, the clock's in
+/// the middle), their rims lit, the clock's text in the middle and nothing
+/// drawn between them.
 fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     macro_rules! ensure {
         ($cond:expr, $($msg:tt)+) => {
@@ -72,7 +75,7 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     }
     let bar = bar_layer(state).ok_or("no bar layer surface")?;
     ensure!(
-        rect(&bar["rect"]) == [0, 0, 1280, BAR_HEIGHT],
+        rect(&bar["rect"]) == OUTPUT,
         "the bar's geometry is {:?}",
         rect(&bar["rect"])
     );
@@ -265,6 +268,20 @@ fn thin_slice() {
         ],
     );
     image.assert_color(640, 400, BACKGROUND, 2, "the gap between the columns");
+    // The bar's surface covers the output, but only its islands take the
+    // pointer: a click on a window below them reaches the window (metator
+    // focuses it), and so does one on the other again.
+    for (id, column) in [("a", 0), ("b", 1)] {
+        let (x, y) = {
+            let [x, y, w, h] = tile(column);
+            (x + w / 2, y + h / 2)
+        };
+        s.click(f64::from(x), f64::from(y));
+        s.wait_for(
+            &format!("a click through the bar's surface to focus {id}"),
+            |st| focused(st).as_deref() == Some(id),
+        );
+    }
 
     // 4. Three windows: the strip scrolls so the newest column is whole.
     s.open_window("c", BLUE.0);
