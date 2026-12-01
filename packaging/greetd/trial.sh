@@ -23,7 +23,9 @@
 # desktop for a user whose desktop runs already. --real-sessions offers the
 # real ones; it refuses while any user's graphical session is active (log
 # out of it first; --force ignores that). The trial's login screen remembers
-# into a directory of its own and shows no power buttons. --config takes the
+# into a directory of its own (/var/lib/victi-greeter/trial, kept from one
+# trial to the next, apart from the real login screen's memory, which never
+# learns the stub session) and shows no power buttons. --config takes the
 # login screen's command from FILE instead of /etc/greetd/config.toml.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -162,7 +164,7 @@ fi
 # session only.
 cmd=$(printf '%s' "$base" | sed 's|^/usr/bin/env |/usr/bin/env RUST_LOG=info,limen::backend::drm=debug |')
 case " $cmd " in *" -- "*) ;; *) cmd="$cmd --" ;; esac
-cmd="$cmd --state-dir $TRIAL_DIR/state --no-power"
+cmd="$cmd --state-dir $TRIAL_STATE --no-power"
 [ "$real" = 1 ] || cmd="$cmd --sessions-dir $TRIAL_DIR/sessions"
 
 say "trial.sh (VictiDE greetd kit $KIT_VERSION)$([ "$DRY" = 1 ] && echo ': dry run, nothing is changed')"
@@ -226,7 +228,8 @@ if [ "$DRY" = 1 ]; then
 fi
 run rm -rf "$TRIAL_DIR"
 run install -d -m 0755 "$TRIAL_DIR" "$TRIAL_DIR/sessions"
-run install -d -o greeter -g greeter -m 0700 "$TRIAL_DIR/state"
+# Kept between trials (a first trial's login is remembered by the next one).
+if [ -d "$TRIAL_STATE" ]; then say "the trial's memory: $TRIAL_STATE (kept)"; else run install -d -o greeter -g greeter -m 0700 "$TRIAL_STATE"; fi
 run install -m 0644 "$work/config.toml" "$TRIAL_DIR/config.toml"
 if [ "$real" = 0 ]; then
     run install -m 0644 "$work/trial.desktop" "$TRIAL_DIR/sessions/trial.desktop"

@@ -316,9 +316,18 @@ victi-shell msg notifications clear
 
 ## The launcher
 
-`Super+D` opens a search box over the screen. Type to filter the installed applications (their desktop entries); the ones you use most, and most recently, come first. `Up` and `Down`, `Tab` and `Shift+Tab`, or `Ctrl+N` and `Ctrl+P` choose; `Enter` starts the program; `Escape` closes the launcher. The same key closes it again. Entries that need a terminal (`Terminal=true`) open in `[launcher] terminal` (`foot`).
+`Super+D` opens a search box over the screen. Type to filter the installed applications (their desktop entries); the ones you use most, and most recently, come first. `Up` and `Down`, `Tab` and `Shift+Tab`, or `Ctrl+N` and `Ctrl+P` choose; `Enter` starts the program; `Escape` closes the launcher. The same key closes it again. Entries that need a terminal (`Terminal=true`) open in the default terminal (see "Default applications" below), or in `[launcher] terminal` when it names a program.
 
 From a script: `victi-shell msg launcher toggle` (or `open`, `close`).
+
+## Default applications
+
+Which program opens a web link, a `mailto:` link, a folder, a text file, a picture, a film, music, a PDF or an archive, and which terminal opens, is not a VictiDE setting: it is the freedesktop.org standard every program follows, so the choice holds for all of them (GTK and Qt programs, links opened through the portal, `xdg-open`, VictiDE's own parts).
+
+- **Choosing.** The Settings app's **Default apps** page (`victi-settings --page default-apps`) has a row for each: Web browser, Mail, Calendar, File manager, Terminal, Text editor, Document viewer, Archive manager, Image viewer, Video player, Music player. Each lists the installed programs that open that kind of file (their desktop entries say so), with their icons; "None installed" when there is none. A default that names a program no longer installed is said under the row, with the one used instead.
+- **Where it is written.** `~/.config/mimeapps.list`, `[Default Applications]`: for every type of the kind (the browser gets `x-scheme-handler/http` and `https`, `text/html`, `x-scheme-handler/about` and `unknown`; the image viewer every picture type it opens; …). The rest of the file is kept as it was. The terminal is the first line of `~/.config/xdg-terminals.list` (the proposed xdg-terminal-exec standard). You can edit both files by hand; the page reads them each time it is shown. Files under `/etc` and `/usr` are never written. The session names the desktop `victi:X-victi`, so `~/.config/victi-mimeapps.list` and `~/.config/victi-xdg-terminals.list`, if you make them, win over the plain files for VictiDE only; Settings changes the lines they already have.
+- **What follows it in VictiDE.** `Super+Return` runs `victi-shell terminal`, which opens the default terminal (foot when none is chosen and foot is installed, else another installed terminal); the launcher's and the dock's entries that run in a terminal open in it; a screenshot's Open opens the default image viewer; Settings opens its files in the default text editor and folders in the default file manager.
+- **Overrides.** `[launcher] terminal` in `shell.toml` still names a program for terminal entries; a `Super+Return` binding of your own runs what it says (recipe 4).
 
 ## The lock screen
 
