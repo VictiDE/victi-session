@@ -196,6 +196,14 @@ check:
     echo "== scenes"
     SCAENA="$root/scaena/target/release/scaena" sh "$root/victi-shell/tests/check.sh" \
         || failed="$failed\n  scenes (needs just build for scaena)"
+    echo "== sockpath.rs: one file, the same in every part"
+    for f in limen/src metator/src scaena/src victi-shell/supervisor/src victi-shell/lock/src victi-settings/src; do
+        cmp -s "$here/launcher/src/sockpath.rs" "$root/$f/sockpath.rs" \
+            || failed="$failed\n  $f/sockpath.rs differs from launcher/src/sockpath.rs"
+    done
+    echo "== the manual (generated tables, examples)"
+    VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
+        || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"
     if [ -n "$failed" ]; then
         printf "failed:%b\n" "$failed"
         exit 1
