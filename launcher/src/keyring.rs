@@ -371,9 +371,14 @@ mod tests {
             use std::io::Write;
             let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
             let out = child.wait_with_output().unwrap();
+            let text = if out.status.success() {
+                &out.stdout
+            } else {
+                &out.stderr
+            };
             (
                 out.status.success(),
-                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(text).into_owned(),
             )
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -433,10 +438,17 @@ mod tests {
             );
             // Locked (as Seahorse or a timeout would) and unlocked with the
             // login password, as victi-lock's PAM line does.
-            let (locked, _) = fed(secret_tool, &["lock", "--collection=login"], "");
-            assert!(locked, "secret-tool lock");
-            let (unlocked, _) = fed(gkd, &["--unlock"], &password);
-            assert!(unlocked, "gnome-keyring-daemon --unlock");
+            let (locked, said) = fed(
+                secret_tool,
+                &[
+                    "lock",
+                    "--collection=/org/freedesktop/secrets/collection/login",
+                ],
+                "",
+            );
+            assert!(locked, "secret-tool lock: {said}");
+            let (unlocked, said) = fed(gkd, &["--unlock"], &password);
+            assert!(unlocked, "gnome-keyring-daemon --unlock: {said}");
             let (found, value) = fed(secret_tool, &["lookup", "victi-test", "round-trip"], "");
             assert!(
                 found && value == "the secret",
