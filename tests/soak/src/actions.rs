@@ -7578,6 +7578,10 @@ fn open_submenu(ctx: &mut Ctx, scene: &str, rect0: [i32; 4], when: &str) -> R<()
         let again = dock_menu_rows(ctx, scene);
         if again.is_empty() { rows } else { again }
     };
+    if when == "before" && std::env::var_os("VICTI_SOAK_DOCK_NO_SUBMENU").is_some() {
+        ctx.did(format!("{scene}: {label:?} menu open, no submenu ({when})"));
+        return Ok(());
+    }
     let Some((_, rb, part)) = rows.iter().find(|r| r.0 == "Options").cloned() else {
         return violation(format!("{scene} ({when}): the menu has no Options row"));
     };
