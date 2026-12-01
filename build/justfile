@@ -197,7 +197,7 @@ check:
     SCAENA="$root/scaena/target/release/scaena" sh "$root/victi-shell/tests/check.sh" \
         || failed="$failed\n  scenes (needs just build for scaena)"
     echo "== sockpath.rs: one file, the same in every part"
-    for f in limen/src metator/src scaena/src victi-shell/supervisor/src victi-shell/lock/src; do
+    for f in limen/src metator/src scaena/src victi-shell/supervisor/src victi-shell/lock/src victi-settings/src; do
         cmp -s "$here/launcher/src/sockpath.rs" "$root/$f/sockpath.rs" \
             || failed="$failed\n  $f/sockpath.rs differs from launcher/src/sockpath.rs"
     done
