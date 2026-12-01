@@ -71,6 +71,9 @@ impl Env {
             c.env("VK_ICD_FILENAMES", LAVAPIPE_ICD)
                 .env("LIBGL_ALWAYS_SOFTWARE", "1")
                 .env("__GLX_VENDOR_LIBRARY_NAME", "mesa");
+            for (k, v) in OFF_THE_CARD {
+                c.env(k, v);
+            }
         }
         c.stdin(Stdio::null());
         c
@@ -190,3 +193,16 @@ pub fn kill_pid(pid: i32, signal: i32) {
         }
     }
 }
+
+/// What keeps CUDA, NVIDIA's EGL and GStreamer's plugin scan off the card
+/// when the run is on lavapipe: a soak's guard caught
+/// `gst-plugin-scanner` (started by `gst-launch-1.0` for a screen cast) on
+/// the NVIDIA card, its nvcodec and GL plugins opening the card while the
+/// registry was built.
+pub const OFF_THE_CARD: [(&str, &str); 2] = [
+    ("CUDA_VISIBLE_DEVICES", ""),
+    (
+        "__EGL_VENDOR_LIBRARY_FILENAMES",
+        "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+    ),
+];
