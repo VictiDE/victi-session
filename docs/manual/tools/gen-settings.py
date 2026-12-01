@@ -86,6 +86,7 @@ STRUCTS = {
     "WeatherConfig": ("shell.toml", "widgets.weather"),
     "WidgetItem": ("shell.toml", "widgets.item[]"),
     "HostConfig": ("shell.toml", "shell"),
+    "PolkitConfig": ("shell.toml", "polkit"),
     "ComponentConfig": ("shell.toml", "components.NAME"),
 }
 # Fields that are tables or lists of tables, documented through their own
@@ -106,7 +107,7 @@ TABLE_FIELDS = {
     ("ShellConfig", "lock"), ("ShellConfig", "components"),
     ("ShellConfig", "wallpaper"), ("ShellConfig", "osd"), ("ShellConfig", "session"),
     ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "night_light"),
-    ("ShellConfig", "shell"), ("ShellConfig", "widgets"),
+    ("ShellConfig", "shell"), ("ShellConfig", "widgets"), ("ShellConfig", "polkit"),
     ("WidgetsConfig", "weather"), ("WidgetsConfig", "items"),
     ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),

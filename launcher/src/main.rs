@@ -3,6 +3,7 @@
 
 mod config;
 mod find;
+mod keyring;
 mod request;
 mod session;
 mod sys;

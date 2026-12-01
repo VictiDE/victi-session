@@ -28,6 +28,7 @@ use std::{
 use crate::{
     config::{Config, LAUNCHER_VARS, PartId},
     find::Finder,
+    keyring::{self, Keyring},
     request::{self, Requests},
     sys,
 };
@@ -667,6 +668,11 @@ impl Session<'_> {
             self.import_environment(&names);
         }
 
+        // 2b. The password store PAM opened at login (crate::keyring).
+        if cfg.env_import && !sys::stop_requested() {
+            self.start_keyring();
+        }
+
         // 3. metator, and wait until its socket answers, so the shell finds it.
         if self.begin(PartId::Metator) {
             self.wait_wm_ready();
@@ -903,6 +909,76 @@ impl Session<'_> {
             }
         }
         self.run_tool("dbus-update-activation-environment", names, self.cfg.grace);
+    }
+
+    /// The session's password store (crate::keyring): its components
+    /// started and its variables given to the parts and imported. Never
+    /// fails the session: a store that is missing or does not answer is
+    /// said in one line, and programs then start their own or ask.
+    fn start_keyring(&mut self) {
+        let cfg = self.cfg;
+        match cfg.keyring {
+            Keyring::None => {
+                log!("keyring: none (--keyring none): programs that keep passwords start their own")
+            }
+            Keyring::Kwallet => {
+                let Some(init) = keyring::KWALLET_INIT
+                    .iter()
+                    .map(Path::new)
+                    .find(|p| p.exists())
+                else {
+                    log!(
+                        "keyring: kwallet: pam_kwallet_init (kwallet-pam) is not installed; the wallet asks for its password"
+                    );
+                    return;
+                };
+                let init = init.to_string_lossy().into_owned();
+                self.run_tool(&init, &[], cfg.grace);
+            }
+            Keyring::Gnome => {
+                let Some(daemon) = sys::resolve("gnome-keyring-daemon") else {
+                    log!(
+                        "keyring: gnome-keyring-daemon is not installed: no Secret Service unless a program brings one"
+                    );
+                    return;
+                };
+                let components = format!("--components={}", cfg.keyring_components.join(","));
+                let mut vars = match keyring::output_of(
+                    &daemon,
+                    &["--start", &components],
+                    &self.env,
+                    cfg.grace,
+                ) {
+                    Ok(out) => keyring::variables(&out, &cfg.keyring_components),
+                    Err(e) => {
+                        log!("keyring: {e}");
+                        return;
+                    }
+                };
+                if !vars.iter().any(|(n, _)| n == "SSH_AUTH_SOCK")
+                    && let Some(sock) = keyring::gcr_ssh_socket(
+                        self.runtime_dir.as_deref(),
+                        &cfg.keyring_components,
+                    )
+                {
+                    vars.push(("SSH_AUTH_SOCK".into(), sock.to_string_lossy().into_owned()));
+                }
+                log!(
+                    "keyring: gnome-keyring-daemon --start {components}{}",
+                    vars.iter()
+                        .map(|(n, v)| format!(", {n}={v}"))
+                        .collect::<String>()
+                );
+                for (n, v) in &vars {
+                    self.set_env(n, v);
+                }
+                let names: Vec<String> = vars.into_iter().map(|(n, _)| n).collect();
+                if !names.is_empty() {
+                    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                    self.import_environment(&names);
+                }
+            }
+        }
     }
 
     /// Takes an X display limen announced on its output for the parts
