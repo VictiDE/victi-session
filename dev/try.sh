@@ -294,7 +294,7 @@ cat <<EOF
 VictiDE opens as a window of this desktop$several.
 
   Ctrl+Alt+G             grab keyboard and pointer for VictiDE (Super keys reach it); again to release
-  Super+Return           terminal (foot)          Super+D             launcher (type, Up/Down, Enter)
+  Super+Return           terminal                 Super+D             launcher (type, Up/Down, Enter)
   Super+L                lock: your password unlocks$pam
   Super+Q                close the window         Super+N             notification centre
   Super+B                the bar from the keyboard (arrows, Enter, Escape)

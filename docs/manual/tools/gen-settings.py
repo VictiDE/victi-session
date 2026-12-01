@@ -79,6 +79,9 @@ STRUCTS = {
     "ScreenshotConfig": ("shell.toml", "screenshot"),
     "ClipboardConfig": ("shell.toml", "clipboard"),
     "NightLightConfig": ("shell.toml", "night_light"),
+    "WidgetsConfig": ("shell.toml", "widgets"),
+    "WeatherConfig": ("shell.toml", "widgets.weather"),
+    "WidgetItem": ("shell.toml", "widgets.item[]"),
     "HostConfig": ("shell.toml", "shell"),
     "PolkitConfig": ("shell.toml", "polkit"),
     "ComponentConfig": ("shell.toml", "components.NAME"),
@@ -99,18 +102,21 @@ TABLE_FIELDS = {
     ("ShellConfig", "lock"), ("ShellConfig", "components"),
     ("ShellConfig", "wallpaper"), ("ShellConfig", "osd"), ("ShellConfig", "session"),
     ("ShellConfig", "screenshot"), ("ShellConfig", "clipboard"), ("ShellConfig", "night_light"),
-    ("ShellConfig", "shell"), ("ShellConfig", "polkit"),
+    ("ShellConfig", "shell"), ("ShellConfig", "widgets"), ("ShellConfig", "polkit"),
+    ("WidgetsConfig", "weather"), ("WidgetsConfig", "items"),
     ("WallpaperConfig", "outputs"),
     ("BarConfig", "clock"),
 }
 # Struct field name in Rust -> name in the file.
 RENAMED = {("LimenConfig", "outputs"): "output"}
+# A key whose field in Rust has another name (`#[serde(rename = …)]`).
+FIELD_RENAMED = {("WidgetItem", "kind"): "type"}
 # A table that is documented but whose fields come with the path of another.
 EXTRA_TABLES = {
     "output[].position": "position",
 }
 
-SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs"]
+SCHEMA_FILES = ["shared.rs", "metator.rs", "rules.rs", "frames.rs", "layout.rs", "workspaces.rs", "features.rs", "limen.rs", "shell.rs", "widgets.rs"]
 
 
 def die(msg):
@@ -135,7 +141,7 @@ def schema_keys(root):
                     continue
                 if (struct, fm.group(1)) in TABLE_FIELDS:
                     continue
-                key = fm.group(1)
+                key = FIELD_RENAMED.get((struct, fm.group(1)), fm.group(1))
                 found.add((fname, (table + "." if table else "") + key))
     missing = set(STRUCTS) - seen_structs
     if missing:

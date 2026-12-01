@@ -68,9 +68,15 @@ scale = 1.5
 
 ## 4. Change the terminal
 
-Two places: the key that opens a terminal, and the program the launcher uses for entries that run in a terminal.
+The Settings app's Default apps page chooses the terminal for `Super+Return` and for the launcher's and dock's entries that run in a terminal (chapter 4, "Default applications"). By hand, the same is the first line of `~/.config/xdg-terminals.list`, a desktop entry's name:
 
-The launcher, in `shell.toml`:
+```
+kitty.desktop
+```
+
+`victi-shell terminal` opens it, so a new choice counts at the next terminal. To run something else than the default terminal, there are two places: the key that opens a terminal, and the program the launcher uses for entries that run in a terminal.
+
+The launcher, in `shell.toml` (empty, the default, means the default terminal):
 
 ```toml shell.toml
 version = 1
@@ -96,7 +102,7 @@ action = "spawn"
 command = ["alacritty"]
 ```
 
-(In the copied file this replaces the existing `foot` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults, and a key a newer version adds is not there until you copy it in.
+(In the copied file this replaces the existing `victi-shell terminal` entry; two entries with one chord are an error.) The price: a file with its own `[[bindings]]` no longer gets keys that later versions add to the defaults, and a key a newer version adds is not there until you copy it in.
 
 ## 5. Two monitors side by side
 
