@@ -27,7 +27,7 @@ The reply carries `state`, the state after the last update. Its main parts:
 | Field | What it is |
 |---|---|
 | `version` | The IPC version, 1 |
-| `mode` | `"tiling"` or `"stacking"` |
+| `mode` | `"scrolling"`, `"tiling"` or `"stacking"` (before 0.3 scrolling columns were reported as `"tiling"` with the layout `"columns"`) |
 | `layout`, `layouts` | The layout of the focused output's shown workspace, and every layout name `set-layout` takes |
 | `outputs[]` | `name` (the connector), `focused`, `rect` and `usable_area` (`[x, y, w, h]`, global logical pixels), and `workspaces[]` |
 | `outputs[].workspaces[]` | `index` (from 1, changes as workspaces come and go), `id` (never reused), `active`, `occupied`, `urgent`, `focused`, `windows` (count), `layout`, `layout_state`, `name` (or `null`), `window_ids` |
@@ -76,6 +76,7 @@ Every action that `[[bindings]]` can name works here, with the same names (chapt
 
 ```
 metator msg action toggle-mode
+metator msg action set-mode stacking
 metator msg action focus-workspace 2
 metator msg action focus-workspace web
 metator msg action set-layout grid

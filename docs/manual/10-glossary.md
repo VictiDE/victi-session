@@ -14,7 +14,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **chord**: A key combination in a binding: modifiers and one key, `Super+Shift+Return`. A *pointer chord* ends in a mouse button.
 
-**column**: In the `columns` layout, a vertical stack of windows on the horizontal strip. A new window opens in a new column. Windows in a column share its height.
+**column**: In scrolling mode, a vertical stack of windows on the horizontal strip. A new window opens in a new column. Windows in a column share its height.
 
 **compositor**: The program that owns the screen and the input devices, and shows the programs' windows. In VictiDE, limen.
 
@@ -28,7 +28,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **frame**: The border and title bar metator draws round a window, with a scene from the shell. Chapter 4.
 
-**free window**: A window that has its own size and place instead of a slot in a layout: every window in stacking mode, and floating windows in tiling mode.
+**free window**: A window that has its own size and place instead of a slot in a layout: every window in stacking mode, and floating windows in scrolling and tiling mode.
 
 **gesture**: A swipe of three or four fingers on a touchpad, which metator uses to move the strip, switch workspaces and open the overview. Fixed, not configurable. Chapter 4.
 
@@ -44,7 +44,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **keyboard layout**: A set of letters on the keys (`us`, `ru`), from `[input.keyboard] layout` of `limen.toml`. Not the same as a *layout* of tiled windows. `switch-layout` and the bar's `EN`/`RU` label are about this one. Chapter 4.
 
-**layout**: The arrangement of the tiled windows of one workspace: `columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`.
+**layout**: The arrangement of the tiled windows of one workspace in tiling mode: `master-stack`, `monocle`, `grid`, `spiral`, `dwindle` (and scripted ones). In scrolling mode every workspace has scrolling columns (`columns`, as `set-layout` names them).
 
 **lavapipe**: Mesa's software Vulkan driver, which `--software` uses.
 
@@ -60,7 +60,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **metator**: The window manager.
 
-**mode** (of the system): Tiling or stacking. One value for the whole session.
+**mode** (of the system): Scrolling, tiling or stacking. One value for the whole session.
 
 **mode** (of a monitor): Its resolution and refresh rate, for example `1920x1080@240`.
 
@@ -94,19 +94,21 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **scratchpad**: A hidden place for one or more windows, shown with `Super+S`.
 
+**scrolling**: The default mode: windows in columns on a strip that scrolls; new windows open to the right.
+
 **slot**: The rectangle a layout gives a tiled window.
 
 **snap**: Putting a free window on a half or a quarter of the monitor, or maximizing it, by dragging to an edge or with `Super+Alt+Arrow`.
 
 **stacking**: The mode in which windows are free-floating and overlap.
 
-**strip**: In `columns`, the row of columns, wider than the screen. The screen shows part of it.
+**strip**: In scrolling mode, the row of columns, wider than the screen. The screen shows part of it.
 
 **supervisor**: The `victi-shell` process that starts and restarts the bar, notifications, launcher and components.
 
 **switcher**: The `Alt+Tab` card.
 
-**tiling**: The mode in which a layout arranges the windows of a workspace.
+**tiling**: The mode in which a layout arranges the windows of a workspace so that they share the screen.
 
 **tray**: The bar module that shows status icons of programs (StatusNotifierItem).
 

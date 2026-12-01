@@ -33,8 +33,8 @@ Every step draws two numbers from the walk's generator (xoshiro256** seeded with
 | `window-burst` | 3 | 50 windows at once, all waited for, all closed |
 | `focus-keys` | 90 | Super+arrows, Super+Shift+arrows, consume, expel, grow, shrink; swaps, column widths, tabbed columns, masters, rotation through `metator msg`; sometimes the key latency probe (below) |
 | `pointer` | 50 | title bars dragged, frame corners dragged, Super+drag (move) and Super+right drag (resize), clicks and scrolls into windows, the wheel over the bar's workspaces, relative motion |
-| `layout` | 40 | tiling and stacking (Super+Space, `toggle-mode`), `set-layout` (columns, master-stack, monocle, grid, spiral, dwindle), next and previous layout |
-| `mode-burst` | 4 | 50 mode toggles without waiting; the mode must end where it started (a loop keeps ten windows) |
+| `layout` | 40 | the three modes (Super+Space, `toggle-mode`, `set-mode`), `set-layout` (columns: scrolling; master-stack, monocle, grid, spiral, dwindle: tiling, checked), next and previous layout (never a change of mode) |
+| `mode-burst` | 4 | 51 mode toggles without waiting (three modes); the mode must end where it started (a loop keeps ten windows) |
 | `workspace` | 60 | Super+1..5, `focus-workspace`, Super+Page_Up/Down, windows and columns moved up and down, between outputs, the previous workspace |
 | `window-state` | 50 | fullscreen, maximize (the flag must flip, and back), float, the minimize button, snaps, always on top, all workspaces, the scratchpad |
 | `overview` | 40 | Super+Tab or `toggle-overview`; both surfaces must show; arrows; left by Escape, Enter, a click on a window or the key again; must go within 10 s |

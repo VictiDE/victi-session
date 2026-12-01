@@ -95,7 +95,7 @@ Your desktop keeps its own shortcuts until you give VictiDE the keyboard.
 | `Ctrl+Alt+G` | Grab the keyboard and pointer for VictiDE, so that Super keys reach it. Press again to release. The window title says when it is grabbed. |
 | `Super+Return` | A terminal |
 | `Super+D` | The launcher |
-| `Super+Space` | Switch between tiling and stacking |
+| `Super+Space` | The next window arrangement: scrolling, tiling, stacking |
 | `Super+Tab` | The overview |
 | `Alt+Tab` | The window switcher |
 | `Super+L` | Lock (your own password unlocks) |

@@ -553,7 +553,8 @@ fn full_session() {
 
     // 7. A click on a frame's close button closes its window. Stacked, every
     // frame has a title bar with the buttons; the launched window is on top.
-    s.chord(&[key::LEFTMETA], key::SPACE);
+    // (Stacking through the socket: Super+Space goes to tiling first.)
+    s.metator(&["action", "set-mode", "stacking"]);
     // The frame's outer box without its reach.
     let outer_of = |d: [i32; 4]| {
         let r = victi_scenarios::FRAME_REACH;
@@ -576,8 +577,9 @@ fn full_session() {
     // The pointer leaves the top right corner, where notification cards
     // show (a card under the pointer does not time out).
     s.debug("pointer 640 600");
+    // Super+Space from stacking: scrolling.
     s.chord(&[key::LEFTMETA], key::SPACE);
-    let state = s.wait_for("tiling again, a and b in their columns", |st| {
+    let state = s.wait_for("scrolling again, a and b in their columns", |st| {
         at(st, "a", tile(0), true) && at(st, "b", tile(1), true)
     });
     assert_eq!(focused(&state).as_deref(), Some("b"), "focus back on b");

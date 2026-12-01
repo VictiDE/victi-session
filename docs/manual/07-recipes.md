@@ -232,7 +232,7 @@ command = ["sh", "-c", "notify-send \"$(date)\""]
 
 `playerctl` is a separate program; the commands are examples and have not been run on VictiDE. A `playerctl` binding like the first works at the lock screen too (its `allow_when_locked` is on by default, chapter 5); the second would need `allow_when_locked = true` written, and then anyone at the locked computer could run it. Use `["sh", "-c", "..."]` when you need pipes or variables. Programs started this way get the session's `PATH` and its normal Wayland socket. A chord bound twice in the file is an error, and that includes a default chord you copied: if you want `Super+E` for something else, delete the default entry of that chord first (there is none for `Super+E`). The volume, backlight, screenshot and clipboard keys are in the default list already (chapter 5).
 
-Every action of chapter 6.3 can be bound, with its arguments. A key for the grid layout:
+Every action of chapter 6.3 can be bound, with its arguments. A key for tiling mode with the grid layout:
 
 ```toml metator.toml
 [[bindings]]
@@ -349,16 +349,17 @@ color = "#101418"
 
 `span = true` lays one picture across all monitors that have no choice of their own. For a quick try from a terminal: `victi-shell msg wallpaper set ~/Pictures/wall.jpg` (and `victi-shell msg wallpaper reset` to go back to the file; `msg wallpaper default` is Tide, `msg wallpaper generated` the gradient).
 
-## 16. Another default layout, and a named workspace
+## 16. Tiling mode, another cycle, and a named workspace
 
 `metator.toml`:
 
 ```toml metator.toml
 version = 1
+mode = "tiling"
 
 [layout]
 default = "master-stack"
-cycle = ["master-stack", "columns", "monocle"]
+cycle = ["master-stack", "grid", "monocle"]
 
 [layout.master_stack]
 ratio = 0.6
@@ -370,7 +371,7 @@ name = "chat"
 layout = "monocle"
 ```
 
-New workspaces get `master-stack`; `Super+Shift+Space` goes through the three layouts of `cycle`. The workspace `chat` is made at the top of the first monitor and stays when it is empty. Show it with a binding of `focus-workspace` with `workspace = "chat"` (recipe 10 shows how to add one), or from a terminal:
+The session starts in tiling mode (write `mode = "tiling"` with a tiling layout in `[layout] default`: a file that says tiling and no layout, or `"columns"`, is one from before 0.3 and means scrolling). New workspaces get `master-stack`; `Super+Shift+Space` goes through the three layouts of `cycle`, in tiling mode. The workspace `chat` is made at the top of the first monitor and stays when it is empty. Show it with a binding of `focus-workspace` with `workspace = "chat"` (recipe 10 shows how to add one), or from a terminal:
 
 ```
 metator msg action focus-workspace chat

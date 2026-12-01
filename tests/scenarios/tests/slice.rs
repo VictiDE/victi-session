@@ -1,8 +1,9 @@
 //! The first-milestone slice, headless: `victi-session` starts limen,
 //! metator and the shell (the bar); stub clients open one, two and three
 //! windows, each in metator's frame (a thin border while tiled, a title bar
-//! when stacked); the toggle-mode binding switches to stacking and back; the
-//! close binding closes the focused window.
+//! when stacked); metator's socket switches to stacking (`set-mode`) and
+//! the toggle-mode binding (from stacking, the next mode is scrolling) back;
+//! the close binding closes the focused window.
 //!
 //! Every step checks the geometry limen reports on its debug socket and
 //! the picture of the last frame. Pictures (`NN-step.png`) and scene dumps
@@ -13,7 +14,9 @@ use victi_scenarios::{
 };
 
 /// The columns layout made explicit, so the expected geometry below does
-/// not depend on metator's defaults. The bindings are the defaults.
+/// not depend on metator's defaults. The bindings are the defaults. The
+/// mode as files before scrolling was a mode of its own say it: tiling with
+/// scrolling columns, which is scrolling.
 const METATOR_TOML: &str = "\
 version = 1
 mode = \"tiling\"
@@ -262,10 +265,12 @@ fn thin_slice() {
     assert_bar(&state, &image);
     assert_windows(&state, &image, &three);
 
-    // 5. Super+Space: stacking. Windows on screen keep their place and
-    // size; the one scrolled off is gathered in the middle of the usable
-    // area, keeping its size.
-    s.chord(&[key::LEFTMETA], key::SPACE);
+    // 5. Stacking (`set-mode stacking`; Super+Space would go to tiling
+    // first). Windows on screen keep their place and size; the one
+    // scrolled off is gathered in the middle of the usable area, keeping
+    // its size.
+    assert_eq!(s.metator(&["state"])["state"]["mode"], "scrolling");
+    s.metator(&["action", "set-mode", "stacking"]);
     let gathered = {
         let [_, _, w, h] = tile(0);
         [
@@ -308,14 +313,15 @@ fn thin_slice() {
         "focus kept by the mode switch"
     );
 
-    // 6. Super+Space again: back to the columns.
+    // 6. Super+Space: from stacking the next mode is scrolling, back to
+    // the columns.
     s.chord(&[key::LEFTMETA], key::SPACE);
-    let state = s.wait_for("tiling mode again", |st| {
+    let state = s.wait_for("scrolling mode again", |st| {
         three
             .iter()
             .all(|(id, r, _)| window(st, id).is_some_and(|w| rect(&w["rect"]) == *r))
     });
-    let image = s.snapshot("06-tiling-again");
+    let image = s.snapshot("06-scrolling-again");
     assert_bar(&state, &image);
     assert_windows(&state, &image, &three);
 

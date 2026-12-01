@@ -1,38 +1,43 @@
 # 4. The desktop
 
-This chapter describes what you see and do. Every key named here is in chapter 5, with its action name and whether it works in tiling mode, stacking mode or both. Where a behaviour can be changed, the setting is named and chapter 6 describes it.
+This chapter describes what you see and do. Every key named here is in chapter 5, with its action name and the modes it works in. Where a behaviour can be changed, the setting is named and chapter 6 describes it.
 
-## Windows: two modes
+## Windows: three modes
 
-VictiDE has **one switch for the whole system**: tiling or stacking.
+VictiDE has **one switch for the whole system**, with three positions:
 
-- **Tiling**: the windows of a workspace are arranged for you by the workspace's *layout*. They do not overlap.
+- **Scrolling** (the default): the windows of every workspace sit in columns on a strip wider than the screen. A new window opens in a new column to the right, and the strip scrolls; with two windows of half the width each the screen looks split in two, but a third goes past the edge instead of squeezing the others.
+- **Tiling**: the windows of a workspace share the screen in the workspace's *layout* (a master window beside a stack, one at a time, a grid, a spiral). They do not overlap and nothing scrolls.
 - **Stacking**: windows are free-floating rectangles that overlap, each with a title bar.
 
-Switch with `Super+Space`, or click the mode icon in the bar. The change is one animation: every window moves to its new place at once.
+`Super+Space` goes to the next one: scrolling, tiling, stacking, scrolling again. The bar's mode button does the same, and says the mode in words when you rest the pointer on it. The change is one animation: every window moves to its new place at once. From a terminal, `metator msg action set-mode tiling` (or `scrolling`, `stacking`) goes straight to one.
 
-Every window keeps **both places**. Its slot in the layout is kept while it floats, and the size and position you gave it are kept while it is tiled. Switch back and each window returns to where it was.
+Every window keeps **its places**. Its slot is kept while it floats, and the size and position you gave it are kept while it is tiled. Switch back and each window returns to where it was: from tiling back to scrolling, the columns come back as they were (their widths, which windows shared a column, tabs) as long as the same windows are there; from scrolling back to tiling, each workspace finds the layout it had.
 
-A window can also float by itself in tiling mode: `Super+F` takes the focused window out of the layout and floats it above the others; again to tile it. Dialogs, and windows that cannot be resized, float by themselves, centred over their parent. Floating windows always stay above the tiled ones.
+A window can also float by itself in scrolling or tiling mode: `Super+F` takes the focused window out of the layout and floats it above the others; again to tile it. Dialogs, and windows that cannot be resized, float by themselves, centred over their parent. Floating windows always stay above the tiled ones.
 
-The mode a session starts in is `mode` in `metator.toml`. A running session keeps its own mode when you edit the file.
+The mode a session starts in is `mode` in `metator.toml` (the Settings app's Windows page, "Window arrangement"). Writing another mode there switches the running session too.
+
+A `metator.toml` from before 0.3 (VictiDE 0.2.4 and older) said `mode = "tiling"` for scrolling columns, which were then tiling mode's first layout: such a file still means scrolling, without an edit. It means tiling only where its `[layout] default` names another layout, as it did then.
 
 ## Layouts
 
-A layout decides where the tiled windows of **one workspace** go. Each workspace has its own. New workspaces get scrolling columns. Change the focused workspace's layout with `Super+Shift+Space` (next) and `Super+Ctrl+Space` (previous), which go through all six in order, or from a terminal:
+In tiling mode, a layout decides where the tiled windows of **one workspace** go. Each workspace has its own; new workspaces get `[layout] default` (master and stack). Change the focused workspace's layout with `Super+Shift+Space` (next) and `Super+Ctrl+Space` (previous), which go through the five tiling layouts in order, or from a terminal:
 
 ```
 metator msg action set-layout grid
 metator msg action next-layout
 ```
 
-The layout names are `columns`, `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`. When a workspace changes layout, its tiled windows go along in the same order with the same window active. What only the old layout knew (a column's width, tabs) is not kept.
+The layout keys do nothing in scrolling and stacking mode: no key turns a scrolling workspace into tiles by accident. `set-layout` with a name is a choice of the mode as well: `set-layout grid` switches to tiling mode with the grid on the focused workspace, and `set-layout columns` switches to scrolling mode.
 
-The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings are in the file too: `[layout]` (which layout new workspaces get, and which layouts the cycle visits), `[layout.master_stack]` (the master area's share, the number of masters, the side), `[layout.spiral]` (the split ratio) and `[columns]` (centring, the preset widths). Chapter 6 has them all; they apply live. A workspace that exists keeps the layout it has when you change `[layout] default`.
+The tiling layout names are `master-stack`, `monocle`, `grid`, `spiral`, `dwindle`. When a workspace changes layout, its tiled windows go along in the same order with the same window active; going back to a layout finds what only it knew (a ratio you changed) again.
 
-### Scrolling columns (`columns`)
+The gap between windows and from the screen edge is `gap` and `outer_gap` in `[columns]` of `metator.toml`, for every layout. The other layout settings are in the file too: `[layout]` (which tiling layout new workspaces get, and which layouts the cycle visits), `[layout.master_stack]` (the master area's share, the number of masters, the side), `[layout.spiral]` (the split ratio) and `[columns]` (scrolling mode's width, centring, the preset widths). Chapter 6 has them all; they apply live. A workspace that exists keeps the layout it has when you change `[layout] default`.
 
-The default. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar. On a touchpad, three fingers move the strip (see "Touchpad gestures").
+### Scrolling columns (scrolling mode)
+
+The default mode. Windows sit in columns on a strip that is wider than the screen. The strip scrolls so that the focused column is in view; there is no scrollbar. On a touchpad, three fingers move the strip (see "Touchpad gestures").
 
 ```
 the strip:    | A | B1 | C | D |        B has two windows: B1 above B2
@@ -117,7 +122,7 @@ spiral, 4 windows:        dwindle, 4 windows:
 
 ### In stacking mode
 
-The layout keys (`Super+Shift+Left`, `Super+[` ... `Super+C`, `Super+I`, `Super+O` and the others of "Arranging tiled windows" in chapter 5) do nothing in stacking mode, and nothing on a floating window. `Super+Left` and the other focus keys then go to the nearest window in that direction.
+The layout keys (`Super+Shift+Left`, `Super+[` ... `Super+C`, `Super+I`, `Super+O` and the others of "Arranging tiled windows" in chapter 5) do nothing in stacking mode, and nothing on a floating window; the column keys (`Super+[`, `Super+W`, `Super+R` ...) act in scrolling mode only, the master keys (`Super+I`, `Super+O`) in tiling mode only. `Super+Left` and the other focus keys then go to the nearest window in that direction.
 
 ## Frames
 
@@ -146,7 +151,7 @@ A window that wants your attention (it asks for focus on another workspace, or r
 
 ### The window menu
 
-A right click on a title bar. It lists, for that window: Minimize; Maximize or Restore; Fullscreen; Float or Tile (in tiling mode); Move to workspace above and Move to workspace below (when there is one); Always on top or Not always on top; On all workspaces or Only on this workspace; and Close. Use Up, Down, Home, End, Return and Escape, or the pointer.
+A right click on a title bar. It lists, for that window: Minimize; Maximize or Restore; Fullscreen; Float or Tile (in scrolling and tiling mode); Move to workspace above and Move to workspace below (when there is one); Always on top or Not always on top; On all workspaces or Only on this workspace; and Close. Use Up, Down, Home, End, Return and Escape, or the pointer.
 
 ## Moving and resizing
 
@@ -284,7 +289,7 @@ Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px h
 | Side | Module | What it shows, and what you can do |
 |---|---|---|
 | Left | `workspaces` | The workspaces, as small marks: the shown one is wider and lit, occupied ones brighter, urgent ones in the warning colour. A click switches; the wheel cycles. |
-| Left | (the mode switch) | The window manager's mode. A click switches tiling and stacking. |
+| Left | (the mode switch) | The window manager's mode, as a glyph: columns with one more on the right (scrolling), a master beside a stack (tiling), windows over each other (stacking). Resting the pointer on it names the mode in words. A click goes to the next mode, as `Super+Space` does. |
 | Left | `title` | The focused window's title and app id, in an island of its own. |
 | Middle | `clock` | The time (`format`) and the date (`show_date`). A click hangs a month calendar under it; Up and Down page through months. |
 | Right | `tray` | StatusNotifierItem icons, with their menus. Needs a D-Bus session bus. |

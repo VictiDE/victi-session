@@ -303,7 +303,7 @@ VictiDE opens as a window of this desktop$several.
   Super+= / Super+-      wider / narrower column
   Super+1 .. 9           workspace 1 .. 9         Super+Page_Up/Down  workspace above / below
   Super+Shift+Page_Up/Down     the window to the workspace above / below
-  Super+Space            tiling <-> stacking      Super+F             float the window
+  Super+Space            scrolling, tiling, stacking  Super+F         float the window
   Super+M                maximize                 Super+Shift+F       fullscreen
   Super+Tab              overview (arrows and Enter or a click; Escape leaves)
   Alt+Tab, Alt+Shift+Tab switch windows (let Alt go to pick)

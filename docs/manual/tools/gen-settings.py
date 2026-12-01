@@ -140,9 +140,16 @@ def schema_keys(root):
                 continue  # InputConfig, ComponentName ... hold no keys of their own
             seen_structs.add(struct)
             fname, table = STRUCTS[struct]
+            skip = False  # a field `#[serde(skip)]` is not in the file
             for line in body.splitlines():
+                if line.strip() == "#[serde(skip)]":
+                    skip = True
+                    continue
                 fm = re.match(r"\s+(?:pub )?(\w+):\s", line)
                 if not fm:
+                    continue
+                if skip:
+                    skip = False
                     continue
                 if (struct, fm.group(1)) in TABLE_FIELDS:
                     continue

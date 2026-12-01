@@ -89,9 +89,9 @@ note = "The schema version."
 file = "metator.toml"
 path = "mode"
 type = "string"
-allowed = "\"tiling\" or \"stacking\""
-live = "at start"
-note = "The mode the session starts in. A running session keeps its own mode when you edit this; switch with `toggle-mode` (Super+Space)."
+allowed = "\"scrolling\", \"tiling\" or \"stacking\""
+live = "yes: at start, and another mode written switches at once"
+note = "How windows are arranged, for every workspace: scrolling columns, tiling layouts or free windows. `toggle-mode` (Super+Space) goes to the next, `set-mode` to one. A file from before 0.3 that says `\"tiling\"` with `[layout] default = \"columns\"` or no default means scrolling (left out: scrolling, unless `[layout] default` names a tiling layout: tiling)."
 
 [[key]]
 file = "metator.toml"
@@ -145,17 +145,17 @@ note = "The widths `cycle-column-width` goes through, as fractions of the usable
 file = "metator.toml"
 path = "layout.default"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\", from older files: master-stack, and scrolling at start)"
 live = "yes, for new workspaces"
-note = "The layout a new workspace gets. Workspaces that exist keep theirs."
+note = "The tiling layout a new workspace gets, shown in tiling mode. Workspaces that exist keep theirs."
 
 [[key]]
 file = "metator.toml"
 path = "layout.cycle"
 type = "list of strings"
-allowed = "at least one layout name, each at most once"
+allowed = "at least one layout name, each at most once (\"columns\", from older files, is left out)"
 live = "yes"
-note = "The layouts `next-layout` and `previous-layout` go through, in this order."
+note = "The tiling layouts `next-layout` and `previous-layout` go through in tiling mode, in this order. In scrolling and stacking mode they do nothing."
 
 [[key]]
 file = "metator.toml"
@@ -259,10 +259,10 @@ note = "The monitor it is made on. Without it, the first monitor that has none o
 file = "metator.toml"
 path = "workspaces[].layout"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\": none of its own)"
 live = "yes"
 default = "-"
-note = "The workspace's layout, instead of `[layout] default`."
+note = "The workspace's tiling layout, instead of `[layout] default` (shown in tiling mode)."
 
 [[key]]
 file = "metator.toml"
@@ -370,7 +370,16 @@ type = "string"
 allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\". Only with `action = \"set-layout\"`, and then required"
 live = "yes"
 default = "-"
-note = "The layout the focused workspace takes."
+note = "The tiling layout the focused workspace takes, in tiling mode (switched to if it is not on); \"columns\" switches to scrolling mode."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].mode"
+type = "string"
+allowed = "\"scrolling\", \"tiling\" or \"stacking\". Only with `action = \"set-mode\"`, and then required"
+live = "yes"
+default = "-"
+note = "The mode `set-mode` switches to."
 
 [[key]]
 file = "metator.toml"
@@ -540,6 +549,15 @@ note = "As in `[[bindings]]`."
 
 [[key]]
 file = "metator.toml"
+path = "hot_corners.corner[].mode"
+type = "string"
+allowed = "as in `[[bindings]]`"
+live = "yes"
+default = "-"
+note = "As in `[[bindings]]`."
+
+[[key]]
+file = "metator.toml"
 path = "hot_corners.corner[].keyboard_layout"
 type = "string or integer"
 allowed = "as in `[[bindings]]`"
@@ -677,10 +695,10 @@ note = "How opaque the window is."
 file = "metator.toml"
 path = "rules[].layout"
 type = "string"
-allowed = "\"columns\", \"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\""
+allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\": leaves it as it is)"
 live = "yes, for windows that open afterwards"
 default = "unset"
-note = "The layout of the workspace the window opens on, when it is the first window there."
+note = "The tiling layout of the workspace the window opens on, when it is the first window there (shown in tiling mode; the mode stays)."
 
 [[key]]
 file = "metator.toml"

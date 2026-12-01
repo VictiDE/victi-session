@@ -112,13 +112,13 @@ pub const CLASSES: &[Class] = &[
         name: "layout",
         weight: 40,
         run: layout,
-        what: "tiling/stacking and the layouts (columns, master-stack, monocle, grid, spiral, dwindle)",
+        what: "the three modes (scrolling, tiling, stacking) and tiling's layouts (master-stack, monocle, grid, spiral, dwindle; set-layout columns is scrolling)",
     },
     Class {
         name: "mode-burst",
         weight: 4,
         run: mode_burst,
-        what: "50 mode toggles without waiting",
+        what: "51 mode toggles without waiting (three modes: round to where it was)",
     },
     Class {
         name: "workspace",
@@ -398,7 +398,7 @@ pub const CLASSES: &[Class] = &[
 /// `close-button` loop's outputs are transformed from the start.
 fn close_after_transform(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if ctx.metator_state()?["mode"] != "stacking" {
-        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.metator(&["action", "set-mode", "stacking"])?;
         ctx.settle(S(10))?;
     }
     let app = open_stub(ctx, rng, true)?;
@@ -440,7 +440,7 @@ fn close_after_transform(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 
 fn close_button_loop(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if ctx.metator_state()?["mode"] != "stacking" {
-        ctx.metator(&["action", "toggle-mode"])?;
+        ctx.metator(&["action", "set-mode", "stacking"])?;
         ctx.settle(S(10))?;
     }
     let app = open_stub(ctx, rng, true)?;
@@ -1752,12 +1752,19 @@ fn layout(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     match rng.below(5) {
         0 | 1 => {
             let before = ctx.metator_state()?["mode"].clone();
-            if rng.chance(0.5) {
+            if rng.chance(0.4) {
                 ctx.chord(&[LEFTMETA], SPACE)?;
                 ctx.did("Super+Space");
-            } else {
+            } else if rng.chance(0.5) {
                 ctx.metator(&["action", "toggle-mode"])?;
                 ctx.did("toggle-mode");
+            } else {
+                let to = *rng.pick(&["scrolling", "tiling", "stacking"]);
+                if before == to {
+                    return Ok(());
+                }
+                ctx.metator(&["action", "set-mode", to])?;
+                ctx.did(format!("set-mode {to}"));
             }
             let start = Instant::now();
             loop {
@@ -1777,16 +1784,22 @@ fn layout(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             let l = *rng.pick(LAYOUTS);
             ctx.metator(&["action", "set-layout", l])?;
             ctx.did(format!("set-layout {l}"));
+            // A tiling layout is tiling mode; columns are scrolling mode.
+            let mode = if l == "columns" {
+                "scrolling"
+            } else {
+                "tiling"
+            };
             let start = Instant::now();
             loop {
                 let st = ctx.metator_state()?;
-                if st["layout"] == l {
+                if st["layout"] == l && st["mode"] == mode {
                     break;
                 }
                 if start.elapsed() > S(10) {
                     return violation(format!(
-                        "layout is {} 10 s after set-layout {l}",
-                        st["layout"]
+                        "layout is {} (mode {}) 10 s after set-layout {l}",
+                        st["layout"], st["mode"]
                     ));
                 }
                 sleep(10);
@@ -1798,8 +1811,18 @@ fn layout(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             } else {
                 "previous-layout"
             };
+            // A cycle key never leaves the mode it is pressed in.
+            let before = ctx.metator_state()?["mode"].clone();
             ctx.metator(&["action", a])?;
             ctx.did(a);
+            if !ctx.settle(S(15))? {
+                ctx.did("not settled 15 s after");
+            }
+            let after = ctx.metator_state()?["mode"].clone();
+            if after != before {
+                return violation(format!("{a} changed the mode from {before} to {after}"));
+            }
+            return Ok(());
         }
     }
     if !ctx.settle(S(15))? {
@@ -1814,7 +1837,8 @@ fn mode_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         open_stub(ctx, rng, true)?;
     }
     let before = ctx.metator_state()?["mode"].clone();
-    let n = 50;
+    // A multiple of three: scrolling, tiling, stacking, and round again.
+    let n = 51;
     let by_key = rng.chance(0.5);
     for _ in 0..n {
         if by_key {
@@ -1827,7 +1851,7 @@ fn mode_burst(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         "{n} toggles by {}",
         if by_key { "key" } else { "socket" }
     ));
-    let (_, ms) = ctx.wait("settled after 50 mode toggles", S(60), |s| {
+    let (_, ms) = ctx.wait("settled after 51 mode toggles", S(60), |s| {
         s["settled"] == true
     })?;
     ctx.latency("mode-burst-settled", ms);
@@ -3741,11 +3765,7 @@ fn config(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             "metator.toml",
             format!(
                 "version = 1\nmode = \"{}\"\n[columns]\ndefault_width = {:.2}\ngap = {}.0\nouter_gap = {}.0\n[focus]\nfollows_mouse = {}\n[frames]\nenabled = {}\ntiled = \"{}\"\n",
-                if rng.chance(0.8) {
-                    "tiling"
-                } else {
-                    "stacking"
-                },
+                rng.pick(&["scrolling", "scrolling", "scrolling", "tiling", "stacking"]),
                 0.3 + rng.float() * 0.4,
                 rng.range(0, 16),
                 rng.range(0, 16),
@@ -6023,10 +6043,7 @@ fn key_repeat(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             "version = 1\n[input.keyboard]\nrepeat_delay = 300\nrepeat_rate = 5\n",
         )
         .map_err(|e| Fail::Skip(e.to_string()))?;
-        if ctx.metator_state()?["mode"] != "tiling" {
-            ctx.metator(&["action", "toggle-mode"])?;
-        }
-        ctx.metator(&["action", "set-layout", "columns"])?;
+        ctx.metator(&["action", "set-mode", "scrolling"])?;
         sleep(1500);
     }
     while stubs_alive(ctx) < 10 {
@@ -6746,15 +6763,12 @@ fn lock_keys(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 /// column it came from focused, at the same place).
 fn quick_window(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let met = ctx.metator_state()?;
-    if met["mode"] != "tiling" || met["layout"] != "columns" {
+    if met["mode"] != "scrolling" {
         if ctx.looping {
-            if met["mode"] != "tiling" {
-                ctx.metator(&["action", "toggle-mode"])?;
-            }
-            ctx.metator(&["action", "set-layout", "columns"])?;
+            ctx.metator(&["action", "set-mode", "scrolling"])?;
             sleep(800);
         } else {
-            return skip("not the columns layout");
+            return skip("not scrolling mode");
         }
     }
     if ctx.looping {
@@ -7169,9 +7183,18 @@ fn night_light(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
 /// rounds that axis as at an integer scale, I-G14's exception).
 fn scale_tiling(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let met = ctx.metator_state()?;
-    if met["mode"] != "tiling" {
-        ctx.metator(&["action", "toggle-mode"])?;
-        ctx.did("tiling mode");
+    if met["mode"] == "stacking" {
+        // Tiled: scrolling or tiling, either lays tiles on the grid.
+        ctx.metator(&[
+            "action",
+            "set-mode",
+            if rng.chance(0.5) {
+                "scrolling"
+            } else {
+                "tiling"
+            },
+        ])?;
+        ctx.did("a tiled mode");
     }
     let st = ctx.state()?;
     let focused = arr(&met["outputs"])

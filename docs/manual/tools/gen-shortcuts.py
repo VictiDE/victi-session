@@ -8,7 +8,8 @@ Sources, read as files (nothing is run):
                                        `victi-config defaults metator` prints)
   metator/src/bindings/actions.rs      the names of every action metator runs
                                        (SIMPLE_ACTIONS, plus focus-workspace,
-                                       spawn, set-layout and switch-layout)
+                                       spawn, set-layout, set-mode and
+                                       switch-layout)
 
 What this script adds by hand (the dictionaries below): the group of each action,
 a one-line description, and the mode(s) in which it does something. An action
@@ -38,8 +39,9 @@ BEGIN = "<!-- BEGIN GENERATED: shortcuts -->"
 END = "<!-- END GENERATED: shortcuts -->"
 
 # (group, description, mode note). The mode note says where the action does
-# something: "any", "tiling" (tiling mode, on a tiled window), "free" (a window
-# that is free: stacking mode or floating), "tiling+stacking" differs.
+# something: "any", "tiled" (scrolling or tiling mode, on a tiled window),
+# "scrolling" (scrolling mode: the columns), "tiling" (tiling mode: its
+# layouts), "free" (a window that is free: stacking mode or floating).
 ACTIONS = {
     # programs
     "spawn": ("Programs and the session", None, "any"),
@@ -48,7 +50,7 @@ ACTIONS = {
     "close-window": ("Windows", "Close the focused window.", "any"),
     "toggle-maximize": ("Windows", "Maximize the focused window, or restore it. A tiled window's column takes the full width.", "any"),
     "toggle-fullscreen": ("Windows", "Fullscreen the focused window over the whole output (the bar hides), or restore it.", "any"),
-    "toggle-floating": ("Windows", "Float the focused window above the layout, or tile it again.", "tiling"),
+    "toggle-floating": ("Windows", "Float the focused window above the layout, or tile it again.", "tiled"),
     "toggle-always-on-top": ("Windows", "Keep the focused window above the others, or stop.", "any"),
     "toggle-on-all-workspaces": ("Windows", "Show the focused window on every workspace of its output (it becomes a free window), or stop.", "any"),
     "snap-left": ("Windows", "Free window: left half; from the right half back to where it was.", "free"),
@@ -65,29 +67,30 @@ ACTIONS = {
     "focus-output-left": ("Focus", "Focus the output to the left.", "any"),
     "focus-output-right": ("Focus", "Focus the output to the right.", "any"),
     # arranging
-    "move-column-left": ("Arranging tiled windows", "Move the focused column (list layouts: window) left.", "tiling"),
-    "move-column-right": ("Arranging tiled windows", "Move the focused column (list layouts: window) right.", "tiling"),
-    "swap-up": ("Arranging tiled windows", "Swap the focused window with the one above (columns: move it up in its column).", "tiling"),
-    "swap-down": ("Arranging tiled windows", "Swap the focused window with the one below.", "tiling"),
-    "swap-left": ("Arranging tiled windows", "Swap with the window on the left.", "tiling"),
-    "swap-right": ("Arranging tiled windows", "Swap with the window on the right.", "tiling"),
-    "consume-into-column-left": ("Arranging tiled windows", "Columns: put the window at the bottom of the column on its left.", "tiling"),
-    "consume-into-column-right": ("Arranging tiled windows", "Columns: put the window at the bottom of the column on its right.", "tiling"),
-    "expel-from-column": ("Arranging tiled windows", "Columns: take the window out of its column into a new one on the right.", "tiling"),
-    "grow-column": ("Arranging tiled windows", "Columns: widen the column by 0.1 of the usable width. Master and stack: widen the master area.", "tiling"),
-    "shrink-column": ("Arranging tiled windows", "The opposite of grow-column.", "tiling"),
-    "cycle-column-width": ("Arranging tiled windows", "Columns: the next preset width (a third, a half, two thirds, full).", "tiling"),
-    "cycle-column-width-back": ("Arranging tiled windows", "Columns: the previous preset width.", "tiling"),
-    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again.", "tiling"),
-    "centre-column": ("Arranging tiled windows", "Columns: scroll so that the focused column is in the middle.", "tiling"),
+    "move-column-left": ("Arranging tiled windows", "Move the focused column (list layouts: window) left.", "tiled"),
+    "move-column-right": ("Arranging tiled windows", "Move the focused column (list layouts: window) right.", "tiled"),
+    "swap-up": ("Arranging tiled windows", "Swap the focused window with the one above (columns: move it up in its column).", "tiled"),
+    "swap-down": ("Arranging tiled windows", "Swap the focused window with the one below.", "tiled"),
+    "swap-left": ("Arranging tiled windows", "Swap with the window on the left.", "tiled"),
+    "swap-right": ("Arranging tiled windows", "Swap with the window on the right.", "tiled"),
+    "consume-into-column-left": ("Arranging tiled windows", "Columns: put the window at the bottom of the column on its left.", "scrolling"),
+    "consume-into-column-right": ("Arranging tiled windows", "Columns: put the window at the bottom of the column on its right.", "scrolling"),
+    "expel-from-column": ("Arranging tiled windows", "Columns: take the window out of its column into a new one on the right.", "scrolling"),
+    "grow-column": ("Arranging tiled windows", "Columns: widen the column by 0.1 of the usable width. Master and stack: widen the master area.", "tiled"),
+    "shrink-column": ("Arranging tiled windows", "The opposite of grow-column.", "tiled"),
+    "cycle-column-width": ("Arranging tiled windows", "Columns: the next preset width (a third, a half, two thirds, full).", "scrolling"),
+    "cycle-column-width-back": ("Arranging tiled windows", "Columns: the previous preset width.", "scrolling"),
+    "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again.", "scrolling"),
+    "centre-column": ("Arranging tiled windows", "Columns: scroll so that the focused column is in the middle.", "scrolling"),
     "increase-masters": ("Arranging tiled windows", "Master and stack: one more window in the master area.", "tiling"),
     "decrease-masters": ("Arranging tiled windows", "Master and stack: one fewer window in the master area.", "tiling"),
     "rotate-layout": ("Arranging tiled windows", "Master and stack: turn the master area a quarter turn. Spiral and dwindle: turn the first split.", "tiling"),
     # mode and layout
-    "toggle-mode": ("Mode and layout", "Switch the whole system between tiling and stacking.", "any"),
-    "next-layout": ("Mode and layout", "The next layout on the focused workspace.", "any"),
-    "previous-layout": ("Mode and layout", "The previous layout on the focused workspace.", "any"),
-    "set-layout": ("Mode and layout", "The focused workspace takes the named layout.", "any"),
+    "toggle-mode": ("Mode and layout", "The next mode for the whole system: scrolling, tiling, stacking, scrolling again.", "any"),
+    "set-mode": ("Mode and layout", "Switch the whole system to the named mode: scrolling, tiling or stacking.", "any"),
+    "next-layout": ("Mode and layout", "The next tiling layout on the focused workspace (nothing in scrolling and stacking mode).", "tiling"),
+    "previous-layout": ("Mode and layout", "The previous tiling layout on the focused workspace (nothing in scrolling and stacking mode).", "tiling"),
+    "set-layout": ("Mode and layout", "Tiling mode, with the named layout on the focused workspace (`columns`: scrolling mode).", "any"),
     "switch-layout": ("Mode and layout", "Switch the keyboard to its next layout, or to one by number (from 0).", "any"),
     # workspaces
     "focus-workspace": ("Workspaces and outputs", None, "any"),
@@ -105,11 +108,11 @@ ACTIONS = {
     "move-workspace-to-output-left": ("Workspaces and outputs", "Move the shown workspace, with its windows, to the output on the left.", "any"),
     "move-workspace-to-output-right": ("Workspaces and outputs", "Move the shown workspace, with its windows, to the output on the right.", "any"),
     # the strip, the outputs, floating windows (niri's verbs)
-    "focus-column-first": ("Focus", "Focus the first column of the strip (list layouts: the first window).", "tiling"),
-    "focus-column-last": ("Focus", "Focus the last column of the strip (list layouts: the last window).", "tiling"),
+    "focus-column-first": ("Focus", "Focus the first column of the strip (list layouts: the first window).", "tiled"),
+    "focus-column-last": ("Focus", "Focus the last column of the strip (list layouts: the last window).", "tiled"),
     "focus-column-right-or-first": ("Focus", "Focus the column on the right; from the last, the first.", "any"),
     "focus-column-left-or-last": ("Focus", "Focus the column on the left; from the first, the last.", "any"),
-    "focus-column": ("Focus", "Focus column N of the strip (list layouts: window N).", "tiling"),
+    "focus-column": ("Focus", "Focus column N of the strip (list layouts: window N).", "tiled"),
     "focus-left-or-output": ("Focus", "Focus the window to the left; with none, the output to the left.", "any"),
     "focus-right-or-output": ("Focus", "Focus the window to the right; with none, the output to the right.", "any"),
     "focus-up-or-output": ("Focus", "Focus the window above; with none, the output above.", "any"),
@@ -120,14 +123,14 @@ ACTIONS = {
     "focus-down-or-right": ("Focus", "Focus the window below; with none, the one to the right.", "any"),
     "focus-up-or-left": ("Focus", "Focus the window above; with none, the one to the left.", "any"),
     "focus-up-or-right": ("Focus", "Focus the window above; with none, the one to the right.", "any"),
-    "focus-down-or-top": ("Focus", "Focus the window below; from the bottom of the column, its top.", "tiling"),
-    "focus-up-or-bottom": ("Focus", "Focus the window above; from the top of the column, its bottom.", "tiling"),
-    "focus-window-top": ("Focus", "Focus the top window of the focused column.", "tiling"),
-    "focus-window-bottom": ("Focus", "Focus the bottom window of the focused column.", "tiling"),
+    "focus-down-or-top": ("Focus", "Focus the window below; from the bottom of the column, its top.", "scrolling"),
+    "focus-up-or-bottom": ("Focus", "Focus the window above; from the top of the column, its bottom.", "scrolling"),
+    "focus-window-top": ("Focus", "Focus the top window of the focused column.", "scrolling"),
+    "focus-window-bottom": ("Focus", "Focus the bottom window of the focused column.", "scrolling"),
     "focus-window-previous": ("Focus", "Focus the window that had focus before, on the same workspace.", "any"),
-    "focus-floating": ("Focus", "Focus the topmost floating window.", "tiling"),
-    "focus-tiling": ("Focus", "Focus the tiled window that had focus last.", "tiling"),
-    "switch-focus-floating-tiling": ("Focus", "Go between the floating windows and the tiled ones with the keyboard.", "tiling"),
+    "focus-floating": ("Focus", "Focus the topmost floating window.", "tiled"),
+    "focus-tiling": ("Focus", "Focus the tiled window that had focus last.", "tiled"),
+    "switch-focus-floating-tiling": ("Focus", "Go between the floating windows and the tiled ones with the keyboard.", "tiled"),
     "focus-output-up": ("Focus", "Focus the output above.", "any"),
     "focus-output-down": ("Focus", "Focus the output below.", "any"),
     "focus-output-next": ("Focus", "Focus the next output (left to right, then top to bottom, round).", "any"),
@@ -135,20 +138,20 @@ ACTIONS = {
     "focus-output": ("Focus", "Focus the output with that connector name.", "any"),
     "move-window-to-floating": ("Windows", "Float the focused window (nothing if it floats).", "any"),
     "move-window-to-tiling": ("Windows", "Tile the focused window again (nothing if it is tiled).", "any"),
-    "move-column-to-first": ("Arranging tiled windows", "Move the focused column to the start of the strip (list layouts: the window to the first place).", "tiling"),
-    "move-column-to-last": ("Arranging tiled windows", "Move the focused column to the end of the strip.", "tiling"),
-    "move-column-to-index": ("Arranging tiled windows", "Move the focused column to place N of the strip.", "tiling"),
+    "move-column-to-first": ("Arranging tiled windows", "Move the focused column to the start of the strip (list layouts: the window to the first place).", "tiled"),
+    "move-column-to-last": ("Arranging tiled windows", "Move the focused column to the end of the strip.", "tiled"),
+    "move-column-to-index": ("Arranging tiled windows", "Move the focused column to place N of the strip.", "tiled"),
     "move-window-up-or-to-workspace-up": ("Arranging tiled windows", "Move the window up in its column; from the top, to the workspace above.", "any"),
     "move-window-down-or-to-workspace-down": ("Arranging tiled windows", "Move the window down in its column; from the bottom, to the workspace below.", "any"),
     "move-column-left-or-to-output-left": ("Arranging tiled windows", "Move the column left; from the strip's start, to the output on the left.", "any"),
     "move-column-right-or-to-output-right": ("Arranging tiled windows", "Move the column right; from the strip's end, to the output on the right.", "any"),
-    "consume-or-expel-left": ("Arranging tiled windows", "Columns: take the window out of its column to the left, or, alone, into the column on the left.", "tiling"),
-    "consume-or-expel-right": ("Arranging tiled windows", "Columns: the same to the right.", "tiling"),
-    "centre-visible-columns": ("Arranging tiled windows", "Columns: scroll so that the columns shown whole are in the middle together.", "tiling"),
-    "expand-column-to-available-width": ("Arranging tiled windows", "Columns: widen the focused column into the room the other columns on screen leave.", "tiling"),
-    "set-column-width": ("Arranging tiled windows", "Set the column's width (50%) or change it (+10%, -10%).", "tiling"),
-    "set-window-height": ("Arranging tiled windows", "Set the window's share of its column's height (50%) or change it (+10%, -10%).", "tiling"),
-    "reset-window-height": ("Arranging tiled windows", "Columns: the windows of the focused column share its height equally again.", "tiling"),
+    "consume-or-expel-left": ("Arranging tiled windows", "Columns: take the window out of its column to the left, or, alone, into the column on the left.", "scrolling"),
+    "consume-or-expel-right": ("Arranging tiled windows", "Columns: the same to the right.", "scrolling"),
+    "centre-visible-columns": ("Arranging tiled windows", "Columns: scroll so that the columns shown whole are in the middle together.", "scrolling"),
+    "expand-column-to-available-width": ("Arranging tiled windows", "Columns: widen the focused column into the room the other columns on screen leave.", "scrolling"),
+    "set-column-width": ("Arranging tiled windows", "Set the column's width (50%) or change it (+10%, -10%).", "tiled"),
+    "set-window-height": ("Arranging tiled windows", "Set the window's share of its column's height (50%) or change it (+10%, -10%).", "scrolling"),
+    "reset-window-height": ("Arranging tiled windows", "Columns: the windows of the focused column share its height equally again.", "scrolling"),
     "move-window-to-workspace": ("Workspaces and outputs", None, "any"),
     "move-column-to-workspace": ("Workspaces and outputs", None, "any"),
     "move-workspace-up": ("Workspaces and outputs", "Move the shown workspace one place up on its output.", "any"),
@@ -233,8 +236,10 @@ GROUPS = [
 ]
 
 MODE_TEXT = {
-    "any": "both modes",
-    "tiling": "tiling mode, tiled windows",
+    "any": "every mode",
+    "tiled": "scrolling and tiling mode, tiled windows",
+    "scrolling": "scrolling mode",
+    "tiling": "tiling mode",
     "free": "free windows (stacking mode, floating)",
 }
 
@@ -252,7 +257,7 @@ def action_names(actions_rs):
     names = re.findall(r'\(\s*"([a-z-]+)"\s*,\s*Action::\w+\s*,?\s*\)', text[start:end])
     if not names:
         die("no SIMPLE_ACTIONS found in " + str(actions_rs))
-    names += ["focus-workspace", "spawn", "set-layout", "switch-layout"]
+    names += ["focus-workspace", "spawn", "set-layout", "set-mode", "switch-layout"]
     if "pub const ARGUMENT_ACTIONS" in text:
         start = text.index("pub const ARGUMENT_ACTIONS")
         end = text.index("];", start)
@@ -297,8 +302,8 @@ def build(root):
             desc = WORKSPACE_ROWS[action] % b["workspace"]
         rows.append((group, b["chord"], label, desc, mode, also(b)))
     bound = {b["action"] for b in cfg["bindings"]}
-    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "focus-workspace", "switch-layout") and n not in ARGUMENTS)
-    unbound += ["set-layout NAME", "focus-workspace NAME"]
+    unbound = sorted(n for n in set(names) if n not in bound and n not in ("set-layout", "set-mode", "focus-workspace", "switch-layout") and n not in ARGUMENTS)
+    unbound += ["set-mode scrolling|tiling|stacking", "set-layout NAME", "focus-workspace NAME"]
     if "switch-layout" not in bound:
         unbound.append("switch-layout [next|N]")
     unbound += [ARGUMENTS[n] for n in names if n in ARGUMENTS]
