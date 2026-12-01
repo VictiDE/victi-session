@@ -367,7 +367,7 @@ Widgets are small glass plates on the desktop, under every window and over the w
 
 Outside the edit mode a widget takes no keyboard and no room from the windows: a note takes the keyboard only while you write in it (a press on it; `Enter`, `Escape` or a press elsewhere ends it), the media, volume, notifications, workspaces, keyboard layout, night light and shortcuts widgets take presses, the others let nothing through but a right-click.
 
-Where they are is saved in `shell.toml` as `[[widgets.item]]` tables, the file's comments kept (chapter 6.9): each widget's monitor by its make and model, so it follows the monitor to another connector and comes back when it is plugged in again; with two monitors of one kind, by make, model and connector. A note's text is kept apart, in `~/.local/share/scaena/Widgets/`.
+Where they are is saved in `shell.toml` as `[[widgets.item]]` tables, the file's comments kept (chapter 6.9): each widget's monitor by its make and model, so it follows the monitor to another connector and comes back when it is plugged in again; with two monitors of one kind, by make, model and connector. A note's text is kept apart, in `~/.local/share/scaena/widgets/note-ID.txt`.
 
 **What they cost.** A monitor without widgets runs nothing for them. A widget reads its data only while it is shown: under a full-screen window, or with the monitor off, the widgets' surface is closed and the clock's seconds, the visualizer's sound and the machine's figures stop being read (the clock's minute goes on). The clock wakes the desktop once a minute unless a clock there shows the seconds.
 
