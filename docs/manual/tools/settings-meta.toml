@@ -1027,7 +1027,7 @@ path = "bar.height"
 type = "integer"
 allowed = "16 to 256, logical pixels"
 live = "yes"
-note = "The bar's height."
+note = "The height of the bar's islands. They float 8 px from the edge, and the bar keeps that and 8 px either side from the windows (46 px at 30). It grows when the text needs more (twice the body text)."
 
 [[key]]
 file = "shell.toml"
