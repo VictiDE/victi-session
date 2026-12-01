@@ -71,7 +71,14 @@ None is needed.
 
 ## What was checked
 
-For the preview 0.2.4-0.1 (2026-11-30), below; for 0.2.4-1 this is filled in when its packages are built (full `check()`, `verify.sh`, the smoke test).
+**0.2.4-1** (2026-12-01), on the build host, lavapipe, nothing installed, against the files of the packages (extracted):
+
+- `check()` in full, nothing packaged around: 88 test targets, 2620 tests passed, 0 failed, 19 ignored; limen skipped 28 by its own rules (dmabuf, GBM and DRM tests that need a GPU, no `wlr-randr`). scaena's `a_text_in_a_row_changes_in_one_frame` and `a_card_out_of_memory_keeps_the_last_frame_and_paints_again_by_itself` passed.
+- `verify.sh` passes; no file changes package from the preview, one added (a soak report in `doc/victi-session/`); scaena's notices name both vendored crates.
+- The smoke test passes twice (defaults; a user's shell.toml with the test lock): everything of the preview's list below, and **ten output plug/unplug cycles** with a copy and the launcher each: `wl_data_offer` objects 7 → 7 and the scene host's private memory 273.1 → 267.0 MB (268.4 → 271.4 MB in the second run) from the second cycle to the tenth (the preview: 13 → 37, +43 MB); **20 output mode changes** in 2 s: metator kept running with its windows. With a user's shell.toml the lock says "the monitors are never powered off when idle".
+- A user's files: as for the preview (victi-config is the same).
+
+For the preview 0.2.4-0.1 (2026-11-30):
 
 On the build host with the preview build (no `check()`), without installing anything (2026-11-30), against the files of the packages (extracted):
 
