@@ -379,6 +379,12 @@ pub const CLASSES: &[Class] = &[
         what: "every output unplugged, then one plugged in again: metator has every window back, a new window shows",
     },
     Class {
+        name: "shell-rewrite",
+        weight: 0,
+        run: shell_rewrite,
+        what: "shell.toml rewritten with one of two texts in turn (bar height, dock icon size): the scene host's memory per restart of its scenes",
+    },
+    Class {
         name: "selftest-hang",
         weight: 0,
         run: selftest_hang,
@@ -3667,7 +3673,12 @@ fn output_cycle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let st = ctx.state()?;
     ctx.outputs_added += 1;
     let name = format!("SOAK-{}", ctx.outputs_added);
-    let spec = output_spec(ctx, rng, &name, Some(layout_right(&st)));
+    // VICTI_SOAK_FIXED_OUTPUT=WxH[@S]: the same mode every cycle, to tell a
+    // cache per size from a leak per output.
+    let spec = match std::env::var("VICTI_SOAK_FIXED_OUTPUT") {
+        Ok(m) if !m.is_empty() => format!("{m}+{}+0:name={name}", layout_right(&st)),
+        _ => output_spec(ctx, rng, &name, Some(layout_right(&st))),
+    };
     ctx.debug(&format!("output-add {spec}"))?;
     ctx.did(format!("output-add {spec}"));
     wait_outputs_agree(ctx, "after output-add")?;
@@ -7792,4 +7803,36 @@ fn no_output(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     }
     wait_outputs_agree(ctx, "after an output came back from none")?;
     open_stub(ctx, rng, true).map(|_| ())
+}
+
+/// shell.toml rewritten with one of two fixed texts in turn (the bar's
+/// height and the dock's icon size differ, so the bar and the dock start
+/// again from new copies each time): the scene host's memory over many
+/// rewrites that come back to the same two settings, to tell a cache per
+/// setting from a leak per restart.
+fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
+    let (h, icon) = if ctx.step % 2 == 0 {
+        (30, 48)
+    } else {
+        (44, 32)
+    };
+    let text = format!(
+        "version = 1\n[bar]\nheight = {h}\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {icon}\n[lock]\nmonitors_off_after = {}\n",
+        ctx.monitors_off
+    );
+    ctx.write_config("shell.toml", &text)
+        .map_err(|e| Fail::Skip(format!("writing shell.toml: {e}")))?;
+    ctx.did(format!("shell.toml: bar height {h}, dock icons {icon}"));
+    sleep(1500);
+    ctx.settle(S(20))?;
+    ctx.wait("the bar at its new height", S(20), move |s| {
+        arr(&s["layers"]).iter().any(|l| {
+            l["mapped"] == true
+                && l["namespace"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("victi-bar"))
+                && rect(&l["rect"])[3] == h
+        })
+    })
+    .map(|_| ())
 }
