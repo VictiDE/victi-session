@@ -90,6 +90,14 @@ fn main() {
                 });
             let gpu = rest.iter().any(|a| a == "--gpu")
                 || std::env::var("VICTI_SCENARIO_GPU").as_deref() == Ok("hardware");
+            if !gpu {
+                // Every process the soak and the harness start inherits it:
+                // nothing of a lavapipe run may open the card.
+                for (k, v) in env::OFF_THE_CARD {
+                    // SAFETY: at start, before any thread of the soak's.
+                    unsafe { std::env::set_var(k, v) };
+                }
+            }
             let out = flag(rest, "--out").map(PathBuf::from).unwrap_or_else(|| {
                 let name = match &only {
                     Some((c, n)) => format!("loop-{c}-{n}-{seed}"),
