@@ -4439,11 +4439,16 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     if problems.is_empty() {
         return Ok(());
     }
-    idle_dump(ctx, &st1, &scenes, &rates);
+    let awake = idle_dump(ctx, &st1, &scenes, &rates);
     violation(format!(
-        "at rest{}: {}",
+        "at rest{}: {}{}",
         if dark { " (monitors off)" } else { "" },
-        problems.join(" | ")
+        problems.join(" | "),
+        if awake.is_empty() {
+            String::new()
+        } else {
+            format!(" || scenes awake: {awake}")
+        }
     ))
 }
 
@@ -4574,7 +4579,12 @@ fn count_diff(a: &Value, b: &Value) -> Value {
 /// `violations/step-N-idle/`. limen's counters over 2 s more (who commits,
 /// who asks for frames, which of its own timers fire), each scene's reason
 /// to stay awake, each scene host's services, metator's state, the threads.
-fn idle_dump(ctx: &mut Ctx, st: &Value, scenes: &[String], rates: &[crate::monitor::ThreadRate]) {
+fn idle_dump(
+    ctx: &mut Ctx,
+    st: &Value,
+    scenes: &[String],
+    rates: &[crate::monitor::ThreadRate],
+) -> String {
     let dir = ctx
         .out
         .join("violations")
@@ -4612,9 +4622,16 @@ fn idle_dump(ctx: &mut Ctx, st: &Value, scenes: &[String], rates: &[crate::monit
             awake.insert(n.clone(), json!(text.trim()));
         }
     }
+    let grew = count_diff(&frames_a, &frames_b);
+    // The scenes that went round in that second, and what they said.
+    let summary: Vec<String> = awake
+        .iter()
+        .filter(|(n, _)| grew[n.as_str()]["rounds"].as_f64().unwrap_or(0.0) > 0.0)
+        .map(|(n, w)| format!("{n}: {}", w.as_str().unwrap_or("")))
+        .collect();
     put(
         "scenes.json",
-        &json!({"awake": awake, "frames_1s": count_diff(&frames_a, &frames_b), "frames": frames_b}),
+        &json!({"awake": awake, "frames_1s": grew, "frames": frames_b}),
     );
     let mut hosts = serde_json::Map::new();
     for p in crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
@@ -4650,6 +4667,7 @@ fn idle_dump(ctx: &mut Ctx, st: &Value, scenes: &[String], rates: &[crate::monit
         .collect();
     put("threads.json", &json!(table));
     ctx.did(format!("idle dump in {}", dir.display()));
+    summary.join("; ")
 }
 
 /// A floating window made wider than its output by a Super+right drag
