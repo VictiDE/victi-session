@@ -153,7 +153,8 @@ pkgv=${pkgv%%.r[0-9]*}
 for spec in limen:limen:usr/bin metator:metator:usr/bin scaena:scaena:usr/bin victi-shell:victi-shell:usr/bin \
             victi-lock:victi-shell:usr/bin victi-greeter:victi-greeter:usr/bin victi-greeter-session:victi-greeter:usr/bin \
             victi-portal:victi-portal:usr/lib victi-config:victi-config:usr/bin victi-session:victi-session:usr/bin \
-            victi-settings:victi-settings:usr/bin victi-hypr:victi-session:usr/lib/victi/compat/bin; do
+            victi-settings:victi-settings:usr/bin victi-hypr:victi-session:usr/lib/victi/compat/bin \
+            victi-look:victi-session:usr/bin; do
     prog=${spec%%:*}; rest=${spec#*:}; pkg=${rest%%:*}; dir=${rest#*:}
     bin=$root/$dir/$prog
     [ -x "$bin" ] || { bad "$dir/$prog: missing"; continue; }

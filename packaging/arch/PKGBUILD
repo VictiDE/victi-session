@@ -103,7 +103,7 @@ if [[ $_flavour == git ]]; then
 fi
 
 # Cargo directories of the programs, relative to the root of the side-by-side tree.
-_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher victi-session/compat/hypr victi-settings)
+_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher victi-session/compat/hypr victi-session/look victi-settings)
 
 # Where the nine trees are, side by side (srcdir is only known once makepkg runs).
 _root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$_version" || echo "$srcdir"; }
@@ -210,7 +210,7 @@ check() {
 # Unit and integration tests of every program that need neither a GPU nor a compositor
 # nor a session bus (limen and scaena render with lavapipe, in process). The end-to-end
 # scenarios of victi-session need all of them: `just scenario`, not here.
-_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-settings)
+_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-session/look victi-settings)
 
 # Take files out of the staging tree (paths relative to it) into $pkgdir.
 _take() {
@@ -335,6 +335,8 @@ package_victi-shell() {
     done
     # The wallpapers it ships (the default one, victi-tide.png, and the two Settings offers).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
+    # The looks it ships (victi, victi-classic: docs/looks.md in victi-session).
+    _take usr/share/victi/looks
     _legal victi-shell victi-shell LICENSE victi-shell-supervisor victi-shell-lock
     # The shell's icons are the Phosphor Light font (MIT), installed with the scenes
     # (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
@@ -389,6 +391,8 @@ package_victi-session() {
     # compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.
     _take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
           usr/lib/systemd/user/victi-session.target usr/lib/victi/compat
+    # victi-look and what opens a .victilook (its MIME type; the install dialog is Settings').
+    _take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop
     _legal victi-session victi-session LICENSE victi-session-launcher
     _docs victi-session victi-session
     # The audits are review records of the repositories (they name the developers' machines), not

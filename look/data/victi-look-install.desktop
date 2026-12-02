@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install a Look
+Comment=Install a VictiDE look: Settings shows what it changes and asks first
+Exec=victi-settings --install-look %f
+Icon=preferences-desktop-theme
+MimeType=application/x-victi-look;
+NoDisplay=true
+Terminal=false

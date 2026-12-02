@@ -1,0 +1,394 @@
+//! What `victi-look` does: check, verify, install, list, info, remove,
+//! approve, export (docs/looks.md, §5).
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use victi_config::look::approvals::{self, Approvals, Standing};
+use victi_config::look::manifest::{Kind, Manifest, reserved_id};
+use victi_config::look::scan::{self, Findings};
+use victi_config::look::{self, Level, Look, Origin, Version};
+
+use crate::archive::{self, Unpacked};
+use crate::shader;
+use crate::sign::{self, Signed};
+
+/// Everything checked of a look's folder.
+#[derive(Debug)]
+pub struct Checked {
+    pub manifest: Manifest,
+    pub findings: Findings,
+}
+
+/// The checks that need no compositor and no scaena: the manifest, the
+/// kind's rules, what it asks, the shaders.
+pub fn check_folder(dir: &Path) -> Result<Checked, String> {
+    let text = fs::read_to_string(dir.join("look.toml"))
+        .map_err(|_| format!("{}: no look.toml", dir.display()))?;
+    let manifest = Manifest::parse(&text)?;
+    let findings = scan::check_dir(dir, &manifest)?;
+    for (kind, p) in manifest.style.motion.shaders() {
+        let src = fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"))?;
+        shader::check_animation(kind, &src)
+            .map_err(|e| format!("style.motion.{kind} ({p}): {e}"))?;
+    }
+    for p in &manifest.style.material_files {
+        let src = fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"))?;
+        shader::check_material(&src).map_err(|e| format!("{p}: {e}"))?;
+    }
+    Ok(Checked { manifest, findings })
+}
+
+/// The scenes of a look `scaena --check` must accept: (file, compat).
+pub fn scenes_of(m: &Manifest) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = m.parts.values().map(|p| (p.scene.clone(), false)).collect();
+    if let Some(sh) = &m.shell {
+        out.push((sh.entry.clone(), true));
+        out.extend(sh.satellites.iter().map(|s| (s.clone(), true)));
+    }
+    out
+}
+
+/// `scaena --check` of each scene of the look (compatibility mode for a shell's).
+pub fn check_scenes(dir: &Path, m: &Manifest, scaena: &Path) -> Result<(), String> {
+    for (scene, compat) in scenes_of(m) {
+        let mut cmd = std::process::Command::new(scaena);
+        if compat {
+            cmd.args(["--compat", "pleamar"]);
+        }
+        let out = cmd
+            .arg("--check")
+            .arg(dir.join(&scene))
+            .output()
+            .map_err(|e| format!("cannot run {}: {e}", scaena.display()))?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr);
+            let why = why
+                .lines()
+                .chain(String::from_utf8_lossy(&out.stdout).lines())
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            return Err(format!("{scene}: {why}"));
+        }
+    }
+    Ok(())
+}
+
+/// A package unpacked into a temporary folder and every rule checked.
+pub struct Verified {
+    pub checked: Checked,
+    pub signed: Signed,
+    _tmp: Option<tempfile::TempDir>,
+}
+
+/// Verifies a package: unpacked into `into` (or a temporary folder).
+pub fn verify(file: &Path, into: Option<&Path>) -> Result<Verified, String> {
+    let (tmp, dest) = match into {
+        Some(d) => (None, d.to_owned()),
+        None => {
+            let t = tempfile::Builder::new()
+                .prefix("victi-look-")
+                .tempdir()
+                .map_err(|e| e.to_string())?;
+            let p = t.path().join("look");
+            (Some(t), p)
+        }
+    };
+    fs::create_dir(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let unpacked: Unpacked = archive::unpack(file, &dest)?;
+    let checked = check_folder(&dest)?;
+    if unpacked.manifest != checked.manifest {
+        return Err("look.toml changed while it was read".into());
+    }
+    if !unpacked.executables.is_subset(&checked.findings.asks.bin) {
+        return Err("an executable outside the look's bin/".into());
+    }
+    let signed = sign::verify(
+        &unpacked.sums,
+        unpacked.signature.as_deref(),
+        &sign::key_dirs(),
+    )?;
+    Ok(Verified {
+        checked,
+        signed,
+        _tmp: tmp,
+    })
+}
+
+/// What `info` says of a look, also as JSON.
+pub fn describe(
+    m: &Manifest,
+    f: Option<&Findings>,
+    signed: Option<&Signed>,
+    dir: Option<&Path>,
+) -> serde_json::Value {
+    let unmet = m.unmet(Version::victide(), scaena_level());
+    let asks = f.map(|f| f.asks.describe()).unwrap_or_default();
+    serde_json::json!({
+        "id": m.look.id,
+        "name": m.look.name,
+        "version": m.look.version,
+        "author": m.look.author,
+        "licence": m.look.licence,
+        "description": m.look.description,
+        "kind": m.look.kind.name(),
+        "previews": m.look.previews,
+        "folder": dir.map(|d| d.display().to_string()),
+        "changes": changes(m),
+        "asks": asks,
+        "bin": f.map(|f| f.asks.bin.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+        "network": f.map(|f| f.asks.network()).unwrap_or(false),
+        "notes": f.map(|f| f.notes.clone()).unwrap_or_default(),
+        "hash": f.map(|f| f.hash.clone()),
+        "signature": signed.map(Signed::describe),
+        "suggest": m.suggest.iter().map(|s| serde_json::json!({
+            "file": s.file, "key": s.key, "value": s.value.to_string(), "why": s.why,
+        })).collect::<Vec<_>>(),
+        "applicable": unmet.is_none(),
+        "unmet": unmet,
+    })
+}
+
+/// What a look changes, in words.
+pub fn changes(m: &Manifest) -> Vec<String> {
+    let s = &m.style;
+    let mut out = Vec::new();
+    let n = s.tokens.len() + s.glass.len() + s.theme.len() + s.materials.len();
+    if n > 0 {
+        out.push(format!(
+            "{n} sizes, radii, glass and motion values of the shell"
+        ));
+    }
+    if !s.colors.is_empty() {
+        out.push(format!(
+            "colours: {}",
+            s.colors.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !s.palette.is_empty() {
+        out.push("the window frames' colours".into());
+    }
+    if !s.motion.is_empty() {
+        out.push("window animations".into());
+    }
+    if s.fonts.icons.is_some() {
+        out.push("the icon font".into());
+    }
+    if !m.parts.is_empty() {
+        out.push(format!(
+            "replaces: {}",
+            m.parts.keys().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if m.shell.is_some() {
+        out.push("replaces the whole shell".into());
+    }
+    if m.face.lock.is_some() || m.face.greeter.is_some() {
+        out.push("the lock and login screens' face".into());
+    }
+    if !m.suggest.is_empty() {
+        out.push(format!(
+            "suggests {} settings (each only if you say yes)",
+            m.suggest.len()
+        ));
+    }
+    if out.is_empty() {
+        out.push("nothing: VictiDE's own look".into());
+    }
+    out
+}
+
+/// The running scaena's language level (`scaena --version`), if it answers.
+pub fn scaena_level() -> Option<Level> {
+    let prog = std::env::var_os("VICTI_SCAENA").unwrap_or_else(|| "scaena".into());
+    let out = std::process::Command::new(prog)
+        .arg("--version")
+        .output()
+        .ok()?;
+    Level::from_version_line(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Where a look goes.
+pub fn target_dir(system: bool, root: Option<&Path>) -> Result<PathBuf, String> {
+    if system {
+        let base = PathBuf::from("/usr/share/victi/looks");
+        Ok(match root {
+            Some(r) => r.join(base.strip_prefix("/").unwrap_or(&base)),
+            None => base,
+        })
+    } else {
+        look::user_dir().ok_or_else(|| "no home folder ($HOME) to install into".into())
+    }
+}
+
+/// How an install went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Installed {
+    New,
+    Updated { from: String },
+}
+
+/// What asking the person returned.
+pub enum Consent {
+    Yes,
+    No,
+}
+
+/// Installs a package. `ask` is called (with what the look asks, the new
+/// asks marked) for a parts or shell look that is not approved already.
+pub fn install(
+    file: &Path,
+    target: &Path,
+    system: bool,
+    approvals_path: Option<&Path>,
+    ask: &mut dyn FnMut(&Verified, &BTreeSet<String>) -> Consent,
+) -> Result<(String, Installed), String> {
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o755)
+        .create(target)
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    let staging = target.join(format!(".install-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    let result = (|| {
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&staging)
+            .map_err(|e| e.to_string())?;
+        let v = verify(file, Some(&staging.join("look")))?;
+        let m = &v.checked.manifest;
+        let id = m.look.id.clone();
+        if reserved_id(&id) && !system {
+            return Err(format!(
+                "\"{id}\" is VictiDE's own id: only the system's looks may have it"
+            ));
+        }
+        let lines = v.checked.findings.asks.lines();
+        let mut approve: Option<(Option<String>,)> = None;
+        if m.look.kind != Kind::Style
+            && let Some(ap) = approvals_path
+        {
+            let a = Approvals::load(ap);
+            match a.standing(&id, &m.look.version, &v.checked.findings.hash, &lines) {
+                Standing::Approved => {}
+                Standing::CarriedOver { from } => approve = Some((Some(from),)),
+                Standing::Ask { new } => match ask(&v, &new) {
+                    Consent::Yes => approve = Some((None,)),
+                    Consent::No => {
+                        return Err("not installed: the permissions were not approved".into());
+                    }
+                },
+            }
+        }
+        let final_dir = target.join(&id);
+        let old_version = Look::load(&final_dir, Origin::System)
+            .ok()
+            .map(|l| l.manifest.look.version);
+        // The staging folder becomes the look: unpacked into `staging/look`.
+        let new_dir = staging.join("look");
+        let renamed = staging.join(&id);
+        fs::rename(&new_dir, &renamed).map_err(|e| e.to_string())?;
+        swap_into(&renamed, &final_dir)?;
+        if let (Some((from,)), Some(ap)) = (approve, approvals_path) {
+            let mut a = Approvals::load(ap);
+            a.record(&id, &m.look.version, &v.checked.findings.hash, lines, from);
+            a.save(ap)?;
+        }
+        Ok((
+            id,
+            match old_version {
+                Some(from) => Installed::Updated { from },
+                None => Installed::New,
+            },
+        ))
+    })();
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+/// Puts `new` where `dest` is, atomically when there is one already
+/// (`renameat2` exchange), the old one removed after.
+fn swap_into(new: &Path, dest: &Path) -> Result<(), String> {
+    if !dest.exists() {
+        return fs::rename(new, dest).map_err(|e| format!("{}: {e}", dest.display()));
+    }
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let a = CString::new(new.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    let b = CString::new(dest.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    // SAFETY: two NUL-terminated paths that live through the call.
+    let r = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if r != 0 {
+        // A file system without the exchange: two renames.
+        let old = dest.with_file_name(format!(".old-{}", std::process::id()));
+        fs::rename(dest, &old).map_err(|e| e.to_string())?;
+        fs::rename(new, dest).map_err(|e| e.to_string())?;
+        let _ = fs::remove_dir_all(&old);
+        return Ok(());
+    }
+    // `new` now holds the old look.
+    fs::remove_dir_all(new).map_err(|e| e.to_string())
+}
+
+/// Removes a look of the person's (never the system's, never the active one).
+pub fn remove(id: &str, active: &str) -> Result<PathBuf, String> {
+    if id == active {
+        return Err(format!("\"{id}\" is the look in use: apply another first"));
+    }
+    let dir = look::user_dir().ok_or("no home folder")?.join(id);
+    if !look::manifest::valid_id(id) || !dir.join("look.toml").is_file() {
+        let system = look::system_dirs()
+            .iter()
+            .any(|d| d.join(id).join("look.toml").is_file());
+        return Err(if system {
+            format!("\"{id}\" is one of the system's looks: it is removed with its package")
+        } else {
+            format!("no look \"{id}\" of yours is installed")
+        });
+    }
+    fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Records the approval of an installed look as it is now.
+pub fn approve(id: &str, approvals_path: &Path) -> Result<Vec<String>, String> {
+    let l = look::find(id)?;
+    let dir = l.dir.ok_or("VictiDE's own look needs no approval")?;
+    let c = check_folder(&dir)?;
+    let mut a = Approvals::load(approvals_path);
+    a.record(
+        id,
+        &c.manifest.look.version,
+        &c.findings.hash,
+        c.findings.asks.lines(),
+        None,
+    );
+    a.save(approvals_path)?;
+    Ok(c.findings.asks.describe())
+}
+
+/// The active look's id, from victi.toml.
+pub fn active_id(config_dir: Option<&Path>) -> String {
+    config_dir
+        .and_then(|d| victi_config::load_dir::<victi_config::SharedConfig>(d).ok())
+        .map(|c| c.look.id)
+        .unwrap_or_else(|| look::DEFAULT_ID.to_owned())
+}
+
+pub fn approvals_path() -> Option<PathBuf> {
+    approvals::default_path()
+}
+
+#[cfg(test)]
+mod tests;

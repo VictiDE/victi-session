@@ -1,0 +1,31 @@
+[package]
+name = "victi-look"
+version = "0.3.0-dev"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Looks for VictiDE: pack, verify, install, list, remove and export .victilook packages"
+publish = false
+
+# A program of its own (docs/looks.md, section 5).
+[workspace]
+
+[dependencies]
+victi-config = { path = "../../victi-config" }
+# .victilook: a tar archive compressed with zstd.
+tar = { version = "0.4", default-features = false }
+zstd = "0.13"
+sha2 = "0.10"
+toml = "0.9"
+serde_json = "1"
+# The optional signature: minisign, verified in pure Rust.
+minisign-verify = "0.2"
+# Animation shaders checked as limen checks them, with the naga it uses.
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+libc = "0.2"
+# Where a package is unpacked to be checked (verify, info).
+tempfile = "3"
+
+[dev-dependencies]
+# minisign's files made by hand in the tests (no minisign program needed).
+ed25519-dalek = "2"
+blake2 = "0.10"

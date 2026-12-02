@@ -17,7 +17,7 @@
 #                                    bin/, share/victi/{scenes,wallpapers}/, share/xdg-desktop-portal/,
 #                                    config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
-#                                    config launcher hypr; protocols for limen-protocols)
+#                                    config launcher hypr look; protocols for limen-protocols)
 #   just layout=repos build          use the submodules in repos/ instead of the
 #                                    repositories next to this one
 #
@@ -31,7 +31,7 @@
 # "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
 # "repos": the submodules in repos/, at the recorded revisions.
 layout := "side"
-parts := "limen metator scaena shell lock greeter portal config launcher hypr"
+parts := "limen metator scaena shell lock greeter portal config launcher hypr look"
 # Crates that are checked and tested but are no programs of their own.
 libs := "protocols"
 # Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
@@ -58,6 +58,7 @@ crate_dir() { case "$1" in
     config) echo "$root/victi-config" ;;
     launcher) echo "$here/launcher" ;;
     hypr) echo "$here/compat/hypr" ;;
+    look) echo "$here/look" ;;
     *) echo "unknown part: $1" >&2; exit 2 ;;
 esac; }
 bin_name() { case "$1" in
@@ -68,6 +69,7 @@ bin_name() { case "$1" in
     config) echo victi-config ;;
     launcher) echo victi-session ;;
     hypr) echo victi-hypr ;;
+    look) echo victi-look ;;
     *) echo "$1" ;;
 esac; }
 # The scene directories of victi-shell (bar lib wm notifications launcher
@@ -408,6 +410,13 @@ install prefix:
     for f in $(wallpaper_files); do
         put 644 "$f" "$dest/share/victi/wallpapers/$(basename "$f")"
     done
+    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic; docs/looks.md),
+    # and what opens a .victilook: its MIME type and Settings' install dialog.
+    for f in $(cd "$root/victi-shell/looks" && find . -type f | sed 's|^\./||' | sort); do
+        put 644 "$root/victi-shell/looks/$f" "$dest/share/victi/looks/$f"
+    done
+    put 644 "$here/look/data/victi-look.xml" "$dest/share/mime/packages/victi-look.xml"
+    put 644 "$here/look/data/victi-look-install.desktop" "$dest/share/applications/victi-look-install.desktop"
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
     for f in $(default_files); do
         put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
