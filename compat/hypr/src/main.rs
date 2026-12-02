@@ -17,6 +17,9 @@ mod system;
 #[cfg(test)]
 mod tests;
 mod translate;
+// The same file in every VictiDE program: never reformatted here (see its head).
+#[rustfmt::skip]
+mod victi_version;
 
 use translate::Desktop;
 
@@ -25,6 +28,7 @@ const HELP: &str = "victi-hypr: Hyprland's hyprctl and sockets, answered from me
   victi-hypr ctl ...                               the same
   victi-hypr serve                                 .socket.sock and .socket2.sock in
                                                    $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE
+  victi-hypr --version                             VictiDE's version and this build's revision
 Queries: monitors, workspaces, clients, activewindow, activeworkspace, devices, cursorpos,
 getoption, layers, version. Commands: dispatch, switchxkblayout, keyword, eval, reload,
 hyprsunset, plugin list, submap. What metator cannot do yet says «not yet: …» and fails.";
@@ -116,6 +120,10 @@ fn main() {
         match args.first().map(String::as_str) {
             Some("ctl") => ctl(&args[1..]),
             Some("serve") => serve::run(),
+            Some("--version") => {
+                println!("{}", victi_version::line("victi-hypr"));
+                0
+            }
             Some("--help") | Some("-h") | Some("help") => {
                 println!("{HELP}");
                 0
