@@ -4247,6 +4247,16 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .map(|c| c.kind.clone())
         .collect();
     let secs = rng.range(15, 60) as u64;
+    // The session's own start is not rest: the wallpaper fades its picture
+    // in, the launcher reads the applications. A walk's first steps wait
+    // for it to be over (a minute after the start).
+    let since_start = ctx.secs();
+    if since_start < START_UP {
+        std::thread::sleep(Duration::from_secs_f64(START_UP - since_start));
+        ctx.did(format!(
+            "waited for the start to be over ({since_start:.0} s in)"
+        ));
+    }
     ctx.pointer(5.0, 400.0)?;
     ctx.settle(S(20))?;
     // Popups time out (5 s by default): let them go first.
@@ -4358,9 +4368,10 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     // rasterizers, named after the thread that opened the device) wake a few
     // hundred times for each frame drawn: they are judged by the frames
     // (above, and the scenes' below), and must sleep when nothing is drawn.
-    let any_painted = scene_frames
-        .as_object()
-        .is_some_and(|m| m.values().any(|d| d["painted"].as_u64().unwrap_or(0) > 0));
+    let any_painted = scene_frames.as_object().is_some_and(|m| {
+        m.values()
+            .any(|d| d["painted"].as_f64().unwrap_or(0.0) > 0.0)
+    });
     for (role, pid, _) in &threads1 {
         let limit = idle_wake_limit(role);
         if !busy.is_empty() && matches!(role.as_str(), "limen" | "Xwayland" | "xwayland-satellite")
@@ -4419,7 +4430,7 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .map(|m| {
             m.iter()
                 .filter_map(|(n, d)| {
-                    let p = d["painted"].as_u64().unwrap_or(0);
+                    let p = d["painted"].as_f64().unwrap_or(0.0) as u64;
                     // The clock's minute (one round of its digits).
                     (p as f64 > 2.0 + clock_allowance as f64).then(|| format!("{n} painted {p}"))
                 })
@@ -4451,6 +4462,9 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         }
     ))
 }
+
+/// Seconds after the session's start before an idle period may begin.
+const START_UP: f64 = 60.0;
 
 /// The software renderer's threads: llvmpipe's rasterizers, and lavapipe's
 /// queue thread, which takes the name of the thread that opened the device
