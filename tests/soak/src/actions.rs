@@ -4498,9 +4498,9 @@ fn count_diff(a: &Value, b: &Value) -> Value {
         }
         (Value::Array(x), Value::Array(y)) => {
             let key = |v: &Value| {
-                v.get("pid")
+                v.get("id")
                     .or_else(|| v.get("name"))
-                    .or_else(|| v.get("id"))
+                    .or_else(|| v.get("pid"))
                     .cloned()
             };
             let mut out = Vec::new();
@@ -4514,6 +4514,9 @@ fn count_diff(a: &Value, b: &Value) -> Value {
                 if d.as_object().is_some_and(|m| !m.is_empty()) {
                     let mut d = d;
                     d["key"] = k;
+                    if let Some(pid) = vb.get("pid") {
+                        d["pid"] = pid.clone();
+                    }
                     out.push(d);
                 }
             }

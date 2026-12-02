@@ -285,6 +285,22 @@ pub fn run(cfg: Config) -> i32 {
     write_fd_kinds(&ctx);
     let ending = ending.unwrap_or_default();
     eprintln!("victi-soak: ending: {ending}");
+    // `VICTI_SOAK_HOLD=SECONDS`: the session left as the walk left it, for
+    // a look from outside (stacks, traces) before it is stopped.
+    if let Some(hold) = std::env::var("VICTI_SOAK_HOLD")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        eprintln!(
+            "victi-soak: holding the session for {hold} s (runtime {})",
+            ctx.runtime.display()
+        );
+        let _ = fs::write(
+            ctx.out.join("holding"),
+            format!("{}\n", ctx.runtime.display()),
+        );
+        std::thread::sleep(Duration::from_secs(hold));
+    }
     let problems = ctx.stop();
     finish(&mut ctx, &cfg, &ending, &problems)
 }
