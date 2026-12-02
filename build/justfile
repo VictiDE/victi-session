@@ -2,7 +2,8 @@
 #
 #   just build                       release build of every part
 #   just check                       fmt and clippy (every part but scaena), tests in every
-#                                    part and limen-protocols, and the scenes
+#                                    part and limen-protocols, the scenes, and one version
+#                                    everywhere (dev/set-version --check)
 #   just try                         the whole session as a window of the desktop you are in
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just soak MINUTES                a seeded random walk of the whole session for MINUTES,
@@ -214,6 +215,11 @@ check:
     done
     cmp -s "$here/launcher/src/sockpath.rs" "$here/compat/hypr/src/sockpath.rs" \
         || failed="$failed\n  compat/hypr/src/sockpath.rs differs from launcher/src/sockpath.rs"
+    echo "== one version everywhere, victi_version.rs and build.rs the same in every program (dev/set-version --check)"
+    allow=; [ "{{layout}}" = repos ] && allow=--allow-missing
+    python3 "$here/dev/set-version" --root "$root" --repo "victi-session=$here" $allow --check \
+        || failed="$failed\n  versions (dev/set-version --check; dev/README.md)"
+    python3 "$here/dev/test_set_version.py" || failed="$failed\n  dev/test_set_version.py"
     echo "== the manual (generated tables, examples)"
     VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
         || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"

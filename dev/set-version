@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+"""VictiDE's one version, in every place that holds it.
+
+    dev/set-version X.Y.Z[-PRE]   write the version everywhere (and VERSION)
+    dev/set-version --check       list every place that disagrees with VERSION;
+                                  exit 1 if there is one
+    dev/set-version --check --release
+                                  the same, and VERSION is a release (no -PRE),
+                                  CHANGELOG.md has its heading, and every
+                                  repository is at the tag vX.Y.Z
+    dev/set-version --show [--form plain|arch|rpm|tag]
+                                  print VERSION, or as Arch's pkgver, RPM's
+                                  Version, or the tag name
+    dev/set-version --tags        the tag of the release in every repository and
+                                  the commands that make it (nothing is tagged)
+
+victi-session's VERSION is the source of truth: `0.3.0-dev` while 0.3.0 is
+being made, `0.3.0` for the release. PRE is lower-case letters, digits and
+dots, starting with a letter (dev, rc.1); a pre-release sorts before its
+release for Cargo, pacman (`0.3.0dev`: the hyphen dropped) and RPM
+(`0.3.0~dev`).
+
+The places, in the nine repositories side by side (ROOT, by default the
+directory above victi-session; the repositories ROOT/NAME, or --repo
+NAME=PATH):
+  - every crate's Cargo.toml: [package] version (or [workspace.package]),
+    and a path dependency on one of our crates that also names a version;
+  - every Cargo.lock beside a crate, and packaging/arch/locks/*.lock: the
+    [[package]] entries of our own crates (no `source`; vendored crates are
+    not ours), edited as text;
+  - packaging/arch/PKGBUILD (_version, pkgver, the -git pkgver's base),
+    PKGBUILD-git, fedora/victide.spec (vd_version, rpm_version),
+    nix/flake.nix (version);
+  - packaging/CHANGELOG.md: its first `## ` heading is `## Unreleased` for a
+    pre-release and `## X.Y.Z (DATE)` for a release (setting a release turns
+    Unreleased into that heading, dated today);
+--check also checks what makes the versions true at run time: every program
+crate has victi-session's launcher/src/victi_version.rs and launcher/build.rs,
+byte for byte (and every crate with a program is one set-version knows), and
+every repository has .git_archival.txt with export-subst (the revision of a
+tag's tarball). See dev/README.md.
+"""
+
+import argparse
+import datetime
+import os
+import re
+import subprocess
+import sys
+
+REPOS = [
+    "limen",
+    "limen-protocols",
+    "metator",
+    "scaena",
+    "victi-shell",
+    "victi-portal",
+    "victi-config",
+    "victi-session",
+    "victi-settings",
+]
+
+# The crates that make a program VictiDE ships or runs (repository,
+# directory): each carries src/victi_version.rs and build.rs and answers
+# --version with victi_version::line. A new program crate goes here.
+PROGRAMS = [
+    ("limen", "."),
+    ("metator", "."),
+    ("scaena", "."),
+    ("victi-shell", "supervisor"),
+    ("victi-shell", "lock"),
+    ("victi-shell", "greeter"),
+    ("victi-portal", "."),
+    ("victi-config", "."),
+    ("victi-session", "launcher"),
+    ("victi-session", "compat/hypr"),
+    ("victi-session", "tests/soak"),
+    ("victi-settings", "."),
+]
+# Crates with a binary that is no program of VictiDE's: test tools.
+NOT_PROGRAMS = [
+    ("victi-session", "tests/scenarios"),  # victi-rogue, a client for the scenarios
+]
+CANONICAL = ("victi-session", "launcher")
+SHARED = ["src/victi_version.rs", "build.rs"]
+
+SKIP_DIRS = {"target", "vendor", ".git", "node_modules", "repos", "__pycache__"}
+VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-z][a-z0-9.]*)?$")
+ARCHIVAL = ".git_archival.txt"
+ARCHIVAL_TEXT = "node: $Format:%H$\ndescribe-name: $Format:%(describe:tags=true,match=v[0-9]*)$\n"
+ARCHIVAL_ATTRIBUTE = ".git_archival.txt export-subst"
+
+
+def valid(version):
+    return bool(VERSION_RE.match(version)) and ".." not in version and not version.endswith(".")
+
+
+def arch_version(version):
+    """pacman's pkgver: no hyphen; `0.3.0dev` sorts before `0.3.0` (vercmp)."""
+    return version.replace("-", "")
+
+
+def rpm_version(version):
+    """RPM's Version: a tilde sorts before the release."""
+    return version.replace("-", "~")
+
+
+def tag_name(version):
+    return "v" + version
+
+
+def is_release(version):
+    return "-" not in version
+
+
+class Tree:
+    """The repositories side by side."""
+
+    def __init__(self, root=None, session=None, repos=None, allow_missing=False):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.session = os.path.abspath(session or here)
+        self.root = os.path.abspath(root or os.path.dirname(self.session))
+        self.paths = {}
+        self.missing = []
+        for name in REPOS:
+            if repos and name in repos:
+                path = os.path.abspath(repos[name])
+            elif name == "victi-session":
+                path = self.session
+            else:
+                path = os.path.join(self.root, name)
+            if os.path.isdir(path):
+                self.paths[name] = path
+            else:
+                self.missing.append((name, path))
+        self.allow_missing = allow_missing
+
+    def version_file(self):
+        return os.path.join(self.session, "VERSION")
+
+    def read_version(self):
+        with open(self.version_file()) as f:
+            return f.read().strip()
+
+    def crates(self):
+        """(repo, directory relative to the repo, Cargo.toml path) of every crate."""
+        out = []
+        for name, path in sorted(self.paths.items()):
+            for dirpath, dirnames, filenames in os.walk(path):
+                dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+                if "Cargo.toml" in filenames:
+                    rel = os.path.relpath(dirpath, path)
+                    out.append((name, rel, os.path.join(dirpath, "Cargo.toml")))
+        return out
+
+    def locks(self):
+        out = []
+        for _, _, toml in self.crates():
+            lock = os.path.join(os.path.dirname(toml), "Cargo.lock")
+            if os.path.isfile(lock):
+                out.append(lock)
+        locks = os.path.join(self.session, "packaging", "arch", "locks")
+        if os.path.isdir(locks):
+            out += [os.path.join(locks, f) for f in sorted(os.listdir(locks)) if f.endswith(".lock")]
+        return out
+
+
+class Edit:
+    """A line that holds the version: what it says and what it should say."""
+
+    def __init__(self, path, index, old, new, what):
+        self.path, self.index, self.old, self.new, self.what = path, index, old, new, what
+
+    def wrong(self):
+        return self.old != self.new
+
+
+class Problem:
+    """Something that is not a line to rewrite."""
+
+    def __init__(self, path, what):
+        self.path, self.what = path, what
+
+
+def read_lines(path):
+    with open(path, newline="") as f:
+        return f.read().splitlines(keepends=True)
+
+
+def ending(line):
+    return line[len(line.rstrip("\r\n")) :]
+
+
+# ── Cargo.toml ────────────────────────────────────────────────────────────
+
+HEADER = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
+VERSION_KEY = re.compile(r'^(\s*version\s*=\s*")([^"]*)(".*)$', re.S)
+INLINE_DEP = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=\s*\{(.*)\}\s*(#.*)?$")
+REQ = re.compile(r'(\bversion\s*=\s*")([=^~]?)([^"]*)(")')
+
+
+def package_name(toml_path):
+    section = None
+    for line in read_lines(toml_path):
+        m = HEADER.match(line)
+        if m:
+            section = m.group(1)
+            continue
+        if section == "package":
+            n = re.match(r'^\s*name\s*=\s*"([^"]+)"', line)
+            if n:
+                return n.group(1)
+    return None
+
+
+def toml_edits(path, version, ours):
+    lines = read_lines(path)
+    edits = []
+    section = None
+    table_dep = None  # (package name, has path, version line index)
+    pending = []
+
+    def close_table():
+        if table_dep and table_dep["path"] and table_dep["version"] is not None and table_dep["name"] in ours:
+            pending.append(table_dep["version"])
+
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("[["):
+            close_table()
+            section, table_dep = None, None
+            continue
+        m = HEADER.match(line)
+        if m:
+            close_table()
+            section = m.group(1)
+            table_dep = None
+            d = re.match(r"^(?:target\..+\.)?(?:dev-|build-)?dependencies\.([A-Za-z0-9_-]+)$", section)
+            if d:
+                table_dep = {"name": d.group(1), "path": False, "version": None}
+            continue
+        if section in ("package", "workspace.package"):
+            v = VERSION_KEY.match(line)
+            if v:
+                new = v.group(1) + version + v.group(3)
+                edits.append(Edit(path, i, line, new, "[%s] version" % section))
+        elif table_dep is not None:
+            if re.match(r"^\s*path\s*=", line):
+                table_dep["path"] = True
+            if re.match(r"^\s*package\s*=", line):
+                table_dep["name"] = re.search(r'"([^"]+)"', line).group(1)
+            if VERSION_KEY.match(line):
+                table_dep["version"] = i
+        elif section and section.split(".")[-1].endswith("dependencies"):
+            d = INLINE_DEP.match(line)
+            if d and re.search(r"\bpath\s*=", d.group(2)):
+                pkg = re.search(r'\bpackage\s*=\s*"([^"]+)"', d.group(2))
+                name = pkg.group(1) if pkg else d.group(1)
+                if name in ours and REQ.search(line):
+                    new = REQ.sub(lambda r: r.group(1) + r.group(2) + version + r.group(4), line, count=1)
+                    edits.append(Edit(path, i, line, new, "path dependency on %s" % name))
+    close_table()
+    for i in pending:
+        line = lines[i]
+        new = REQ.sub(lambda r: r.group(1) + r.group(2) + version + r.group(4), line, count=1)
+        edits.append(Edit(path, i, line, new, "path dependency"))
+    return edits
+
+
+# ── Cargo.lock ────────────────────────────────────────────────────────────
+
+
+def lock_edits(path, version, ours):
+    """The [[package]] entries of our own crates: path packages (no source)."""
+    lines = read_lines(path)
+    edits = []
+    block = None
+
+    def close():
+        if block and block["name"] in ours and not block["source"] and block["version"] is not None:
+            i = block["version"]
+            v = VERSION_KEY.match(lines[i])
+            edits.append(Edit(path, i, lines[i], v.group(1) + version + v.group(3), "lock entry " + block["name"]))
+
+    for i, line in enumerate(lines):
+        if line.startswith("[["):
+            close()
+            block = {"name": None, "source": False, "version": None} if line.strip() == "[[package]]" else None
+            continue
+        if line.startswith("[") and not line.startswith("[["):
+            close()
+            block = None
+            continue
+        if block is None:
+            continue
+        n = re.match(r'^name = "([^"]+)"', line)
+        if n:
+            block["name"] = n.group(1)
+        elif line.startswith("source = "):
+            block["source"] = True
+        elif VERSION_KEY.match(line) and line.startswith("version"):
+            block["version"] = i
+    close()
+    return edits
+
+
+# ── packaging ─────────────────────────────────────────────────────────────
+
+
+def regex_edits(path, version_of, patterns, problems):
+    """Each (regex, what, form) must match a line; group 2 is the version, between groups 1 and 3."""
+    if not os.path.isfile(path):
+        problems.append(Problem(path, "missing"))
+        return []
+    lines = read_lines(path)
+    edits = []
+    for regex, what, form in patterns:
+        found = False
+        for i, line in enumerate(lines):
+            m = regex.match(line.rstrip("\r\n"))
+            if m:
+                new = m.group(1) + form(version_of) + m.group(3) + ending(line)
+                edits.append(Edit(path, i, line, new, what))
+                found = True
+        if not found:
+            problems.append(Problem(path, "no line for %s (%s)" % (what, regex.pattern)))
+    return edits
+
+
+def plain(v):
+    return v
+
+
+def packaging_edits(tree, version, problems):
+    pk = os.path.join(tree.session, "packaging")
+    edits = []
+    edits += regex_edits(
+        os.path.join(pk, "arch", "PKGBUILD"),
+        version,
+        [
+            (re.compile(r"^(_version=)(\S+)()$"), "_version", plain),
+            (re.compile(r"^(\[\[ \$_flavour == git \]\] \|\| pkgver=)(\S+)()$"), "pkgver", arch_version),
+            (re.compile(r"^(\s*printf ')(\S+?)(\.r%s\.g%s'.*)$"), "the -git pkgver's base", arch_version),
+        ],
+        problems,
+    )
+    edits += regex_edits(
+        os.path.join(pk, "arch", "PKGBUILD-git"),
+        version,
+        [(re.compile(r"^(pkgver=)(\S+?)(\.r0\.g0000000)$"), "pkgver", arch_version)],
+        problems,
+    )
+    edits += regex_edits(
+        os.path.join(pk, "fedora", "victide.spec"),
+        version,
+        [
+            (re.compile(r"^(%global vd_version )(\S+)()$"), "vd_version", plain),
+            (re.compile(r"^(%global rpm_version )(\S+)()$"), "rpm_version", rpm_version),
+        ],
+        problems,
+    )
+    edits += regex_edits(
+        os.path.join(pk, "nix", "flake.nix"),
+        version,
+        [(re.compile(r'^(\s*version = ")([^"]*)(";.*)$'), "version", plain)],
+        problems,
+    )
+    return edits
+
+
+def changelog_edits(tree, version, problems, today=None):
+    path = os.path.join(tree.session, "packaging", "CHANGELOG.md")
+    if not os.path.isfile(path):
+        problems.append(Problem(path, "missing"))
+        return []
+    lines = read_lines(path)
+    for i, line in enumerate(lines):
+        if line.startswith("## "):
+            head = line.rstrip("\r\n")
+            if not is_release(version):
+                if head == "## Unreleased":
+                    return [Edit(path, i, line, line, "top heading")]
+                # Something new is being made: an Unreleased section above the last release.
+                return [Edit(path, i, line, "## Unreleased" + ending(line) + ending(line) + line, "top heading")]
+            if re.match(r"^## %s \(\d{4}-\d{2}-\d{2}\)$" % re.escape(version), head):
+                return [Edit(path, i, line, line, "top heading")]
+            if head == "## Unreleased":
+                date = (today or datetime.date.today()).isoformat()
+                return [Edit(path, i, line, "## %s (%s)%s" % (version, date, ending(line)), "top heading")]
+            problems.append(Problem(path, "the first heading is %r: nothing under Unreleased for %s" % (head, version)))
+            return []
+    problems.append(Problem(path, "no `## ` heading"))
+    return []
+
+
+# ── what makes the versions true at run time ──────────────────────────────
+
+
+def has_binary(toml):
+    d = os.path.dirname(toml)
+    if os.path.isfile(os.path.join(d, "src", "main.rs")) or os.path.isdir(os.path.join(d, "src", "bin")):
+        return True
+    return any(l.strip() == "[[bin]]" for l in read_lines(toml))
+
+
+def shared_problems(tree):
+    problems = []
+    if CANONICAL[0] not in tree.paths:
+        return problems
+    canon = os.path.join(tree.paths[CANONICAL[0]], CANONICAL[1])
+    texts = {}
+    for f in SHARED:
+        try:
+            with open(os.path.join(canon, f), "rb") as h:
+                texts[f] = h.read()
+        except OSError:
+            problems.append(Problem(os.path.join(canon, f), "missing (the shared file every program copies)"))
+    known = set(PROGRAMS) | set(NOT_PROGRAMS)
+    for repo, rel, toml in tree.crates():
+        key = (repo, os.path.normpath(rel))
+        if key not in known and has_binary(toml):
+            problems.append(
+                Problem(toml, "a crate with a program that dev/set-version does not know: add it to PROGRAMS (or NOT_PROGRAMS)")
+            )
+    for repo, rel in PROGRAMS:
+        if repo not in tree.paths:
+            continue
+        d = os.path.join(tree.paths[repo], rel)
+        for f, text in texts.items():
+            p = os.path.normpath(os.path.join(d, f))
+            try:
+                with open(p, "rb") as h:
+                    same = h.read() == text
+            except OSError:
+                problems.append(Problem(p, "missing: a copy of %s" % os.path.join(canon, f)))
+                continue
+            if not same:
+                problems.append(Problem(p, "differs from %s" % os.path.join(canon, f)))
+    for repo, path in sorted(tree.paths.items()):
+        a = os.path.join(path, ARCHIVAL)
+        try:
+            with open(a) as h:
+                text = h.read()
+        except OSError:
+            problems.append(Problem(a, "missing: `git archive` writes the commit into it (dev/README.md)"))
+            continue
+        if not re.search(r"^node: (\$Format:%H\$|[0-9a-f]{40})$", text, re.M):
+            problems.append(Problem(a, "has no `node: $Format:%H$` line"))
+        if os.path.isdir(os.path.join(path, ".git")) or os.path.isfile(os.path.join(path, ".git")):
+            attrs = os.path.join(path, ".gitattributes")
+            try:
+                with open(attrs) as h:
+                    ok = ARCHIVAL_ATTRIBUTE in h.read().splitlines()
+            except OSError:
+                ok = False
+            if not ok:
+                problems.append(Problem(attrs, "needs the line `%s`" % ARCHIVAL_ATTRIBUTE))
+    return problems
+
+
+def git(path, *args):
+    try:
+        out = subprocess.run(["git", "-C", path] + list(args), capture_output=True, text=True)
+    except OSError:
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def release_problems(tree, version):
+    """Every repository is at the tag of the release: its git, else its tarball's .git_archival.txt."""
+    problems = []
+    if not is_release(version):
+        problems.append(Problem(tree.version_file(), "%s is not a release (no -PRE for a release build)" % version))
+    tag = tag_name(version)
+    for repo, path in sorted(tree.paths.items()):
+        if os.path.exists(os.path.join(path, ".git")):
+            tags = (git(path, "tag", "--points-at", "HEAD") or "").split()
+            if tag not in tags:
+                problems.append(Problem(path, "HEAD is not at the tag %s (tags there: %s)" % (tag, " ".join(tags) or "none")))
+            continue
+        try:
+            with open(os.path.join(path, ARCHIVAL)) as h:
+                text = h.read()
+        except OSError:
+            text = ""
+        m = re.search(r"^describe-name: (\S+)$", text, re.M)
+        if not m or m.group(1) != tag:
+            said = m.group(1) if m else "nothing"
+            problems.append(Problem(path, "neither git nor a tag archive at %s (%s says %s)" % (tag, ARCHIVAL, said)))
+    return problems
+
+
+# ── all of it ─────────────────────────────────────────────────────────────
+
+
+def gather(tree, version, today=None):
+    problems = []
+    if not tree.allow_missing:
+        for name, path in tree.missing:
+            problems.append(Problem(path, "no repository %s here (--repo %s=PATH, or --allow-missing)" % (name, name)))
+    crates = tree.crates()
+    ours = set()
+    for _, _, toml in crates:
+        n = package_name(toml)
+        if n:
+            ours.add(n)
+    edits = []
+    for _, _, toml in crates:
+        edits += toml_edits(toml, version, ours)
+    for lock in tree.locks():
+        edits += lock_edits(lock, version, ours)
+    edits += packaging_edits(tree, version, problems)
+    edits += changelog_edits(tree, version, problems, today)
+    return edits, problems
+
+
+def apply(edits):
+    by_file = {}
+    for e in edits:
+        if e.wrong():
+            by_file.setdefault(e.path, []).append(e)
+    for path, es in sorted(by_file.items()):
+        lines = read_lines(path)
+        for e in es:
+            assert lines[e.index] == e.old, (path, e.index)
+            lines[e.index] = e.new
+        with open(path, "w", newline="") as f:
+            f.write("".join(lines))
+    return sorted(by_file)
+
+
+def show(old):
+    return old.rstrip("\r\n").strip()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="VictiDE's one version (see the head of this file).")
+    p.add_argument("version", nargs="?", help="the version to write everywhere: X.Y.Z or X.Y.Z-PRE")
+    p.add_argument("--check", action="store_true", help="list every place that disagrees with VERSION")
+    p.add_argument("--release", action="store_true", help="with --check: a release build (every repository at the tag)")
+    p.add_argument("--show", action="store_true", help="print VERSION")
+    p.add_argument("--form", choices=["plain", "arch", "rpm", "tag"], default="plain")
+    p.add_argument("--tags", action="store_true", help="the release's tag in every repository (nothing is tagged)")
+    p.add_argument("--root", help="where the repositories sit side by side (default: above victi-session)")
+    p.add_argument("--repo", action="append", default=[], metavar="NAME=PATH", help="a repository elsewhere")
+    p.add_argument("--allow-missing", action="store_true", help="repositories that are not there are no error")
+    a = p.parse_args(argv)
+    repos = {}
+    for r in a.repo:
+        name, _, path = r.partition("=")
+        if name not in REPOS or not path:
+            p.error("--repo %s: NAME=PATH, NAME one of %s" % (r, " ".join(REPOS)))
+        repos[name] = path
+    tree = Tree(a.root, repos.get("victi-session"), repos, a.allow_missing)
+    modes = sum([bool(a.version), a.check, a.show, a.tags])
+    if modes != 1:
+        p.error("one of VERSION, --check, --show, --tags")
+
+    if a.show:
+        v = tree.read_version()
+        print({"plain": plain, "arch": arch_version, "rpm": rpm_version, "tag": tag_name}[a.form](v))
+        return 0
+    if a.tags:
+        v = tree.read_version()
+        if not is_release(v):
+            print("note: VERSION is %s, a pre-release; a release is tagged at X.Y.Z" % v, file=sys.stderr)
+        for name in REPOS:
+            path = tree.paths.get(name)
+            if not path:
+                print("%-16s %s  (not here)" % (name, tag_name(v)))
+                continue
+            head = git(path, "rev-parse", "--short", "HEAD") or "no git"
+            print("%-16s %s  at HEAD %s:  git -C %s tag -s %s -m 'VictiDE %s'" % (name, tag_name(v), head, path, tag_name(v), v))
+        return 0
+    if a.check:
+        try:
+            version = tree.read_version()
+        except OSError as e:
+            print("set-version: %s" % e, file=sys.stderr)
+            return 1
+        if not valid(version):
+            print("%s: %r is not X.Y.Z or X.Y.Z-PRE" % (tree.version_file(), version))
+            return 1
+        edits, problems = gather(tree, version)
+        problems += shared_problems(tree)
+        if a.release:
+            problems += release_problems(tree, version)
+        wrong = [e for e in edits if e.wrong()]
+        for e in wrong:
+            print("%s:%d: %s says %r, VERSION %s" % (e.path, e.index + 1, e.what, show(e.old), version))
+        for pr in problems:
+            print("%s: %s" % (pr.path, pr.what))
+        files = len({e.path for e in edits})
+        if wrong or problems:
+            print("set-version --check: %d place(s) disagree with VERSION %s, %d other problem(s)" % (len(wrong), version, len(problems)))
+            return 1
+        print("set-version --check: VictiDE %s in %d places of %d files%s" % (version, len(edits), files, ", at the tag " + tag_name(version) if a.release else ""))
+        return 0
+
+    version = a.version
+    if not valid(version):
+        p.error("%r is not X.Y.Z or X.Y.Z-PRE (PRE: lower-case letters, digits, dots; starting with a letter)" % version)
+    edits, problems = gather(tree, version)
+    if problems:
+        for pr in problems:
+            print("%s: %s" % (pr.path, pr.what), file=sys.stderr)
+        print("set-version: nothing written", file=sys.stderr)
+        return 1
+    changed = apply(edits)
+    with open(tree.version_file(), "w") as f:
+        f.write(version + "\n")
+    for path in changed:
+        print("wrote " + path)
+    print("VictiDE %s: %d places in %d files (%d changed), and %s" % (version, len(edits), len({e.path for e in edits}), len(changed), tree.version_file()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
