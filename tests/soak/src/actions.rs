@@ -8229,3 +8229,36 @@ fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
     })
     .map(|_| ())
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    /// Two clients of one process (the launcher hands metator and the lock
+    /// daemon in, both with its pid) are told apart by their ids.
+    #[test]
+    fn counters_are_compared_client_by_client() {
+        let a = json!({"woke": {"loop": 10, "clients": 4}, "clients": [
+            {"id": "c1", "pid": 7, "commits": 100},
+            {"id": "c2", "pid": 7, "commits": 5}]});
+        let b = json!({"woke": {"loop": 12, "clients": 4, "debug": 1}, "clients": [
+            {"id": "c1", "pid": 7, "commits": 100},
+            {"id": "c2", "pid": 7, "commits": 9}]});
+        let d = super::count_diff(&a, &b);
+        assert_eq!(d["woke"], json!({"loop": 2.0, "debug": 1.0}));
+        assert_eq!(
+            d["clients"],
+            json!([{"commits": 4.0, "key": "c2", "pid": 7}])
+        );
+    }
+
+    #[test]
+    fn the_software_renderers_threads_are_known_by_name() {
+        for t in ["llvmpipe-3", "gpu device crea", "card"] {
+            assert!(super::driver_thread(t), "{t}");
+        }
+        for t in ["limen", "reload-logic", "logic·victi-no", "render·victi-b"] {
+            assert!(!super::driver_thread(t), "{t}");
+        }
+    }
+}
