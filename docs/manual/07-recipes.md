@@ -443,3 +443,35 @@ The whole interface is in limen's `docs/animation-shaders.md`.
 **Off.** Reduced motion (recipe 9) and `[motion] enabled = false` turn the shaders off too: no animation, and no picture of a closing window is kept.
 
 Tried in the project's tests on a software renderer; not yet looked at on a real graphics card.
+
+## 19. Ten fixed workspaces, and another shell's bar
+
+Shells and bars written for Hyprland (pleamar shells such as Vitreus) count on ten workspaces numbered 1 to 10 that are always there. In `metator.toml`:
+
+```toml metator.toml
+version = 1
+
+[fixed_workspaces]
+count = 10
+```
+
+`Super+1` to `Super+9` then show workspaces 1 to 9 wherever they are; with two monitors, the second one starts on workspace 2. The Settings app has it on the Windows page, under Workspaces ("Fixed workspaces").
+
+A bar of another project works without metator's socket: limen serves the standard protocols for workspaces (`ext-workspace-v1`), for the windows (`wlr-foreign-toplevel-management`, which taskbars use to show, minimize and close windows) and for monitors (`wlr-output-management`), to programs that are not sandboxed. waybar's `ext/workspaces` and `wlr/taskbar` modules, `lswt`, `wlrctl` and scaena's `workspaces` and `window` services read them; a click on a workspace or a window does what the keys do. A dynamic workspace's empty one at the end is hidden in such bars until you go to it.
+
+Room for a frame drawn round the screen (a shell that draws its own border into the wallpaper) without a panel on each edge: `[layout.struts]` in `metator.toml` keeps windows that far from each edge, on every monitor:
+
+```toml metator.toml
+version = 1
+
+[layout.struts]
+left = 12
+top = 0
+right = 12
+bottom = 12
+```
+
+A shell can ask for the same while it runs (`set-struts`, metator's docs/ipc.md), and the room goes away with the shell. It can also give window frames its own colours (`set-palette`, or `[theme.palette]` in `victi.toml`, chapter 6).
+
+Tried in the project's tests against headless limen; not yet with waybar, which is not on the test machine.
+
