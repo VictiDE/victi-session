@@ -98,7 +98,7 @@ if [[ $_flavour == git ]]; then
 fi
 
 # Cargo directories of the programs, relative to the root of the side-by-side tree.
-_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher victi-settings)
+_crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher victi-session/compat/hypr victi-settings)
 
 # Where the nine trees are, side by side (srcdir is only known once makepkg runs).
 _root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$pkgver" || echo "$srcdir"; }
@@ -193,7 +193,7 @@ check() {
 # Unit and integration tests of every program that need neither a GPU nor a compositor
 # nor a session bus (limen and scaena render with lavapipe, in process). The end-to-end
 # scenarios of victi-session need all of them: `just scenario`, not here.
-_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-settings)
+_check_crates=(limen-protocols limen victi-config metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-settings)
 
 # Take files out of the staging tree (paths relative to it) into $pkgdir.
 _take() {
@@ -361,8 +361,10 @@ package_victi-session() {
     pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal'
     depends=(glibc "limen=$pkgver" "metator=$pkgver" "victi-shell=$pkgver" "victi-portal=$pkgver"
              "victi-config=$pkgver" "scaena=$pkgver" systemd dbus)
+    # usr/lib/victi/compat/bin: victi-hypr, and the `hyprctl` and `pleamar` names that only a
+    # compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.
     _take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
-          usr/lib/systemd/user/victi-session.target
+          usr/lib/systemd/user/victi-session.target usr/lib/victi/compat
     _legal victi-session victi-session LICENSE victi-session-launcher
     _docs victi-session victi-session
     # The audits are review records of the repositories (they name the developers' machines), not

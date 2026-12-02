@@ -34,3 +34,17 @@ pub fn config(file: &str) -> Option<String> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
     std::fs::read_to_string(base.join("victi").join(file)).ok()
 }
+
+/// The compat environment a program started with `exec` keeps: `PATH` and
+/// `HYPRLAND_INSTANCE_SIGNATURE`, as this process has them.
+pub fn exec_env() -> Vec<(String, String)> {
+    ["PATH", "HYPRLAND_INSTANCE_SIGNATURE"]
+        .into_iter()
+        .filter_map(|k| {
+            Some((
+                k.to_owned(),
+                std::env::var(k).ok().filter(|v| !v.is_empty())?,
+            ))
+        })
+        .collect()
+}

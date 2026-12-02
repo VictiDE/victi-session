@@ -100,6 +100,7 @@ struct Fake {
     shell: Vec<String>,
     refuse: Option<&'static str>,
     reloaded: bool,
+    env: Vec<(String, String)>,
 }
 
 impl Desktop for Fake {
@@ -129,6 +130,9 @@ impl Desktop for Fake {
     }
     fn reloaded(&mut self) {
         self.reloaded = true;
+    }
+    fn exec_env(&self) -> Vec<(String, String)> {
+        self.env.clone()
     }
 }
 
@@ -968,4 +972,30 @@ fn metators_events_update_the_state_part_by_part() {
         &mut s,
         &json!({"event": "script", "message": "m"})
     ));
+}
+
+#[test]
+fn a_program_started_with_exec_keeps_the_compat_environment() {
+    let mut f = Fake {
+        state: state(),
+        env: vec![
+            ("PATH".into(), "/usr/lib/victi/compat/bin:/usr/bin".into()),
+            (
+                "HYPRLAND_INSTANCE_SIGNATURE".into(),
+                "victi-compat-w".into(),
+            ),
+        ],
+        ..Default::default()
+    };
+    let r = run(
+        &mut f,
+        &["dispatch", "hl.dsp.exec_cmd(\"vitreus-files ~\")"],
+    );
+    assert!(r.ok, "{}", r.text);
+    assert_eq!(
+        f.actions,
+        [
+            "spawn env PATH=/usr/lib/victi/compat/bin:/usr/bin HYPRLAND_INSTANCE_SIGNATURE=victi-compat-w sh -c vitreus-files ~"
+        ]
+    );
 }

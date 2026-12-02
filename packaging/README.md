@@ -61,6 +61,10 @@ sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then pa
 
 `just uninstall /usr` removes what the manifest `PREFIX/share/victi/install-manifest` lists. Packagers: delete the manifest from the staging tree (its names are those of the installed system, `DESTDIR` is left out of them, but a package has its own list of files), add the licences and notices (`third-party-notices.py --crate DIR` for each program), and split by the table above. Set `CARGO_TARGET_DIR` to share one target directory between the parts (install follows it) and `VICTI_CARGO_FLAGS=--frozen` for offline builds.
 
+### The compat folder (pleamar shells)
+
+`just install` also puts `PREFIX/lib/victi/compat/bin/` in place: `victi-hypr` (victi-session's `compat/hypr`: `hyprctl` and Hyprland's two sockets answered from metator), a link `hyprctl` to it, and a link `pleamar` to `PREFIX/bin/scaena` (scaena turns on its pleamar compatibility mode when started by that name: scaena's `victi/compat.md`). **None of it is on PATH by default, and it must not be**: a person who also runs Hyprland, or upstream pleamar, must keep getting the real `hyprctl` and `pleamar`. A shell package for a pleamar shell (a "Look"; not built yet) puts the folder first on PATH for its own processes only, with what `scaena compat-env` prints (`PATH` and `HYPRLAND_INSTANCE_SIGNATURE`), starts `victi-hypr serve`, then the shell (`pleamar --autostart`). The Arch packages ship the folder in `victi-session`; the Fedora spec and the Nix flake do not build `compat/hypr` yet.
+
 ## Fedora
 
 [fedora/victide.spec](fedora/victide.spec) is a skeleton: one source package with sub-packages (`victide-limen`, ...), built from the tarball with a vendor directory per program. Not built. Notes:

@@ -51,6 +51,12 @@ pub trait Desktop {
     fn config(&mut self, file: &str) -> Option<String>;
     /// Said once a reload was asked (the event socket says `configreloaded>>`).
     fn reloaded(&mut self) {}
+    /// What a program started with `exec` keeps of the asker's environment:
+    /// the compat PATH and the Hyprland instance, so what the shell starts
+    /// (its own helpers, which call `pleamar` and `hyprctl` again) finds them.
+    fn exec_env(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }
 
 /// `hyprctl`'s command line: flags (`-j`, `--batch`, `-i`, `-q`, `-r`)
@@ -553,7 +559,20 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         Dispatch::Exec(cmd) if cmd.trim().is_empty() => Reply::fail("exec: nothing to run\n"),
         // Started by metator, as Hyprland starts it: in the desktop's
         // environment, not as a child of the asking shell.
-        Dispatch::Exec(cmd) => act(d, &["spawn", "sh", "-c", &cmd]),
+        Dispatch::Exec(cmd) => {
+            let env: Vec<String> = d
+                .exec_env()
+                .into_iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect();
+            let mut words: Vec<&str> = vec!["spawn"];
+            if !env.is_empty() {
+                words.push("env");
+                words.extend(env.iter().map(String::as_str));
+            }
+            words.extend(["sh", "-c", &cmd]);
+            act(d, &words)
+        }
         Dispatch::Workspace(w) => {
             let w = w.trim().trim_matches('"');
             match w {

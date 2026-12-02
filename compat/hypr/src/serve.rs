@@ -126,6 +126,9 @@ impl Desktop for Kept<'_> {
     fn config(&mut self, file: &str) -> Option<String> {
         system::config(file)
     }
+    fn exec_env(&self) -> Vec<(String, String)> {
+        system::exec_env()
+    }
     fn reloaded(&mut self) {
         self.reloaded = true;
     }
