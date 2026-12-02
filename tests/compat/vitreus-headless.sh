@@ -59,6 +59,30 @@ mkdir -p "$compat"
 ln -s "$bin/scaena" "$compat/pleamar"
 ln -s "$bin/victi-hypr" "$compat/hyprctl"
 
+# The programs the shell's scenes declare (`run:` in their permissions), and
+# which of them this machine lacks.
+grep -h 'run:' $(find "$tree" -name '*.plm' -not -path '*/.git/*') 2> /dev/null \
+    | sed 's/.*run://' | grep -o '"[A-Za-z0-9._+-]*"' | tr -d '"' | sort -u > "$out/declared-programs.txt"
+missing=""
+for p in $(cat "$out/declared-programs.txt"); do
+    PATH="$compat:$PATH" command -v "$p" > /dev/null 2>&1 || missing="$missing $p"
+done
+# The shell's own helpers (its bin/, which its installer links into
+# ~/.local/bin) are never run here: with VITREUS_STUBS=1 each missing one is
+# a stub of ours that notes its call and exits 0, so the logic gets past
+# them and the trial sees further; without, the first one stops the logic.
+stubs="$root/stubs"
+mkdir -p "$stubs"
+if [ -n "${VITREUS_STUBS:-}" ]; then
+    for p in $missing; do
+        case "$p" in vitreus-*|vitfetch)
+            printf '#!/bin/sh\necho "$(basename "$0") $*" >> "%s/stub-calls.log"\nexit 0\n' "$out" > "$stubs/$p"
+            chmod +x "$stubs/$p" ;;
+        esac
+    done
+fi
+export PATH="$stubs:$PATH"
+
 # The shell where Vitreus's installer puts it.
 mkdir -p "$XDG_CONFIG_HOME/pleamar/shells"
 ln -s "$tree" "$XDG_CONFIG_HOME/pleamar/shells/vitreus"
@@ -136,6 +160,14 @@ sleep 15
 debug "screenshot $out/vitreus-1.png" > /dev/null
 say "screenshot: vitreus-1.png ($(kill -0 "$vit" 2> /dev/null && echo running || echo GONE))"
 
+say "== workspaces followed (scaena's workspaces service on victi-hypr's sockets)"
+hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })' > /dev/null 2>&1 || true
+sleep 1
+say "after focus workspace 2: ws.active = $(pleamar --say vitreus 'get ws.active' 2>&1 | head -1)"
+hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })' > /dev/null 2>&1 || true
+sleep 1
+say "after focus workspace 1: ws.active = $(pleamar --say vitreus 'get ws.active' 2>&1 | head -1)"
+
 say "== sockets and folders"
 for d in "$XDG_RUNTIME_DIR/pleamar" "$XDG_RUNTIME_DIR/scaena/$display"; do
     say "$d: $(ls "$d" 2> /dev/null | tr '\n' ' ')"
@@ -166,4 +198,9 @@ sort "$out/socket2.log" | cut -d'>' -f1 | uniq -c | sed 's/^/  /' | tee -a "$rep
 sleep 10
 debug "screenshot $out/vitreus-2.png" > /dev/null
 say "screenshot: vitreus-2.png ($(kill -0 "$vit" 2> /dev/null && echo running || echo GONE))"
+say "== what the shell's logs say is missing"
+grep -hE "not available here|runtime error|cannot run|I don't know|error" "$out/vitreus.log" "$out/lockscreen.log" \
+    | sort | uniq -c | sed 's/^/  /' | tee -a "$report"
+[ -f "$out/stub-calls.log" ] && { say "helpers the logic called (stubs):"; cut -d' ' -f1 "$out/stub-calls.log" | sort | uniq -c | sed 's/^/  /' | tee -a "$report"; }
+say "programs declared by the scenes and missing here ($(echo $missing | wc -w) of $(wc -l < "$out/declared-programs.txt")):$missing"
 say "== done"
