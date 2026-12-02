@@ -4343,30 +4343,53 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     ));
     let mut problems: Vec<String> = Vec::new();
     // The clock animates its digits at each minute (up to about ten
-    // frames): an idle period crosses at most one or two minutes.
+    // frames on each output, a bar on each): an idle period crosses at most
+    // one or two minutes.
     let clock_allowance = 10 * ((dt / 60.0).ceil() as u64 + 1);
-    if busy.is_empty() && per_min > 6.0 && frames > clock_allowance {
+    let outputs = arr(&st1["outputs"]).len().max(1) as u64;
+    if busy.is_empty() && per_min > 6.0 * outputs as f64 && frames > clock_allowance * outputs {
         problems.push(format!(
             "{frames} frames drawn in {dt:.0} s of idling with nothing animating ({per_min:.1}/min)"
         ));
     }
     // Wake-ups: a process of the session at rest sleeps. limen and the X11
     // side serve busy clients; the rest has no reason to wake either way.
+    // The software renderer's threads (lavapipe's queue and its llvmpipe
+    // rasterizers, named after the thread that opened the device) wake a few
+    // hundred times for each frame drawn: they are judged by the frames
+    // (above, and the scenes' below), and must sleep when nothing is drawn.
+    let any_painted = scene_frames
+        .as_object()
+        .is_some_and(|m| m.values().any(|d| d["painted"].as_u64().unwrap_or(0) > 0));
     for (role, pid, _) in &threads1 {
         let limit = idle_wake_limit(role);
         if !busy.is_empty() && matches!(role.as_str(), "limen" | "Xwayland" | "xwayland-satellite")
         {
             continue;
         }
-        let total: f64 = rates
+        let drew = if role.starts_with("limen") {
+            frames > 0
+        } else {
+            any_painted
+        };
+        let mine = |r: &&crate::monitor::ThreadRate| r.pid == *pid;
+        let own: f64 = rates
             .iter()
-            .filter(|r| r.pid == *pid)
+            .filter(mine)
+            .filter(|r| !driver_thread(&r.comm))
             .map(|r| r.wakes)
             .sum();
-        if total > limit {
-            let worst: Vec<String> = rates
+        let driver: f64 = rates
+            .iter()
+            .filter(mine)
+            .filter(|r| driver_thread(&r.comm))
+            .map(|r| r.wakes)
+            .sum();
+        let worst = |of_driver: bool| -> String {
+            rates
                 .iter()
-                .filter(|r| r.pid == *pid && r.wakes >= 0.5)
+                .filter(mine)
+                .filter(|r| driver_thread(&r.comm) == of_driver && r.wakes >= 0.5)
                 .take(3)
                 .map(|r| {
                     format!(
@@ -4374,10 +4397,19 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                         r.comm, r.tid, r.wakes, r.cpu_ms
                     )
                 })
-                .collect();
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if own > limit {
             problems.push(format!(
-                "{role} woke {total:.1} times a second at rest (limit {limit}): {}",
-                worst.join(", ")
+                "{role} woke {own:.1} times a second at rest (limit {limit}): {}",
+                worst(false)
+            ));
+        }
+        if !drew && driver > limit {
+            problems.push(format!(
+                "{role}'s renderer threads woke {driver:.1} times a second with nothing drawn: {}",
+                worst(true)
             ));
         }
     }
@@ -4413,6 +4445,13 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         if dark { " (monitors off)" } else { "" },
         problems.join(" | ")
     ))
+}
+
+/// The software renderer's threads: llvmpipe's rasterizers, and lavapipe's
+/// queue thread, which takes the name of the thread that opened the device
+/// (limen's `gpu device creation`, the scene host's `card`).
+fn driver_thread(comm: &str) -> bool {
+    comm.starts_with("llvmpipe-") || comm.starts_with("gpu device crea") || comm == "card"
 }
 
 /// Wake-ups a second a part of the session may have at rest. A fresh
