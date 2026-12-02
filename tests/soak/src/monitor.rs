@@ -440,6 +440,104 @@ pub fn usage_json(p: &Proc, u: &Usage) -> Value {
     })
 }
 
+/// One thread of a process and what it has done so far: its name,
+/// voluntary context switches (each one a sleep it woke from: a wake-up),
+/// involuntary ones (preemptions: a loaded host's, not the thread's), and
+/// the CPU time it ran (`schedstat`, nanoseconds).
+#[derive(Debug, Clone)]
+pub struct ThreadUse {
+    pub tid: i32,
+    pub comm: String,
+    pub vctx: u64,
+    pub nvctx: u64,
+    pub cpu_ns: u64,
+}
+
+/// Every thread of `pid`, now.
+pub fn threads(pid: i32) -> Vec<ThreadUse> {
+    let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for t in tasks.flatten() {
+        let Some(tid) = t.file_name().to_str().and_then(|s| s.parse().ok()) else {
+            continue;
+        };
+        let Some(status) = read(t.path().join("status")) else {
+            continue;
+        };
+        let cpu_ns = read(t.path().join("schedstat"))
+            .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
+            .unwrap_or(0);
+        out.push(ThreadUse {
+            tid,
+            comm: read(t.path().join("comm"))
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            vctx: kb_field(&status, "voluntary_ctxt_switches:").unwrap_or(0),
+            nvctx: kb_field(&status, "nonvoluntary_ctxt_switches:").unwrap_or(0),
+            cpu_ns,
+        });
+    }
+    out.sort_by_key(|t| t.tid);
+    out
+}
+
+/// What one thread did between two looks: wake-ups and preemptions a
+/// second, CPU milliseconds a second. Threads that started meanwhile count
+/// from zero; threads that ended are left out.
+#[derive(Debug, Clone)]
+pub struct ThreadRate {
+    pub role: String,
+    pub pid: i32,
+    pub tid: i32,
+    pub comm: String,
+    pub wakes: f64,
+    pub preempted: f64,
+    pub cpu_ms: f64,
+}
+
+pub fn thread_rates(
+    before: &[(String, i32, Vec<ThreadUse>)],
+    after: &[(String, i32, Vec<ThreadUse>)],
+    seconds: f64,
+) -> Vec<ThreadRate> {
+    let mut out = Vec::new();
+    for (role, pid, now) in after {
+        let was = before
+            .iter()
+            .find(|(_, p, _)| p == pid)
+            .map_or(&[][..], |(_, _, t)| t.as_slice());
+        for t in now {
+            let (v0, n0, c0) = was
+                .iter()
+                .find(|w| w.tid == t.tid)
+                .map_or((0, 0, 0), |w| (w.vctx, w.nvctx, w.cpu_ns));
+            out.push(ThreadRate {
+                role: role.clone(),
+                pid: *pid,
+                tid: t.tid,
+                comm: t.comm.clone(),
+                wakes: t.vctx.saturating_sub(v0) as f64 / seconds,
+                preempted: t.nvctx.saturating_sub(n0) as f64 / seconds,
+                cpu_ms: t.cpu_ns.saturating_sub(c0) as f64 / 1e6 / seconds,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.wakes.total_cmp(&a.wakes));
+    out
+}
+
+pub fn thread_rate_json(t: &ThreadRate) -> Value {
+    json!({
+        "role": t.role, "pid": t.pid, "tid": t.tid, "comm": t.comm,
+        "wakes": (t.wakes * 10.0).round() / 10.0,
+        "preempted": (t.preempted * 10.0).round() / 10.0,
+        "cpu_ms": (t.cpu_ms * 1000.0).round() / 1000.0,
+    })
+}
+
 pub fn loadavg() -> f64 {
     read("/proc/loadavg")
         .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))

@@ -632,6 +632,52 @@ pub fn write(dir: &Path, warmup_minutes: f64) -> Result<PathBuf, String> {
                     w.iter().cloned().fold(0.0, f64::max)
                 );
             }
+            // By thread (the busiest of each period, `threads`): which
+            // thread of a part wakes, and in how many periods.
+            let mut by_thread: BTreeMap<(String, String), Vec<(f64, f64)>> = BTreeMap::new();
+            for e in &quiet {
+                for t in e["data"]["threads"].as_array().into_iter().flatten() {
+                    by_thread
+                        .entry((
+                            t["role"].as_str().unwrap_or("?").to_string(),
+                            t["comm"].as_str().unwrap_or("?").to_string(),
+                        ))
+                        .or_default()
+                        .push((
+                            t["wakes"].as_f64().unwrap_or(0.0),
+                            t["cpu_ms"].as_f64().unwrap_or(0.0),
+                        ));
+                }
+            }
+            if !by_thread.is_empty() {
+                let mut rows: Vec<_> = by_thread.into_iter().collect();
+                rows.sort_by(|a, b| {
+                    let m = |v: &Vec<(f64, f64)>| v.iter().map(|x| x.0).fold(0.0, f64::max);
+                    m(&b.1).total_cmp(&m(&a.1))
+                });
+                let _ = writeln!(
+                    r,
+                    "\nBy thread (periods in which it was among the busiest, of {}): wake-ups/s and CPU ms/s, median and max.\n\n| process | thread | periods | wake-ups/s | CPU ms/s |\n|---|---|---|---|---|",
+                    quiet.len()
+                );
+                for ((role, comm), v) in rows.iter().take(30) {
+                    let mut w: Vec<f64> = v.iter().map(|x| x.0).collect();
+                    let mut c: Vec<f64> = v.iter().map(|x| x.1).collect();
+                    let (wm, cm) = (
+                        w.iter().cloned().fold(0.0, f64::max),
+                        c.iter().cloned().fold(0.0, f64::max),
+                    );
+                    let _ = writeln!(
+                        r,
+                        "| {role} | {comm} | {} | {:.1}, {:.1} | {:.2}, {:.2} |",
+                        v.len(),
+                        pct(&mut w, 0.5),
+                        wm,
+                        pct(&mut c, 0.5),
+                        cm
+                    );
+                }
+            }
         }
     }
 

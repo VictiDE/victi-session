@@ -4254,33 +4254,63 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         layer_named(s, "victi-notifications").is_none()
     });
     let st0 = ctx.state()?;
+    // Everything asked of the session is asked before and after the period,
+    // never during it: a `--say` or a debug request is itself a wake-up.
+    let scenes = idle_scene_names(&st0);
+    let frames0 = scene_counts(ctx, &scenes);
+    let wakes0 = ctx.debug("wakes").ok();
     let procs = crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]);
-    let before: Vec<(String, i32, crate::monitor::Usage)> = procs
+    let threads0: Vec<(String, i32, Vec<crate::monitor::ThreadUse>)> = procs
         .iter()
         .filter(|p| p.core)
-        .filter_map(|p| {
-            crate::monitor::usage(p.pid, false, &ctx.runtime).map(|u| (p.role.clone(), p.pid, u))
-        })
+        .map(|p| (p.role.clone(), p.pid, crate::monitor::threads(p.pid)))
         .collect();
     let t = Instant::now();
     std::thread::sleep(S(secs));
     let dt = t.elapsed().as_secs_f64();
+    let threads1: Vec<(String, i32, Vec<crate::monitor::ThreadUse>)> = procs
+        .iter()
+        .filter(|p| p.core)
+        .map(|p| (p.role.clone(), p.pid, crate::monitor::threads(p.pid)))
+        .collect();
+    let rates = crate::monitor::thread_rates(&threads0, &threads1, dt);
+    let wakes1 = ctx.debug("wakes").ok();
     let st1 = ctx.state()?;
+    let frames1 = scene_counts(ctx, &scenes);
     let frames = st1["frames"]
         .as_u64()
         .unwrap_or(0)
         .saturating_sub(st0["frames"].as_u64().unwrap_or(0));
-    let tps = monitor::ticks_per_second();
+    // Per process, from its threads (the requests above came after the
+    // second look): voluntary switches (wake-ups), CPU.
     let mut cpu = serde_json::Map::new();
     let mut wake = serde_json::Map::new();
-    for (role, pid, u0) in &before {
-        if let Some(u1) = crate::monitor::usage(*pid, false, &ctx.runtime) {
-            let ms = (u1.cpu_ticks.saturating_sub(u0.cpu_ticks)) as f64 / tps * 1000.0;
-            let w = (u1.vctx + u1.nvctx).saturating_sub(u0.vctx + u0.nvctx) as f64;
-            cpu.insert(role.clone(), json!((ms / dt * 1000.0).round() / 1000.0));
-            wake.insert(role.clone(), json!((w / dt * 10.0).round() / 10.0));
-        }
+    let mut preempted = serde_json::Map::new();
+    for (role, pid, _) in &threads1 {
+        let mine = rates.iter().filter(|r| r.pid == *pid);
+        let (w, c, n) = mine.fold((0.0, 0.0, 0.0), |a, r| {
+            (a.0 + r.wakes, a.1 + r.cpu_ms, a.2 + r.preempted)
+        });
+        let key = if wake.contains_key(role) {
+            format!("{role}#{pid}")
+        } else {
+            role.clone()
+        };
+        cpu.insert(key.clone(), json!((c * 1000.0).round() / 1000.0));
+        wake.insert(key.clone(), json!((w * 10.0).round() / 10.0));
+        preempted.insert(key, json!((n * 10.0).round() / 10.0));
     }
+    let top_threads: Vec<Value> = rates
+        .iter()
+        .filter(|r| r.wakes >= 0.5 || r.cpu_ms >= 1.0)
+        .take(16)
+        .map(crate::monitor::thread_rate_json)
+        .collect();
+    let scene_frames = count_diff(&frames0, &frames1);
+    let limen_wakes = match (&wakes0, &wakes1) {
+        (Some(a), Some(b)) => count_diff(a, b),
+        _ => Value::Null,
+    };
     let per_min = frames as f64 / dt * 60.0;
     let out_frames: serde_json::Map<String, Value> = arr(&st1["outputs"])
         .iter()
@@ -4297,39 +4327,287 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             )
         })
         .collect();
+    let dark = power_of(&st1).iter().any(|(_, p)| p == "off");
     ctx.note(
         "idle",
         json!({"seconds": dt, "frames": frames, "frames_per_min": per_min, "busy_clients": busy, "per_output": out_frames,
                "visible_windows": mapped_windows(&st1).iter().filter(|w| w["visible"] == true).map(|w| w["app_id"].clone()).collect::<Vec<_>>(),
                "mapped_layers": arr(&st1["layers"]).iter().filter(|l| l["mapped"] == true).map(|l| l["namespace"].clone()).collect::<Vec<_>>(),
-               "cpu_ms_per_s": cpu, "wakeups_per_s": wake, "power": st1["power"],
+               "cpu_ms_per_s": cpu, "wakeups_per_s": wake, "preempted_per_s": preempted,
+               "threads": top_threads, "scene_frames": scene_frames, "limen_wakes": limen_wakes,
+               "power": st1["power"], "dark": dark,
                "windows": mapped_windows(&st1).len()}),
     );
     ctx.did(format!(
         "{dt:.0} s idle: {frames} frames, busy clients {busy:?}"
     ));
+    let mut problems: Vec<String> = Vec::new();
     // The clock animates its digits at each minute (up to about ten
     // frames): an idle period crosses at most one or two minutes.
     let clock_allowance = 10 * ((dt / 60.0).ceil() as u64 + 1);
     if busy.is_empty() && per_min > 6.0 && frames > clock_allowance {
-        return violation(format!(
+        problems.push(format!(
             "{frames} frames drawn in {dt:.0} s of idling with nothing animating ({per_min:.1}/min)"
         ));
     }
+    // Wake-ups: a process of the session at rest sleeps. limen and the X11
+    // side serve busy clients; the rest has no reason to wake either way.
+    for (role, pid, _) in &threads1 {
+        let limit = idle_wake_limit(role);
+        if !busy.is_empty() && matches!(role.as_str(), "limen" | "Xwayland" | "xwayland-satellite")
+        {
+            continue;
+        }
+        let total: f64 = rates
+            .iter()
+            .filter(|r| r.pid == *pid)
+            .map(|r| r.wakes)
+            .sum();
+        if total > limit {
+            let worst: Vec<String> = rates
+                .iter()
+                .filter(|r| r.pid == *pid && r.wakes >= 0.5)
+                .take(3)
+                .map(|r| {
+                    format!(
+                        "{} ({}) {:.1}/s {:.2} ms/s",
+                        r.comm, r.tid, r.wakes, r.cpu_ms
+                    )
+                })
+                .collect();
+            problems.push(format!(
+                "{role} woke {total:.1} times a second at rest (limit {limit}): {}",
+                worst.join(", ")
+            ));
+        }
+    }
+    // Scenes that painted while nothing happened.
+    let painted: Vec<String> = scene_frames
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .filter_map(|(n, d)| {
+                    let p = d["painted"].as_u64().unwrap_or(0);
+                    // The clock's minute (one round of its digits).
+                    (p as f64 > 2.0 + clock_allowance as f64).then(|| format!("{n} painted {p}"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if !painted.is_empty() {
+        problems.push(format!("scenes drew at rest: {}", painted.join(", ")));
+    }
     // limen's oracle: no motion left running at rest.
     if busy.is_empty() && st1["motion"]["moving"] == true {
-        let _ = fs::write(
-            ctx.out
-                .join("violations")
-                .join(format!("step-{}-motion-limen.json", ctx.step)),
-            serde_json::to_string_pretty(&st1).unwrap_or_default(),
-        );
-        return violation(format!(
+        problems.push(format!(
             "motion still running after {dt:.0} s at rest: {}",
             st1["motion"]
         ));
     }
-    Ok(())
+    if problems.is_empty() {
+        return Ok(());
+    }
+    idle_dump(ctx, &st1, &scenes, &rates);
+    violation(format!(
+        "at rest{}: {}",
+        if dark { " (monitors off)" } else { "" },
+        problems.join(" | ")
+    ))
+}
+
+/// Wake-ups a second a part of the session may have at rest. A fresh
+/// session measures limen 0, the scene hosts 0 (their clock's minute
+/// aside), everything else 0; these leave room for a timer of a part's own
+/// (the lock daemon's idle notices, the bus, the minute).
+fn idle_wake_limit(role: &str) -> f64 {
+    let env = std::env::var("VICTI_SOAK_IDLE_WAKES")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok());
+    if let Some(v) = env {
+        return v;
+    }
+    match role {
+        "limen" => 5.0,
+        r if r.starts_with("scaena:") => 3.0,
+        _ => 3.0,
+    }
+}
+
+/// The scenes whose counters an idle period reads: the shell's that are
+/// always there, and every `victi-` layer limen has.
+fn idle_scene_names(st: &Value) -> Vec<String> {
+    let mut names: Vec<String> = vec![
+        "victi-launcher".into(),
+        "victi-notifications".into(),
+        "victi-osd".into(),
+    ];
+    for l in arr(&st["layers"]) {
+        if let Some(ns) = l["namespace"].as_str()
+            && ns.starts_with("victi-")
+            && !names.iter().any(|n| n == ns)
+        {
+            names.push(ns.to_string());
+        }
+    }
+    names
+}
+
+/// `frames` of each scene, as numbers by name.
+fn scene_counts(ctx: &Ctx, names: &[String]) -> Value {
+    let mut out = serde_json::Map::new();
+    for n in names {
+        let Some(line) = ctx.say(n, &["frames"]) else {
+            continue;
+        };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let mut m = serde_json::Map::new();
+        for pair in words.chunks(2) {
+            if let [k, v] = pair
+                && let Ok(v) = v.parse::<u64>()
+            {
+                m.insert((*k).to_string(), json!(v));
+            }
+        }
+        out.insert(n.clone(), Value::Object(m));
+    }
+    Value::Object(out)
+}
+
+/// What grew between two readings of the same counters (objects of numbers,
+/// at any depth; arrays of objects with a `pid` or `name` are matched by
+/// it): only what changed is kept.
+fn count_diff(a: &Value, b: &Value) -> Value {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let mut out = serde_json::Map::new();
+            for (k, vb) in y {
+                let va = x.get(k).unwrap_or(&Value::Null);
+                let d = count_diff(va, vb);
+                let keep = match &d {
+                    Value::Null => false,
+                    Value::Number(n) => n.as_f64() != Some(0.0),
+                    Value::Object(m) => !m.is_empty(),
+                    Value::Array(v) => !v.is_empty(),
+                    _ => true,
+                };
+                if keep {
+                    out.insert(k.clone(), d);
+                }
+            }
+            Value::Object(out)
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            let key = |v: &Value| {
+                v.get("pid")
+                    .or_else(|| v.get("name"))
+                    .or_else(|| v.get("id"))
+                    .cloned()
+            };
+            let mut out = Vec::new();
+            for vb in y {
+                let Some(k) = key(vb) else { continue };
+                let va = x
+                    .iter()
+                    .find(|v| key(v).as_ref() == Some(&k))
+                    .unwrap_or(&Value::Null);
+                let d = count_diff(va, vb);
+                if d.as_object().is_some_and(|m| !m.is_empty()) {
+                    let mut d = d;
+                    d["key"] = k;
+                    out.push(d);
+                }
+            }
+            Value::Array(out)
+        }
+        (Value::Number(_) | Value::Null, Value::Number(n)) => {
+            let was = a.as_f64().unwrap_or(0.0);
+            let d = n.as_f64().unwrap_or(0.0) - was;
+            if d == 0.0 { Value::Null } else { json!(d) }
+        }
+        _ => Value::Null,
+    }
+}
+
+/// After a failed idle period: what each part says keeps it going, into
+/// `violations/step-N-idle/`. limen's counters over 2 s more (who commits,
+/// who asks for frames, which of its own timers fire), each scene's reason
+/// to stay awake, each scene host's services, metator's state, the threads.
+fn idle_dump(ctx: &mut Ctx, st: &Value, scenes: &[String], rates: &[crate::monitor::ThreadRate]) {
+    let dir = ctx
+        .out
+        .join("violations")
+        .join(format!("step-{}-idle", ctx.step));
+    let _ = fs::create_dir_all(&dir);
+    let put = |name: &str, v: &Value| {
+        let _ = fs::write(
+            dir.join(name),
+            serde_json::to_string_pretty(v).unwrap_or_default(),
+        );
+    };
+    put("limen-state.json", st);
+    let a = ctx.debug("wakes").ok();
+    let t = Instant::now();
+    sleep(2000);
+    let b = ctx.debug("wakes").ok();
+    let dt = t.elapsed().as_secs_f64();
+    if let (Some(a), Some(b)) = (&a, &b) {
+        put(
+            "limen-wakes-2s.json",
+            &json!({"seconds": dt, "grew": count_diff(a, b), "now": b}),
+        );
+    }
+    // `awake` asks a scene's render to say why it does not rest from its
+    // next round on: asked, a second's rounds, asked again for the answer.
+    for n in scenes {
+        let _ = ctx.say(n, &["awake"]);
+    }
+    let frames_a = scene_counts(ctx, scenes);
+    sleep(1000);
+    let frames_b = scene_counts(ctx, scenes);
+    let mut awake = serde_json::Map::new();
+    for n in scenes {
+        if let Some(text) = ctx.say(n, &["awake"]) {
+            awake.insert(n.clone(), json!(text.trim()));
+        }
+    }
+    put(
+        "scenes.json",
+        &json!({"awake": awake, "frames_1s": count_diff(&frames_a, &frames_b), "frames": frames_b}),
+    );
+    let mut hosts = serde_json::Map::new();
+    for p in crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
+        if !p.role.starts_with("scaena:") {
+            continue;
+        }
+        let cmd = fs::read(format!("/proc/{}/cmdline", p.pid)).unwrap_or_default();
+        let args: Vec<String> = cmd
+            .split(|b| *b == 0)
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        if let Some(name) = args
+            .windows(2)
+            .find(|w| w[0] == "--answer-as")
+            .map(|w| w[1].clone())
+        {
+            let services = ctx.say(&name, &["services"]).unwrap_or_default();
+            let list = ctx.say(&name, &["list"]).unwrap_or_default();
+            hosts.insert(
+                name,
+                json!({"pid": p.pid, "role": p.role, "services": services, "list": list}),
+            );
+        }
+    }
+    put("hosts.json", &Value::Object(hosts));
+    if let Ok(m) = ctx.metator(&["state"]) {
+        put("metator-state.json", &m);
+    }
+    let table: Vec<Value> = rates
+        .iter()
+        .take(60)
+        .map(crate::monitor::thread_rate_json)
+        .collect();
+    put("threads.json", &json!(table));
+    ctx.did(format!("idle dump in {}", dir.display()));
 }
 
 /// A floating window made wider than its output by a Super+right drag
