@@ -5,18 +5,22 @@
 #   for d in limen metator scaena victi-shell/supervisor victi-shell/lock victi-portal \
 #            victi-config victi-session/launcher; do (cd $d && cargo vendor ../vendor-$(echo $d | tr / -)); done
 # Mirror what packaging/arch/PKGBUILD does for the lock files (packaging/arch/locks/).
-%global vd_version 0.1.0
+# VictiDE's version (victi-session's VERSION; the tarball's name) and RPM's form of it, a
+# pre-release after a tilde so that it sorts before the release. Both are written by
+# victi-session's dev/set-version.
+%global vd_version 0.3.0-dev
+%global rpm_version 0.3.0~dev
 
 Name:           victide
-Version:        %{vd_version}
+Version:        %{rpm_version}
 Release:        1%{?dist}
 Summary:        VictiDE desktop environment (Wayland compositor, window manager, shell)
 # victi-* limen metator: GPL-3.0-only; scaena: BSD-3-Clause; limen_* protocols: MIT;
 # statically linked crates: see THIRD-PARTY-*.txt (cargo about for the final list)
 License:        GPL-3.0-only AND BSD-3-Clause AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND Zlib AND ISC AND Unicode-3.0
 URL:            https://github.com/VictiDE/victi-session
-Source0:        victide-%{version}.tar.zst
-Source1:        victide-%{version}-vendor.tar.zst
+Source0:        victide-%{vd_version}.tar.zst
+Source1:        victide-%{vd_version}-vendor.tar.zst
 
 BuildRequires:  rust >= 1.91
 BuildRequires:  cargo
@@ -110,9 +114,9 @@ Requires:       %{name}-portal = %{version}-%{release}
 The session entry for display managers, the launcher and the systemd user units.
 
 %prep
-%setup -q -n victide-%{version}
+%setup -q -n victide-%{vd_version}
 # vendored crates: cargo config per program is written in %%build
-%setup -q -T -D -a 1 -n victide-%{version}
+%setup -q -T -D -a 1 -n victide-%{vd_version}
 
 %build
 export CARGO_TARGET_DIR=$PWD/target

@@ -7,6 +7,7 @@ use crate::keyring::{self, Keyring};
 
 pub const USAGE: &str = "\
 usage: victi-session [options]
+       victi-session --version [--all]
 
 Starts the VictiDE session: limen, then metator, victi-shell, victi-lock --daemon
 and victi-portal (screen casts, screenshots and the Settings portal), keeps them
@@ -97,7 +98,13 @@ Supervision:
   --max-quick-failures N         give up on a part after this many in a row (5)
   --grace-ms N                   SIGTERM to SIGKILL grace period (5000)
   --ready-timeout-ms N           how long limen may take to open its sockets (30000)
-  --wm-ready-timeout-ms N        how long the shell waits for metator's socket (5000)";
+  --wm-ready-timeout-ms N        how long the shell waits for metator's socket (5000)
+
+Versions:
+  --version                      victi-session X.Y.Z (VictiDE X.Y.Z, REVISION)
+  --version --all                every part: the build installed and the builds running,
+                                 and whether the session must be restarted to run what
+                                 is installed (for bug reports)";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PartId {
@@ -275,6 +282,10 @@ pub struct Config {
 pub enum Parsed {
     Run(Box<Config>),
     Help,
+    /// `--version`; with `--all`, every part, installed and running.
+    Version {
+        all: bool,
+    },
 }
 
 fn index(id: PartId) -> usize {
@@ -351,6 +362,15 @@ impl Config {
         let mut backend = e("VICTI_BACKEND");
         if let Some(v) = e("VICTI_LOCK_IDLE_AFTER") {
             c.lock_idle_after = Some(seconds(&v)?);
+        }
+        let args: Vec<String> = args.into_iter().collect();
+        if args.iter().any(|a| a == "--version") {
+            return match args.iter().find(|a| *a != "--version" && *a != "--all") {
+                None => Ok(Parsed::Version {
+                    all: args.iter().any(|a| a == "--all"),
+                }),
+                Some(other) => Err(format!("--version takes only --all, not {other}")),
+            };
         }
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
@@ -476,7 +496,30 @@ mod tests {
         match Config::parse(args.iter().map(|s| s.to_string()), &lookup)? {
             Parsed::Run(c) => Ok(*c),
             Parsed::Help => Err("help".into()),
+            Parsed::Version { all } => Err(format!("version all={all}")),
         }
+    }
+
+    #[test]
+    fn version_alone_or_with_all() {
+        assert_eq!(
+            parse(&["--version"], &[]).err().unwrap(),
+            "version all=false"
+        );
+        assert_eq!(
+            parse(&["--version", "--all"], &[]).err().unwrap(),
+            "version all=true"
+        );
+        assert_eq!(
+            parse(&["--all", "--version"], &[]).err().unwrap(),
+            "version all=true"
+        );
+        assert!(
+            parse(&["--version", "--dev"], &[])
+                .unwrap_err()
+                .contains("only --all")
+        );
+        assert!(parse(&["--all"], &[]).unwrap_err().contains("--all"));
     }
 
     #[test]

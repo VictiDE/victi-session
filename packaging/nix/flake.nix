@@ -28,7 +28,7 @@
 
   outputs = { self, nixpkgs, ... }@inputs:
     let
-      version = "0.1.0";
+      version = "0.3.0-dev";
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       lib = pkgs.lib;

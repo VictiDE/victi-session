@@ -155,9 +155,9 @@ Run it from a terminal of the session (it finds the scenes of that terminal's di
 
 **The rule, in short.** Upgrade all parts together, from one release or one set of revisions; end the session first and log in again afterwards; coming from 0.1.0, make `metator.toml` again from the new defaults (`victi-config defaults metator`, keeping the old file). `packaging/UPGRADE-0.2.3.md` in the repository gives the exact steps, from 0.1.0 and from 0.2.2; chapter 3 says the same in prose. The paragraphs below say why.
 
-**Upgrade every part together.** limen, metator, victi-shell, scaena, victi-portal, victi-config and limen-protocols are built against each other. Until the first release, the protocol between limen and metator (and the settings schema) changes between revisions in ways the older side does not understand: each revision of `limen-protocols` is incompatible with the one before, though the interface still says version 1. A part built for a newer revision than the one it talks to can fail to start or end with a protocol error in the log (limen then has no window manager, or the session ends), and a settings file written for newer parts can be refused. So build all of them from one set of revisions (`just build` with the repositories side by side, or the recorded working set; chapter 3), install all of them, and do not mix.
+**Upgrade every part together.** limen, metator, victi-shell, scaena, victi-portal, victi-config and limen-protocols are built against each other. Until the first release, the protocol between limen and metator (and the settings schema) changes between revisions in ways the older side does not understand: each revision of the window-management protocol is incompatible with the one before ("Versions", below). A part built for a newer revision than the one it talks to can fail to start or end with a protocol error in the log (limen then has no window manager, or the session ends), and a settings file written for newer parts can be refused. So build all of them from one set of revisions (`just build` with the repositories side by side, or the recorded working set; chapter 3), install all of them, and do not mix.
 
-**Log out and in after an upgrade.** A running session keeps the programs it started, but the launcher starts a part again from whatever is installed when that part exits. If you install new programs under a running session, the next restart of metator, the shell or the portal can bring a new part up against the old limen. End the session first, install, and start a new one.
+**Log out and in after an upgrade.** A running session keeps the programs it started, but the launcher starts a part again from whatever is installed when that part exits. If you install new programs under a running session, the next restart of metator, the shell or the portal can bring a new part up against the old limen. End the session first, install, and start a new one. `victi-session --version --all` (and Settings, About) says whether the parts running are the ones installed, and names those that are not.
 
 **A `[[bindings]]` list in `metator.toml` replaces all the default keys**, not only the ones you write. If you added one binding and lost `Super+Q`, `Super+D`, `Super+Return` and the rest, that is why. The same is true of `[[pointer_bindings]]`. Copy the default list into your file first (`victi-config defaults metator > ~/.config/victi/metator.toml`), or use the Settings app's Shortcuts page, and add yours at the end. For the same reason, a key that a new version adds to the defaults does not reach you while your file has its own list: compare with `victi-config defaults metator` after an upgrade and add what you want.
 
@@ -182,7 +182,7 @@ From the project's READMEs and what running the parts together showed, checked a
 
 ### Fixed, but you may be running a release that has it
 
-`pacman -Q victide` says the release; `packaging/CHANGELOG.md` lists everything each one changed.
+`victi-session --version` says the release you run (`pacman -Q victi`, or `pacman -Q victide` for 0.2.4 and older, the one installed); `packaging/CHANGELOG.md` lists everything each one changed.
 
 | What you see | Where | Fixed in |
 |---|---|---|
@@ -193,11 +193,41 @@ From the project's READMEs and what running the parts together showed, checked a
 | X11 windows grow without end on monitors of different scales (chapter 4) | 0.2.1 and earlier | 0.2.2 (limen; the changelog does not list it) |
 | limen and metator cannot talk (no window manager, or a protocol error in the log and the session ends) | limen 0.1.0 with metator 0.2.x, or the reverse | not a bug: install every part from one release |
 
+## Versions
+
+VictiDE has one version, the release's, and every part says it with the commit it was built from. `limen --version` and `scaena --version` print, for example:
+
+```text
+limen 0.3.0 (VictiDE 0.3.0, 1a2b3c4)
+scaena 0.3.0 (VictiDE 0.3.0, 5d6e7f8) · pleamar-compatible 0.7.31 · language 0.9
+```
+
+A version with `-dev` (`0.3.0-dev`) is a build between releases, before 0.3.0; the Arch packages write it `0.3.0dev`. The commit ends in `-dirty` for a build from a modified checkout and is `unknown` when it could not be found. This lists every part, the build installed and each one running, and says whether the session must be restarted to run what is installed (Settings' About page shows the same):
+
+```sh
+victi-session --version --all
+```
+
+The parts also speak protocols and write files whose formats have numbers of their own. These are not the release's version: each moves when its own format changes, and most stay the same across releases. They are listed here so that a number in a log is not taken for a version of VictiDE.
+
+| What | Number now | What it means |
+|---|---|---|
+| `limen_window_management_v1` (limen and metator) | revision 6 | the window manager's protocol; every revision is incompatible with the one before (limen refuses a window manager of another revision), so limen and metator are always upgraded together |
+| `limen_materials_v1` (limen and the scenes' glass) | version 5 | Wayland's usual versioning: a newer limen still serves a client that binds an older version; each version adds requests (3: the backdrop's tone, 4: groups, 5: the scenes' own shaders) |
+| The launcher channel (`limen --launcher-fd`) | no number | one byte per message and per reply between victi-session and limen; `limen --features` lists what a limen understands (`launcher-fd`, `launcher-replies`, ...) |
+| metator's IPC (`metator msg`) | version 1 | the `version` field of the socket's answers; fields are added without raising it (chapter 8) |
+| The shell's control socket (`victi-shell msg`) | no number | one line each way; orders are added, an unknown one is answered with `error` |
+| metator's window tags and state files | tag `v=2`; state file and resume file version 1 | what a restarted metator reads back; an older metator reads a newer tag's workspace and passes over the rest |
+| Settings files (`victi.toml`, ...) | `version = 1` | the schema; an older file is read and its meaning noted by `victi-config check` |
+| The portal's restore data | version 2 | what a screen share remembers between sessions |
+| The scene language (scaena, also the looks) | 0.9 | what scenes may ask for (`language 0.9`); the first number changes when something written stops being valid |
+| pleamar compatibility | 0.7.31 | the upstream pleamar release whose scenes and command line scaena's compatibility mode follows |
+
 ## How to report a problem
 
 Open an issue in the repository of the part you think is at fault (`https://github.com/VictiDE/<name>`), or in `victi-session` when you cannot tell. Say what you did, what you expected, and what happened. Then attach, as far as they apply:
 
-1. **The revisions** you built: `git -C PATH rev-parse --short HEAD` for each of the repositories (the eight of `just build`, and victi-settings if you use it). Say whether you used `just build` (the repositories side by side) or the submodules.
+1. **The versions**: the output of `victi-session --version --all` (every part's version and the commit it was built from, installed and running). Built from source, say whether you used `just build` (the repositories side by side) or the submodules.
 2. **The machine**: GPU and driver (`nvidia-smi`, or `vulkaninfo --summary`), kernel (`uname -r`), distribution, monitors and how they are connected, and whether you were nested or on a console.
 3. **The log** of the session (see the start of this chapter), from the start until the problem, with `RUST_LOG=info,limen=debug` and `METATOR_LOG=debug` set.
 4. **The kernel log** for graphics problems: `journalctl -k -b`.

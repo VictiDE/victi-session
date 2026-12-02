@@ -1,5 +1,5 @@
 # VictiDE from the tip of each repository's main branch: makepkg -p PKGBUILD-git
 # (everything is in PKGBUILD; this file only picks the flavour).
 VICTIDE_FLAVOUR=git
-pkgver=0.2.4.r0.g0000000
+pkgver=0.3.0dev.r0.g0000000
 source "$startdir/PKGBUILD"

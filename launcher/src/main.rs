@@ -10,6 +10,9 @@ mod session;
 #[rustfmt::skip]
 mod sockpath;
 mod sys;
+// The same file in every VictiDE program: never reformatted here (see its head).
+#[rustfmt::skip]
+mod victi_version;
 
 use std::process::ExitCode;
 
@@ -20,6 +23,17 @@ fn main() -> ExitCode {
     match Config::parse(std::env::args().skip(1), &env) {
         Ok(Parsed::Help) => {
             println!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Ok(Parsed::Version { all: false }) => {
+            println!("{}", victi_version::line("victi-session"));
+            ExitCode::SUCCESS
+        }
+        Ok(Parsed::Version { all: true }) => {
+            let prefix = victi_version::prefix();
+            let parts = victi_version::parts(prefix.as_deref());
+            let record = prefix.as_deref().and_then(victi_version::package_record);
+            print!("{}", victi_version::table(&parts, record.as_ref()));
             ExitCode::SUCCESS
         }
         Ok(Parsed::Run(config)) => {

@@ -9,6 +9,7 @@
 //! victi-soak loop CLASS COUNT [--seed S] [--gpu] [--out DIR] [--minutes M] ...
 //! victi-soak report DIR [--warmup MINUTES]
 //! victi-soak classes
+//! victi-soak --version
 //! ```
 //!
 //! The binaries come from the environment as for the scenarios
@@ -27,12 +28,15 @@ mod monitor;
 mod report;
 mod rng;
 mod watchdog;
+// The same file in every VictiDE program: never reformatted here (see its head).
+#[rustfmt::skip]
+mod victi_version;
 
 use std::path::PathBuf;
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  victi-soak run [--minutes M] [--seed S] [--gpu] [--out DIR] [--steps N] [--outputs SPECS] [--sample-every S] [--warmup MIN] [--no-gdb]\n  victi-soak loop CLASS COUNT [same options]\n  victi-soak report DIR [--warmup MIN]\n  victi-soak classes"
+        "usage:\n  victi-soak run [--minutes M] [--seed S] [--gpu] [--out DIR] [--steps N] [--outputs SPECS] [--sample-every S] [--warmup MIN] [--no-gdb]\n  victi-soak loop CLASS COUNT [same options]\n  victi-soak report DIR [--warmup MIN]\n  victi-soak classes\n  victi-soak --version"
     );
     std::process::exit(2);
 }
@@ -43,6 +47,7 @@ fn main() {
         usage()
     };
     match cmd {
+        "--version" => println!("{}", victi_version::line("victi-soak")),
         "classes" => {
             for c in actions::CLASSES {
                 println!("{:<16} weight {:>3}  {}", c.name, c.weight, c.what);

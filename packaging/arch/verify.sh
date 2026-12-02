@@ -7,7 +7,8 @@
 # host paths in any file; the desktop file, user units, D-Bus service and PAM file are
 # valid and name files that exist; scenes are where the programs look, each scene
 # directory in the package it belongs to; the three wallpapers in victi-shell's; every dependency between VictiDE packages is
-# on the same version; every package records its revision; namcap on the
+# on the same version; every package records its revision; every program's --version says the packages'
+# version and the revision its package records (victi-session's dev/README.md); namcap on the
 # packages when it is installed (library dependencies are its job). ROOT (default DIR/root) is where the
 # packages are extracted, for the smoke test (smoke-test.sh).
 set -u
@@ -117,7 +118,7 @@ done
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
 echo "== versions: every dependency between VictiDE packages on the same version"
-ours=" limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings victide "
+ours=" limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings victi victide "
 vers=
 for p in "${pkgs[@]}"; do
     info=$(bsdtar -xOf "$p" .PKGINFO)
@@ -134,9 +135,36 @@ done
 echo "== revisions (usr/share/doc/PKG/REVISION)"
 for p in "${pkgs[@]}"; do
     n=$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')
-    [ "$n" = victide ] && { echo "  victide: REVISIONS $(bsdtar -xOf "$p" usr/share/doc/victide/REVISIONS 2>/dev/null | tr '\n' ' ')"; continue; }
+    if [ "$n" = victi ]; then
+        echo "  victi: REVISIONS $(bsdtar -xOf "$p" usr/share/doc/victi/REVISIONS 2>/dev/null | tr '\n' ' ')"
+        [ "$(readlink "$root/usr/share/doc/victide/REVISIONS")" = ../victi/REVISIONS ] \
+            || bad "usr/share/doc/victide/REVISIONS should lead to ../victi/REVISIONS (where 0.2.4 had it)"
+        continue
+    fi
     r=$(bsdtar -xOf "$p" "usr/share/doc/$n/REVISION" 2>/dev/null | head -1)
     [ -n "$r" ] && echo "  $n: $r" || bad "$n: no usr/share/doc/$n/REVISION"
+done
+
+echo "== the version every program says (NAME X.Y.Z (VictiDE X.Y.Z, REVISION))"
+# pacman's pkgver is VictiDE's version without its hyphen (0.3.0dev for 0.3.0-dev); a -git build's
+# .rN.gHASH is not part of it. REVISION is the commit the program's package records, cut to 7.
+pkgv=$(echo $vers | tr ' ' '\n' | sort -u | head -1)
+pkgv=${pkgv%%.r[0-9]*}
+for spec in limen:limen:usr/bin metator:metator:usr/bin scaena:scaena:usr/bin victi-shell:victi-shell:usr/bin \
+            victi-lock:victi-shell:usr/bin victi-greeter:victi-greeter:usr/bin victi-greeter-session:victi-greeter:usr/bin \
+            victi-portal:victi-portal:usr/lib victi-config:victi-config:usr/bin victi-session:victi-session:usr/bin \
+            victi-settings:victi-settings:usr/bin victi-hypr:victi-session:usr/lib/victi/compat/bin; do
+    prog=${spec%%:*}; rest=${spec#*:}; pkg=${rest%%:*}; dir=${rest#*:}
+    bin=$root/$dir/$prog
+    [ -x "$bin" ] || { bad "$dir/$prog: missing"; continue; }
+    out=$(timeout 10 "$bin" --version 2>/dev/null | head -1)
+    rev=$(head -1 "$root/usr/share/doc/$pkg/REVISION" 2>/dev/null | cut -d' ' -f2 | cut -c1-7)
+    v=$(echo "$out" | sed -n "s/^$prog \([^ ]*\) (VictiDE \1, \([^)]*\)).*/\1/p")
+    r=$(echo "$out" | sed -n "s/^$prog \([^ ]*\) (VictiDE \1, \([^)]*\)).*/\2/p")
+    echo "  $out"
+    if [ -z "$v" ]; then bad "$prog --version: not NAME X.Y.Z (VictiDE X.Y.Z, REVISION): $out"; continue; fi
+    [ "$(echo "$v" | tr -d -)" = "$pkgv" ] || bad "$prog says $v, the packages are $pkgv"
+    [ "$r" = "$rev" ] || bad "$prog was built from $r, its package $pkg records $rev"
 done
 
 echo "== desktop files"

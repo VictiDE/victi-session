@@ -1,6 +1,6 @@
 [package]
 name = "victi-hypr"
-version = "0.1.0"
+version = "0.3.0-dev"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "hyprctl and Hyprland's two sockets, answered from metator: for shells written for Hyprland run in pleamar compatibility mode"
