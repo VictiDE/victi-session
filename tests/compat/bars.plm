@@ -13,6 +13,11 @@ scene Bars {
     service window as win { title: text; class: text; list: wins }
     service workspaces as ws { active: number; list: spaces }
 
+    // The pointer anywhere (limen_pointer_position_v1): read back with
+    // `get cx` while the pointer is far from the scene.
+    prop cx = 0
+    follow cx = cursor.x
+
     box { from: 0, 0; size: 400, 300; color: #101418 }
     text win.class { at: 10, 10; size: 12; color: #ffffff }
     for w in wins { text w.class { at: 10, 40; size: 12; color: #ffffff } }

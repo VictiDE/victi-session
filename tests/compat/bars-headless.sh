@@ -7,7 +7,7 @@
 # management, ext-workspace-v1, limen_pointer_position_v1), and what a
 # pleamar shell's scene reads from scaena's `window` and `workspaces`
 # services (tests/compat/bars.plm, read back with `describe`). BIN holds
-# limen, stub-client, metator and scaena. Needs jq. Prints one line per
+# limen, stub-client, metator and scaena. Needs jq and socat. Prints one line per
 # check; fails if any failed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,7 +32,7 @@ check() { # check WHAT COMMAND...: the command's status
 wait_for() { i=0; while [ ! -S "$1" ]; do i=$((i + 1)); [ $i -lt 200 ] || { echo "FAIL  $1 never came"; exit 1; }; sleep 0.1; done; }
 until_true() { i=0; until "$@" > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || return 1; sleep 0.1; done; }
 
-"$bin/limen" --backend headless --socket "$run/w" --size 1280x720 --scale 1 > "$out/limen.log" 2>&1 &
+"$bin/limen" --backend headless --socket "$run/w" --size 1280x720 --scale 1 --debug-socket "$run/dbg" > "$out/limen.log" 2>&1 &
 pids="$pids $!"; wait_for "$run/w"
 WAYLAND_DISPLAY=w-wm "$bin/metator" --no-scenes > "$out/metator.log" 2>&1 &
 pids="$pids $!"; wait_for "$run/metator-w.sock"
@@ -63,6 +63,8 @@ msg action focus-window "$red" > /dev/null
 msg action focus-workspace 3 > /dev/null
 check "metator shows workspace 3" until_true sh -c "\"$bin/metator\" msg state | jq -e '.state.outputs[0].workspaces[] | select(.active) | .index == 3'"
 three=$(sed -n 's/^workspace \([0-9]*\) name 3$/\1/p' "$out/watch.log" | head -1)
+echo "pointer 1250 700" | socat -t1 - "UNIX-CONNECT:$run/dbg" > /dev/null 2>&1 || true
+check "the pointer watch hears a move" until_true grep -q "^pointer 1250 700 HEADLESS-1 1250 700$" "$out/watch.log"
 check "a bar hears workspace 3 active" until_true grep -q "^workspace $three state 1$" "$out/watch.log"
 msg action focus-workspace 1 > /dev/null
 
@@ -73,6 +75,11 @@ until_true sh -c "\"$bin/scaena\" --say bars describe | grep -q blue" || true
 "$bin/scaena" --say bars describe > "$out/describe.txt" 2>&1 || true
 check "the window service lists both windows" sh -c "grep -q red '$out/describe.txt' && grep -q blue '$out/describe.txt'"
 check "the workspaces service lists the numbered ones" sh -c "grep -qw 10 '$out/describe.txt' && grep -qw 3 '$out/describe.txt'"
+echo "pointer 1270 710" | socat -t1 - "UNIX-CONNECT:$run/dbg" > /dev/null 2>&1 || true
+sleep 2
+cx=$("$bin/scaena" --say bars "get cx" 2>/dev/null || echo 0)
+echo "      cursor.x in the scene: $cx"
+check "cursor.x follows the pointer away from the scene" sh -c "awk 'BEGIN { exit !($cx > 400) }'"
 
 echo "checks failed: $failed (logs in $out)"
 [ "$failed" -eq 0 ]
