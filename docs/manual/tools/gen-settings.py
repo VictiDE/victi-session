@@ -47,6 +47,7 @@ STRUCTS = {
     "SharedConfig": ("victi.toml", ""),
     "Appearance": ("victi.toml", "appearance"),
     "Palette": ("victi.toml", "theme.palette"),
+    "LookConfig": ("victi.toml", "look"),
     "MetatorConfig": ("metator.toml", ""),
     "ColumnsConfig": ("metator.toml", "columns"),
     "LayoutConfig": ("metator.toml", "layout"),
@@ -104,7 +105,7 @@ STRUCTS = {
 # Fields that are tables or lists of tables, documented through their own
 # struct: (struct, field).
 TABLE_FIELDS = {
-    ("SharedConfig", "appearance"), ("SharedConfig", "theme"), ("Theme", "palette"),
+    ("SharedConfig", "appearance"), ("SharedConfig", "theme"), ("Theme", "palette"), ("SharedConfig", "look"),
     ("MetatorConfig", "columns"), ("MetatorConfig", "bindings"), ("MetatorConfig", "focus"),
     ("MetatorConfig", "pointer_bindings"), ("MetatorConfig", "rules"), ("MetatorConfig", "frames"),
     ("MetatorConfig", "layout"), ("MetatorConfig", "stacking"), ("MetatorConfig", "workspaces"),

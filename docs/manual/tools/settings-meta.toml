@@ -138,6 +138,14 @@ live = "yes"
 default = "unset (the scheme's and the accent's)"
 note = "The outline of a window that asks for attention, and the close button under the pointer. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
 
+[[key]]
+file = "victi.toml"
+path = "look.id"
+type = "string"
+allowed = "a look's id: lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes (`victi-classic`, `org.example.aurora`)"
+live = "yes, checked first; turned back if a part does not come up"
+note = "The look the desktop wears (chapter 4, \"Looks\"): `victi` is VictiDE's own, `victi-classic` the other shipped one; others are installed with `victi-look install` or Settings. Your own settings in these files lie over the look's. Settings (Appearance, Look) writes it."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]
