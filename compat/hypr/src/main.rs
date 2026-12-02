@@ -71,8 +71,27 @@ fn ctl(args: &[String]) -> i32 {
     };
     let mut code = 0;
     let mut desk = Live;
+    // VICTI_HYPR_LOG: every request and how it went, a line each (for trials).
+    let log = std::env::var_os("VICTI_HYPR_LOG").filter(|p| !p.is_empty());
     for req in &requests {
         let reply = translate::answer(req, &mut desk);
+        if let Some(path) = &log {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                let _ = writeln!(
+                    f,
+                    "{} {}{}\t{}",
+                    if reply.ok { "ok  " } else { "FAIL" },
+                    if req.json { "-j " } else { "" },
+                    req.words.join(" "),
+                    reply.text.lines().next().unwrap_or("")
+                );
+            }
+        }
         if !reply.ok {
             code = 1;
             eprint!("{}", reply.text);

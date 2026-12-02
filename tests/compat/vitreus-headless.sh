@@ -106,6 +106,7 @@ export WAYLAND_DISPLAY="$display"
 # What a compat launcher gives the shell.
 SCAENA_COMPAT_BIN="$compat" "$bin/scaena" compat-env > "$out/compat-env.sh" 2> "$out/compat-env.err"
 . "$out/compat-env.sh"
+export VICTI_HYPR_LOG="$out/hyprctl-calls.log"
 say "compat-env: PATH starts with $(echo "$PATH" | cut -d: -f1); HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE"
 
 "$bin/victi-hypr" serve > "$out/victi-hypr.log" 2>&1 &
@@ -202,5 +203,7 @@ say "== what the shell's logs say is missing"
 grep -hE "not available here|runtime error|cannot run|I don't know|error" "$out/vitreus.log" "$out/lockscreen.log" \
     | sort | uniq -c | sed 's/^/  /' | tee -a "$report"
 [ -f "$out/stub-calls.log" ] && { say "helpers the logic called (stubs):"; cut -d' ' -f1 "$out/stub-calls.log" | sort | uniq -c | sed 's/^/  /' | tee -a "$report"; }
+say "hyprctl calls (the trial's own included), by result:"
+cut -f1 "$out/hyprctl-calls.log" 2> /dev/null | sed 's/ [0-9][0-9]*\b/ N/g; s/0x[0-9a-f]*/ADDR/g' | sort | uniq -c | sort -rn | sed 's/^/  /' | tee -a "$report"
 say "programs declared by the scenes and missing here ($(echo $missing | wc -w) of $(wc -l < "$out/declared-programs.txt")):$missing"
 say "== done"
