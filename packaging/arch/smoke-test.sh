@@ -28,6 +28,8 @@
 # 0.2.4: the dock shows on an empty desktop and goes under a window, the default wallpaper is the
 # picture, msg status answers, focus-floating is taken, limen --features lists launcher-fd, Caps
 # Lock shows in metator's keyboard.caps_lock.
+# 0.3.0: the bar is one surface over the whole output reserving 46 px; Super+Return opens the default
+# terminal (`victi-shell terminal`, foot without an xdg-terminals.list).
 # The session runs with two keyboard layouts (limen.toml `us,ru`): metator's
 # state must list both and `switch-layout` must make the second active (bar-layout.png shows
 # the bar's layout module); `victi-shell msg settings` must open the settings window.
@@ -181,6 +183,18 @@ grep -qi 'tide' "$out/wallpaper-msg.log" && ! grep -qi 'generated' "$out/wallpap
     && grep -q '^bar:' "$out/status-msg.log" && grep -q '^dock:' "$out/status-msg.log" \
     && echo "msg status: $(wc -l < "$out/status-msg.log") lines, the bar and the dock among them" \
     || fail "victi-shell msg status: $(head -5 "$out/status-msg.log")"
+# 1f. the bar (0.3.0): one layer surface over the whole output that reserves 46 px at its edge (30 px
+# islands, `[bar] height`, and 8 px either side), windows below it
+python3 -I - "$out/state-bar.json" <<'PY' || rc=1
+import json,sys
+s=json.load(open(sys.argv[1]))
+o=s["outputs"][0]
+b=[l for l in s["layers"] if str(l.get("namespace","")).startswith("victi-bar-") and l.get("mapped")][0]
+u=o.get("usable_area") or []
+if [round(v) for v in b["rect"]] != [round(v) for v in o["rect"]] or b.get("exclusive_zone") != 46 or [round(v) for v in u][1:2] != [46]:
+    print("FAIL: the bar is not a surface over the whole output reserving 46 px:", b["rect"], b.get("exclusive_zone"), "usable", u); sys.exit(1)
+print("the bar: over the whole output", b["rect"], "reserving", b.get("exclusive_zone"), "px; usable area", u)
+PY
 # 2b. the launcher channel: no window-manager socket; metator and the lock are limen's trusted clients
 echo "--- launcher channel"
 plain() { sed 's/\x1b\[[0-9;]*m//g' "$rt/session.log"; }
@@ -651,6 +665,15 @@ print(1 if l.get("locked") else 0, len(l.get("surfaces") or []), len(s.get("outp
     dbg output-remove HEADLESS-2 > /dev/null; sleep 1
     [ "$(plain | grep -c 'started victi-lock')" = 1 ] && echo "the lock daemon was not started again" || echo "note: the launcher started victi-lock $(plain | grep -c 'started victi-lock') times"
 fi
+# 7c. Super+Return (0.3.0's default binding): `victi-shell terminal`, the default terminal of
+# xdg-terminals.list, foot without one (the smoke has none)
+echo "--- Super+Return"
+nfoot() { dbg state 2>/dev/null | python3 -I -c 'import json,sys; print(sum(1 for w in json.load(sys.stdin)["windows"] if w.get("app_id")=="foot"))'; }
+f0=$(nfoot)
+dbg key 125 press > /dev/null; dbg key 28 press > /dev/null; dbg key 28 release > /dev/null; dbg key 125 release > /dev/null
+f1=$f0; for _ in $(seq 1 60); do f1=$(nfoot); [ "${f1:-0}" -gt "${f0:-0}" ] && break; sleep 0.5; done
+if [ "${f1:-0}" -gt "${f0:-0}" ]; then echo "Super+Return opened the default terminal (foot windows $f0 -> $f1)"; mmsg action close-window > /dev/null 2>&1
+else fail "Super+Return opened no terminal (foot windows $f0 -> $f1)"; fi
 # 8. the lock: a plain victi-lock (what Super+L runs) asks the lock daemon the launcher started
 echo "--- lock"
 "${shell_env[@]}" VICTI_SESSION_SOCKET="$rt/run/victi-session-smoke.sock" timeout 30 "$root/usr/bin/victi-lock" \
