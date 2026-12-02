@@ -1,0 +1,1001 @@
+//! Every translation, table by table: metator's state in, Hyprland's words
+//! out, compared with samples written from Hyprland's documented output
+//! (`hyprctl -j monitors`, `clients`, `workspaces`, `activewindow`,
+//! `devices`; the wiki's "IPC" page for the events).
+
+use crate::translate::{
+    Desktop, Dispatch, Reply, Request, answer, parse_cli, parse_dispatch, parse_wire,
+};
+use crate::{events, model};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+/// A metator state as `metator/docs/ipc.md` describes it: two outputs, the
+/// second focused; three windows, one urgent; two keyboard layouts.
+fn state() -> Value {
+    json!({
+        "version": 1, "mode": "scrolling", "layout": "columns",
+        "outputs": [
+            {"name": "DP-1", "focused": false, "primary": true, "pointer": false,
+             "rect": [0, 0, 2560, 1440], "usable_area": [0, 48, 2560, 1392],
+             "workspaces": [
+                {"index": 1, "id": 0, "active": true, "occupied": true, "urgent": false, "focused": false,
+                 "windows": 2, "name": null, "window_ids": ["limen-window-3", "limen-window-7"]},
+                {"index": 2, "id": 4, "active": false, "occupied": false, "urgent": false, "focused": false,
+                 "windows": 0, "name": null, "window_ids": []}]},
+            {"name": "HDMI-A-1", "focused": true, "primary": false, "pointer": true,
+             "rect": [2560, 0, 1920, 1080], "usable_area": [2560, 0, 1920, 1080],
+             "workspaces": [
+                {"index": 1, "id": 1, "active": false, "occupied": true, "urgent": true, "focused": false,
+                 "windows": 1, "name": "web", "window_ids": ["limen-window-9"]},
+                {"index": 2, "id": 2, "active": true, "occupied": false, "urgent": false, "focused": false,
+                 "windows": 0, "name": null, "window_ids": []}]}
+        ],
+        "focus": {"window": "limen-window-7", "app_id": "foot", "title": "~", "output": "DP-1",
+                  "workspace": 1, "floating": false, "maximized": false, "fullscreen": false},
+        "attention": [{"window": "limen-window-9", "app_id": "firefox", "title": "Mail",
+                       "output": "HDMI-A-1", "workspace": 1}],
+        "windows": [
+            {"id": "limen-window-3", "app_id": "org.gnome.Nautilus", "title": "Home", "output": "DP-1",
+             "workspace": 1, "workspace_id": 0, "rect": [8, 56, 1264, 1328], "content": [9, 57, 1262, 1326],
+             "visible": true, "focused": false, "tiled": true, "floating": false, "maximized": false,
+             "fullscreen": false, "minimized": false, "urgent": false, "always_on_top": false,
+             "all_workspaces": false, "snapped": null, "tabbed": false, "scratchpad": false,
+             "pid": 400, "focused_at": 5},
+            {"id": "limen-window-7", "app_id": "foot", "title": "~", "output": "DP-1",
+             "workspace": 1, "workspace_id": 0, "rect": [1288, 56, 1264, 1328], "content": [1288, 56, 1264, 1328],
+             "visible": true, "focused": true, "tiled": true, "floating": false, "maximized": false,
+             "fullscreen": false, "minimized": false, "urgent": false, "always_on_top": false,
+             "all_workspaces": false, "snapped": null, "tabbed": false, "scratchpad": false,
+             "pid": 4711, "focused_at": 12},
+            {"id": "limen-window-9", "app_id": "firefox", "title": "Mail", "output": "HDMI-A-1",
+             "workspace": 1, "workspace_id": 1, "rect": [2568, 8, 1904, 1064], "content": [2568, 8, 1904, 1064],
+             "visible": false, "focused": false, "tiled": false, "floating": true, "maximized": false,
+             "fullscreen": false, "minimized": false, "urgent": true, "always_on_top": false,
+             "all_workspaces": true, "snapped": null, "tabbed": false, "scratchpad": false,
+             "pid": 900, "focused_at": 8}
+        ],
+        "keyboard": {"layouts": ["English (US)", "Russian"], "layout": 1, "name": "Russian",
+                     "caps_lock": true, "num_lock": false}
+    })
+}
+
+/// Hyprland's `monitors -j` for one monitor (0.45, documented fields).
+fn hyprland_monitor() -> Value {
+    json!({"id": 0, "name": "DP-1", "description": "Dell Inc. DELL U2720Q", "make": "Dell Inc.",
+           "model": "DELL U2720Q", "serial": "", "width": 2560, "height": 1440, "refreshRate": 59.95100,
+           "x": 0, "y": 0, "activeWorkspace": {"id": 1, "name": "1"},
+           "specialWorkspace": {"id": 0, "name": ""}, "reserved": [0, 48, 0, 0], "scale": 1.00,
+           "transform": 0, "focused": true, "dpmsStatus": true, "vrr": false, "solitary": "0",
+           "activelyTearing": false, "directScanoutTo": "0", "disabled": false,
+           "currentFormat": "XRGB8888", "mirrorOf": "none", "availableModes": ["2560x1440@59.95Hz"]})
+}
+
+/// Hyprland's `clients -j` entry.
+fn hyprland_client() -> Value {
+    json!({"address": "0x55d7a3c8e1f0", "mapped": true, "hidden": false, "at": [1288, 56],
+           "size": [1264, 1328], "workspace": {"id": 1, "name": "1"}, "floating": false,
+           "pseudo": false, "monitor": 0, "class": "foot", "title": "~", "initialClass": "foot",
+           "initialTitle": "foot", "pid": 4711, "xwayland": false, "pinned": false,
+           "fullscreen": 0, "fullscreenClient": 0, "grouped": [], "tags": [], "swallowing": "0x0",
+           "focusHistoryID": 0, "inhibitingIdle": false, "xdgTag": "", "xdgDescription": ""})
+}
+
+/// Hyprland's `workspaces -j` entry.
+fn hyprland_workspace() -> Value {
+    json!({"id": 1, "name": "1", "monitor": "DP-1", "monitorID": 0, "windows": 2,
+           "hasfullscreen": false, "lastwindow": "0x55d7a3c8e1f0", "lastwindowtitle": "~",
+           "ispersistent": false})
+}
+
+fn keys(v: &Value) -> BTreeSet<String> {
+    v.as_object().unwrap().keys().cloned().collect()
+}
+
+/// A desktop that records what it is asked to do.
+#[derive(Default)]
+struct Fake {
+    state: Value,
+    actions: Vec<String>,
+    shell: Vec<String>,
+    refuse: Option<&'static str>,
+    reloaded: bool,
+    env: Vec<(String, String)>,
+}
+
+impl Desktop for Fake {
+    fn state(&mut self) -> Result<Value, String> {
+        Ok(self.state.clone())
+    }
+    fn action(&mut self, words: &[String]) -> Result<(), String> {
+        let line = words.join(" ");
+        if let Some(r) = self.refuse
+            && line.contains(r)
+        {
+            return Err(format!("unknown arguments: {line}"));
+        }
+        self.actions.push(line);
+        Ok(())
+    }
+    fn shell(&mut self, words: &[String]) -> Result<(), String> {
+        self.shell.push(words.join(" "));
+        Ok(())
+    }
+    fn config(&mut self, file: &str) -> Option<String> {
+        match file {
+            "metator.toml" => Some("[columns]\ngap = 10.0\nouter_gap = 6.0 # room\n".into()),
+            "limen.toml" => Some("[keyboard]\nlayout = \"us,ru\"\n".into()),
+            _ => None,
+        }
+    }
+    fn reloaded(&mut self) {
+        self.reloaded = true;
+    }
+    fn exec_env(&self) -> Vec<(String, String)> {
+        self.env.clone()
+    }
+}
+
+fn run(fake: &mut Fake, args: &[&str]) -> Reply {
+    let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    let (reqs, _) = parse_cli(&args).unwrap();
+    let mut last = Reply {
+        text: String::new(),
+        ok: true,
+    };
+    let mut text = String::new();
+    for r in &reqs {
+        last = answer(r, fake);
+        text.push_str(&last.text);
+    }
+    Reply { text, ok: last.ok }
+}
+
+fn json_of(r: &Reply) -> Value {
+    assert!(r.ok, "{}", r.text);
+    serde_json::from_str(r.text.trim()).unwrap_or_else(|e| panic!("{e}: {}", r.text))
+}
+
+#[test]
+fn addresses_are_the_ids_number_in_hex() {
+    for (id, addr) in [
+        ("limen-window-7", "0x7"),
+        ("limen-window-42", "0x2a"),
+        ("limen-window-0", "0x0"),
+    ] {
+        assert_eq!(model::address(id), addr);
+    }
+    let odd = model::address("no-number");
+    assert!(odd.starts_with("0x") && odd.len() > 3, "{odd}");
+    assert_eq!(odd, model::address("no-number"), "stable");
+}
+
+#[test]
+fn monitors_have_hyprlands_shape_and_metators_values() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let m = json_of(&run(&mut f, &["monitors", "-j"]));
+    let m = m.as_array().unwrap();
+    assert_eq!(m.len(), 2);
+    assert_eq!(keys(&m[0]), keys(&hyprland_monitor()));
+    // Each field: (monitor, key, value).
+    for (i, k, v) in [
+        (0, "id", json!(0)),
+        (0, "name", json!("DP-1")),
+        (0, "width", json!(2560)),
+        (0, "height", json!(1440)),
+        (0, "x", json!(0)),
+        (0, "reserved", json!([0, 48, 0, 0])),
+        (0, "focused", json!(false)),
+        (0, "activeWorkspace", json!({"id": 1, "name": "1"})),
+        (0, "scale", json!(1.0)),
+        (1, "id", json!(1)),
+        (1, "x", json!(2560)),
+        (1, "focused", json!(true)),
+        (1, "activeWorkspace", json!({"id": 2, "name": "2"})),
+        (1, "reserved", json!([0, 0, 0, 0])),
+    ] {
+        assert_eq!(m[i][k], v, "monitor {i} {k}");
+    }
+    // `-j` before the command is the same.
+    let again = json_of(&run(&mut f, &["-j", "monitors"]));
+    assert_eq!(again.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_newer_metators_scale_and_modes_are_used() {
+    let mut s = state();
+    s["outputs"][0]["scale"] = json!(1.5);
+    s["outputs"][0]["refresh"] = json!(143_912);
+    s["outputs"][0]["transform"] = json!("90");
+    s["outputs"][0]["modes"] = json!([{"width": 3840, "height": 2160, "refresh": 143912}]);
+    let m = model::monitors(&s);
+    // The logical 2560 x 1440, turned and scaled to pixels.
+    assert_eq!(m[0]["width"], json!(2160));
+    assert_eq!(m[0]["height"], json!(3840));
+    assert_eq!(m[0]["transform"], json!(1));
+    assert_eq!(m[0]["refreshRate"], json!(143.912));
+    assert_eq!(m[0]["availableModes"], json!(["3840x2160@143.91Hz"]));
+}
+
+#[test]
+fn monitors_as_text_as_vitreus_parses_it() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let t = run(&mut f, &["monitors"]).text;
+    assert!(
+        t.starts_with("Monitor DP-1 (ID 0):\n\t2560x1440@60.00000 at 0x0\n"),
+        "{t}"
+    );
+    assert!(t.contains("Monitor HDMI-A-1 (ID 1):"), "{t}");
+    assert!(t.contains("\tscale: 1.00\n"), "{t}");
+    assert!(t.contains("\tfocused: yes\n"), "{t}");
+}
+
+#[test]
+fn workspaces_have_hyprlands_shape_and_leave_out_the_trailing_empty_one() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let w = json_of(&run(&mut f, &["workspaces", "-j"]));
+    let w = w.as_array().unwrap();
+    // DP-1: 1 (DP-1's 2 is the empty one at the end); HDMI-A-1: web, and 2 (shown).
+    assert_eq!(w.len(), 3, "{w:?}");
+    let mut want = keys(&hyprland_workspace());
+    want.extend(["active".to_owned(), "focused".to_owned()]);
+    assert_eq!(keys(&w[0]), want);
+    for (i, k, v) in [
+        (0, "id", json!(1)),
+        (0, "name", json!("1")),
+        (0, "monitor", json!("DP-1")),
+        (0, "monitorID", json!(0)),
+        (0, "windows", json!(2)),
+        (0, "lastwindow", json!("0x7")),
+        (0, "lastwindowtitle", json!("~")),
+        (1, "name", json!("web")),
+        (1, "ispersistent", json!(true)),
+        (2, "id", json!(2)),
+        (2, "active", json!(true)),
+        (2, "focused", json!(true)),
+    ] {
+        assert_eq!(w[i][k], v, "workspace {i} {k}");
+    }
+    let a = json_of(&run(&mut f, &["activeworkspace", "-j"]));
+    assert_eq!(a["id"], json!(2));
+    assert_eq!(a["monitor"], json!("HDMI-A-1"));
+    let t = run(&mut f, &["workspaces"]).text;
+    assert!(
+        t.starts_with("workspace ID 1 (1) on monitor DP-1:\n\tmonitorID: 0\n\twindows: 2\n"),
+        "{t}"
+    );
+}
+
+#[test]
+fn clients_have_hyprlands_shape_and_metators_values() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let c = json_of(&run(&mut f, &["clients", "-j"]));
+    let c = c.as_array().unwrap();
+    assert_eq!(c.len(), 3);
+    assert_eq!(keys(&c[1]), keys(&hyprland_client()));
+    for (i, k, v) in [
+        (1, "address", json!("0x7")),
+        (1, "class", json!("foot")),
+        (1, "at", json!([1288, 56])),
+        (1, "size", json!([1264, 1328])),
+        (1, "workspace", json!({"id": 1, "name": "1"})),
+        (1, "monitor", json!(0)),
+        (1, "pid", json!(4711)),
+        (1, "focusHistoryID", json!(0)),
+        (1, "fullscreen", json!(0)),
+        // Then by `focused_at`, latest first.
+        (2, "focusHistoryID", json!(1)),
+        (0, "focusHistoryID", json!(2)),
+        (2, "hidden", json!(true)),
+        (2, "floating", json!(true)),
+        (2, "pinned", json!(true)),
+        (2, "workspace", json!({"id": 1, "name": "web"})),
+        (2, "monitor", json!(1)),
+    ] {
+        assert_eq!(c[i][k], v, "client {i} {k}");
+    }
+}
+
+#[test]
+fn clients_as_text_as_vitreus_parses_it() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let t = run(&mut f, &["clients"]).text;
+    // `^Window (%x+) %->`, then `^%s+([%w]+): ?(.*)$` lines.
+    assert!(t.contains("Window 7 -> ~:\n\tmapped: 1\n\thidden: 0\n\tat: 1288,56\n\tsize: 1264,1328\n\tworkspace: 1 (1)\n"), "{t}");
+    assert!(t.contains("\tfocusHistoryID: 0\n"), "{t}");
+    assert!(t.contains("Window 9 -> Mail:"), "{t}");
+}
+
+#[test]
+fn the_active_window_and_none() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let a = json_of(&run(&mut f, &["activewindow", "-j"]));
+    assert_eq!(a["address"], json!("0x7"));
+    assert_eq!(keys(&a), keys(&hyprland_client()));
+    assert!(
+        run(&mut f, &["activewindow"])
+            .text
+            .starts_with("Window 7 -> ~:")
+    );
+    f.state["focus"] = Value::Null;
+    assert_eq!(json_of(&run(&mut f, &["activewindow", "-j"])), json!({}));
+    assert_eq!(run(&mut f, &["activewindow"]).text, "Invalid\n");
+}
+
+#[test]
+fn devices_say_the_keyboard_as_lockkeys_reads_it() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let d = json_of(&run(&mut f, &["devices", "-j"]));
+    let k = &d["keyboards"][0];
+    assert_eq!(k["main"], json!(true));
+    assert_eq!(k["layout"], json!("us,ru"));
+    assert_eq!(k["active_layout_index"], json!(1));
+    assert_eq!(k["active_keymap"], json!("Russian"));
+    assert_eq!(k["capsLock"], json!(true));
+    assert_eq!(k["numLock"], json!(false));
+    for list in ["mice", "keyboards", "tablets", "touch", "switches"] {
+        assert!(d[list].is_array(), "{list}");
+    }
+    // Without limen.toml's codes, metator's names.
+    assert_eq!(model::layout_codes(&state(), None), "English (US),Russian");
+}
+
+#[test]
+fn the_pointer_is_not_yet_said_by_metator() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    let r = run(&mut f, &["cursorpos"]);
+    assert!(!r.ok && r.text.starts_with("not yet:"), "{}", r.text);
+    // A metator that says it (the work branch) is answered.
+    f.state["pointer"] = json!({"x": 2600.5, "y": 30.0, "output": "HDMI-A-1"});
+    assert_eq!(run(&mut f, &["cursorpos"]).text, "2600, 30\n");
+    assert_eq!(
+        json_of(&run(&mut f, &["cursorpos", "-j"])),
+        json!({"x": 2600, "y": 30})
+    );
+}
+
+#[test]
+fn options_from_metator_toml() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    for (args, want) in [
+        (
+            &["getoption", "general:gaps_out", "-j"][..],
+            json!({"option": "general:gaps_out", "custom": "6 6 6 6", "css": "6 6 6 6", "set": false}),
+        ),
+        (
+            &["getoption", "general:gaps_in", "-j"][..],
+            json!({"option": "general:gaps_in", "custom": "5 5 5 5", "css": "5 5 5 5", "set": false}),
+        ),
+        (
+            &["getoption", "decoration:rounding", "-j"][..],
+            json!({"option": "decoration:rounding", "int": 12, "set": false}),
+        ),
+        (
+            &["getoption", "decoration:screen_shader", "-j"][..],
+            json!({"option": "decoration:screen_shader", "str": "", "set": false}),
+        ),
+    ] {
+        assert_eq!(json_of(&run(&mut f, args)), want, "{args:?}");
+    }
+    assert_eq!(
+        run(&mut f, &["getoption", "general:gaps_out"]).text,
+        "css gap data: 6 6 6 6\nset: false\n"
+    );
+    assert!(!run(&mut f, &["getoption", "misc:vfr"]).ok);
+    // `--batch` of several, as Settings > Hyprland reads them.
+    let r = run(
+        &mut f,
+        &[
+            "--batch",
+            "getoption decoration:rounding ; getoption general:border_size",
+        ],
+    );
+    assert_eq!(r.text, "int: 12\nset: false\nint: 1\nset: false\n");
+}
+
+#[test]
+fn dispatchers_in_lua_and_classic_words() {
+    let d = |s: &str| parse_dispatch(&[s.to_owned()]);
+    let w = |v: &[&str]| parse_dispatch(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    for (got, want) in [
+        (
+            d("hl.dsp.focus({ workspace = 3 })"),
+            Dispatch::Workspace("3".into()),
+        ),
+        (
+            d(r#"hl.dsp.focus({ window = "address:0x2a" })"#),
+            Dispatch::FocusWindow("address:0x2a".into()),
+        ),
+        (
+            d(r#"hl.dsp.focus({ monitor = "DP-1" })"#),
+            Dispatch::FocusMonitor("DP-1".into()),
+        ),
+        (d("hl.dsp.window.close()"), Dispatch::Close(None)),
+        (
+            d(r#"hl.dsp.window.move({ workspace = 4, follow = false, window = "address:0x7" })"#),
+            Dispatch::Move {
+                workspace: "4".into(),
+                follow: false,
+                window: Some("address:0x7".into()),
+            },
+        ),
+        (
+            d("hl.dsp.window.move({ workspace = 2 })"),
+            Dispatch::Move {
+                workspace: "2".into(),
+                follow: true,
+                window: None,
+            },
+        ),
+        (d("hl.dsp.exit()"), Dispatch::Exit),
+        (
+            d(r#"hl.dsp.dpms({ action = "disable" })"#),
+            Dispatch::Dpms(false),
+        ),
+        (
+            d(r#"hl.dsp.exec_cmd("export PATH=\"$HOME/.local/bin:$PATH\"; foot -e \\\nhtop")"#),
+            Dispatch::Exec("export PATH=\"$HOME/.local/bin:$PATH\"; foot -e \\\nhtop".into()),
+        ),
+        (w(&["workspace", "5"]), Dispatch::Workspace("5".into())),
+        (
+            w(&["focuswindow", "pid:4711"]),
+            Dispatch::FocusWindow("pid:4711".into()),
+        ),
+        (w(&["killactive"]), Dispatch::Close(None)),
+        (
+            w(&["closewindow", "address:0x9"]),
+            Dispatch::Close(Some("address:0x9".into())),
+        ),
+        (
+            w(&["movetoworkspacesilent", "3,address:0x9"]),
+            Dispatch::Move {
+                workspace: "3".into(),
+                follow: false,
+                window: Some("address:0x9".into()),
+            },
+        ),
+        (w(&["fullscreen", "0"]), Dispatch::Fullscreen(0)),
+        (w(&["fullscreen", "1"]), Dispatch::Fullscreen(1)),
+        (
+            w(&["exec", "foot -e htop"]),
+            Dispatch::Exec("foot -e htop".into()),
+        ),
+        (w(&["dpms", "off"]), Dispatch::Dpms(false)),
+        (w(&["pin"]), Dispatch::Unknown("pin".into())),
+    ] {
+        assert_eq!(got, want);
+    }
+}
+
+#[test]
+fn dispatchers_become_metators_actions() {
+    // (arguments, the actions asked for, success, text)
+    let table: Vec<(Vec<&str>, Vec<&str>, bool, &str)> = vec![
+        (
+            vec!["dispatch", "hl.dsp.focus({ workspace = 3 })"],
+            vec!["focus-workspace 3"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "workspace", "e+1"],
+            vec!["switch-workspace-down"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "workspace", "-1"],
+            vec!["switch-workspace-up"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "workspace", "name:web"],
+            vec!["focus-workspace web"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.focus({ window = \"address:0x9\" })"],
+            vec!["focus-window limen-window-9"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "focuswindow", "pid:400"],
+            vec!["focus-window limen-window-3"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "focuswindow", "class:^firefox$"],
+            vec!["focus-window limen-window-9"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.focus({ monitor = \"DP-1\" })"],
+            vec!["focus-output DP-1"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.window.close()"],
+            vec!["close-window"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "closewindow", "address:0x3"],
+            vec!["close-window limen-window-3"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "fullscreen", "0"],
+            vec!["toggle-fullscreen"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "fullscreen", "1"],
+            vec!["toggle-maximize"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "togglefloating"],
+            vec!["toggle-floating"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.window.move({ workspace = 2 })"],
+            vec!["move-window-to-workspace 2"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec![
+                "dispatch",
+                "hl.dsp.window.move({ workspace = 2, follow = false, window = \"address:0x3\" })",
+            ],
+            vec!["move-window-to-workspace 2 --window limen-window-3 --no-follow"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "exec", "foot -e htop"],
+            vec!["spawn sh -c foot -e htop"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["switchxkblayout", "victi-keyboard", "next"],
+            vec!["switch-layout next"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["switchxkblayout", "victi-keyboard", "prev"],
+            vec!["switch-layout 0"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["switchxkblayout", "victi-keyboard", "1"],
+            vec!["switch-layout 1"],
+            true,
+            "ok\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.focus({ window = \"address:0xdead\" })"],
+            vec![],
+            false,
+            "no such window: address:0xdead\n",
+        ),
+        (
+            vec!["dispatch", "hl.dsp.dpms({ action = \"disable\" })"],
+            vec![],
+            false,
+            "",
+        ),
+        (
+            vec!["dispatch", "pin"],
+            vec![],
+            false,
+            "not yet: dispatch pin\n",
+        ),
+        (vec!["switchxkblayout", "x", "sideways"], vec![], false, ""),
+    ];
+    for (args, actions, ok, text) in table {
+        let mut f = Fake {
+            state: state(),
+            ..Default::default()
+        };
+        let r = run(&mut f, &args);
+        assert_eq!(f.actions, actions, "{args:?}");
+        assert_eq!(r.ok, ok, "{args:?}: {}", r.text);
+        if !text.is_empty() {
+            assert_eq!(r.text, text, "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn a_move_by_id_that_metator_refuses_is_not_yet() {
+    let mut f = Fake {
+        state: state(),
+        refuse: Some("--window"),
+        ..Default::default()
+    };
+    let r = run(
+        &mut f,
+        &[
+            "dispatch",
+            "hl.dsp.window.move({ workspace = 4, follow = false, window = \"address:0x3\" })",
+        ],
+    );
+    assert!(!r.ok);
+    assert!(
+        r.text.starts_with("not yet: moving a window by id"),
+        "{}",
+        r.text
+    );
+}
+
+#[test]
+fn exit_and_night_light_go_to_the_shell() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "hl.dsp.exit()"]).ok);
+    assert!(run(&mut f, &["hyprsunset", "temperature", "4500"]).ok);
+    assert!(run(&mut f, &["hyprsunset", "identity"]).ok);
+    assert_eq!(
+        f.shell,
+        ["session logout", "night-light on", "night-light off"]
+    );
+}
+
+#[test]
+fn settings_with_a_victide_meaning_and_the_rest_ignored() {
+    // (code, struts asked for)
+    let table: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "hl.config({ general = { gaps_out = { top = 67, right = 24, bottom = 24, left = 24 } } })",
+            vec!["set-struts 67 24 24 24"],
+        ),
+        (
+            "hl.config({ general = { gaps_out = { top = 20, right = 20, bottom = 20, left = 20 } } }) \
+             hl.workspace_rule({ workspace = \"m[DP-1]\", gaps_out = { top = 20, right = 24, bottom = 24, left = 67 } })",
+            vec!["set-struts 20 20 20 20", "set-struts 20 24 24 67 DP-1"],
+        ),
+        ("general:gaps_out 10,20", vec!["set-struts 10 20 10 20"]),
+        (
+            "hl.config({ decoration = { rounding = 14, blur = { size = 8 } } })",
+            vec![],
+        ),
+        ("hl.config({ animations = { enabled = false } })", vec![]),
+    ];
+    for (code, struts) in table {
+        let mut f = Fake {
+            state: state(),
+            ..Default::default()
+        };
+        let r = answer(
+            &Request {
+                json: false,
+                words: vec!["eval".into(), code.into()],
+            },
+            &mut f,
+        );
+        assert!(r.ok, "{code}: {}", r.text);
+        assert_eq!(f.actions, struts, "{code}");
+    }
+    // A metator without a struts request: not yet, said.
+    let mut f = Fake {
+        state: state(),
+        refuse: Some("set-struts"),
+        ..Default::default()
+    };
+    let r = run(&mut f, &["keyword", "general:gaps_out", "30"]);
+    assert!(
+        !r.ok && r.text.contains("not yet: room round the windows"),
+        "{}",
+        r.text
+    );
+}
+
+#[test]
+fn small_answers() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    for (args, ok, text) in [
+        (&["plugin", "list"][..], true, "no plugins loaded\n"),
+        (&["submap"][..], true, "default\n"),
+        (&["layers", "-j"][..], true, "{}\n"),
+        (&["binds", "-j"][..], true, "[]\n"),
+        (&["frobnicate"][..], false, "unknown request: frobnicate\n"),
+    ] {
+        let r = run(&mut f, args);
+        assert_eq!((r.ok, r.text.as_str()), (ok, text), "{args:?}");
+    }
+    assert!(run(&mut f, &["reload"]).ok);
+    assert!(f.reloaded);
+    assert!(run(&mut f, &["version"]).text.contains("metator"));
+}
+
+#[test]
+fn the_command_line_and_the_socket_say_the_same() {
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let (r, quiet) = parse_cli(&s(&["-j", "monitors"])).unwrap();
+    assert_eq!(
+        r,
+        vec![Request {
+            json: true,
+            words: s(&["monitors"])
+        }]
+    );
+    assert!(!quiet);
+    let (r, _) = parse_cli(&s(&["dispatch", "hl.dsp.focus({ workspace = 3 })"])).unwrap();
+    assert_eq!(
+        r[0].words,
+        s(&["dispatch", "hl.dsp.focus({ workspace = 3 })"])
+    );
+    let (r, quiet) = parse_cli(&s(&[
+        "-q",
+        "-i",
+        "0",
+        "--batch",
+        "j/monitors; dispatch workspace 2",
+    ]))
+    .unwrap();
+    assert!(quiet);
+    assert_eq!(
+        r,
+        vec![
+            Request {
+                json: true,
+                words: s(&["monitors"])
+            },
+            Request {
+                json: false,
+                words: s(&["dispatch", "workspace", "2"])
+            },
+        ]
+    );
+    assert!(parse_cli(&[]).is_err());
+    // On the socket: flags before a slash, and batches.
+    assert_eq!(
+        parse_wire("j/clients"),
+        vec![Request {
+            json: true,
+            words: s(&["clients"])
+        }]
+    );
+    assert_eq!(
+        parse_wire("dispatch hl.dsp.focus({ workspace = 2 })"),
+        vec![Request {
+            json: false,
+            words: s(&["dispatch", "hl.dsp.focus({ workspace = 2 })"])
+        }]
+    );
+    assert_eq!(
+        parse_wire("j/getoption general:gaps_out")[0].words,
+        s(&["getoption", "general:gaps_out"])
+    );
+    assert_eq!(parse_wire("[[BATCH]]j/monitors;j/activeworkspace").len(), 2);
+}
+
+// ---- events ----------------------------------------------------------
+
+fn after(f: impl FnOnce(&mut Value)) -> Vec<String> {
+    let before = state();
+    let mut next = state();
+    f(&mut next);
+    events::between(&before, &next)
+}
+
+#[test]
+fn events_for_what_changed() {
+    // (what changes, the events, in order)
+    type Change = Box<dyn FnOnce(&mut Value)>;
+    let table: Vec<(&str, Change, Vec<&str>)> = vec![
+        ("nothing", Box::new(|_| {}), vec![]),
+        (
+            "workspace 1 shown on the focused output",
+            Box::new(|s| {
+                s["outputs"][1]["workspaces"][0]["active"] = json!(true);
+                s["outputs"][1]["workspaces"][1]["active"] = json!(false);
+            }),
+            // The empty one left goes away (Hyprland destroys it).
+            vec![
+                "destroyworkspace>>2",
+                "destroyworkspacev2>>2,2",
+                "workspace>>web",
+                "workspacev2>>1,web",
+            ],
+        ),
+        (
+            "focus to the other output",
+            Box::new(|s| {
+                s["outputs"][0]["focused"] = json!(true);
+                s["outputs"][1]["focused"] = json!(false);
+            }),
+            vec![
+                "workspace>>1",
+                "workspacev2>>1,1",
+                "focusedmon>>DP-1,1",
+                "focusedmonv2>>DP-1,1",
+            ],
+        ),
+        (
+            "another window focused",
+            Box::new(|s| {
+                s["focus"] = json!({"window": "limen-window-3", "app_id": "org.gnome.Nautilus", "title": "Home",
+                                     "output": "DP-1", "workspace": 1, "fullscreen": false});
+            }),
+            vec!["activewindow>>org.gnome.Nautilus,Home", "activewindowv2>>3"],
+        ),
+        (
+            "no window focused",
+            Box::new(|s| s["focus"] = Value::Null),
+            vec!["activewindow>>,", "activewindowv2>>"],
+        ),
+        (
+            "the focused window goes fullscreen",
+            Box::new(|s| {
+                s["focus"]["fullscreen"] = json!(true);
+                s["windows"][1]["fullscreen"] = json!(true);
+            }),
+            vec!["fullscreen>>1"],
+        ),
+        (
+            "a window opens",
+            Box::new(|s| {
+                let mut w = s["windows"][0].clone();
+                w["id"] = json!("limen-window-12");
+                w["app_id"] = json!("mpv");
+                w["title"] = json!("film.mkv");
+                s["windows"].as_array_mut().unwrap().push(w);
+            }),
+            vec!["openwindow>>c,1,mpv,film.mkv"],
+        ),
+        (
+            "a window closes",
+            Box::new(|s| {
+                s["windows"].as_array_mut().unwrap().remove(0);
+            }),
+            vec!["closewindow>>3"],
+        ),
+        (
+            "a window moves to workspace 2",
+            Box::new(|s| s["windows"][0]["workspace"] = json!(2)),
+            vec!["movewindow>>3,2", "movewindowv2>>3,2,2"],
+        ),
+        (
+            "a title changes",
+            Box::new(|s| s["windows"][1]["title"] = json!("~/src")),
+            vec!["windowtitle>>7", "windowtitlev2>>7,~/src"],
+        ),
+        (
+            "a window asks for attention",
+            Box::new(|s| s["windows"][0]["urgent"] = json!(true)),
+            vec!["urgent>>3"],
+        ),
+        (
+            "the layout changes",
+            Box::new(|s| {
+                s["keyboard"]["layout"] = json!(0);
+                s["keyboard"]["name"] = json!("English (US)");
+            }),
+            vec!["activelayout>>victi-keyboard,English (US)"],
+        ),
+        (
+            "a monitor is plugged in",
+            Box::new(|s| {
+                let mut o = s["outputs"][0].clone();
+                o["name"] = json!("DP-2");
+                o["focused"] = json!(false);
+                o["workspaces"] =
+                    json!([{"index": 1, "id": 9, "active": true, "windows": 0, "name": null}]);
+                s["outputs"].as_array_mut().unwrap().push(o);
+            }),
+            vec![
+                "monitoradded>>DP-2",
+                "monitoraddedv2>>2,DP-2,DP-2",
+                "createworkspace>>1",
+                "createworkspacev2>>1,1",
+            ],
+        ),
+    ];
+    for (what, change, want) in table {
+        assert_eq!(after(change), want, "{what}");
+    }
+}
+
+#[test]
+fn metators_events_update_the_state_part_by_part() {
+    let mut s = Value::Null;
+    assert!(events::apply(
+        &mut s,
+        &json!({"event": "state", "state": state()})
+    ));
+    assert_eq!(s, state());
+    let focus = json!({"window": "limen-window-3", "app_id": "x", "title": "y"});
+    assert!(events::apply(
+        &mut s,
+        &json!({"event": "focus", "focus": focus})
+    ));
+    assert_eq!(s["focus"], focus);
+    assert!(events::apply(
+        &mut s,
+        &json!({"event": "workspaces", "outputs": []})
+    ));
+    assert_eq!(s["outputs"], json!([]));
+    assert!(!events::apply(
+        &mut s,
+        &json!({"event": "bell", "window": null})
+    ));
+    assert!(!events::apply(
+        &mut s,
+        &json!({"event": "script", "message": "m"})
+    ));
+}
+
+#[test]
+fn a_program_started_with_exec_keeps_the_compat_environment() {
+    let mut f = Fake {
+        state: state(),
+        env: vec![
+            ("PATH".into(), "/usr/lib/victi/compat/bin:/usr/bin".into()),
+            (
+                "HYPRLAND_INSTANCE_SIGNATURE".into(),
+                "victi-compat-w".into(),
+            ),
+        ],
+        ..Default::default()
+    };
+    let r = run(
+        &mut f,
+        &["dispatch", "hl.dsp.exec_cmd(\"vitreus-files ~\")"],
+    );
+    assert!(r.ok, "{}", r.text);
+    assert_eq!(
+        f.actions,
+        [
+            "spawn env PATH=/usr/lib/victi/compat/bin:/usr/bin HYPRLAND_INSTANCE_SIGNATURE=victi-compat-w sh -c vitreus-files ~"
+        ]
+    );
+}

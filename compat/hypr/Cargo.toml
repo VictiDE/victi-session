@@ -1,0 +1,15 @@
+[package]
+name = "victi-hypr"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "hyprctl and Hyprland's two sockets, answered from metator: for shells written for Hyprland run in pleamar compatibility mode"
+publish = false
+
+# A program of its own, not part of the launcher's crate: only compat shells
+# use it (docs/manual, "Running a shell written for pleamar").
+[workspace]
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"

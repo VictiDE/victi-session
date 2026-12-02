@@ -17,7 +17,7 @@ target=x86_64-unknown-linux-gnu
 mkdir -p "$here/locks"
 # limen-protocols (a library, tested by the packages' check()) and victi-config (a program) have no
 # lock of their own: they are seeded from limen's and metator's, last so those are final.
-for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-settings limen-protocols victi-config; do
+for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-settings limen-protocols victi-config; do
     n=$(echo "$c" | tr / -)
     lock=$tree/$c/Cargo.lock
     if { [ "$c" = victi-config ] || [ "$c" = limen-protocols ]; } && [ ! -f "$lock" ]; then

@@ -444,7 +444,29 @@ The whole interface is in limen's `docs/animation-shaders.md`.
 
 Tried in the project's tests on a software renderer; not yet looked at on a real graphics card.
 
-## 19. Ten fixed workspaces, and another shell's bar
+## 19. Run a shell written for pleamar (Vitreus)
+
+Shells written for upstream pleamar, such as [Vitreus](https://github.com/natepayn3/Vitreus), call the program `pleamar`, use pleamar's folders and sockets, and ask Hyprland things through `hyprctl`. VictiDE can run such a shell **unmodified** in scaena's *pleamar compatibility mode*; what that mode changes and what it never changes is scaena's `victi/compat.md`. This is a trial, not a supported session yet: the "Look" mechanism that would offer such a shell at login is not built.
+
+Two programs make it work, and neither is on your PATH: the folder `/usr/lib/victi/compat/bin` holds `pleamar` (scaena under upstream's name) and `hyprctl` (`victi-hypr`, which answers Hyprland's questions from metator). Only the shell's own processes get that folder first on their PATH, so a Hyprland installed beside VictiDE is never confused. From a terminal inside a VictiDE session:
+
+```
+eval "$(scaena compat-env)"
+victi-hypr serve &
+pleamar --scene ~/.config/pleamar/shells/vitreus/vitreus.plm
+```
+
+`scaena compat-env` prints the PATH and the `HYPRLAND_INSTANCE_SIGNATURE` the shell needs; `victi-hypr serve` answers on Hyprland's two sockets for that instance (the shell's event listener, and scaena's own workspace and window services, read them). A shell started with `pleamar --autostart` reads `~/.config/pleamar/autostart`, as upstream does. Do not run a third-party shell's installer: it installs packages and rewrites compositor configuration that VictiDE does not use.
+
+What stays VictiDE's:
+
+- **The lock.** Only victi-lock locks the session. A shell's own lock screen is refused with one line (`lock refused: …`), and its "lock" button reports that it could not lock. Bind your lock key to `loginctl lock-session` (recipe 10) or keep VictiDE's default.
+- **Passwords for administrator actions.** A shell's polkit dialog cannot read its own password field (scaena never gives a secret field's text away), so keep VictiDE's polkit dialog: leave victi-shell running for it.
+- **The glass.** A shell's own glass falls back to what limen draws (see scaena's `victi/materials.md`).
+
+What does not work yet includes the pointer position, moving a window to another workspace without following it, room for a frame on several sides of the screen, monitor scale and modes, and more. `hyprctl` says `not yet: …` for each and fails, which a shell written for several desktops is ready for.
+
+## 20. Ten fixed workspaces, and another shell's bar
 
 Shells and bars written for Hyprland (pleamar shells such as Vitreus) count on ten workspaces numbered 1 to 10 that are always there. In `metator.toml`:
 

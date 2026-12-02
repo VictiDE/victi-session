@@ -16,7 +16,7 @@
 #                                    bin/, share/victi/{scenes,wallpapers}/, share/xdg-desktop-portal/,
 #                                    config/, try.sh
 #   just parts="launcher" test       only some parts (limen metator scaena shell lock portal
-#                                    config launcher; protocols for limen-protocols)
+#                                    config launcher hypr; protocols for limen-protocols)
 #   just layout=repos build          use the submodules in repos/ instead of the
 #                                    repositories next to this one
 #
@@ -30,7 +30,7 @@
 # "side": ../limen, ../metator ... next to this repository (see dev/setup.sh).
 # "repos": the submodules in repos/, at the recorded revisions.
 layout := "side"
-parts := "limen metator scaena shell lock greeter portal config launcher"
+parts := "limen metator scaena shell lock greeter portal config launcher hypr"
 # Crates that are checked and tested but are no programs of their own.
 libs := "protocols"
 # Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
@@ -56,6 +56,7 @@ crate_dir() { case "$1" in
     portal) echo "$root/victi-portal" ;;
     config) echo "$root/victi-config" ;;
     launcher) echo "$here/launcher" ;;
+    hypr) echo "$here/compat/hypr" ;;
     *) echo "unknown part: $1" >&2; exit 2 ;;
 esac; }
 bin_name() { case "$1" in
@@ -65,6 +66,7 @@ bin_name() { case "$1" in
     portal) echo victi-portal ;;
     config) echo victi-config ;;
     launcher) echo victi-session ;;
+    hypr) echo victi-hypr ;;
     *) echo "$1" ;;
 esac; }
 # The scene directories of victi-shell (bar lib wm notifications launcher
@@ -210,6 +212,8 @@ check:
         cmp -s "$here/launcher/src/sockpath.rs" "$root/$f/sockpath.rs" \
             || failed="$failed\n  $f/sockpath.rs differs from launcher/src/sockpath.rs"
     done
+    cmp -s "$here/launcher/src/sockpath.rs" "$here/compat/hypr/src/sockpath.rs" \
+        || failed="$failed\n  compat/hypr/src/sockpath.rs differs from launcher/src/sockpath.rs"
     echo "== the manual (generated tables, examples)"
     VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
         || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"
@@ -363,10 +367,24 @@ install prefix:
         if [ "$p" = portal ]; then
             # victi-portal is started by D-Bus activation, not from PATH.
             put 755 "$src" "$dest/lib/victi-portal"
+        elif [ "$p" = hypr ]; then
+            # The compat folder: never on the session's PATH; a compat shell's
+            # launcher puts it first for that shell alone (scaena compat-env,
+            # scaena's victi/compat.md).
+            put 755 "$src" "$dest/lib/victi/compat/bin/victi-hypr"
         else
             put 755 "$src" "$dest/bin/$bin"
         fi
     done
+    # The compat folder's two names: `hyprctl` (victi-hypr) and `pleamar`
+    # (scaena, which turns on its pleamar compatibility mode by that name).
+    link() { # link TARGET NAME
+        ln -sfn "$1" "$2"
+        echo "${2#"${DESTDIR:-}"}" >> "$manifest.new"
+        echo "linked $2 -> $1"
+    }
+    link victi-hypr "$dest/lib/victi/compat/bin/hyprctl"
+    link ../../../../bin/scaena "$dest/lib/victi/compat/bin/pleamar"
     # The greeter is two programs; the wrapper greetd starts is the second.
     put 755 "$(bin_path greeter | sed 's|/victi-greeter$|/victi-greeter-session|')" "$dest/bin/victi-greeter-session"
     gd="$root/victi-shell/greeter/data"
