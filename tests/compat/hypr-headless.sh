@@ -60,7 +60,7 @@ addr=$(hyprctl clients -j | jq -r '.[0].address')
 check "dispatch closewindow by address" hyprctl dispatch closewindow "address:$addr"
 i=0; until [ "$(hyprctl clients -j | jq length)" = 0 ]; do i=$((i + 1)); [ $i -lt 50 ] || break; sleep 0.1; done
 check "the stub closed" sh -c "\"$out/bin/hyprctl\" clients -j | jq -e 'length == 0'"
-check "cursorpos fails with not yet" sh -c "r=\$(\"$out/bin/hyprctl\" cursorpos 2>&1); [ \$? -ne 0 ] && echo \"\$r\" | grep -q 'not yet'"
+check "cursorpos answers where the pointer was at metator's last update" sh -c "\"$out/bin/hyprctl\" cursorpos | grep -qE '^-?[0-9]+, -?[0-9]+$'"
 sleep 0.5
 bare=${addr#0x}
 for e in "openwindow>>$bare," "activewindowv2>>$bare" "workspace>>2" "workspacev2>>2,2" "workspace>>1" "closewindow>>$bare"; do

@@ -1,0 +1,20 @@
+language 0.9
+// What a pleamar shell's bar reads on VictiDE through the standard
+// protocols (scaena's `window` and `workspaces` services, served by limen
+// from metator: wlr-foreign-toplevel-management and ext-workspace-v1), for
+// tests/compat/bars-headless.sh, which reads it back with `describe`.
+scene Bars {
+    surface { size: 400, 300 }
+    permissions { services: "window", "workspaces" }
+
+    model wins max 8 { title: text; class: text; minimized: bool }
+    model spaces max 10 { id: number; name: text; active: bool }
+
+    service window as win { title: text; class: text; list: wins }
+    service workspaces as ws { active: number; list: spaces }
+
+    box { from: 0, 0; size: 400, 300; color: #101418 }
+    text win.class { at: 10, 10; size: 12; color: #ffffff }
+    for w in wins { text w.class { at: 10, 40; size: 12; color: #ffffff } }
+    for s in spaces { text s.name { at: 200, 40; size: 12; color: #ffffff } }
+}
