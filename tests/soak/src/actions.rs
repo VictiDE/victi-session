@@ -4414,6 +4414,15 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         m.values()
             .any(|d| d["painted"].as_f64().unwrap_or(0.0) > 0.0)
     });
+    let scene_work: f64 = scene_frames.as_object().map_or(0.0, |m| {
+        m.values()
+            .map(|d| {
+                let painted = d["painted"].as_f64().unwrap_or(0.0);
+                let rounds = d["rounds"].as_f64().unwrap_or(0.0);
+                12.0 * painted + if rounds > 0.0 { 3.0 } else { 0.0 }
+            })
+            .sum()
+    });
     for (role, pid, _) in &threads1 {
         let limit = idle_wake_limit(role);
         if !busy.is_empty() && matches!(role.as_str(), "limen" | "Xwayland" | "xwayland-satellite")
@@ -4453,9 +4462,21 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        if own > limit {
+        // A scene host's threads do a dozen wake-ups for each frame a scene
+        // paints (its render, the thread that hands frames over, its
+        // Wayland queue, accessibility, the glyph workshop) and a few for
+        // each scene told something once (its render and its logic): the
+        // clock's minute and what it says, the current output. Those are
+        // not continuing; what is left is.
+        let allowance = if role.starts_with("scaena:") {
+            scene_work
+        } else {
+            0.0
+        };
+        let own_left = (own * dt - allowance).max(0.0) / dt;
+        if own_left > limit {
             problems.push(format!(
-                "{role} woke {own:.1} times a second at rest (limit {limit}): {}",
+                "{role} woke {own:.1} times a second at rest ({own_left:.1} beyond what its scenes' frames and news cost; limit {limit}): {}",
                 worst(false)
             ));
         }
