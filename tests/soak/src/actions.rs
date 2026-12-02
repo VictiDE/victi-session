@@ -4293,6 +4293,12 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     // Everything asked of the session is asked before and after the period,
     // never during it: a `--say` or a debug request is itself a wake-up.
     let frames0 = scene_counts(ctx, &scenes);
+    // What each scene says keeps it awake and wakes it, so far (counters:
+    // the period's are what grew).
+    let awake0: Vec<(String, String)> = scenes
+        .iter()
+        .map(|n| (n.clone(), ctx.say(n, &["awake"]).unwrap_or_default()))
+        .collect();
     let wakes0 = ctx.debug("wakes").ok();
     let procs = crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]);
     let threads0: Vec<(String, i32, Vec<crate::monitor::ThreadUse>)> = procs
@@ -4342,6 +4348,17 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         .map(crate::monitor::thread_rate_json)
         .collect();
     let scene_frames = count_diff(&frames0, &frames1);
+    // The scenes that went round: what they say now, beside what they said.
+    let mut awake = serde_json::Map::new();
+    for (n, before) in &awake0 {
+        if scene_frames[n.as_str()]["rounds"].as_f64().unwrap_or(0.0) > 0.0 {
+            let now = ctx.say(n, &["awake"]).unwrap_or_default();
+            awake.insert(
+                n.clone(),
+                json!({"before": before.trim(), "after": now.trim()}),
+            );
+        }
+    }
     let limen_wakes = match (&wakes0, &wakes1) {
         (Some(a), Some(b)) => count_diff(a, b),
         _ => Value::Null,
@@ -4369,7 +4386,7 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                "visible_windows": mapped_windows(&st1).iter().filter(|w| w["visible"] == true).map(|w| w["app_id"].clone()).collect::<Vec<_>>(),
                "mapped_layers": arr(&st1["layers"]).iter().filter(|l| l["mapped"] == true).map(|l| l["namespace"].clone()).collect::<Vec<_>>(),
                "cpu_ms_per_s": cpu, "wakeups_per_s": wake, "preempted_per_s": preempted,
-               "threads": top_threads, "scene_frames": scene_frames, "limen_wakes": limen_wakes,
+               "threads": top_threads, "scene_frames": scene_frames, "limen_wakes": limen_wakes, "awake": awake,
                "power": st1["power"], "dark": dark,
                "windows": mapped_windows(&st1).len()}),
     );
