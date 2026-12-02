@@ -4263,10 +4263,35 @@ fn idle(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let _ = ctx.wait("no notification cards before idling", S(15), |s| {
         layer_named(s, "victi-notifications").is_none()
     });
+    // What the steps before started (a scene on an output just added, a
+    // host started again) is not rest either: every scene of every host is
+    // waited for until it rests, up to 30 s.
+    let st = ctx.state()?;
+    let scenes = idle_scene_names(ctx, &st);
+    let t = Instant::now();
+    let mut restless: Vec<String> = Vec::new();
+    while t.elapsed() < S(30) {
+        let counts = scene_counts(ctx, &scenes);
+        restless = counts
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .filter(|(_, c)| c["resting"] == false)
+                    .map(|(n, _)| n.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if restless.is_empty() {
+            break;
+        }
+        sleep(500);
+    }
+    if !restless.is_empty() {
+        ctx.did(format!("scenes not resting after 30 s: {restless:?}"));
+    }
     let st0 = ctx.state()?;
     // Everything asked of the session is asked before and after the period,
     // never during it: a `--say` or a debug request is itself a wake-up.
-    let scenes = idle_scene_names(&st0);
     let frames0 = scene_counts(ctx, &scenes);
     let wakes0 = ctx.debug("wakes").ok();
     let procs = crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]);
@@ -4493,21 +4518,58 @@ fn idle_wake_limit(role: &str) -> f64 {
 
 /// The scenes whose counters an idle period reads: the shell's that are
 /// always there, and every `victi-` layer limen has.
-fn idle_scene_names(st: &Value) -> Vec<String> {
+fn idle_scene_names(ctx: &Ctx, st: &Value) -> Vec<String> {
     let mut names: Vec<String> = vec![
         "victi-launcher".into(),
         "victi-notifications".into(),
         "victi-osd".into(),
     ];
-    for l in arr(&st["layers"]) {
-        if let Some(ns) = l["namespace"].as_str()
-            && ns.starts_with("victi-")
-            && !names.iter().any(|n| n == ns)
-        {
+    let mut add = |ns: &str| {
+        if ns.starts_with("victi-") && !names.iter().any(|n| n == ns) {
             names.push(ns.to_string());
+        }
+    };
+    for l in arr(&st["layers"]) {
+        if let Some(ns) = l["namespace"].as_str() {
+            add(ns);
+        }
+    }
+    // And every scene each host runs (`list`: `NAME running …`), the
+    // private host's closed ones too.
+    for (_, _, host) in host_names(ctx) {
+        for line in ctx.say(&host, &["list"]).unwrap_or_default().lines() {
+            if let Some(name) = line.split_whitespace().next()
+                && line.contains(" running ")
+            {
+                add(name);
+            }
         }
     }
     names
+}
+
+/// Every scene host of the session: its role, pid and the name it answers
+/// to (`--answer-as`).
+fn host_names(ctx: &Ctx) -> Vec<(String, i32, String)> {
+    let mut out = Vec::new();
+    for p in crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
+        if !p.role.starts_with("scaena:") {
+            continue;
+        }
+        let cmd = fs::read(format!("/proc/{}/cmdline", p.pid)).unwrap_or_default();
+        let args: Vec<String> = cmd
+            .split(|b| *b == 0)
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        if let Some(name) = args
+            .windows(2)
+            .find(|w| w[0] == "--answer-as")
+            .map(|w| w[1].clone())
+        {
+            out.push((p.role, p.pid, name));
+        }
+    }
+    out
 }
 
 /// `frames` of each scene, as numbers by name.
@@ -4520,10 +4582,16 @@ fn scene_counts(ctx: &Ctx, names: &[String]) -> Value {
         let words: Vec<&str> = line.split_whitespace().collect();
         let mut m = serde_json::Map::new();
         for pair in words.chunks(2) {
-            if let [k, v] = pair
-                && let Ok(v) = v.parse::<u64>()
-            {
-                m.insert((*k).to_string(), json!(v));
+            match pair {
+                [k, v] if *k == "resting" => {
+                    m.insert((*k).to_string(), json!(*v == "yes"));
+                }
+                [k, v] => {
+                    if let Ok(v) = v.parse::<u64>() {
+                        m.insert((*k).to_string(), json!(v));
+                    }
+                }
+                _ => {}
             }
         }
         out.insert(n.clone(), Value::Object(m));
@@ -4648,27 +4716,13 @@ fn idle_dump(
         &json!({"awake": awake, "frames_1s": grew, "frames": frames_b}),
     );
     let mut hosts = serde_json::Map::new();
-    for p in crate::monitor::discover(&ctx.runtime, &ctx.started(), &[]) {
-        if !p.role.starts_with("scaena:") {
-            continue;
-        }
-        let cmd = fs::read(format!("/proc/{}/cmdline", p.pid)).unwrap_or_default();
-        let args: Vec<String> = cmd
-            .split(|b| *b == 0)
-            .map(|a| String::from_utf8_lossy(a).into_owned())
-            .collect();
-        if let Some(name) = args
-            .windows(2)
-            .find(|w| w[0] == "--answer-as")
-            .map(|w| w[1].clone())
-        {
-            let services = ctx.say(&name, &["services"]).unwrap_or_default();
-            let list = ctx.say(&name, &["list"]).unwrap_or_default();
-            hosts.insert(
-                name,
-                json!({"pid": p.pid, "role": p.role, "services": services, "list": list}),
-            );
-        }
+    for (role, pid, name) in host_names(ctx) {
+        let services = ctx.say(&name, &["services"]).unwrap_or_default();
+        let list = ctx.say(&name, &["list"]).unwrap_or_default();
+        hosts.insert(
+            name,
+            json!({"pid": pid, "role": role, "services": services, "list": list}),
+        );
     }
     put("hosts.json", &Value::Object(hosts));
     if let Ok(m) = ctx.metator(&["state"]) {
