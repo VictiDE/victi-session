@@ -4742,6 +4742,33 @@ fn idle_dump(
         );
     }
     put("hosts.json", &Value::Object(hosts));
+    // The session bus for 2 s: who talks, and what (`dbus-monitor --profile`:
+    // type, time, serial, sender, destination, path, interface, member).
+    if let Some(bus) = ctx.env.bus.clone() {
+        let ran = ctx.run(
+            "timeout",
+            &[
+                "-s",
+                "INT",
+                "2",
+                "dbus-monitor",
+                "--address",
+                &bus,
+                "--profile",
+            ],
+            S(6),
+        );
+        let mut counts: std::collections::BTreeMap<String, u64> = Default::default();
+        for line in ran.stdout.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() >= 8 && f[0] != "#type" {
+                *counts
+                    .entry(format!("{} {} {}.{}", f[0], f[3], f[6], f[7]))
+                    .or_default() += 1;
+            }
+        }
+        put("bus-2s.json", &json!(counts));
+    }
     if let Ok(m) = ctx.metator(&["state"]) {
         put("metator-state.json", &m);
     }
