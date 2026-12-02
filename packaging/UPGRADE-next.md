@@ -1,10 +1,57 @@
-# Upgrading to the next release (stub)
+# Upgrading to the next release
 
-What changed is in [CHANGELOG.md](CHANGELOG.md), "Unreleased". This note is filled in when the release is made; for now it holds what a person upgrading must do by hand.
+What changed is in [CHANGELOG.md](CHANGELOG.md), "Unreleased". This note holds what a person upgrading from 0.2.4 must do by hand, the new defaults that act without being asked, and what reaches the network.
 
 ## Every package at once
 
 limen-protocols is at the sixth revision of the window-manager protocol: limen and metator of the next release refuse those of 0.2.4. Install every VictiDE package in one transaction and start a new session (log out and in); never upgrade limen or metator alone under a running session.
+
+Then, after logging in again: `victi-config check` on each of your files in `~/.config/victi/` (it says what an older file now means, below), and `victi-shell msg status` for what the shell runs.
+
+## New defaults that act by themselves
+
+Files written before this release do not have the new tables, so these defaults apply to them as they are. Each is a line in `shell.toml` (or a switch in Settings) to turn it off:
+
+| Default | What it does | Off |
+|---|---|---|
+| The shell's own polkit dialog, **on** | asks for the password when a program wants to act as another user (mounting a disk, `pkexec`, a system setting); steps aside while polkit-gnome or polkit-kde-agent holds the session, takes over when it goes | `[polkit] agent = false`; Settings, Lock & power, "Ask for passwords" |
+| The network and Bluetooth dialog, **on** | NetworkManager's secret agent (a Wi-Fi or VPN password the first time) and BlueZ's default pairing agent; steps aside while nm-applet or blueman-applet runs | `[network] agent = false`, `[bluetooth] agent = false`; Settings, Network and Bluetooth |
+| The wallpaper published for the login screen and the lock, **on** | the first monitor's wallpaper as a copy made to fit 2560 × 1600 (or the name of VictiDE's own, or the colour) in `/var/lib/victi-greeter-public/UID/` where victi-greeter is installed, and in `$XDG_STATE_HOME/victi-shell/login-screen/UID/` for the lock; never the original file | `[wallpaper] login_screen = false`; Settings, the switch beside the wallpaper |
+| Finding files from the launcher, **on** | the shell walks your folders (Desktop, Documents, Downloads, Music, Pictures, Videos, the home folder two levels down) once, keeps the names in memory and in `~/.cache/victi-shell/files.idx` (yours alone) and follows changes with inotify; contents are never read | `[launcher.files] enabled = false`; Settings, Bar & notifications, Files in the launcher |
+| Pending updates, **off** | nothing is counted unless `[updates] check = true` | — |
+| Super+Return | runs `victi-shell terminal`: the default terminal of `xdg-terminals.list` (Settings, Default apps), foot without a choice; `[launcher] terminal` is empty (the default terminal) unless set. Only where metator.toml has no `[[bindings]]` list of its own (below) | your own `[[bindings]]` entry |
+| The dock | 44 px icons at 1.4 magnification (was 48 and 1.6); a file that writes the old numbers keeps them (above) | — |
+| Desktop widgets | `[widgets]` is on with no widgets: nothing shows until one is added | `[widgets] enabled = false` |
+| The full-screen player | Super+Alt+M and the media key open it; lyrics are off | `[player] enabled = false` |
+
+### metator.toml with a `[[bindings]]` list of its own
+
+A `[[bindings]]` list in metator.toml replaces the default list as a whole (victi-config's docs/architecture.md). A file that has one (a copy of an older release's defaults, or one Settings wrote) keeps exactly those keys: Super+Return does what it did there (`spawn foot` in 0.2.4's defaults), and the new keys are missing, the full-screen player's above all. `victi-config check` passes such a file. To have them, add to its list:
+
+```toml
+[[bindings]]
+chord = "Super+Alt+M"
+action = "spawn"
+command = ["victi-shell", "msg", "player", "toggle"]
+
+[[bindings]]
+chord = "XF86AudioMedia"
+action = "spawn"
+command = ["victi-shell", "msg", "player", "toggle"]
+```
+
+and, for the default terminal of Settings' Default apps, change Super+Return's `command` to `["victi-shell", "terminal"]`. A file without `[[bindings]]` gets every new default.
+
+## What reaches the network, and when
+
+Nothing of VictiDE talks to the internet unless one of these is on and in use:
+
+- **Pending updates** (`[updates] check`, off by default): `checkupdates` downloads the package lists from your mirrors every `interval` hours (6), never on a metered connection, never on a battery under 20 %, never as root.
+- **Lyrics** (`[player] lyrics`, off by default): while the player is open, the artist, title, album and length of what plays go to lrclib.net; answers are kept in `~/.cache/victi-shell/lyrics`.
+- **The weather widget** (off until you add it and type a place): the place is looked up and the forecast asked from Open-Meteo while the widget is shown.
+- **Covers of what plays**: a player that gives its cover as an `http(s)` address (browsers, some streaming programs) has it fetched with curl as soon as the shell hears of it (the bar's now-playing element, the player and the media widget follow what plays): only from internet addresses (never this machine or the local network), 4 MB and 20 s at most, the newest 64 kept for a week in `$XDG_RUNTIME_DIR/scaena/media/net/`.
+
+On your own machine and network only: the network sheet asks NetworkManager to scan for Wi-Fi networks while it is open, and the Bluetooth sheet asks BlueZ to look for devices while it is open; the file index reads only names, in your own folders.
 
 ## The settings files in `~/.config/victi/`
 
