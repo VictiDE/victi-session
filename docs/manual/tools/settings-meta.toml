@@ -75,6 +75,69 @@ allowed = "true or false"
 live = "yes"
 note = "Glass becomes opaque fills, borders and text get full strength. limen follows it too, and so does the portal's `contrast`."
 
+[[key]]
+file = "victi.toml"
+path = "theme.palette.surface"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The window frames' body: their glass is tinted with it. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.text"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The frames' title and the buttons' glyphs. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.border_active"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The outline of the focused window. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.border_inactive"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The outline of the other windows, drawn whole (without a palette it is the text colour, faint). A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.accent"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The shown tab of a tabbed column. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.accent2"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The tabs of a tabbed column that are not shown. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
+[[key]]
+file = "victi.toml"
+path = "theme.palette.urgent"
+type = "string"
+allowed = "a colour, \"#rrggbb\""
+live = "yes"
+default = "unset (the scheme's and the accent's)"
+note = "The outline of a window that asks for attention, and the close button under the pointer. A shell that themes itself can push a palette over this one (metator's `set-palette`)."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]
@@ -191,6 +254,38 @@ note = "Each split's share for the window it gives, in `spiral` and `dwindle`."
 
 [[key]]
 file = "metator.toml"
+path = "layout.struts.left"
+type = "integer"
+allowed = "0 to 2048, logical pixels"
+live = "yes"
+note = "Room kept free at the left of every monitor, in every mode, beside what panels reserve: windows are laid out in what is left. A shell can ask for more while it runs (metator's `set-struts`)."
+
+[[key]]
+file = "metator.toml"
+path = "layout.struts.top"
+type = "integer"
+allowed = "0 to 2048, logical pixels"
+live = "yes"
+note = "Room kept free at the top of every monitor, in every mode, beside what panels reserve: windows are laid out in what is left. A shell can ask for more while it runs (metator's `set-struts`)."
+
+[[key]]
+file = "metator.toml"
+path = "layout.struts.right"
+type = "integer"
+allowed = "0 to 2048, logical pixels"
+live = "yes"
+note = "Room kept free at the right of every monitor, in every mode, beside what panels reserve: windows are laid out in what is left. A shell can ask for more while it runs (metator's `set-struts`)."
+
+[[key]]
+file = "metator.toml"
+path = "layout.struts.bottom"
+type = "integer"
+allowed = "0 to 2048, logical pixels"
+live = "yes"
+note = "Room kept free at the bottom of every monitor, in every mode, beside what panels reserve: windows are laid out in what is left. A shell can ask for more while it runs (metator's `set-struts`)."
+
+[[key]]
+file = "metator.toml"
 path = "stacking.snap"
 type = "boolean"
 allowed = "true or false"
@@ -236,6 +331,14 @@ type = "string"
 allowed = "a path, a leading `~/` is the home directory; empty keeps them in memory only"
 live = "yes"
 note = "Where the remembered sizes and places are kept between runs, for example `~/.local/state/victi/metator-windows.json`. If empty, the environment variable `METATOR_STATE_FILE` is used when it is set."
+
+[[key]]
+file = "metator.toml"
+path = "fixed_workspaces.count"
+type = "integer"
+allowed = "0 to 99"
+live = "yes"
+note = "0 keeps workspaces dynamic. N gives the desktop exactly N workspaces numbered 1 to N across all monitors (each on one monitor, empty ones kept, `focus-workspace N` shows N wherever it is); named workspaces then name them in order. Chapter 4, Workspaces."
 
 [[key]]
 file = "metator.toml"

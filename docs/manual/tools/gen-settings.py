@@ -46,11 +46,14 @@ FILES = ["victi.toml", "metator.toml", "limen.toml", "shell.toml"]
 STRUCTS = {
     "SharedConfig": ("victi.toml", ""),
     "Appearance": ("victi.toml", "appearance"),
+    "Palette": ("victi.toml", "theme.palette"),
     "MetatorConfig": ("metator.toml", ""),
     "ColumnsConfig": ("metator.toml", "columns"),
     "LayoutConfig": ("metator.toml", "layout"),
     "MasterStackConfig": ("metator.toml", "layout.master_stack"),
     "SpiralConfig": ("metator.toml", "layout.spiral"),
+    "StrutsConfig": ("metator.toml", "layout.struts"),
+    "FixedWorkspacesConfig": ("metator.toml", "fixed_workspaces"),
     "StackingConfig": ("metator.toml", "stacking"),
     "WorkspaceConfig": ("metator.toml", "workspaces[]"),
     "RawBinding": ("metator.toml", "bindings[]"),
@@ -101,12 +104,13 @@ STRUCTS = {
 # Fields that are tables or lists of tables, documented through their own
 # struct: (struct, field).
 TABLE_FIELDS = {
-    ("SharedConfig", "appearance"),
+    ("SharedConfig", "appearance"), ("SharedConfig", "theme"), ("Theme", "palette"),
     ("MetatorConfig", "columns"), ("MetatorConfig", "bindings"), ("MetatorConfig", "focus"),
     ("MetatorConfig", "pointer_bindings"), ("MetatorConfig", "rules"), ("MetatorConfig", "frames"),
     ("MetatorConfig", "layout"), ("MetatorConfig", "stacking"), ("MetatorConfig", "workspaces"),
     ("MetatorConfig", "hot_corners"), ("HotCornersConfig", "corners"),
-    ("LayoutConfig", "master_stack"), ("LayoutConfig", "spiral"),
+    ("LayoutConfig", "master_stack"), ("LayoutConfig", "spiral"), ("LayoutConfig", "struts"),
+    ("MetatorConfig", "fixed_workspaces"),
     ("FramesConfig", "rules"),
     ("LimenConfig", "input"), ("LimenConfig", "outputs"), ("LimenConfig", "cursor"),
     ("LimenConfig", "motion"), ("LimenConfig", "render"), ("LimenConfig", "xwayland"),
