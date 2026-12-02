@@ -26,7 +26,7 @@ The reply carries `state`, the state after the last update. Its main parts:
 
 | Field | What it is |
 |---|---|
-| `version` | The IPC version, 1 |
+| `version` | The IPC version, 1, and metator's (VictiDE's) version: the IPC version is not the product's (chapter 9, "Versions") |
 | `mode` | `"scrolling"`, `"tiling"` or `"stacking"` (before 0.3 scrolling columns were reported as `"tiling"` with the layout `"columns"`) |
 | `layout`, `layouts` | The layout of the focused output's shown workspace, and every layout name `set-layout` takes |
 | `outputs[]` | `name` (the connector), `focused`, `rect` and `usable_area` (`[x, y, w, h]`, global logical pixels), and `workspaces[]` |

@@ -6,6 +6,8 @@ What changed is in [CHANGELOG.md](CHANGELOG.md), "Unreleased". This note holds w
 
 limen-protocols is at the sixth revision of the window-manager protocol: limen and metator of the next release refuse those of 0.2.4. Install every VictiDE package in one transaction and start a new session (log out and in); never upgrade limen or metator alone under a running session.
 
+The meta package is now called `victi`: it replaces `victide` in the same transaction (`pacman -U` of the whole set, or `pacman -S victi` from a repository), nothing to remove by hand. `pacman -Q victi` says the release from then on. `victi-session --version --all` lists what is installed and what runs; after the upgrade, before logging out, it names the parts the session still runs from 0.2.4.
+
 Then, after logging in again: `victi-config check` on each of your files in `~/.config/victi/` (it says what an older file now means, below), and `victi-shell msg status` for what the shell runs.
 
 ## New defaults that act by themselves
