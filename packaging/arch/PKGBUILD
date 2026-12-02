@@ -7,13 +7,13 @@
 #
 # Sources, pick one with VICTIDE_FLAVOUR:
 #   release (default)  the eight git repositories at the revisions of the working set
-#                      (git commits below; victi-session at tag v$pkgver, or what
+#                      (git commits below; victi-session at tag v$_version, or what
 #                      VICTIDE_SESSION_REF says, e.g. "commit=HASH"), and victi-settings
 #                      as victi-settings-REV.tar next to this file (it has no remote
 #                      yet: `git archive --prefix=victi-settings/ REV`, which
 #                      build-local.sh makes)
 #   git                PKGBUILD-git: the same at the tip of each repository's main
-#   tarball            victide-$pkgver.tar.zst from packaging/make-source-tarball.sh
+#   tarball            victide-$_version.tar.zst from packaging/make-source-tarball.sh
 # Where the git repositories are: VICTIDE_GIT_BASE (default
 # https://github.com/VictiDE; a directory of bare repositories NAME.git works as
 # file:///DIR).
@@ -35,14 +35,19 @@ _rev_victi_config=74d839589e11db4f01243533ead5f297f675fbe3
 _rev_victi_settings=d72f045fd2e1933051945759a90ee93100fb6a58
 _sum_victi_settings=37910b8f2f4be1def45ea1d3ee3e89fe5458dd7785d4e396c86b18c99cf3e7d6
 
-pkgbase=victide
-[[ $_flavour == git ]] && pkgbase=victide-git
-[[ $_flavour == git ]] || pkgver=0.2.4
+pkgbase=victi
+[[ $_flavour == git ]] && pkgbase=victi-git
+# VictiDE's version (victi-session's VERSION) and pacman's form of it, which has no hyphen
+# (0.3.0-dev is 0.3.0dev, which vercmp sorts after 0.2.4 and before 0.3.0). Both are written
+# by victi-session's dev/set-version; check() fails when they disagree with the sources.
+_version=0.3.0-dev
+[[ $_flavour == git ]] || pkgver=0.3.0dev
 pkgrel=1
 _sfx=; [[ $_flavour == git ]] && _sfx=-git
 # Source repositories (the greeter is a crate of victi-shell, a package of its own).
 _repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session)
-pkgname=("${_parts[@]/%/$_sfx}" "victide$_sfx")
+# The meta package is `victi` (it was `victide` up to 0.2.4; it replaces that one).
+pkgname=("${_parts[@]/%/$_sfx}" "victi$_sfx")
 arch=(x86_64)
 url=https://github.com/VictiDE/victi-session
 license=(GPL-3.0-only)
@@ -57,7 +62,7 @@ checkdepends=(vulkan-swrast vulkan-icd-loader)
 options=(!lto)
 
 _base=${VICTIDE_GIT_BASE:-https://github.com/VictiDE}
-_session_ref=${VICTIDE_SESSION_REF:-tag=v$pkgver}
+_session_ref=${VICTIDE_SESSION_REF:-tag=v$_version}
 case $_flavour in
     release)
         source=()
@@ -77,7 +82,7 @@ case $_flavour in
         source+=("victi-settings-$_rev_victi_settings.tar")
         ;;
     tarball)
-        source=("victide-$pkgver.tar.zst::${VICTIDE_TARBALL_URL:-$url/releases/download/v$pkgver/victide-$pkgver.tar.zst}")
+        source=("victide-$_version.tar.zst::${VICTIDE_TARBALL_URL:-$url/releases/download/v$_version/victide-$_version.tar.zst}")
         ;;
     *) echo "VICTIDE_FLAVOUR: release, git or tarball" >&2; exit 1 ;;
 esac
@@ -90,10 +95,10 @@ unset _p _v _ref
 
 if [[ $_flavour == git ]]; then
     pkgver() {
-        # 0.2.4.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
+        # VERSION.rN.gHASH: N counts the commits of all eight git repositories, HASH is victi-session's.
         local n=0 p
         for p in "${_repos[@]}"; do n=$(( n + $(git -C "$srcdir/$p" rev-list --count HEAD) )); done
-        printf '0.2.4.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
+        printf '0.3.0dev.r%s.g%s' "$n" "$(git -C "$srcdir/victi-session" rev-parse --short HEAD)"
     }
 fi
 
@@ -101,7 +106,7 @@ fi
 _crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-config victi-session/launcher victi-session/compat/hypr victi-settings)
 
 # Where the nine trees are, side by side (srcdir is only known once makepkg runs).
-_root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$pkgver" || echo "$srcdir"; }
+_root() { [[ $_flavour == tarball ]] && echo "$srcdir/victide-$_version" || echo "$srcdir"; }
 
 _rust_env() {
     # One target directory for all parts: build/justfile's `install` finds the binaries there.
@@ -114,6 +119,9 @@ _rust_env() {
     export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$srcdir=/build -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
     # The lock files say what is built; nothing is fetched after prepare().
     export VICTI_CARGO_FLAGS=--frozen
+    # The commit each program reports in --version (its build.rs: src/victi_version.rs), from the
+    # record prepare() writes: not git, whose trees the lock files copied in prepare() make dirty.
+    export VICTI_REVISIONS=$srcdir/REVISIONS
 }
 
 prepare() {
@@ -124,6 +132,9 @@ prepare() {
     if [[ $_flavour != tarball && ! -d $_root/victi-settings/src ]]; then
         echo "victi-settings missing in $_root" >&2; return 1
     fi
+    # What each part is built from, for the programs' --version (VICTI_REVISIONS, _rust_env) and
+    # the packages' REVISION files: one record, so the two agree.
+    _revisions > "$srcdir/REVISIONS.new" && mv "$srcdir/REVISIONS.new" "$srcdir/REVISIONS"
     # Cargo.lock of a part is what it builds with; where the part's own lock is missing (victi-config
     # is a program without one) or stale for the path dependencies of the working set, the lock in
     # packaging/arch/locks/ (update-locks.sh) replaces it. Everything is then fetched with --locked.
@@ -169,6 +180,12 @@ build() {
 check() {
     _root=$(_root)
     _rust_env
+    # One version everywhere: every crate, lock entry and packaging file says victi-session's
+    # VERSION (dev/set-version --check), and this PKGBUILD builds that version.
+    local want
+    want=$(python3 "$_root/victi-session/dev/set-version" --root "$_root" --show --form arch)
+    [[ ${pkgver%%.r[0-9]*} == "$want" ]] || { echo "pkgver $pkgver is not VERSION's $want" >&2; return 1; }
+    python3 "$_root/victi-session/dev/set-version" --root "$_root" --check || return 1
     export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
     # A private runtime directory: tests start sockets.
     export XDG_RUNTIME_DIR=$srcdir/runtime
@@ -220,6 +237,7 @@ _docs() { # _docs PKG REPO
     _revision "$1" "$2"
 }
 # The commit a part was built from: git, else REVISIONS of the tarball, else the pinned one.
+# The same record for every part: $srcdir/REVISIONS (prepare), the packages' REVISION(S) files.
 _rev_of() { # _rev_of REPO
     local v
     if [[ -e $_root/$1/.git ]]; then git -C "$_root/$1" rev-parse HEAD; return; fi
@@ -228,10 +246,16 @@ _rev_of() { # _rev_of REPO
     fi
     v=_rev_${1//-/_}; echo "${!v:-unknown}"
 }
+# Every part's commit and the package version: REPO COMMIT lines, then `victi PKGVER-PKGREL`.
+_revisions() {
+    local r
+    for r in "${_repos[@]}" victi-settings; do echo "$r $(_rev_of "$r")"; done
+    echo "victi $pkgver-$pkgrel"
+}
 # /usr/share/doc/PKG/REVISION: which commit of which repository the package was built from.
 _revision() { # _revision PKG REPO
     install -d "$pkgdir/usr/share/doc/$1"
-    printf '%s %s\nvictide %s-%s\n' "$2" "$(_rev_of "$2")" "$pkgver" "$pkgrel" > "$pkgdir/usr/share/doc/$1/REVISION"
+    printf '%s %s\nvicti %s-%s\n' "$2" "$(_rev_of "$2")" "$pkgver" "$pkgrel" > "$pkgdir/usr/share/doc/$1/REVISION"
 }
 
 package_limen() {
@@ -387,11 +411,15 @@ package_victi-settings() {
     _docs victi-settings victi-settings
 }
 
-package_victide() {
+package_victi() {
     _root=$(_root)
-    pkgdesc='Wayland desktop environment: compositor, window manager, shell and session (meta package)'
+    pkgdesc='VictiDE, a Wayland desktop environment: compositor, window manager, shell and session (meta package)'
     arch=(any)
     license=(GPL-3.0-only)
+    # The meta package was called victide up to 0.2.4.
+    replaces=(victide)
+    provides=("victide=$pkgver")
+    conflicts=(victide)
     # Every part at this same version: limen and metator speak a window-manager protocol that
     # changes between versions, and the scenes, settings schema and sockets are shared.
     depends=("limen=$pkgver" "limen-protocols=$pkgver" "metator=$pkgver" "scaena=$pkgver" "victi-shell=$pkgver"
@@ -405,14 +433,15 @@ package_victide() {
                 'brightnessctl: brightness'
                 'power-profiles-daemon: power profile'
                 'upower: battery module of the bar')
-    install -d "$pkgdir/usr/share/doc/victide"
-    { local r; for r in "${_repos[@]}" victi-settings; do echo "$r $(_rev_of "$r")"; done
-      echo "victide $pkgver-$pkgrel"; } > "$pkgdir/usr/share/doc/victide/REVISIONS"
+    install -d "$pkgdir/usr/share/doc/victi" "$pkgdir/usr/share/doc/victide"
+    _revisions > "$pkgdir/usr/share/doc/victi/REVISIONS"
+    # Where 0.2.4 and older kept it (bug reports and scripts read it there).
+    ln -s ../victi/REVISIONS "$pkgdir/usr/share/doc/victide/REVISIONS"
 }
 
 # git flavour: the same packages under their -git names.
 if [[ $_flavour == git ]]; then
-    for _p in "${_parts[@]}" victide; do
+    for _p in "${_parts[@]}" victi; do
         eval "package_${_p}-git() { package_${_p}; provides=(\"${_p}=\$pkgver\"); conflicts=(${_p}); }"
     done
 fi

@@ -8,14 +8,16 @@
 # nothing is fetched from the network. Where a part's git objects come from: its
 # initialised submodule repos/NAME, else DIR/NAME or DIR/NAME.git (--side, default
 # the directory above victi-session: the side-by-side checkouts). victi-session
-# itself is taken at REF. Without --version, VERSION is `0.1.0-dev` (see release.md).
+# itself is taken at REF. Without --version, the version is victi-session's VERSION at
+# REF (see release.md). Every tree's .git_archival.txt holds its commit (export-subst),
+# which the programs' build.rs reads when there is no git (dev/README.md).
 #
 # The tarball is reproducible: files sorted, owner 0, times of victi-session's commit
 # REF, zstd with fixed settings. It needs GNU tar (gtar on macOS), git and zstd.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(git -C "$here" rev-parse --show-toplevel)
-version=0.1.0-dev
+version=
 out=$PWD
 side=$(dirname "$top")
 ref=HEAD
@@ -29,6 +31,8 @@ while [ $# -gt 0 ]; do
         *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
 done
+[ -n "$version" ] || version=$(git -C "$top" show "$ref:VERSION" | tr -d '[:space:]')
+[ -n "$version" ] || { echo "no VERSION at $ref: say --version" >&2; exit 1; }
 tar=tar
 command -v gtar >/dev/null 2>&1 && tar=gtar
 $tar --version 2>/dev/null | grep -q 'GNU tar' || { echo "GNU tar is needed (gtar)" >&2; exit 1; }
