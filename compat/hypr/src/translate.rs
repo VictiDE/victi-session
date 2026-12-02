@@ -1,0 +1,801 @@
+//! A Hyprland request (`hyprctl monitors -j`, `dispatch …`, `keyword …`)
+//! answered from metator: queries from its state, commands as its actions.
+//!
+//! What metator cannot do yet is answered "not yet: …" and fails, which is
+//! what a shell asking `hyprctl` on another desktop has to be ready for.
+
+use crate::model;
+use serde_json::{Value, json};
+
+/// One request: its words (the first is the command) and whether JSON was asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub json: bool,
+    pub words: Vec<String>,
+}
+
+/// What a request comes to: the text printed and whether it succeeded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub text: String,
+    pub ok: bool,
+}
+
+impl Reply {
+    fn ok(text: impl Into<String>) -> Reply {
+        Reply {
+            text: text.into(),
+            ok: true,
+        }
+    }
+    fn fail(text: impl Into<String>) -> Reply {
+        Reply {
+            text: text.into(),
+            ok: false,
+        }
+    }
+    fn not_yet(what: &str) -> Reply {
+        Reply::fail(format!("not yet: {what}\n"))
+    }
+}
+
+/// The desktop the requests are answered from.
+pub trait Desktop {
+    /// metator's state.
+    fn state(&mut self) -> Result<Value, String>;
+    /// A metator action (`focus-workspace 3`).
+    fn action(&mut self, words: &[String]) -> Result<(), String>;
+    /// `victi-shell msg …` (the session menu, night light).
+    fn shell(&mut self, words: &[String]) -> Result<(), String>;
+    /// A VictiDE settings file's text (`metator.toml`, `limen.toml`), if there is one.
+    fn config(&mut self, file: &str) -> Option<String>;
+    /// Said once a reload was asked (the event socket says `configreloaded>>`).
+    fn reloaded(&mut self) {}
+}
+
+/// `hyprctl`'s command line: flags (`-j`, `--batch`, `-i`, `-q`, `-r`)
+/// anywhere before the command, then the command and its words.
+pub fn parse_cli(args: &[String]) -> Result<(Vec<Request>, bool), String> {
+    let mut json = false;
+    let mut quiet = false;
+    let mut batch = None;
+    let mut rest = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if !rest.is_empty() {
+            // After the command, `-j` still counts (`hyprctl monitors -j`),
+            // the rest are its words.
+            if a == "-j" {
+                json = true;
+            } else {
+                rest.push(a.clone());
+            }
+            continue;
+        }
+        match a.as_str() {
+            "-j" => json = true,
+            "-q" | "--quiet" => quiet = true,
+            "-r" | "--refresh" => {}
+            "-i" | "--instance" => {
+                it.next();
+            }
+            "--batch" => batch = Some(it.next().cloned().ok_or("--batch wants its commands")?),
+            _ => rest.push(a.clone()),
+        }
+    }
+    let requests = match batch {
+        Some(b) => split_batch(&b, json),
+        None if rest.is_empty() => return Err("no command".into()),
+        None => vec![Request { json, words: rest }],
+    };
+    Ok((requests, quiet))
+}
+
+fn split_batch(text: &str, json: bool) -> Vec<Request> {
+    text.split(';')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(|c| {
+            let (json, c) = flags(c, json);
+            Request {
+                json,
+                words: words_of(c),
+            }
+        })
+        .collect()
+}
+
+/// `j/monitors`: the flags before a slash, as Hyprland's socket takes them.
+fn flags(text: &str, json: bool) -> (bool, &str) {
+    let head = text.split_whitespace().next().unwrap_or("");
+    match head.split_once('/') {
+        Some((f, _)) if f.chars().all(|c| "jarq*".contains(c)) => {
+            (json || f.contains('j'), &text[f.len() + 1..])
+        }
+        _ => (json, text),
+    }
+}
+
+/// Words split at spaces, but a dispatcher's or an `eval`'s argument kept
+/// whole (it is code, with spaces of its own).
+fn words_of(text: &str) -> Vec<String> {
+    let text = text.trim();
+    let (head, tail) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    match head {
+        // A Lua dispatcher is one word, spaces and all.
+        "dispatch" if tail.trim().starts_with("hl.") => {
+            vec![head.to_owned(), tail.trim().to_owned()]
+        }
+        "dispatch" => {
+            let tail = tail.trim();
+            let (name, arg) = tail.split_once(char::is_whitespace).unwrap_or((tail, ""));
+            let mut w = vec![head.to_owned(), name.to_owned()];
+            if !arg.trim().is_empty() {
+                w.push(arg.trim().to_owned());
+            }
+            w
+        }
+        "eval" | "keyword" if !tail.trim().is_empty() => {
+            vec![head.to_owned(), tail.trim().to_owned()]
+        }
+        _ => text.split_whitespace().map(str::to_owned).collect(),
+    }
+}
+
+/// A message on Hyprland's request socket: `j/monitors`, `dispatch …`,
+/// `[[BATCH]]a;b`.
+pub fn parse_wire(msg: &str) -> Vec<Request> {
+    let msg = msg.trim_end_matches(['\0', '\n']);
+    if let Some(b) = msg.strip_prefix("[[BATCH]]") {
+        return split_batch(b, false);
+    }
+    let (json, rest) = flags(msg, false);
+    vec![Request {
+        json,
+        words: words_of(rest),
+    }]
+}
+
+/// Answers a request.
+pub fn answer(req: &Request, d: &mut dyn Desktop) -> Reply {
+    let Some(cmd) = req.words.first() else {
+        return Reply::fail("no command\n");
+    };
+    let args = &req.words[1..];
+    let state = |d: &mut dyn Desktop| d.state();
+    let shown = |v: Value, text: fn(&Value) -> String| {
+        if req.json {
+            Reply::ok(format!("{v}\n"))
+        } else {
+            Reply::ok(text(&v))
+        }
+    };
+    match cmd.as_str() {
+        "monitors" | "workspaces" | "clients" | "activewindow" | "activeworkspace" | "devices"
+        | "cursorpos" => {
+            let s = match state(d) {
+                Ok(s) => s,
+                Err(e) => return Reply::fail(format!("{e}\n")),
+            };
+            match cmd.as_str() {
+                "monitors" => shown(model::monitors(&s), model::monitors_text),
+                "workspaces" => shown(model::workspaces(&s), model::workspaces_text),
+                "clients" => shown(model::clients(&s), model::clients_text),
+                "activewindow" if req.json => Reply::ok(format!("{}\n", model::active_window(&s))),
+                "activewindow" => Reply::ok(model::active_window_text(&s)),
+                "activeworkspace" if req.json => {
+                    Reply::ok(format!("{}\n", model::active_workspace_json(&s)))
+                }
+                "activeworkspace" => Reply::ok(model::active_workspace_text(&s)),
+                "devices" => {
+                    let limen = d.config("limen.toml");
+                    let v = model::devices(&s, limen.as_deref());
+                    if req.json {
+                        Reply::ok(format!("{v}\n"))
+                    } else {
+                        Reply::ok(model::devices_text(&v))
+                    }
+                }
+                _ => match model::cursor(&s) {
+                    Some((x, y)) if req.json => {
+                        Reply::ok(format!("{}\n", json!({"x": x as i64, "y": y as i64})))
+                    }
+                    Some((x, y)) => Reply::ok(format!("{}, {}\n", x as i64, y as i64)),
+                    None => Reply::not_yet("cursorpos: metator does not say where the pointer is"),
+                },
+            }
+        }
+        "layers" => Reply::ok(if req.json { "{}\n" } else { "" }),
+        "version" => {
+            if req.json {
+                Reply::ok(format!(
+                    "{}\n",
+                    json!({"branch": "", "commit": "", "version": "0.0.0", "tag": "victi-hypr",
+                           "flags": [], "note": "hyprctl stand-in answered from metator (VictiDE)"})
+                ))
+            } else {
+                Reply::ok(
+                    "victi-hypr: hyprctl stand-in answered from metator (VictiDE, pleamar compatibility mode)\n",
+                )
+            }
+        }
+        "getoption" => getoption(args.first().map_or("", String::as_str), req.json, d),
+        "dispatch" => dispatch(args, d),
+        "switchxkblayout" => switch_layout(args, d),
+        "keyword" => setting(&args.join(" "), d),
+        "eval" => setting(&args.join(" "), d),
+        "reload" => {
+            d.reloaded();
+            Reply::ok("ok\n")
+        }
+        "plugin" if args.first().is_some_and(|a| a == "list") => Reply::ok(if req.json {
+            "[]\n"
+        } else {
+            "no plugins loaded\n"
+        }),
+        "plugin" => Reply::not_yet("plugins: VictiDE's compositor loads none"),
+        "submap" => Reply::ok("default\n"),
+        "hyprsunset" => hyprsunset(args, d),
+        "binds" => Reply::ok(if req.json { "[]\n" } else { "" }),
+        "notify" => Reply::not_yet("notify: send a notification (notify-send) instead"),
+        other => Reply::fail(format!("unknown request: {other}\n")),
+    }
+}
+
+/// `getoption NAME`: the few options with a VictiDE meaning, read from
+/// metator.toml; the others are Hyprland's defaults.
+fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
+    let metator = d.config("metator.toml").unwrap_or_default();
+    let number = |key: &str, default: f64| {
+        metator
+            .lines()
+            .find_map(|l| {
+                let l = l.trim();
+                let v = l.strip_prefix(key)?.trim_start().strip_prefix('=')?;
+                v.split('#').next()?.trim().parse::<f64>().ok()
+            })
+            .unwrap_or(default)
+    };
+    enum V {
+        Int(i64),
+        Css([i64; 4]),
+        Str(String),
+    }
+    let v = match name {
+        "general:gaps_out" => {
+            let g = number("outer_gap", 8.0) as i64;
+            V::Css([g, g, g, g])
+        }
+        "general:gaps_in" => {
+            let g = (number("gap", 8.0) / 2.0).round() as i64;
+            V::Css([g, g, g, g])
+        }
+        // The frames' corners (victi-shell's wm scenes).
+        "decoration:rounding" => V::Int(12),
+        "general:border_size" => V::Int(1),
+        "decoration:screen_shader" => V::Str(String::new()),
+        "general:layout" => V::Str("scrolling".into()),
+        "animations:enabled" | "decoration:blur:enabled" | "general:resize_on_border" => V::Int(1),
+        "general:allow_tearing" | "input:touchpad:natural_scroll" | "input:sensitivity" => {
+            V::Int(0)
+        }
+        "decoration:blur:size" => V::Int(8),
+        "decoration:blur:passes" => V::Int(1),
+        "input:follow_mouse" => V::Int(1),
+        _ => return Reply::fail(format!("no such option: {name}\n")),
+    };
+    Reply::ok(match (v, json) {
+        (V::Int(n), true) => format!("{}\n", json!({"option": name, "int": n, "set": false})),
+        (V::Int(n), false) => format!("int: {n}\nset: false\n"),
+        (V::Css(c), true) => {
+            let css = format!("{} {} {} {}", c[0], c[1], c[2], c[3]);
+            format!(
+                "{}\n",
+                json!({"option": name, "custom": css, "css": css, "set": false})
+            )
+        }
+        (V::Css(c), false) => format!(
+            "css gap data: {} {} {} {}\nset: false\n",
+            c[0], c[1], c[2], c[3]
+        ),
+        (V::Str(s), true) => format!("{}\n", json!({"option": name, "str": s, "set": false})),
+        (V::Str(s), false) => format!("str: {s}\nset: false\n"),
+    })
+}
+
+// ---- dispatch --------------------------------------------------------
+
+/// What a dispatcher asks for, from Hyprland's Lua form
+/// (`hl.dsp.focus({ workspace = 3 })`) or its classic one (`workspace 3`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Dispatch {
+    Exec(String),
+    Workspace(String),
+    FocusWindow(String),
+    FocusMonitor(String),
+    Close(Option<String>),
+    Move {
+        workspace: String,
+        follow: bool,
+        window: Option<String>,
+    },
+    /// 0 fullscreen, 1 maximized.
+    Fullscreen(i64),
+    ToggleFloating,
+    Exit,
+    Dpms(bool),
+    Unknown(String),
+}
+
+/// A Lua value as Hyprland's Lua dispatchers take them.
+#[derive(Debug, Clone, PartialEq)]
+enum Lua {
+    Str(String),
+    Num(f64),
+    Bool(bool),
+    Word(String),
+    Table(Vec<(String, Lua)>),
+}
+
+impl Lua {
+    fn text(&self) -> String {
+        match self {
+            Lua::Str(s) | Lua::Word(s) => s.clone(),
+            Lua::Num(n) if n.fract() == 0.0 => format!("{}", *n as i64),
+            Lua::Num(n) => n.to_string(),
+            Lua::Bool(b) => b.to_string(),
+            Lua::Table(_) => String::new(),
+        }
+    }
+    fn get(&self, key: &str) -> Option<&Lua> {
+        match self {
+            Lua::Table(t) => t.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+}
+
+struct LuaReader<'a> {
+    s: &'a [u8],
+    at: usize,
+}
+
+impl LuaReader<'_> {
+    fn space(&mut self) {
+        while self.at < self.s.len() && self.s[self.at].is_ascii_whitespace() {
+            self.at += 1;
+        }
+    }
+    fn eat(&mut self, c: u8) -> bool {
+        self.space();
+        if self.s.get(self.at) == Some(&c) {
+            self.at += 1;
+            true
+        } else {
+            false
+        }
+    }
+    fn value(&mut self) -> Option<Lua> {
+        self.space();
+        match *self.s.get(self.at)? {
+            b'"' | b'\'' => self.string().map(Lua::Str),
+            b'{' => {
+                self.at += 1;
+                let mut t = Vec::new();
+                let mut n = 0;
+                loop {
+                    if self.eat(b'}') {
+                        return Some(Lua::Table(t));
+                    }
+                    self.space();
+                    let start = self.at;
+                    let key = self.word();
+                    if !key.is_empty() && self.eat(b'=') {
+                        t.push((key, self.value()?));
+                    } else {
+                        self.at = start;
+                        n += 1;
+                        t.push((n.to_string(), self.value()?));
+                    }
+                    if !self.eat(b',') && !self.eat(b';') {
+                        return self.eat(b'}').then_some(Lua::Table(t));
+                    }
+                }
+            }
+            _ => {
+                let w = self.word();
+                if w.is_empty() {
+                    return None;
+                }
+                Some(match w.as_str() {
+                    "true" => Lua::Bool(true),
+                    "false" => Lua::Bool(false),
+                    _ => w.parse().map(Lua::Num).unwrap_or(Lua::Word(w)),
+                })
+            }
+        }
+    }
+    fn word(&mut self) -> String {
+        let start = self.at;
+        while self.at < self.s.len()
+            && (self.s[self.at].is_ascii_alphanumeric() || b"_.-+".contains(&self.s[self.at]))
+        {
+            self.at += 1;
+        }
+        String::from_utf8_lossy(&self.s[start..self.at]).into_owned()
+    }
+    /// A Lua string literal (`%q`'s: `\"`, `\\`, `\n`, a backslash-newline).
+    fn string(&mut self) -> Option<String> {
+        let q = self.s[self.at];
+        self.at += 1;
+        let mut out = Vec::new();
+        while let Some(&c) = self.s.get(self.at) {
+            self.at += 1;
+            if c == q {
+                return Some(String::from_utf8_lossy(&out).into_owned());
+            }
+            if c == b'\\' {
+                let e = *self.s.get(self.at)?;
+                self.at += 1;
+                out.push(match e {
+                    b'n' | b'\n' => b'\n',
+                    b't' => b'\t',
+                    b'r' => b'\r',
+                    b'0' => 0,
+                    o => o,
+                });
+            } else {
+                out.push(c);
+            }
+        }
+        None
+    }
+}
+
+/// `hl.dsp.NAME(ARGS)`: its name after `hl.dsp.` and its first argument.
+fn lua_call(text: &str) -> Option<(String, Option<Lua>)> {
+    let t = text.trim().strip_prefix("hl.dsp.")?;
+    let open = t.find('(')?;
+    let name = t[..open].trim().to_owned();
+    let mut r = LuaReader {
+        s: &t.as_bytes()[open + 1..],
+        at: 0,
+    };
+    if r.eat(b')') {
+        return Some((name, None));
+    }
+    let v = r.value()?;
+    Some((name, Some(v)))
+}
+
+/// A dispatcher from `dispatch`'s words.
+pub fn parse_dispatch(args: &[String]) -> Dispatch {
+    let joined = args.join(" ");
+    if let Some((name, arg)) = lua_call(&joined) {
+        let field = |k: &str| arg.as_ref().and_then(|a| a.get(k)).map(Lua::text);
+        return match name.as_str() {
+            "exec_cmd" => Dispatch::Exec(arg.map(|a| a.text()).unwrap_or_default()),
+            "focus" => {
+                if let Some(w) = field("workspace") {
+                    Dispatch::Workspace(w)
+                } else if let Some(w) = field("window") {
+                    Dispatch::FocusWindow(w)
+                } else if let Some(m) = field("monitor") {
+                    Dispatch::FocusMonitor(m)
+                } else {
+                    Dispatch::Unknown(joined)
+                }
+            }
+            "window.close" | "window.kill" => Dispatch::Close(field("window")),
+            "window.move" => match field("workspace") {
+                Some(w) => Dispatch::Move {
+                    workspace: w,
+                    follow: arg.as_ref().and_then(|a| a.get("follow")) != Some(&Lua::Bool(false)),
+                    window: field("window"),
+                },
+                None => Dispatch::Unknown(joined),
+            },
+            "window.fullscreen" => Dispatch::Fullscreen(match field("mode").as_deref() {
+                Some("maximized") | Some("1") => 1,
+                _ => 0,
+            }),
+            "window.float" | "window.toggle_floating" => Dispatch::ToggleFloating,
+            "exit" => Dispatch::Exit,
+            "dpms" => Dispatch::Dpms(!matches!(
+                field("action").as_deref(),
+                Some("disable") | Some("off")
+            )),
+            _ => Dispatch::Unknown(joined),
+        };
+    }
+    let name = args.first().map_or("", String::as_str);
+    let arg = args.get(1).map_or("", String::as_str).trim();
+    let (first, second) = arg
+        .split_once(',')
+        .map_or((arg, None), |(a, b)| (a.trim(), Some(b.trim().to_owned())));
+    match name {
+        "exec" | "execr" => Dispatch::Exec(arg.to_owned()),
+        "workspace" => Dispatch::Workspace(arg.to_owned()),
+        "focuswindow" => Dispatch::FocusWindow(arg.to_owned()),
+        "focusmonitor" => Dispatch::FocusMonitor(arg.to_owned()),
+        "killactive" => Dispatch::Close(None),
+        "closewindow" | "killwindow" => Dispatch::Close(Some(arg.to_owned())),
+        "movetoworkspace" | "movetoworkspacesilent" => Dispatch::Move {
+            workspace: first.to_owned(),
+            follow: name == "movetoworkspace",
+            window: second,
+        },
+        "fullscreen" => Dispatch::Fullscreen(arg.parse().unwrap_or(0)),
+        "togglefloating" => Dispatch::ToggleFloating,
+        "exit" => Dispatch::Exit,
+        "dpms" => Dispatch::Dpms(!arg.starts_with("off")),
+        _ => Dispatch::Unknown(args.join(" ")),
+    }
+}
+
+fn act(d: &mut dyn Desktop, words: &[&str]) -> Reply {
+    let w: Vec<String> = words.iter().map(|s| s.to_string()).collect();
+    match d.action(&w) {
+        Ok(()) => Reply::ok("ok\n"),
+        Err(e) => Reply::fail(format!("{e}\n")),
+    }
+}
+
+fn window_id(d: &mut dyn Desktop, selector: &str) -> Result<String, Reply> {
+    let s = d.state().map_err(|e| Reply::fail(format!("{e}\n")))?;
+    model::find_window(&s, selector)
+        .and_then(|w| w["id"].as_str().map(str::to_owned))
+        .ok_or_else(|| Reply::fail(format!("no such window: {selector}\n")))
+}
+
+fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
+    match parse_dispatch(args) {
+        Dispatch::Exec(cmd) if cmd.trim().is_empty() => Reply::fail("exec: nothing to run\n"),
+        // Started by metator, as Hyprland starts it: in the desktop's
+        // environment, not as a child of the asking shell.
+        Dispatch::Exec(cmd) => act(d, &["spawn", "sh", "-c", &cmd]),
+        Dispatch::Workspace(w) => {
+            let w = w.trim().trim_matches('"');
+            match w {
+                "+1" | "e+1" | "r+1" | "m+1" => act(d, &["switch-workspace-down"]),
+                "-1" | "e-1" | "r-1" | "m-1" => act(d, &["switch-workspace-up"]),
+                "previous" => act(d, &["focus-workspace-previous"]),
+                _ if w.starts_with("name:") => act(d, &["focus-workspace", &w[5..]]),
+                _ if w.parse::<u32>().is_ok_and(|n| n > 0) => act(d, &["focus-workspace", w]),
+                _ => Reply::not_yet(&format!(
+                    "workspace «{w}»: metator's workspaces are numbered from 1 or named"
+                )),
+            }
+        }
+        Dispatch::FocusWindow(sel) => match window_id(d, &sel) {
+            Ok(id) => act(d, &["focus-window", &id]),
+            Err(r) => r,
+        },
+        Dispatch::FocusMonitor(m) => act(d, &["focus-output", m.trim()]),
+        Dispatch::Close(None) => act(d, &["close-window"]),
+        Dispatch::Close(Some(sel)) => match window_id(d, &sel) {
+            Ok(id) => act(d, &["close-window", &id]),
+            Err(r) => r,
+        },
+        Dispatch::Move {
+            workspace,
+            follow,
+            window,
+        } => {
+            let ws = workspace.trim().trim_matches('"').to_owned();
+            let focused = d
+                .state()
+                .ok()
+                .and_then(|s| s["focus"]["window"].as_str().map(str::to_owned));
+            let id = match window {
+                None => None,
+                Some(sel) => match window_id(d, &sel) {
+                    Ok(id) => Some(id),
+                    Err(r) => return r,
+                },
+            };
+            let is_focused = id.is_none() || id == focused;
+            if is_focused && follow {
+                return act(d, &["move-window-to-workspace", &ws]);
+            }
+            // By id and without following: what metator's work branch
+            // adds. Tried; an older metator refuses the words.
+            let id = id.or(focused).unwrap_or_default();
+            let mut words = vec![
+                "move-window-to-workspace",
+                ws.as_str(),
+                "--window",
+                id.as_str(),
+            ];
+            if !follow {
+                words.push("--no-follow");
+            }
+            match act(d, &words) {
+                r if r.ok => r,
+                r => Reply::not_yet(&format!(
+                    "moving a window by id or without following: metator refused it ({})",
+                    r.text.trim()
+                )),
+            }
+        }
+        Dispatch::Fullscreen(1) => act(d, &["toggle-maximize"]),
+        Dispatch::Fullscreen(_) => act(d, &["toggle-fullscreen"]),
+        Dispatch::ToggleFloating => act(d, &["toggle-floating"]),
+        // The session menu's log out (it asks first).
+        Dispatch::Exit => match d.shell(&["session".into(), "logout".into()]) {
+            Ok(()) => Reply::ok("ok\n"),
+            Err(e) => Reply::fail(format!("exit: the session menu did not answer ({e})\n")),
+        },
+        Dispatch::Dpms(_) => Reply::not_yet(
+            "dpms: monitors are turned off by VictiDE's lock ([lock] monitors_off_after in shell.toml)",
+        ),
+        Dispatch::Unknown(what) => Reply::not_yet(&format!("dispatch {what}")),
+    }
+}
+
+/// `switchxkblayout DEVICE next|prev|N`.
+fn switch_layout(args: &[String], d: &mut dyn Desktop) -> Reply {
+    let how = args.get(1).map_or("next", String::as_str);
+    match how {
+        "next" => act(d, &["switch-layout", "next"]),
+        "prev" => {
+            let s = match d.state() {
+                Ok(s) => s,
+                Err(e) => return Reply::fail(format!("{e}\n")),
+            };
+            let n = s["keyboard"]["layouts"].as_array().map_or(0, Vec::len) as i64;
+            let at = s["keyboard"]["layout"].as_i64().unwrap_or(0);
+            if n == 0 {
+                return Reply::fail("no keyboard layouts\n");
+            }
+            act(d, &["switch-layout", &((at + n - 1) % n).to_string()])
+        }
+        n if n.parse::<u32>().is_ok() => act(d, &["switch-layout", n]),
+        other => Reply::fail(format!(
+            "switchxkblayout: «{other}» is not next, prev or a number\n"
+        )),
+    }
+}
+
+/// `hyprsunset temperature K | identity`: VictiDE's night light.
+fn hyprsunset(args: &[String], d: &mut dyn Desktop) -> Reply {
+    let on = match args.first().map(String::as_str) {
+        Some("identity") => false,
+        Some("temperature") => true,
+        _ => return Reply::not_yet("hyprsunset: only temperature and identity"),
+    };
+    match d.shell(&["night-light".into(), if on { "on" } else { "off" }.into()]) {
+        // The temperature is shell.toml's ([night_light]).
+        Ok(()) => Reply::ok("ok\n"),
+        Err(e) => Reply::fail(format!("night light: {e}\n")),
+    }
+}
+
+/// `keyword` and `eval`: the settings with a VictiDE meaning (the room round
+/// the windows, `gaps_out`) are passed on when metator can take them; the
+/// looks that are limen's or the frames' (blur, rounding, shadows, borders,
+/// animations) are taken and ignored, with a note.
+fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
+    let mut notes = Vec::new();
+    let mut failed = Vec::new();
+    for (output, sides) in gaps_out(code) {
+        let [t, r, b, l] = sides;
+        let mut words = vec![
+            "set-struts".to_owned(),
+            t.to_string(),
+            r.to_string(),
+            b.to_string(),
+            l.to_string(),
+        ];
+        if let Some(o) = &output {
+            words.push(o.clone());
+        }
+        if let Err(e) = d.action(&words) {
+            failed.push(format!(
+                "not yet: room round the windows (gaps_out {t} {r} {b} {l}{}): metator has no struts request ({e})",
+                output.map(|o| format!(" on {o}")).unwrap_or_default()
+            ));
+        }
+    }
+    for (word, why) in [
+        ("blur", "blur is limen's material"),
+        ("rounding", "window corners are the frames'"),
+        ("shadow", "shadows are the frames'"),
+        ("border", "borders are the frames'"),
+        ("col.", "border colours are the frames'"),
+        ("animations", "motion is limen.toml's"),
+        ("screen_shader", "screen shaders are not offered"),
+        ("hl.monitor", "displays are victi-settings' (limen.toml)"),
+        ("hl.bind", "key bindings are metator.toml's"),
+        ("submap", "key bindings are metator.toml's"),
+        ("tearing", "tearing is each window's request"),
+        ("gaps_in", "the gap between windows is metator.toml's"),
+    ] {
+        if code.contains(word) {
+            notes.push(format!("ignored: {why}"));
+        }
+    }
+    if !failed.is_empty() {
+        return Reply::fail(format!("{}\n", failed.join("\n")));
+    }
+    if !notes.is_empty() {
+        notes.dedup();
+        eprintln!("victi-hypr · {}", notes.join("; "));
+    }
+    Reply::ok("ok\n")
+}
+
+/// The `gaps_out` an `eval`/`keyword` sets: for every output (`None`) or for
+/// one (`hl.workspace_rule({ workspace = "m[DP-1]", … })`), top, right,
+/// bottom, left.
+pub fn gaps_out(code: &str) -> Vec<(Option<String>, [i64; 4])> {
+    let mut out = Vec::new();
+    // `keyword general:gaps_out 20` or `… 10,20,10,20` (CSS order).
+    if let Some(v) = code.trim().strip_prefix("general:gaps_out") {
+        let n: Vec<i64> = v
+            .split([',', ' '])
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        let sides = match n.as_slice() {
+            [a] => Some([*a; 4]),
+            [a, b] => Some([*a, *b, *a, *b]),
+            [a, b, c] => Some([*a, *b, *c, *b]),
+            [a, b, c, e] => Some([*a, *b, *c, *e]),
+            _ => None,
+        };
+        if let Some(s) = sides {
+            out.push((None, s));
+        }
+        return out;
+    }
+    let mut rest = code;
+    while let Some(at) = rest.find("hl.") {
+        rest = &rest[at..];
+        let Some(open) = rest.find('(') else { break };
+        let name = &rest[3..open];
+        let mut r = LuaReader {
+            s: &rest.as_bytes()[open + 1..],
+            at: 0,
+        };
+        let value = r.value();
+        let used = open + 1 + r.at.max(1);
+        rest = &rest[used.min(rest.len())..];
+        let Some(v) = value else { continue };
+        let sides = |g: &Lua| -> Option<[i64; 4]> {
+            let n = |k: &str| g.get(k).and_then(|x| x.text().parse::<f64>().ok());
+            match g {
+                Lua::Num(a) => Some([*a as i64; 4]),
+                Lua::Table(_) => Some([
+                    n("top")? as i64,
+                    n("right")? as i64,
+                    n("bottom")? as i64,
+                    n("left")? as i64,
+                ]),
+                _ => None,
+            }
+        };
+        match name {
+            "config" => {
+                if let Some(g) = v
+                    .get("general")
+                    .and_then(|g| g.get("gaps_out"))
+                    .and_then(sides)
+                {
+                    out.push((None, g));
+                }
+            }
+            "workspace_rule" => {
+                let output = v.get("workspace").map(Lua::text).and_then(|w| {
+                    w.strip_prefix("m[")
+                        .and_then(|m| m.strip_suffix(']'))
+                        .map(str::to_owned)
+                });
+                if let (Some(o), Some(g)) = (output, v.get("gaps_out").and_then(sides)) {
+                    out.push((Some(o), g));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}

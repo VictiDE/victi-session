@@ -1,0 +1,108 @@
+//! victi-hypr: `hyprctl` and Hyprland's sockets answered from metator, for a
+//! shell written for Hyprland that runs in pleamar compatibility mode (scaena's
+//! `victi/compat.md`). Never on the PATH of a whole session: a compat
+//! launcher puts its folder first for that shell alone (`scaena compat-env`).
+//!
+//!   hyprctl [-j] [--batch "a ; b"] COMMAND ...   (this program named `hyprctl`)
+//!   victi-hypr ctl ...                            the same
+//!   victi-hypr serve                              the two sockets of
+//!                                                 $HYPRLAND_INSTANCE_SIGNATURE
+
+mod events;
+mod metator;
+mod model;
+mod serve;
+mod sockpath;
+mod system;
+#[cfg(test)]
+mod tests;
+mod translate;
+
+use translate::Desktop;
+
+const HELP: &str = "victi-hypr: Hyprland's hyprctl and sockets, answered from metator (VictiDE)
+  hyprctl [-j] [--batch \"CMD ; CMD\"] COMMAND...   as Hyprland's hyprctl (this program named hyprctl)
+  victi-hypr ctl ...                               the same
+  victi-hypr serve                                 .socket.sock and .socket2.sock in
+                                                   $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE
+Queries: monitors, workspaces, clients, activewindow, activeworkspace, devices, cursorpos,
+getoption, layers, version. Commands: dispatch, switchxkblayout, keyword, eval, reload,
+hyprsunset, plugin list, submap. What metator cannot do yet says «not yet: …» and fails.";
+
+/// The live desktop, for `hyprctl`.
+struct Live;
+
+impl Desktop for Live {
+    fn state(&mut self) -> Result<serde_json::Value, String> {
+        metator::state()
+    }
+    fn action(&mut self, words: &[String]) -> Result<(), String> {
+        system::action(words)
+    }
+    fn shell(&mut self, words: &[String]) -> Result<(), String> {
+        system::shell(words)
+    }
+    fn config(&mut self, file: &str) -> Option<String> {
+        system::config(file)
+    }
+    fn reloaded(&mut self) {
+        // The daemon says `configreloaded>>` to the shell's listeners.
+        if let Ok(dir) = serve::instance_dir()
+            && let Ok(mut s) = sockpath::connect(&dir.join(".socket.sock"))
+        {
+            use std::io::{Read, Write};
+            let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let _ = s.write_all(b"reload");
+            let _ = s.read(&mut [0u8; 64]);
+        }
+    }
+}
+
+fn ctl(args: &[String]) -> i32 {
+    let (requests, quiet) = match translate::parse_cli(args) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("hyprctl: {e}\n{HELP}");
+            return 2;
+        }
+    };
+    let mut code = 0;
+    let mut desk = Live;
+    for req in &requests {
+        let reply = translate::answer(req, &mut desk);
+        if !reply.ok {
+            code = 1;
+            eprint!("{}", reply.text);
+        } else if !quiet {
+            print!("{}", reply.text);
+        }
+    }
+    code
+}
+
+fn main() {
+    let mut args = std::env::args();
+    let program = args.next().unwrap_or_default();
+    let args: Vec<String> = args.collect();
+    let named = std::path::Path::new(&program)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let code = if named == "hyprctl" {
+        ctl(&args)
+    } else {
+        match args.first().map(String::as_str) {
+            Some("ctl") => ctl(&args[1..]),
+            Some("serve") => serve::run(),
+            Some("--help") | Some("-h") | Some("help") => {
+                println!("{HELP}");
+                0
+            }
+            _ => {
+                eprintln!("{HELP}");
+                2
+            }
+        }
+    };
+    std::process::exit(code);
+}
