@@ -79,6 +79,16 @@ why = "Dusk's bar sits at the bottom."
 
 Each is offered after the look is applied, one at a time, and written only if the person says yes.
 
+A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's):
+
+```toml
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Space", action = "spawn", command = ["scaena", "--say", "dusk", "emit launch"] }
+why = "Dusk's launcher on Super+Space."
+```
+
 ## 5. Try it
 
 ```sh
@@ -102,4 +112,4 @@ A package is a zstd-compressed tar with `files.sha256` (and its minisign signatu
 
 ## Parts and shells
 
-A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar.scn"`, the scene named as the shell's own: `bar.scn`, `dock.scn`, `launcher.scn`…), each declaring the services and programs its scenes use and whether it reaches the network. The lock, the login screen, the polkit dialog, the network dialog and the portal's pickers are never replaced. A `shell` look runs a whole pleamar shell in compatibility mode (`[shell] entry`, `satellites`, `autostart`, its `bin/` on its own PATH). Both are listed with what they ask before anyone installs or applies them: ask for what you need and say why.
+A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar.scn"`, the scene named as the shell's own: `bar.scn`, `dock.scn`, `launcher.scn`…), each declaring the services and programs its scenes use and whether it reaches the network. The lock, the login screen, the polkit dialog, the network dialog and the portal's pickers are never replaced. A `shell` look runs a whole pleamar shell in compatibility mode (`[shell] entry`, `satellites`, `autostart`, its `bin/` on its own PATH). Both are listed with what they ask before anyone installs or applies them: ask for what you need and say why. A shell that replaces a part VictiDE's own bindings talk to (`victi-shell msg launcher toggle`, `osd volume up`…) says what answers those orders in `[shell.msg]` (looks.md §1); `looks/vitreus/` in victi-session is a whole example.
