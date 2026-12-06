@@ -2373,7 +2373,7 @@ path = "updates.action"
 type = "list of strings"
 allowed = "not empty; never `sudo`, `doas`, `pkexec`, `su` or `run0` first"
 live = "yes"
-note = "What the bar's Update… runs: by default the default terminal (`victi-shell terminal`) with `sudo pacman -Syu` in it, where you read pacman and type your password. The count is taken again once it ends."
+note = "What the bar's Update… runs: by default the default terminal (`victi-shell terminal`) with `sudo pacman -Syu` in it, where you read pacman and type your password; once pacman ends the terminal says its exit status and stays open until you press a key (`victi-shell hold`). The count is taken again once it ends."
 
 [[key]]
 file = "shell.toml"
