@@ -1,0 +1,32 @@
+Vitreus, as a VictiDE look
+
+This package holds Vitreus, a desktop shell for pleamar by natepayn3,
+https://github.com/natepayn3/Vitreus, commit
+cd0eeef1453bc896bdfb653f576678c3d637435b (2026-12-05), under the MIT
+licence that comes with it (LICENSE, unchanged):
+
+    MIT License
+    Copyright (c) 2026 natepayn3
+
+VictiDE changed it as the files patches/*.patch of VictiDE's recipe say
+(victi-session, looks/vitreus/), each with what it changes and why, and
+added: look.toml (the manifest), this NOTICE, waveglass.wgsl (the bar's
+glass bent by its wave where limen draws it; derived from Vitreus's
+wave.wgsl and scaena's body glass) and the previews. Those additions are
+under the same MIT licence. Files of upstream's repository left out of
+the package are listed, with why, in the recipe's build.sh.
+
+Third-party material inside Vitreus, as upstream ships it:
+- emoji.json (the launcher's emoji search): data derived from the Unicode
+  emoji lists, (c) Unicode, Inc., under the Unicode License v3
+  (https://www.unicode.org/license.txt).
+- The add-ons addons/homeassistant (c) 2026 datingesp-hash,
+  addons/news-weather (c) 2026 jaslrobinson and addons/pleamar-themes
+  (c) 2026 Pleamar Themes contributors, each under the MIT licence in its
+  folder (LICENSE).
+- Sounds and pictures in Vitreus's tree are upstream's, distributed under
+  its MIT licence as its repository states; upstream names no other author
+  or licence for them.
+
+The package is not made, reviewed or endorsed by Vitreus's author.
+"Vitreus" is upstream's name, used here only to say what this is.

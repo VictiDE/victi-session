@@ -1,0 +1,35 @@
+Subject: git only in the shell's own repository, never one above its folder
+
+Settings > About checks for updates with `git -C <its folder> fetch` and
+updates with `git reset --hard`. In the look's run copy there is no
+repository, and git would look upwards for one (the person's home, if
+it is a repository). `--git-dir <its folder>/.git` keeps git to the
+shell's own: in the look the check fails ("Couldn't check") and nothing
+is reset. The look is updated as a package.
+
+Files: logic/updates.luau
+
+diff --git a/logic/updates.luau b/logic/updates.luau
+index 946777f..218d3e0 100644
+--- a/logic/updates.luau
++++ b/logic/updates.luau
+@@ -52,15 +52,17 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
+         end
+     end
+ 
++    -- (VictiDE: `--git-dir` names the shell's own repository, so git never climbs out of its folder to one above it. Run as a VictiDE
++    -- look, the folder is a copy with no repository: there is nothing to fetch or reset, and the look is updated as a package.)
+     local function git(args, cb)
+-        local full = { "-C", A.dir, "-c", SSH }
++        local full = { "-C", A.dir, "--git-dir", A.dir .. "/.git", "-c", SSH }
+         for _, a in ipairs(args) do full[#full + 1] = a end
+         run("git", full, cb)
+     end
+ 
+     -- The same, in one of pleamar's source folders (the ones `pleamar-update` keeps).
+     local function git_in(repo, args, cb)
+-        local full = { "-C", A.src .. "/" .. repo, "-c", SSH }
++        local full = { "-C", A.src .. "/" .. repo, "--git-dir", A.src .. "/" .. repo .. "/.git", "-c", SSH }
+         for _, a in ipairs(args) do full[#full + 1] = a end
+         run("git", full, cb)
+     end

@@ -1,0 +1,29 @@
+Subject: Ask for no service a VictiDE look is never given (auth, say:*)
+
+VictiDE never grants a look `auth` (checking the person's password is the
+lock's) nor `say:*` (it reaches every scene, VictiDE's lock and dialogs
+included): victi-config refuses a look whose scenes ask for them.
+
+`auth` is used only by the Shelf's locked drawer (logic/shelf.luau, under
+pcall): without it that drawer cannot be unlocked with the password and
+says so. `say:*` is used only to talk to the bundled add-ons' scenes
+(logic/addons.luau, under pcall): it is replaced by those scenes' names
+(their files' names, as bin/vitreus-addons names their sockets). Add-ons
+a person writes, under other names, are not reached (degraded).
+
+Files: vitreus.plm
+
+diff --git a/vitreus.plm b/vitreus.plm
+index ae78f92..c5855ee 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -84,7 +84,8 @@ scene Vitreus {
+     //  screen's 165 a second that swell alone took half a processor core for as long as anything played). There is no idle cap: a scene with nothing
+     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
+     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) }
+-    permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
++    //  (VictiDE: a look is never given `auth`, checking the person's password is the lock's, so the Shelf's locker cannot unlock with it; nor `say:*`, which reaches the lock and the desktop's own scenes: only the bundled add-ons' scenes, by name)
++    permissions { services: "say:eq", "say:homeassistant", "say:pleamarthemes", "say:tvremote", "say:vpn", "say:news-weather", "say:addon", "files", "files.write", "files.remove", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
+                   run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-zen", "vitreus-wallhaven", "claude", "ollama", "codex", "pacman", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+ 
+     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }

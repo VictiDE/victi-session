@@ -1,0 +1,12 @@
+# The upstream source the look is made from. build.sh refuses any other.
+[upstream]
+name = "Vitreus"
+repository = "https://github.com/natepayn3/Vitreus"
+licence = "MIT"
+copyright = "Copyright (c) 2026 natepayn3"
+commit = "cd0eeef1453bc896bdfb653f576678c3d637435b"
+date = "2026-12-05"
+# sha256 over the commit's tree (every file but .git, a link as the file
+# it points to): `sha256sum` of each, sorted by path, then the sha256 of
+# those lines (434 files). build.sh computes it the same way (`tree_hash`).
+tree_sha256 = "d9faf670d18d66eacd66404bb49cc84296b296fda11d1fbf18ca1fa78476e2ba"

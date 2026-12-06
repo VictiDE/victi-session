@@ -1,0 +1,312 @@
+Subject: Run from the folder VictiDE gives the look (VICTI_LOOK_DIR)
+
+Upstream finds its own files at ~/.config/pleamar/shells/vitreus, where its
+installer clones it: in shell commands (`vitreus-keep "$HOME/.config/...
+/desktopclock.plm"`, `bin/vitreus-rec`, View's and Snap's scenes) and in the
+logic's folders (`with_dirs`: `d.conf`, from which it also finds the
+Hyprland and niri folders it writes to).
+
+A VictiDE look runs from a copy the supervisor makes for it
+($XDG_STATE_HOME/victi/look-run/vitreus), named in VICTI_LOOK_DIR. Every
+such path becomes `${VICTI_LOOK_DIR:-<upstream's path>}`, and `with_dirs`
+takes `conf` from VICTI_LOOK_DIR when it is set. So the shell reads its
+scenes from the look, and what it writes into "its folder" (its palette
+from the wallpaper, the `screens:` line of vitreus.plm, the Hyprland and
+niri snippets it derives from `d.conf`) lands in the run copy, never in
+~/.config. Without VICTI_LOOK_DIR the paths are upstream's, unchanged.
+The tour's `pgrep -f "shells/vitreus/tour/tour.plm"` looks for
+`/tour/tour.plm` instead, wherever the folder is.
+
+Files: desktopedit/desktopedit.luau, logic/capture_power.luau, logic/clock.luau, recframe/recframe.luau, snap/snap.luau, view/view.luau, vitreus.luau, wptrans/wptrans.luau
+
+diff --git a/desktopedit/desktopedit.luau b/desktopedit/desktopedit.luau
+index b23a65d..b3c50fb 100644
+--- a/desktopedit/desktopedit.luau
++++ b/desktopedit/desktopedit.luau
+@@ -16,7 +16,7 @@ local function refresh()
+     end
+ end
+ 
+-local CARDS_PLM = '$HOME/.config/pleamar/shells/vitreus/desktopcards/desktopcards.plm'
++local CARDS_PLM = '${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/desktopcards/desktopcards.plm'
+ local function start_cards()
+     run("sh", { "-c", 'PATH="$HOME/.local/bin:$PATH" vitreus-keep "' .. CARDS_PLM .. '" >/dev/null 2>&1 &' }, function() end)
+ end
+diff --git a/logic/capture_power.luau b/logic/capture_power.luau
+index 8ec93b6..49428ca 100644
+--- a/logic/capture_power.luau
++++ b/logic/capture_power.luau
+@@ -21,11 +21,11 @@ return function(set_panel)
+     -- And in the theme's typeface: the font setup bin/vitreus-fonts makes for the shell (nothing for Space Grotesk). Snap reads the look itself.
+     -- The whole screen (1) opens Snap too (SNAP_FULL=1): the picture shown smaller with the bar under it, to draw on, copy or save like a region.
+     local function start_snap(full, wait, extra)
+-        spawn(sh('p="$HOME/.config/pleamar/shells/vitreus/snap/snap.plm"; pgrep -f "pleamar --scene $p" > /dev/null && exit 0; '
++        spawn(sh('p="${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/snap/snap.plm"; pgrep -f "pleamar --scene $p" > /dev/null && exit 0; '
+             .. 'export SNAP_NOT_BEFORE=$(( $(date +%s%3N) + ' .. wait .. ' )); '
+             .. (full and 'export SNAP_FULL=1; ' or '') .. extra
+             .. 'o=$(hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .name" 2> /dev/null | head -n 1); if [ -z "$o" ]; then i=$(pleamar --say wm "get mon" 2>/dev/null); o=$(grep "^monitor " "${PLEAMAR_SOCKETS:-/nonexistent}/desktop" 2>/dev/null | sed -n "$((${i:-0} + 1))p" | cut -d" " -f2); fi; '
+-            .. 'fc=$("$HOME/.config/pleamar/shells/vitreus/bin/vitreus-fonts" "${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus" 2> /dev/null) && [ -n "$fc" ] && export FONTCONFIG_FILE="$fc"; '
++            .. 'fc=$("${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/bin/vitreus-fonts" "${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus" 2> /dev/null) && [ -n "$fc" ] && export FONTCONFIG_FILE="$fc"; '
+             .. 'if [ -n "$o" ]; then SNAP_OUTPUT="$o" exec pleamar --scene "$p" --no-hud --screen "$o"; else exec pleamar --scene "$p" --no-hud; fi'))
+     end
+     -- An old screenshot opened in Snap again (the Capture window's recent pictures): the whole-screen layout, with this file as the picture (SNAP_FILE: snap.luau
+@@ -86,11 +86,11 @@ return function(set_panel)
+             local frame = 'set -- $(echo "$g" | tr ",x" "  "); x=$1; y=$2; w=$3; h=$4; '
+                 .. [[m=$(hyprctl -j monitors 2> /dev/null | jq -r --argjson x "$x" --argjson y "$y" ".[] | (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) as \$s ]]
+                 .. [[| select(\$x >= .x and \$y >= .y and \$x < .x + \$s[0] / .scale and \$y < .y + \$s[1] / .scale) | \"\(.name) \(.x + .reserved[0]) \(.y + .reserved[1]) \(.reserved[0]) \(.reserved[1]) \(\$s[0] / .scale | floor) \(\$s[1] / .scale | floor)\"" 2> /dev/null | head -n 1); ]]
+-                .. [[if [ -n "$m" ]; then set -- $m; REC_FRAME="$((x - $2)) $((y - $3)) $w $h $2 $3 $((-$4)) $((-$5)) $(($6 - $4)) $(($7 - $5))" pleamar --scene "$HOME/.config/pleamar/shells/vitreus/recframe/recframe.plm" --no-hud --screen "$1" > /dev/null 2>&1 & fi; ]]
++                .. [[if [ -n "$m" ]; then set -- $m; REC_FRAME="$((x - $2)) $((y - $3)) $w $h $2 $3 $((-$4)) $((-$5)) $(($6 - $4)) $(($7 - $5))" pleamar --scene "${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/recframe/recframe.plm" --no-hud --screen "$1" > /dev/null 2>&1 & fi; ]]
+             local pick = (mode == 0) and ('g=$(slurp) || exit 0; ' .. frame .. '"$r" start "$f" "$g"' .. a .. ' $c') or ('"$r" start "$f" ""' .. a .. ' $c -o "$(hyprctl monitors | awk "/^Monitor /{n=\\$2} /focused: yes/{print n; exit}")"')
+             -- `c`: encode on an NVIDIA card (NVENC) when there is one and ffmpeg has the encoder, else wf-recorder's default, x264 on the CPU. Measured on
+             -- the RTX A2000, 6 s of 3440 x 1440: 2.0 s of CPU time against 23 s, at about the same size (constant quality 23, not the 2 Mb/s default).
+-            spawn(sh('d="$HOME/Videos"; mkdir -p "$d"; f="$d/recording_$(date +%F_%H-%M-%S).mp4"; c=""; r="$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec"; '
++            spawn(sh('d="$HOME/Videos"; mkdir -p "$d"; f="$d/recording_$(date +%F_%H-%M-%S).mp4"; c=""; r="${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/bin/vitreus-rec"; '
+                 .. '[ -e /dev/nvidia0 ] && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_nvenc && c="-c h264_nvenc -p rc=vbr -p cq=23 -p b=0 -p preset=p4"; '
+                 .. pick .. '; if [ -s "$f" ]; then notify-send -a Vitreus "Recording saved" "$f"; else notify-send -a Vitreus "Recording failed" "Nothing was saved"; fi'))
+             after(1500, rec_poll)
+@@ -98,7 +98,7 @@ return function(set_panel)
+     end
+     local function rec_stop()
+         -- vitreus-rec ends a paused recording too, and joins its pieces; then pkill for a wf-recorder started some other way.
+-        spawn(sh('"$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec" stop'))
++        spawn(sh('"${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/bin/vitreus-rec" stop'))
+         after(800, rec_poll)
+     end
+     on("rec_start", rec_start)
+diff --git a/logic/clock.luau b/logic/clock.luau
+index 5282a1b..4a6cbf3 100644
+--- a/logic/clock.luau
++++ b/logic/clock.luau
+@@ -101,7 +101,7 @@ return function()
+         -- clock on top of the first whenever the page had not read the first yet (a reload, a page left open).
+         say("fact shown " .. tostring(b), function(_, code)
+             if code ~= 0 and b then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopclock/desktopclock.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopclock/desktopclock.plm"')
+                 -- (told to show, as the system monitor is: a clock saved as hidden started hidden, and the switch flipped back off)
+                 after(2500, function() say("fact shown true"); refresh() end)
+             else
+@@ -132,7 +132,7 @@ return function()
+         fact.sy_on = b
+         say_sy("fact shown " .. tostring(b), function(_, code)
+             if code ~= 0 and b then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsysmon/desktopsysmon.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopsysmon/desktopsysmon.plm"')
+                 after(2500, function() say_sy("fact shown true"); refresh_sy() end)
+             else
+                 refresh_sy()
+@@ -156,7 +156,7 @@ return function()
+         fact.su_on = b
+         say_su("fact shown " .. tostring(b), function(_, code)
+             if code ~= 0 and b then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopsun/desktopsun.plm"')
+                 scene_say_when_up("desktopsun", { "fact shown true" })       -- (asked until it answers, not after a fixed wait)
+                 after(3000, refresh_su)
+             else
+diff --git a/recframe/recframe.luau b/recframe/recframe.luau
+index acd751c..e2e6875 100644
+--- a/recframe/recframe.luau
++++ b/recframe/recframe.luau
+@@ -2,7 +2,7 @@
+ -- this surface's plane, where the surface is on the desktop (to turn a region carried here back into the desktop's plane, which wf-recorder takes),
+ -- and the monitor's edges in this plane. The buttons are bin/vitreus-rec's commands. The frame quits once the recording has ended (`vitreus-rec`
+ -- seen running at least once, or 8 s without it: a recording that never started).
+-local rec = '"$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec"'
++local rec = '"${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/bin/vitreus-rec"'
+ local sx, sy = 0, 0
+ 
+ local function quit() run("pleamar", { "--say", "recframe", "quit" }, function() end) end
+diff --git a/snap/snap.luau b/snap/snap.luau
+index dc4eb7b..cd2549e 100644
+--- a/snap/snap.luau
++++ b/snap/snap.luau
+@@ -436,7 +436,7 @@ end
+ local mint_known = nil
+ local function with_mint(fn)
+     if mint_known then fn(mint_known) return end
+-    run("sh", { "-c", [[sed -n 's/^ *let mint *= *\(#[0-9a-fA-F]\{6\}\).*/\1/p' "$HOME/.config/pleamar/shells/vitreus/palette.plm" | head -n 1]] }, function(out)
++    run("sh", { "-c", [[sed -n 's/^ *let mint *= *\(#[0-9a-fA-F]\{6\}\).*/\1/p' "${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/palette.plm" | head -n 1]] }, function(out)
+         local m = trim(out)
+         mint_known = m:match("^#%x%x%x%x%x%x$") and m or "#9ed6bd"
+         fn(mint_known)
+diff --git a/view/view.luau b/view/view.luau
+index 66a6074..18dd55e 100644
+--- a/view/view.luau
++++ b/view/view.luau
+@@ -396,7 +396,7 @@ end)
+ on("do_edit", function()
+     local path = current()
+     if not path then return end
+-    local script = 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; p="$v/snap/snap.plm"; [ -f "$p" ] || exit 3; '
++    local script = 'v="${VIEW_SHELL:-${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}}"; p="$v/snap/snap.plm"; [ -f "$p" ] || exit 3; '
+         .. 'pgrep -f "pleamar --scene $p" > /dev/null && exit 4; '
+         .. 'o=$(hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .name" 2> /dev/null | head -n 1); '
+         .. 'export SNAP_FILE="$1" SNAP_FULL=1; '
+@@ -417,7 +417,7 @@ on("do_browse", function()
+     after(2500, function() if st.open_n == n then fact.opening = false end end)
+     -- this window waits for what is chosen there (bin/vitreus-view hands it over): its name, for `pleamar --say`
+     local wait = 'n=$VIEW_NAME; if [ -n "$n" ]; then d="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view"; mkdir -p "$d" && printf "%s\\n" "$n" > "$d/waiting"; fi; '
+-    local script = wait .. 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; p=$1; '
++    local script = wait .. 'v="${VIEW_SHELL:-${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}}"; p=$1; '
+         .. 'if [ -z "$p" ] || [ ! -e "$p" ]; then p=$(xdg-user-dir PICTURES 2> /dev/null); [ -n "$p" ] && [ -d "$p" ] || p=$HOME; fi; '
+         .. 'VIEW_PICKER="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/waiting" setsid "$v/bin/vitreus-files" "$p" > /dev/null 2>&1 &'
+     run("sh", { "-c", script, "sh", st.browse or "" }, function() end)
+@@ -440,7 +440,7 @@ end)
+ on("do_reveal", function()
+     local path = current() or (st.dir and st.dir)
+     if not path then return end
+-    run("sh", { "-c", 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; setsid "$v/bin/vitreus-files" "$1" > /dev/null 2>&1 &', "sh", path }, function() end)
++    run("sh", { "-c", 'v="${VIEW_SHELL:-${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}}"; setsid "$v/bin/vitreus-files" "$1" > /dev/null 2>&1 &', "sh", path }, function() end)
+ end)
+ 
+ -- Copy: the picture itself to the clipboard, as a PNG (what every program can paste); a PNG goes as it is.
+@@ -493,7 +493,7 @@ end)
+ -- the player closes it for good (View does not come back; `back` is no longer used by bin/vitreus-view). The slideshow stops.
+ to_player = function(what, back)
+     local script = 'g=$(hyprctl -j clients 2> /dev/null | jq -r --argjson p "$PPID" \'.[] | select(.pid == $p) | "\\(if .floating then 1 else 0 end) \\(.at[0]) \\(.at[1]) \\(.size[0]) \\(.size[1])"\' 2> /dev/null | head -n 1); '
+-        .. 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; VIEW_AT="$g" VIEW_BACK="$2" VIEW_FROM="$VIEW_NAME" setsid "$v/bin/vitreus-view" "$1" > /dev/null 2>&1 < /dev/null & '
++        .. 'v="${VIEW_SHELL:-${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}}"; VIEW_AT="$g" VIEW_BACK="$2" VIEW_FROM="$VIEW_NAME" setsid "$v/bin/vitreus-view" "$1" > /dev/null 2>&1 < /dev/null & '
+         .. '[ -n "$VIEW_NAME" ] || exit 9'
+     -- this window closes once the player's is up (bin/vitreus-view says `bye`); started without a name to be told by, after a moment
+     run("sh", { "-c", script, "sh", what, back or "" }, function(_, code)
+diff --git a/vitreus.luau b/vitreus.luau
+index 767df6e..c08f171 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -267,7 +267,7 @@ function wm_apply(r)
+                     local function say_editor(cb) run("pleamar", { "--say", "desktopedit", table.unpack(ecmds) }, cb) end
+                     say_editor(function(_, code)
+                         if code ~= 0 then
+-                            exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopedit/desktopedit.plm"')
++                            exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopedit/desktopedit.plm"')
+                             scene_say_when_up("desktopedit", ecmds)
+                         end
+                     end)
+@@ -2956,7 +2956,7 @@ after(4000, function()
+     local function keep(dir, file)
+         run("pgrep", { "-f", dir .. "/" .. file .. ".plm" }, function(_, code)
+             if code ~= 0 then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/' .. dir .. '/' .. file .. '.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/' .. dir .. '/' .. file .. '.plm"')
+             end
+         end)
+     end
+@@ -3593,12 +3593,13 @@ local function with_dirs(fn)
+     if #dirs_waiting > 1 then return end
+     local got = {}
+     local function finish()
+-        if not (got.home and got.xdg_data ~= nil and got.xdg_conf ~= nil and got.xdg_cache ~= nil) then return end
++        if not (got.home and got.xdg_data ~= nil and got.xdg_conf ~= nil and got.xdg_cache ~= nil and got.look ~= nil) then return end
+         dirs = {
+             home = got.home,
+             cache = (got.xdg_cache ~= "" and got.xdg_cache or (got.home .. "/.cache")) .. "/pleamar/vitreus/wp",
+             data = (got.xdg_data ~= "" and got.xdg_data or (got.home .. "/.local/share")) .. "/pleamar/vitreus",
+-            conf = (got.xdg_conf ~= "" and got.xdg_conf or (got.home .. "/.config")) .. "/pleamar/shells/vitreus",
++            -- (VictiDE: the look's own run copy, which the desktop's shell made for it to write in, when it runs as a look)
++            conf = got.look ~= "" and got.look or ((got.xdg_conf ~= "" and got.xdg_conf or (got.home .. "/.config")) .. "/pleamar/shells/vitreus"),
+         }
+         for _, f in ipairs(dirs_waiting) do f(dirs) end
+         dirs_waiting = {}
+@@ -3608,6 +3609,7 @@ local function with_dirs(fn)
+     run("printenv", { "XDG_DATA_HOME" }, function(o) got.xdg_data = clean(o); finish() end)
+     run("printenv", { "XDG_CONFIG_HOME" }, function(o) got.xdg_conf = clean(o); finish() end)
+     run("printenv", { "XDG_CACHE_HOME" }, function(o) got.xdg_cache = clean(o); finish() end)
++    run("printenv", { "VICTI_LOOK_DIR" }, function(o) got.look = clean(o); finish() end)
+ end
+ 
+ local function json_hex(json, key)
+@@ -3698,7 +3700,7 @@ on("pal_push", function() iris_fx.push_pal(); iris_fx.push_room() end)
+ -- launcher ("Tour"). It is told the shell's colours once it is up, and while it is open (`on`: a few minutes at most) with every change of them.
+ tour_fx = { on = false, seq = 0 }
+ function tour_fx.open()
+-    run("pgrep", { "-f", "shells/vitreus/tour/tour.plm" }, function(_, code)
++    run("pgrep", { "-f", "/tour/tour.plm" }, function(_, code)
+         if code == 0 then return end                     -- (already open)
+         -- Only on the monitor in use: asked of Hyprland (JSON), or of pleamar-wm's hyprctl (its own text, a block a monitor, "focused: yes").
+         run("hyprctl", { "monitors", "-j" }, function(out)
+@@ -3714,7 +3716,7 @@ function tour_fx.open()
+             local scr = (name and name:match("^[%w%-_.]+$")) and (" --screen " .. name) or ""
+             -- (the log's folder made first, where the data is: without it the redirect fails and the tour never starts)
+             exec_on_desktop('l="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus/logs"; mkdir -p "$l"; '
+-                .. 'pleamar --scene "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/tour/tour.plm" --no-hud' .. scr .. ' > "$l/tour.log" 2>&1')
++                .. 'pleamar --scene "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/tour/tour.plm" --no-hud' .. scr .. ' > "$l/tour.log" 2>&1')
+         end)
+         tour_fx.on = true
+         tour_fx.seq = tour_fx.seq + 1
+@@ -4509,7 +4511,7 @@ do
+         if v == 2 then
+             run("pgrep", { "-f", "pleamar --scene .*/cursortrail/cursortrail.plm" }, function(_, code)
+                 if code == 0 then run("pleamar", { "--say", "cursortrail", "fact look 2" }, function() end) return end
+-                exec_on_desktop('[ -n "$NIRI_SOCKET" ] || vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/cursortrail/cursortrail.plm"')
++                exec_on_desktop('[ -n "$NIRI_SOCKET" ] || vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/cursortrail/cursortrail.plm"')
+                 scene_say_when_up("cursortrail", { "fact look 2" })
+             end)
+         else
+@@ -7992,7 +7994,7 @@ end
+     local function toggle_scene(name, dir)
+         run("pleamar", { "--say", name, "get shown" }, function(out, code)
+             if code ~= 0 then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/' .. dir .. '/' .. dir .. '.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/' .. dir .. '/' .. dir .. '.plm"')
+                 scene_say_when_up(name, { "fact shown true" })       -- (asked until it answers: a fixed 2.5 s was too short for a slow start, and the widget ran unseen)
+                 return
+             end
+@@ -8016,7 +8018,7 @@ end
+         end
+         run("pleamar", { "--say", "desktopnotes", "get shown" }, function(_, code)
+             if code ~= 0 then
+-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopnotes/desktopnotes.plm"')
++                exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopnotes/desktopnotes.plm"')
+                 -- Not a fixed wait: ask again until the scene answers (it takes about a second to start), for five seconds at most.
+                 local tries = 0
+                 local function wait()
+@@ -8051,7 +8053,7 @@ end
+             run("grep", { "-qE", '"shown": *true', d.data .. "/../desktopsun/desktopsun.json" }, function(_, code)
+                 if code ~= 0 then return end
+                 run("pleamar", { "--say", "desktopsun", "get shown" }, function(_, up)
+-                    if up ~= 0 then exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"') end
++                    if up ~= 0 then exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopsun/desktopsun.plm"') end
+                 end)
+             end)
+         end)
+@@ -8103,7 +8105,7 @@ end
+             -- A card on the desktop (desktopsysmon/) with its own scene: asked how it is, and started if it is not running.
+             run("pleamar", { "--say", "desktopsysmon", "get shown" }, function(out, code)
+                 if code ~= 0 then
+-                    exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsysmon/desktopsysmon.plm"')
++                    exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopsysmon/desktopsysmon.plm"')
+                     after(2500, function() run("pleamar", { "--say", "desktopsysmon", "fact shown true" }, function() end) end)
+                     return
+                 end
+@@ -8115,7 +8117,7 @@ end
+             -- The Sun Clock card (desktopsun/), its own scene: started if it is not running, as the system monitor is.
+             run("pleamar", { "--say", "desktopsun", "get shown" }, function(out, code)
+                 if code ~= 0 then
+-                    exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
++                    exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/desktopsun/desktopsun.plm"')
+                     after(2500, function() run("pleamar", { "--say", "desktopsun", "fact shown true" }, function() end) end)
+                     return
+                 end
+@@ -8972,7 +8974,7 @@ do
+     local addons = require("logic/addons")()
+     require("logic/theme_widgets")({
+         theme = function() if not vtheme.loaded then return nil end local t = vtheme.current(); return t.id, t.name end,
+-        start = function(dir) exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/' .. dir .. '/' .. dir .. '.plm"') end,
++        start = function(dir) exec_on_desktop('vitreus-keep "${VICTI_LOOK_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus}/' .. dir .. '/' .. dir .. '.plm"') end,
+         addons = addons.widgets,
+     })
+ end
+diff --git a/wptrans/wptrans.luau b/wptrans/wptrans.luau
+index 76ce183..0b2a86e 100644
+--- a/wptrans/wptrans.luau
++++ b/wptrans/wptrans.luau
+@@ -246,7 +246,7 @@ on("edit_req", function()
+     local mon = math.floor((tonumber(fact.mmon) or 0) + 0.5)
+     run("pleamar", { "--say", "desktopedit", "fact emon " .. mon, "fact open true" }, function(_, code)
+         if code ~= 0 then
+-            run("sh", { "-c", 'PATH="$HOME/.local/bin:$PATH" vitreus-keep "$HOME/.config/pleamar/shells/vitreus/desktopedit/desktopedit.plm" >/dev/null 2>&1 &' }, function() end)
++            run("sh", { "-c", 'PATH="$HOME/.local/bin:$PATH" vitreus-keep "${VICTI_LOOK_DIR:-$HOME/.config/pleamar/shells/vitreus}/desktopedit/desktopedit.plm" >/dev/null 2>&1 &' }, function() end)
+             open_when_up(mon, 0)
+         end
+     end)

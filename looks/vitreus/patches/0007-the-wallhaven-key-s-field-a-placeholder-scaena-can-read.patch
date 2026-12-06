@@ -1,0 +1,24 @@
+Subject: The Wallhaven key's field: a placeholder scaena can read
+
+Upstream's field for the Wallhaven API key (Settings > Wallpaper) takes
+its placeholder from a live text (`placeholder: wh_key_ph`, which says
+whether a key is saved). scaena's language (0.9) takes a quoted string
+only there, and refused the whole scene. The placeholder is the stock
+one, "Paste your API key": once a key is saved the field no longer says
+so (differs; a language gap of scaena's, noted in docs/look-vitreus.md).
+
+Files: pages/wallpaper.plm
+
+diff --git a/pages/wallpaper.plm b/pages/wallpaper.plm
+index a955863..9ef803c 100644
+--- a/pages/wallpaper.plm
++++ b/pages/wallpaper.plm
+@@ -311,7 +311,7 @@ part Wallpaper {
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 137 * pu + 0.5); text "API key" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 137 * pu + 0.5); measure: ldr_whk; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+             box { at: spx + 297 * pw, wa.t + 137 * pu; size: 254 * pw, 28 * pu; corner: 9 * pu; color: ink; opacity: 8% }
+             PLeader(spx + 14 * pw + ldr_whk.width * rs + 8 * pu, spx + 170 * pw - 6 * pu, wa.t + 137 * pu, 0, pu)
+-            input wh_key_in { at: floor(spx + 180 * pw + 0.5), floor(wa.t + 137 * pu - 7 * pu + 2.5); width: 234 * pw; size: 14; color: ink; family: "Space Grotesk"; placeholder: wh_key_ph; secret: true; label: "Wallhaven API key"; agent: hidden; show: (wa.t + 137 * pu) - wp.off > sby + 12 * pu and (wa.t + 137 * pu) - wp.off < sby + (set.h - 12) * pu }
++            input wh_key_in { at: floor(spx + 180 * pw + 0.5), floor(wa.t + 137 * pu - 7 * pu + 2.5); width: 234 * pw; size: 14; color: ink; family: "Space Grotesk"; placeholder: "Paste your API key"; secret: true; label: "Wallhaven API key"; agent: hidden; show: (wa.t + 137 * pu) - wp.off > sby + 12 * pu and (wa.t + 137 * pu) - wp.off < sby + (set.h - 12) * pu }
+             on submit wh_user_in { emit wh_saveuser }
+             on submit wh_key_in { emit wh_savekey }
+             //  Sync: the pill fills from the left as the pictures come in; the line under the label says what it is doing.

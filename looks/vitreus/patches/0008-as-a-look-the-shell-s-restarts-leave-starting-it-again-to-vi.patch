@@ -1,0 +1,67 @@
+Subject: As a look, the shell's restarts leave starting it again to VictiDE
+
+Upstream restarts its own scene (a change of monitors, of the GPU, an
+update) with a script that quits it and then runs `vitreus-keep`, its
+keeper, which starts it again unless one is already running. As a
+VictiDE look, the supervisor starts the scene again itself (500 ms after
+it ends) and watches it; the keeper looked before the supervisor's copy
+was up and started a second one. With VICTI_LOOK_TOKEN set (every
+process of a VictiDE look) the four scripts stop after quitting it.
+What upstream's keeper adds on such a start (the theme's font setup,
+the GPU choice, --screen from bar-screens) is not passed: see
+docs/look-vitreus.md.
+
+Files: logic/bar_monitors.luau, logic/gpu.luau, logic/updates.luau, vitreus.luau
+
+diff --git a/logic/bar_monitors.luau b/logic/bar_monitors.luau
+index 0a25580..da2c681 100644
+--- a/logic/bar_monitors.luau
++++ b/logic/bar_monitors.luau
+@@ -33,6 +33,8 @@ pkill -f "^([^ ]*/)?pleamar --scene .*/vitreus/desktop"  # the desktop widgets r
+ sleep 0.3
+ [ "$(stat -c %s "$L" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$L" "$L.1"
+ # under its keeper when there is one (bin/vitreus-keep): a keeper already looking after it starts it again itself
++# As a VictiDE look, VictiDE starts it again itself (and a keeper here would make a second copy)
++[ -n "${VICTI_LOOK_TOKEN:-}" ] && exit 0
+ command -v vitreus-keep >/dev/null 2>&1 && exec vitreus-keep "$P" "$L"
+ if [ -n "$3" ]; then exec pleamar --scene "$P" --no-hud --screen "$3" >>"$L" 2>&1; fi
+ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
+diff --git a/logic/gpu.luau b/logic/gpu.luau
+index bac7b2a..9b51fc7 100644
+--- a/logic/gpu.luau
++++ b/logic/gpu.luau
+@@ -17,6 +17,8 @@ i=0
+ while pgrep -f "pleamar --scene $P" >/dev/null && [ $i -lt 15 ]; do sleep 0.2; i=$((i+1)); done
+ sleep 0.3
+ # under its keeper (bin/vitreus-keep), which starts it again by itself and reads gpu.json as it does; without one, started here
++# As a VictiDE look, VictiDE starts it again itself (and a keeper here would make a second copy)
++[ -n "${VICTI_LOOK_TOKEN:-}" ] && exit 0
+ if command -v vitreus-keep >/dev/null 2>&1; then exec vitreus-keep "$P" "$L"; fi
+ if [ "$3" = high ]; then export PLEAMAR_GPU=high; else unset PLEAMAR_GPU; fi
+ S=$(head -n 1 "$(dirname "$L")/bar-screens" 2>/dev/null | tr -d ' \t')
+diff --git a/logic/updates.luau b/logic/updates.luau
+index 218d3e0..10f7408 100644
+--- a/logic/updates.luau
++++ b/logic/updates.luau
+@@ -28,6 +28,8 @@ pkill -f "^([^ ]*/)?pleamar --scene .*/pleamar/vitreus-addons/"
+ sleep 0.3
+ [ "$(stat -c %s "$L" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$L" "$L.1"
+ # under its keeper when there is one (bin/vitreus-keep): a keeper already looking after it starts it again itself
++# As a VictiDE look, VictiDE starts it again itself (and a keeper here would make a second copy)
++[ -n "${VICTI_LOOK_TOKEN:-}" ] && exit 0
+ command -v vitreus-keep >/dev/null 2>&1 && exec vitreus-keep "$P" "$L"
+ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
+ ]]
+diff --git a/vitreus.luau b/vitreus.luau
+index 6dd552a..08bc2a6 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -3856,6 +3856,8 @@ pkill -f "^([^ ]*/)?pleamar --scene .*/vitreus/desktop"  # the desktop widgets r
+ sleep 0.3
+ [ "$(stat -c %s "$L" 2>/dev/null || echo 0)" -gt 1048576 ] && mv -f "$L" "$L.1"
+ # under its keeper when there is one (bin/vitreus-keep): a keeper already looking after it starts it again itself
++# As a VictiDE look, VictiDE starts it again itself (and a keeper here would make a second copy)
++[ -n "${VICTI_LOOK_TOKEN:-}" ] && exit 0
+ command -v vitreus-keep >/dev/null 2>&1 && exec vitreus-keep "$P" "$L"
+ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
+ ]]

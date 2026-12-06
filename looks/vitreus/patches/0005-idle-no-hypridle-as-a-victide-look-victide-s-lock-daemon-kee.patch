@@ -1,0 +1,29 @@
+Subject: Idle: no hypridle as a VictiDE look (VictiDE's lock daemon keeps the idle times)
+
+Settings > Idle restarts hypridle with the times chosen, and hypridle
+locks with pleamar's lock screen. On VictiDE the idle times are the lock
+daemon's (Settings > Lock & power) and the lock is victi-lock, so as a
+look (VICTI_LOOK_DIR set) it does not start hypridle. The page still
+writes its idle.json and idle.conf in the shell's data folder.
+
+Files: logic/idle.luau
+
+diff --git a/logic/idle.luau b/logic/idle.luau
+index 414d9e5..b41e9b5 100644
+--- a/logic/idle.luau
++++ b/logic/idle.luau
+@@ -50,8 +50,12 @@ return function(with_dirs)
+         local mine = pending
+         after(1500, function()          -- (a few presses in a row restart it once)
+             if mine ~= pending then return end
+-            run("pkill", { "-x", "hypridle" }, function()
+-                run("setsid", { "-f", "hypridle" }, function() end)
++            -- (VictiDE: as a VictiDE look, the desktop's own lock daemon keeps the idle times (Settings > Lock & power): no hypridle)
++            run("printenv", { "VICTI_LOOK_DIR" }, function(look)
++                if (look or ""):match("%S") then return end
++                run("pkill", { "-x", "hypridle" }, function()
++                    run("setsid", { "-f", "hypridle" }, function() end)
++                end)
+             end)
+         end)
+     end

@@ -1,0 +1,157 @@
+# Vitreus, natepayn3's glass shell for pleamar (MIT), as a VictiDE look:
+# the whole shell, run in scaena's pleamar compatibility mode, from upstream
+# commit cd0eeef (upstream.toml) with the patches in patches/ (each says
+# what it changes and why). Made by build.sh; see README.md and NOTICE.
+
+[look]
+id = "vitreus"
+name = "Vitreus"
+version = "2026.12.5"
+author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
+licence = "MIT"
+description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
+kind = "shell"
+previews = ["previews/bar.png", "previews/settings.png", "previews/controls.png"]
+
+[requires]
+victide = ">=0.3.0"
+language = "0.9"
+
+[shell]
+entry = "vitreus.plm"
+# One process draws every monitor (its `screens:` line, set in its Settings).
+per_output = false
+# The wallpaper picker's dissolve, the desktop clock and the system monitor
+# (hidden until shown), which upstream's installer starts with the session.
+satellites = ["wptrans/wptrans.plm", "desktopclock/desktopclock.plm", "desktopsysmon/desktopsysmon.plm"]
+# The wallpaper (Vitreus draws it with awww) and the clipboard history its
+# launcher searches (cliphist), as upstream's installer starts them.
+autostart = [["awww-daemon"], ["wl-paste", "--watch", "cliphist", "store"]]
+compat = "pleamar"
+# Every replaceable part is Vitreus's: its own notifications server, volume
+# and brightness pills, power menu, wallpaper, clipboard, screenshots. The
+# lock, the login screen, the polkit and secret dialogs are VictiDE's always.
+keep = []
+services = [
+    "apps", "audio", "audio.*", "battery", "bluetooth", "bluetooth.*",
+    "brightness", "brightness.*", "clock", "clock.seconds", "env", "files",
+    "files.remove", "files.write", "gamepad", "media", "media.*", "network",
+    "network.*", "notifications", "notifications.*",
+    "say:addon", "say:eq", "say:homeassistant", "say:news-weather",
+    "say:pleamarthemes", "say:tvremote", "say:vpn",
+    "sound", "thumbnails", "thumbnails.*", "tray", "tray.*", "video", "video.*",
+    "window", "window.activate", "workspaces", "workspaces.focus",
+]
+run = [
+    "alacritty", "awww", "awww-daemon", "bluetoothctl", "bsdtar", "busctl", "cat", "cava", "chmod",
+    "claude", "cliphist", "codex", "cp", "curl", "date", "df", "du", "fc-list",
+    "fc-match", "ffmpeg", "ffprobe", "file", "find", "findmnt", "foot", "fuser",
+    "gemini", "gio", "git", "gnome-terminal", "grep", "grim", "head", "hyprctl",
+    "identify", "iris", "kitty", "konsole", "ln", "loginctl", "ls", "lsblk",
+    "magick", "mkdir", "mv", "niri", "nmcli", "nordvpn", "notify-send", "ollama",
+    "pacman", "pactl", "paru", "pdftoppm", "pgrep", "pkill", "playerctl",
+    "pleamar", "pleamar-update", "powerprofilesctl", "printenv", "ps", "pw-play",
+    "pywalfox", "readlink", "rm", "rmdir", "sed", "setsid", "sh", "sha256sum",
+    "socat", "stat", "sync", "systemctl", "tesseract", "test", "timeout", "touch",
+    "udevadm", "udisksctl", "victi-shell", "vitreus-addons", "vitreus-battery",
+    "vitreus-btnwait", "vitreus-calsync", "vitreus-clipimg", "vitreus-edit",
+    "vitreus-eq", "vitreus-feedfetch", "vitreus-files", "vitreus-greeter",
+    "vitreus-inhibit", "vitreus-keep", "vitreus-lyrics", "vitreus-mail",
+    "vitreus-nettraf", "vitreus-sync-addons", "vitreus-sysmon", "vitreus-term",
+    "vitreus-themes", "vitreus-thumb", "vitreus-tvremote", "vitreus-vpn-split",
+    "vitreus-wallhaven", "vitreus-watch", "vitreus-zen", "wezterm", "which",
+    "wl-copy", "wl-paste", "wlr-randr", "xdg-open", "xdg-terminal-exec",
+    "xdg-user-dir", "xterm", "yay", "yt-dlp",
+]
+network = true
+why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, lyrics (lrclib), calendars and news feeds you add, add-ons (Home Assistant, a TV remote on your network), and `git fetch` of upstream's repository in Settings > About (which finds no repository in the look and does nothing)"
+
+# VictiDE's own key bindings send these orders (Super+D the launcher, the
+# volume and brightness keys, Print, Super+Escape...): with Vitreus in
+# place of those parts, its own surfaces answer them.
+[shell.msg]
+"launcher toggle" = ["pleamar", "--say", "vitreus", "emit launch_toggle"]
+"clipboard" = ["pleamar", "--say", "vitreus", "emit launch_toggle"]
+"notifications centre" = ["sh", "-c", "pleamar --say vitreus 'get panel' | grep -q calendar && exec pleamar --say vitreus 'fact panel none'; pleamar --say vitreus 'fact dash_tab dtab_ntf' && exec pleamar --say vitreus 'fact panel calendar'"]
+"player toggle" = ["sh", "-c", "pleamar --say vitreus 'get panel' | grep -q player && exec pleamar --say vitreus 'fact panel none'; exec pleamar --say vitreus 'fact panel player'"]
+"session" = ["sh", "-c", "pleamar --say vitreus 'fact panel controls' && exec pleamar --say vitreus 'fact panel_sub powview'"]
+"screenshot region" = ["pleamar", "--say", "vitreus", "emit shot 0"]
+"screenshot window" = ["pleamar", "--say", "vitreus", "emit shot 0"]
+"screenshot output" = ["pleamar", "--say", "vitreus", "emit shot 1"]
+"osd volume up" = ["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "5%+"]
+"osd volume down" = ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]
+"osd volume mute" = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]
+"osd mic mute" = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]
+"osd brightness up" = ["sh", "-c", "f=$(brightnessctl -e4 -n2 -m set 5%+ | awk -F, '{printf \"%.4f\", $3/$5}') && exec pleamar --say vitreus \"emit bright_key $f\""]
+"osd brightness down" = ["sh", "-c", "f=$(brightnessctl -e4 -n2 -m set 5%- | awk -F, '{printf \"%.4f\", $3/$5}') && exec pleamar --say vitreus \"emit bright_key $f\""]
+
+[shell.suggest]
+# Vitreus's bar shows ten workspaces, always there.
+fixed_workspaces = 10
+
+[[suggest]]
+file = "metator.toml"
+key = "fixed_workspaces.count"
+value = 10
+why = "Vitreus's bar shows ten workspaces that are always there, as Hyprland's are in its setup."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Space", action = "spawn", command = ["scaena", "--say", "vitreus", "emit launch_toggle"] }
+why = "Vitreus's launcher, on its own key (VictiDE's Super+D opens it too). In place of metator's floating toggle."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Shift+Space", action = "spawn", command = ["scaena", "--say", "vitreus", "emit settings_toggle"] }
+why = "Vitreus's settings."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+C", action = "spawn", command = ["scaena", "--say", "vitreus", "emit controls_toggle"] }
+why = "Vitreus's control centre (Wi-Fi, Bluetooth, sound, power). In place of metator's centre-column."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+B", action = "spawn", command = ["scaena", "--say", "vitreus", "emit wp_picker_toggle"] }
+why = "Vitreus's wallpaper picker. In place of VictiDE's bar focus."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Tab", action = "spawn", command = ["scaena", "--say", "vitreus", "emit ov_toggle"] }
+why = "Vitreus's overview of its ten workspaces. In place of metator's overview."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Shift+D", action = "spawn", command = ["scaena", "--say", "vitreus", "emit dash_toggle"] }
+why = "Vitreus's dashboard."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 0"] }
+why = "Vitreus's screenshot of a region (Print does it too)."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Ctrl+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 1"] }
+why = "Vitreus's screenshot of the whole screen."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Shift+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit rec_toggle"] }
+why = "Vitreus's screen recording, started and stopped."
+
+# Vitreus's frames: its accent running to its lighter shade on the window
+# with focus, a quiet shade of its glass on the others (its palette.default.plm).
+[style.palette]
+border_active = { dark = "#9ed6bd", light = "#6cbc9c" }
+border_inactive = { dark = "#3a4048", light = "#c2c7cc" }
+surface = { dark = "#1b2127", light = "#f5f7f5" }
