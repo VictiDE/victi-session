@@ -77,11 +77,8 @@ version = "0.1.0"
 
 PKGBUILD = """pkgbase=victi
 _version=0.2.4
-[[ $_flavour == git ]] || pkgver=0.2.4
+pkgver=0.2.4
 pkgrel=1
-pkgver() {
-        printf '0.2.4.r%s.g%s' "$n" "$h"
-}
 """
 
 SPEC = """%global vd_version 0.1.0
@@ -146,8 +143,8 @@ class Fixture:
             "victi-session/launcher/Cargo.toml",
             '[workspace]\n\n[workspace.package]\nversion = "0.1.0"\n\n[package]\nname = "victi-session"\nversion = "0.1.0"\n',
         )
-        self.write("victi-session/packaging/arch/PKGBUILD", PKGBUILD)
-        self.write("victi-session/packaging/arch/PKGBUILD-git", "pkgver=0.2.4.r0.g0000000\n")
+        self.write("victi-session/packaging/aur/victi/PKGBUILD", PKGBUILD)
+        self.write("victi-session/packaging/aur/victi-bin/PKGBUILD", PKGBUILD.replace("victi", "victi-bin"))
         self.write("victi-session/packaging/arch/locks/metator.lock", '[[package]]\nname = "metator"\nversion = "0.1.0"\n\n[[package]]\nname = "scaena"\nversion = "0.7.31"\n')
         self.write("victi-session/packaging/fedora/victide.spec", SPEC)
         self.write("victi-session/packaging/nix/flake.nix", FLAKE)
@@ -216,11 +213,9 @@ class SetVersion(unittest.TestCase):
         self.assertIn('package = "scaena", path = "../scaena", version = "0.3.0-dev"', self.f.read("metator/Cargo.toml"))
         launcher = self.f.read("victi-session/launcher/Cargo.toml")
         self.assertEqual(launcher.count('version = "0.3.0-dev"'), 2)
-        pk = self.f.read("victi-session/packaging/arch/PKGBUILD")
-        self.assertIn("_version=0.3.0-dev\n", pk)
-        self.assertIn("[[ $_flavour == git ]] || pkgver=0.3.0dev\n", pk)
-        self.assertIn("printf '0.3.0dev.r%s.g%s'", pk)
-        self.assertEqual(self.f.read("victi-session/packaging/arch/PKGBUILD-git"), "pkgver=0.3.0dev.r0.g0000000\n")
+        for recipe in ("victi", "victi-bin"):
+            pk = self.f.read("victi-session/packaging/aur/%s/PKGBUILD" % recipe)
+            self.assertIn("_version=0.3.0-dev\npkgver=0.3.0dev\npkgrel=1\n", pk)
         spec_ = self.f.read("victi-session/packaging/fedora/victide.spec")
         self.assertIn("%global vd_version 0.3.0-dev\n%global rpm_version 0.3.0~dev\n", spec_)
         self.assertIn('version = "0.3.0-dev";', self.f.read("victi-session/packaging/nix/flake.nix"))
@@ -237,15 +232,16 @@ class SetVersion(unittest.TestCase):
     def test_check_names_every_place_that_disagrees(self):
         self.assertEqual(self.f.run("0.3.0-dev")[0], 0)
         self.f.write("limen/Cargo.lock", LIMEN_LOCK)
-        self.f.write("victi-session/packaging/arch/PKGBUILD-git", "pkgver=0.2.4.r0.g0000000\n")
+        self.f.write("victi-session/packaging/aur/victi-bin/PKGBUILD", PKGBUILD)
         code, out = self.f.run("--check")
         self.assertEqual(code, 1, out)
         self.assertIn("lock entry limen says 'version = \"0.1.0\"', VERSION 0.3.0-dev", out)
         self.assertIn("lock entry victi-config", out)
         self.assertNotIn("lock entry serde", out)
         self.assertNotIn("smithay-client-toolkit", out)
-        self.assertIn("PKGBUILD-git:1: pkgver", out)
-        self.assertIn("4 place(s) disagree", out)
+        self.assertIn("victi-bin/PKGBUILD:2: _version", out)
+        self.assertIn("victi-bin/PKGBUILD:3: pkgver", out)
+        self.assertIn("5 place(s) disagree", out)
 
     def test_a_release_dates_the_changelog_and_a_pre_release_opens_unreleased(self):
         today = datetime.date(2026, 12, 24)
@@ -253,7 +249,7 @@ class SetVersion(unittest.TestCase):
         self.assertEqual(problems, [])
         sv.apply(edits)
         self.assertIn("## 0.3.0 (2026-12-24)\n\n- new things", self.f.read("victi-session/packaging/CHANGELOG.md"))
-        self.assertIn("pkgver=0.3.0\n", self.f.read("victi-session/packaging/arch/PKGBUILD"))
+        self.assertIn("pkgver=0.3.0\n", self.f.read("victi-session/packaging/aur/victi/PKGBUILD"))
         edits, problems = sv.gather(self.f.tree(), "0.3.1-dev")
         sv.apply(edits)
         self.assertIn("## Unreleased\n\n## 0.3.0 (2026-12-24)", self.f.read("victi-session/packaging/CHANGELOG.md"))

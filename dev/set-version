@@ -28,9 +28,8 @@ NAME=PATH):
   - every Cargo.lock beside a crate, and packaging/arch/locks/*.lock: the
     [[package]] entries of our own crates (no `source`; vendored crates are
     not ours), edited as text;
-  - packaging/arch/PKGBUILD (_version, pkgver, the -git pkgver's base),
-    PKGBUILD-git, fedora/victide.spec (vd_version, rpm_version),
-    nix/flake.nix (version);
+  - packaging/aur/victi/PKGBUILD and victi-bin/PKGBUILD (_version, pkgver),
+    fedora/victide.spec (vd_version, rpm_version), nix/flake.nix (version);
   - packaging/CHANGELOG.md: its first `## ` heading is `## Unreleased` for a
     pre-release and `## X.Y.Z (DATE)` for a release (setting a release turns
     Unreleased into that heading, dated today);
@@ -334,22 +333,18 @@ def plain(v):
 def packaging_edits(tree, version, problems):
     pk = os.path.join(tree.session, "packaging")
     edits = []
-    edits += regex_edits(
-        os.path.join(pk, "arch", "PKGBUILD"),
-        version,
-        [
-            (re.compile(r"^(_version=)(\S+)()$"), "_version", plain),
-            (re.compile(r"^(\[\[ \$_flavour == git \]\] \|\| pkgver=)(\S+)()$"), "pkgver", arch_version),
-            (re.compile(r"^(\s*printf ')(\S+?)(\.r%s\.g%s'.*)$"), "the -git pkgver's base", arch_version),
-        ],
-        problems,
-    )
-    edits += regex_edits(
-        os.path.join(pk, "arch", "PKGBUILD-git"),
-        version,
-        [(re.compile(r"^(pkgver=)(\S+?)(\.r0\.g0000000)$"), "pkgver", arch_version)],
-        problems,
-    )
+    # The AUR recipes (packaging/aur/README.md). victi-git's pkgver comes from VERSION at
+    # build time (its pkgver()); its pkgver= line is makepkg's to rewrite.
+    for recipe in ("victi", "victi-bin"):
+        edits += regex_edits(
+            os.path.join(pk, "aur", recipe, "PKGBUILD"),
+            version,
+            [
+                (re.compile(r"^(_version=)(\S+)()$"), "_version", plain),
+                (re.compile(r"^(pkgver=)(\S+)()$"), "pkgver", arch_version),
+            ],
+            problems,
+        )
     edits += regex_edits(
         os.path.join(pk, "fedora", "victide.spec"),
         version,

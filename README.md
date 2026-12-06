@@ -2,7 +2,7 @@
 
 What turns the parts of VictiDE into one desktop: the session launcher, the build of everything together, packaging, and the record of which revisions of the other repositories work with each other.
 
-- License: GPL-3.0
+- License: GPL-3.0-only (as every Cargo.toml says)
 - Whole-DE design: [docs/architecture.md](docs/architecture.md)
 - This repository: [docs/session.md](docs/session.md)
 - Seeing the desktop: [docs/trying.md](docs/trying.md)
@@ -53,7 +53,7 @@ just check                    # fmt and clippy in every part but scaena, tests i
 just scenario                 # end-to-end; pictures in tests/scenarios/target/scenarios/
 just try                      # the session as a window (from a terminal in your desktop)
 DESTDIR=/tmp/pkg just install /usr
-just package-arch             # Arch packages of the recorded set (makepkg), see packaging/
+just package-arch             # Arch packages (the AUR recipe, from local tarballs), see packaging/
 cd launcher && cargo test
 ```
 

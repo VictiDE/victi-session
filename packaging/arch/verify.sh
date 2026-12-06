@@ -16,6 +16,8 @@ dir=$(cd "$1" && pwd)
 root=${2:-$dir/root}
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
+# A package's plain name: victi-git builds NAME-git, victi-bin NAME-bin, with NAME's files.
+plain() { local x=${1%-git}; echo "${x%-bin}"; }
 
 pkgs=("$dir"/*.pkg.tar.zst)
 echo "== packages"
@@ -39,11 +41,13 @@ leak=0
 # No known leaks since 0.2.3 (the parts keep CARGO_MANIFEST_DIR to debug builds): any host path in an
 # installed file fails. KNOWN_LEAKS (an extended regex) can still name one to list instead of failing.
 known=${KNOWN_LEAKS:-}
+# The placeholder home of the docs' examples (scaena: `/home/you/.local/share/...`) is no leak.
+placeholder='/home/(you|user|USER)/'
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
-        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
+        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$placeholder" | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
     else
-        m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | head -3)
+        m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | grep -v -E "$placeholder" | head -3)
     fi
     [ -n "$m" ] && { echo "  ${f#$root}:"; echo "$m" | sed 's/^/      /'; leak=1; }
 done < <(find "$root" -type f)
@@ -61,7 +65,7 @@ for s in $scene_dirs; do
     if [ -d "$root/usr/share/victi/scenes/$s" ]; then
         want=$(owner_of "$s"); has=
         for p in "${pkgs[@]}"; do
-            bsdtar -tf "$p" | grep -q "^usr/share/victi/scenes/$s/" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+            bsdtar -tf "$p" | grep -q "^usr/share/victi/scenes/$s/" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
         done
         echo "  scenes/$s: $(find "$root/usr/share/victi/scenes/$s" -type f | wc -l) files, in:$has"
         [ "$has" = " $want" ] || bad "scenes/$s should be in $want only, is in:$has"
@@ -89,7 +93,9 @@ for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.
     [ -f "$root/$f" ] || bad "$f"
 done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
-[ -f "$root/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt" ] || bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
+# (victi-shell, victi-shell-git or victi-shell-bin: the licences go by the package's name)
+compgen -G "$root/usr/share/licenses/victi-shell*/THIRD-PARTY-phosphor-icons.txt" >/dev/null ||
+    bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
 # Every file a scene includes is installed (an include of a missing file fails the scene at its start).
 scenes_root=$root/usr/share/victi/scenes
 missing=$(find "$scenes_root" -name '*.scn' | while read -r f; do
@@ -106,7 +112,7 @@ for w in victi-tide victi-blinds victi-light; do
     if [ -f "$root/$f" ] && file -b "$root/$f" | grep -q '^PNG image data'; then
         has=
         for p in "${pkgs[@]}"; do
-            bsdtar -tf "$p" | grep -qx "$f" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+            bsdtar -tf "$p" | grep -qx "$f" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
         done
         echo "  wallpapers/$w.png: $(du -k "$root/$f" | cut -f1) KiB, in:$has"
         [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
@@ -118,23 +124,29 @@ done
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
 echo "== versions: every dependency between VictiDE packages on the same version"
+# The packages of victi, victi-git (NAME-git) and victi-bin (NAME-bin): a -git package depends
+# on its siblings without a version (they are built together, from one pkgbase).
 ours=" limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings victi victide "
 vers=
 for p in "${pkgs[@]}"; do
     info=$(bsdtar -xOf "$p" .PKGINFO)
     n=$(echo "$info" | sed -n 's/^pkgname = //p'); v=$(echo "$info" | sed -n 's/^pkgver = //p')
     vers="$vers ${v%-*}"
-    deps=$(echo "$info" | sed -n 's/^depend = //p' | while read -r d; do case "$ours" in *" ${d%%[<>=]*} "*) echo "$d" ;; esac; done | tr '\n' ' ')
+    deps=$(echo "$info" | sed -n 's/^depend = //p' | while read -r d; do case "$ours" in *" $(plain "${d%%[<>=]*}") "*) echo "$d" ;; esac; done | tr '\n' ' ')
     echo "  $n $v: $deps"
     for d in $deps; do
-        case "$d" in *=*) [ "${d#*=}" = "${v%-*}" ] || bad "$n: $d is not its own version ${v%-*}" ;; *) bad "$n: $d without a version" ;; esac
+        case "$d" in
+            *=*) [ "${d#*=}" = "${v%-*}" ] || bad "$n: $d is not its own version ${v%-*}" ;;
+            *-git) case "$n" in *-git) ;; *) bad "$n: $d without a version" ;; esac ;;
+            *) bad "$n: $d without a version" ;;
+        esac
     done
 done
 [ "$(echo $vers | tr ' ' '\n' | sort -u | wc -l)" = 1 ] && echo "  all packages:$(echo $vers | tr ' ' '\n' | sort -u)" || bad "packages of different versions:$vers"
 
 echo "== revisions (usr/share/doc/PKG/REVISION)"
 for p in "${pkgs[@]}"; do
-    n=$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')
+    n=$(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")
     if [ "$n" = victi ]; then
         echo "  victi: REVISIONS $(bsdtar -xOf "$p" usr/share/doc/victi/REVISIONS 2>/dev/null | tr '\n' ' ')"
         [ "$(readlink "$root/usr/share/doc/victide/REVISIONS")" = ../victi/REVISIONS ] \
@@ -207,7 +219,8 @@ e=$(sed -n 's/^Exec=//p' "$s"); [ -x "$root$e" ] && echo "  dbus Exec=$e exists"
 
 echo "== pam"
 p=$root/etc/pam.d/victi-lock
-awk '!/^#/ && NF { if ($1 !~ /^(auth|account|password|session)$/ || NF < 2) { print "  bad line: " $0; bad=1 } else print "  ok: " $0 } END { exit bad }' "$p" || bad "pam file"
+# A leading "-" (skip the line quietly when the module is missing) is PAM syntax.
+awk '!/^#/ && NF { if ($1 !~ /^-?(auth|account|password|session)$/ || NF < 2) { print "  bad line: " $0; bad=1 } else print "  ok: " $0 } END { exit bad }' "$p" || bad "pam file"
 [ -f /etc/pam.d/login ] && echo "  /etc/pam.d/login exists on this machine (included)"
 
 if command -v namcap >/dev/null; then
