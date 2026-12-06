@@ -1,6 +1,6 @@
 # VictiDE changelog
 
-What changed for people using the desktop, by part. The revisions of each release are in `repos/` (and `_rev_*` in `arch/PKGBUILD`).
+What changed for people using the desktop, by part. The revisions of each release are its tag `vX.Y.Z` in the nine repositories (and `repos/` records a working set).
 
 ## Unreleased
 

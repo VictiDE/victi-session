@@ -113,7 +113,7 @@ Its settings are the system's `/etc/victi/victi.toml` (the `[appearance]` table)
 
 ## Packages and upgrading
 
-`packaging/arch/PKGBUILD` makes one package for each part (`limen`, `limen-protocols`, `metator`, `scaena`, `victi-shell`, `victi-portal`, `victi-config`, `victi-session`, `victi-settings`, and `victi-greeter`, which is optional and needs greetd) and a `victi` package (called `victide` up to 0.2.4) that depends on all of them but the greeter. Unlike `just install`, the packages include the Settings app. `just package-arch` builds them; `packaging/README.md` says how, and what a Fedora or Nix package would need. This manual does not describe them further.
+`packaging/aur/victi/PKGBUILD`, the recipe of the AUR package `victi` (from the 0.3.0 release on: `yay -S victi`; `victi-git` follows `main`, `victi-bin` installs the release's prebuilt packages), makes one package for each part (`limen`, `limen-protocols`, `metator`, `scaena`, `victi-shell`, `victi-portal`, `victi-config`, `victi-session`, `victi-settings`, and `victi-greeter`, which is optional and needs greetd) and a `victi` package (called `victide` up to 0.2.4) that depends on all of them but the greeter. Unlike `just install`, the packages include the Settings app. `just package-arch` builds them; `packaging/README.md` says how, and what a Fedora or Nix package would need. This manual does not describe them further.
 
 The packages depend on each other at the same version, so a partial upgrade is refused. The rule for upgrading, from packages or from source, is:
 

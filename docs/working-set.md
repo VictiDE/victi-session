@@ -29,7 +29,7 @@ As of 2026-11-30 the gitlinks in `repos/` are the revisions of release 0.2.3, an
 | victi-config | `ade5ec6` | `ade5ec6` |
 | victi-settings | not a submodule (the PKGBUILD names `e29c4e7`) | `e29c4e7` (no remote yet) |
 
-The recorded set is what `packaging/arch/PKGBUILD` pins (`_rev_*`; `packaging/arch/update-revisions.sh` rewrites those from the gitlinks). The manual (`docs/manual/`) was checked against the mains in the last column, not the recorded set. what is newer: in limen, answering the frame callbacks of surfaces that go or are not shown, `wl_fixes`, per-client object counts in the debug state; in scaena, what a scene or an embedder leaves in the compositor (one registry per connection, frames in shared memory, no driver surface until a swapchain is needed, a host that destroys what it bound), with tests and notes. Neither has been put through this repository's scenarios.
+The recorded set is what `just layout=repos package-arch` builds (the gitlinks; a release is the tags `vX.Y.Z` instead, packaging/release.md). The manual (`docs/manual/`) was checked against the mains in the last column, not the recorded set. what is newer: in limen, answering the frame callbacks of surfaces that go or are not shown, `wl_fixes`, per-client object counts in the debug state; in scaena, what a scene or an embedder leaves in the compositor (one registry per connection, frames in shared memory, no driver surface until a swapchain is needed, a host that destroys what it bound), with tests and notes. Neither has been put through this repository's scenarios.
 
 ## Building the recorded set
 
@@ -67,7 +67,7 @@ When parts have changed on their `main` branches (or a cross-repository change h
    git diff --cached --submodule=short
    ```
    (or, in a checkout with initialised submodules, `git -C repos/$r checkout <rev>` and `git add repos/$r`).
-5. Rewrite the pinned revisions of the Arch packages from the new gitlinks: `packaging/arch/update-revisions.sh` (and, if a part's `Cargo.lock` no longer holds for the set, `packaging/arch/update-locks.sh`; see packaging/release.md), then `just package-arch` builds the set as packages.
+5. `just layout=repos package-arch` builds the set as packages (the AUR recipe from tarballs of the submodules; if a part's `Cargo.lock` no longer holds for the set, fix it in that part, packaging/release.md, step 2).
 6. Commit with the revisions and what was run in the message, for example "limen 00a251a, metator 40bf2d0, ...: slice, full session and lock take-over pass on lavapipe and the RTX 4060".
 
 A new repository joins with `git submodule add ../NAME.git repos/NAME`, a line in the table above, and its part in `build/justfile` (`crate_dir`, `bin_name`, `parts`).

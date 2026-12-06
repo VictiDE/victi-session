@@ -53,7 +53,7 @@ just check                    # fmt and clippy in every part but scaena, tests i
 just scenario                 # end-to-end; pictures in tests/scenarios/target/scenarios/
 just try                      # the session as a window (from a terminal in your desktop)
 DESTDIR=/tmp/pkg just install /usr
-just package-arch             # Arch packages of the recorded set (makepkg), see packaging/
+just package-arch             # Arch packages (the AUR recipe, from local tarballs), see packaging/
 cd launcher && cargo test
 ```
 

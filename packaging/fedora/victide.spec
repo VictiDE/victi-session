@@ -4,7 +4,7 @@
 # directory per program (the parts have separate Cargo.lock files):
 #   for d in limen metator scaena victi-shell/supervisor victi-shell/lock victi-portal \
 #            victi-config victi-session/launcher; do (cd $d && cargo vendor ../vendor-$(echo $d | tr / -)); done
-# Mirror what packaging/arch/PKGBUILD does for the lock files (packaging/arch/locks/).
+# Mirror what packaging/aur/victi/PKGBUILD does for the lock files (packaging/arch/locks/).
 # VictiDE's version (victi-session's VERSION; the tarball's name) and RPM's form of it, a
 # pre-release after a tilde so that it sorts before the release. Both are written by
 # victi-session's dev/set-version.

@@ -21,7 +21,7 @@ dev/set-version --tags         # the release's tag in each repository, and the c
 
 - every crate's `Cargo.toml`: `[package] version` (or `[workspace.package]`), and a path dependency on one of our crates that also names a version;
 - every `Cargo.lock` beside a crate and `packaging/arch/locks/*.lock`: the `[[package]]` entries of our own crates only (those without `source`, and not vendored ones), edited as text, so a merge with someone else's lock changes conflicts in a version line at most;
-- `packaging/arch/PKGBUILD` (`_version`, `pkgver`, the base of the `-git` pkgver), `PKGBUILD-git`, `fedora/victide.spec` (`vd_version`, `rpm_version`), `nix/flake.nix`;
+- `packaging/aur/victi/PKGBUILD` and `packaging/aur/victi-bin/PKGBUILD` (`_version`, `pkgver`; `victi-git` takes its pkgver from `VERSION` when it builds), `fedora/victide.spec` (`vd_version`, `rpm_version`), `nix/flake.nix`; their `.SRCINFO` follows with `packaging/aur/update-sums.sh` (packaging/release.md);
 - `packaging/CHANGELOG.md`: its first `## ` heading is `## Unreleased` for a pre-release and `## X.Y.Z (DATE)` for a release; setting a release dates the Unreleased section, setting the next pre-release opens a new one.
 
 `--check` is part of `just check` and of the Arch package's `check()`, so nothing is built with mixed numbers. It also checks that every program crate has `src/victi_version.rs` and `build.rs` identical to victi-session's `launcher/src/victi_version.rs` and `launcher/build.rs`, that every crate with a binary is one it knows, and that every repository has `.git_archival.txt` with its `export-subst` line in `.gitattributes`. `make-source-tarball.sh` names the tarball after `VERSION`.

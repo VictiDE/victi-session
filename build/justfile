@@ -472,6 +472,6 @@ run-headless *args:
         --backend headless --socket victi-dev --no-env-import \
         --scenes "{{root}}/victi-shell" {{args}}
 
-# Arch Linux packages of the working set (PKGBUILD in packaging/arch); ARGS go to makepkg, e.g. `just package-arch -s`
+# Arch Linux packages from the local repositories with the AUR recipe (packaging/aur/victi, via packaging/arch/build-local.sh); ARGS go to makepkg, e.g. `just package-arch -s`
 package-arch *args:
     sh "{{here}}/packaging/arch/build-local.sh" --layout "{{layout}}" {{args}}
