@@ -94,7 +94,7 @@ for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.
 done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
 # (victi-shell, victi-shell-git or victi-shell-bin: the licences go by the package's name)
-ls "$root"/usr/share/licenses/victi-shell{,-git,-bin}/THIRD-PARTY-phosphor-icons.txt >/dev/null 2>&1 ||
+compgen -G "$root/usr/share/licenses/victi-shell*/THIRD-PARTY-phosphor-icons.txt" >/dev/null ||
     bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
 # Every file a scene includes is installed (an include of a missing file fails the scene at its start).
 scenes_root=$root/usr/share/victi/scenes
