@@ -22,7 +22,7 @@ Files written before this release do not have the new tables, so these defaults 
 | Finding files from the launcher, **on** | the shell walks your folders (Desktop, Documents, Downloads, Music, Pictures, Videos, the home folder two levels down) once, keeps the names in memory and in `~/.cache/victi-shell/files.idx` (yours alone) and follows changes with inotify; contents are never read | `[launcher.files] enabled = false`; Settings, Bar & notifications, Files in the launcher |
 | Pending updates, **off** | nothing is counted unless `[updates] check = true` | — |
 | Super+Return | runs `victi-shell terminal`: the default terminal of `xdg-terminals.list` (Settings, Default apps), foot without a choice; `[launcher] terminal` is empty (the default terminal) unless set. Only where metator.toml has no `[[bindings]]` list of its own (below) | your own `[[bindings]]` entry |
-| The dock | 44 px icons at 1.4 magnification (was 48 and 1.6); a file that writes the old numbers keeps them (above) | — |
+| The dock | 44 px icons at 1.4 magnification (was 48 and 1.6); a `version = 1` file that writes the old numbers is read as the new ones (below) | — |
 | Desktop widgets | `[widgets]` is on with no widgets: nothing shows until one is added | `[widgets] enabled = false` |
 | The full-screen player | Super+Alt+M and the media key open it; lyrics are off | `[player] enabled = false` |
 
@@ -57,18 +57,17 @@ On your own machine and network only: the network sheet asks NetworkManager to s
 
 ## The settings files in `~/.config/victi/`
 
-### shell.toml: `[bar] height` is the islands' height
+### shell.toml: `[bar] height` is the islands' height (version 2)
 
-The bar is floating islands now, and `[bar] height` is their height (default 30); the bar keeps that and 8 px either side (46 px at 30). There is no migration: a shell.toml that sets `height = 40` (a copy of the old defaults, or one Settings wrote) now gets 40 px islands and a 56 px bar. Set it to 30, or remove the line:
+The bar is floating islands now, and `[bar] height` is their height (default 30); the bar keeps that and 8 px either side (46 px at 30). Before, it was the bar's whole height (default 40). shell.toml is now `version = 2`; a file that says `version = 1` (every file of 0.2.4 and older that has a `version` line) keeps its meaning with no edit, and victi-config reads it so (victi-config's `ShellConfig::resolve`):
 
-```
-cd ~/.config/victi
-grep -n '^height' shell.toml          # under [bar]
-sed -i.bak '/^\[bar\]/,/^\[/ s/^height = 40$/height = 30/' shell.toml
-victi-config check shell.toml
-```
+| In a `version = 1` file | Read as | Why |
+|---|---|---|
+| `[bar] height = 40` | `30` (a 46 px bar) | 40 was the default then, written out by Settings or a copy of the defaults: not a choice, so the new default |
+| `[bar] height = H`, any other | `H − 16`, at least 16 | a bar as tall as before (the islands and 8 px either side); the shell makes the islands taller when the font needs it (30 at the default 11 pt) |
+| `[dock] icon_size = 48`, `magnification = 1.6` | `44`, `1.4` | the old defaults written out; other values are kept |
 
-The same holds for `[dock] icon_size = 48` and `magnification = 1.6`, the old defaults written out: the new ones are 44 and 1.4.
+Each such reading is a `note:` in `victi-config check shell.toml` and a `victi-shell: shell.toml: note: ...` line in the session's log, naming the key, the old meaning and the new value. Settings writes the file as `version = 2` (every value above written as it is read, comments kept) the first time it changes one of those keys; other changes leave it at version 1. A file without a `version` line is read as written (version 2). To make it version 2 by hand: write `version = 2` and the values the notes give, or remove those lines for the defaults.
 
 ### metator.toml: three modes, nothing to edit
 

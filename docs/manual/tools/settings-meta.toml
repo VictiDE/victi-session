@@ -1582,9 +1582,9 @@ note = "The program that serves X11 clients."
 file = "shell.toml"
 path = "version"
 type = "integer"
-allowed = "1"
+allowed = "2, or 1 for a file from VictiDE 0.2.4 and older"
 live = "-"
-note = "The schema version."
+note = "The schema version. In a file of version 1 `[bar] height` was the bar's whole height: it is read as it was meant (40 as the new default 30, another height as 16 less), and so are the dock's old defaults `icon_size = 48`, `magnification = 1.6`, each with a note in `victi-config check`; Settings writes the file as version 2 when it changes one of them."
 
 [[key]]
 file = "shell.toml"
