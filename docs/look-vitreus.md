@@ -39,7 +39,7 @@ not counted as a difference.
 | Surface | State | Original vs look | vs README | |
 |---|---|---|---|---|
 | Bar | at rest | identical | differs: README is older (dots for workspaces, a tinted palette) | |
-| Bar's glass | the wave moving (a beat, a hover) | differs | — | the glass is limen's and bends with the wave, its edge out and in (`waveglass`, patch 0006, with scaena's branch of work); not drawn: the Frame layout's slow ripple along the screen's edges ; the visualiser's bodies while more than 58 of their shapes are on the surface go back to blur strips (§0) |
+| Bar's glass | the wave moving (a beat, a hover) | differs | — | the glass is limen's and bends with the wave, its edge out and in (`waveglass`, patch 0006, with scaena's branch of work); the Frame layout's slow ripple along the screen's edges too, paced at 20 steps a second (limen of materials version 6; with version 5 the glass stands still under the rippling text); the visualiser's bodies and the desktop clock's digits are limen's glass at version 6 (122 slots), blur strips at version 5 (§0) |
 | Launcher | open (Super+D / Super+Space) | identical | identical in layout (search, mode row, list, footer) | |
 | Launcher | clipboard mode (Super+V) | identical | — | |
 | Settings | open, Wallpaper page | identical | identical in layout (settings-about's frame) | the Greeter row hidden in both (patch 0009) |
@@ -102,8 +102,9 @@ below.
    `resizewindowpixel exact`, `movewindowpixel exact` on metator's
    `move-window-to-floating` and a floating window's position and size
    (metator has no absolute move yet: a metator need, not limen's).
-4. **The glass**: the notes (the Frame ripple: a paced
-   time for animated materials, proposed for `limen_materials_v1` v6).
+4. **The glass**: done with `limen_materials_v1` version 6
+   (limen-protocols' `docs/material-shaders.md`); on lavapipe limen's default budget switches
+   the rippling glass off (a real GPU is not measured here).
 
 ## How it runs
 
@@ -187,7 +188,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0003 | Lock with VictiDE's lock; leave the polkit agent to VictiDE | vitreus.luau, vitreus.plm, logic/capture_power.luau |
 | 0004 | git only in the shell's own repository (Settings > About finds none in the look) | logic/updates.luau |
 | 0005 | Idle: no hypridle as a look | logic/idle.luau |
-| 0006 | The bar's glass bent by its wave where limen draws it (`waveglass` material: wave.wgsl's bend on the backdrop and on the body's outline, from the group's box; needs scaena with strokes and parked shapes in outlines, the notes) | vitreus.plm, pages/bar_glass.plm (+ waveglass.wgsl, added) |
+| 0006 | The bar's glass bent by its wave where limen draws it (`waveglass` material: wave.wgsl's bend on the backdrop and on the body's outline, from the group's box; and the Frame layout's ripple along the screen's edges, paced (`MATERIAL_FPS 20`, `material_time()`); needs scaena with strokes and parked shapes in outlines, and for the ripple materials version 6) | vitreus.plm, pages/bar_glass.plm (+ waveglass.wgsl, added) |
 | 0007 | The Wallhaven key's field: a placeholder scaena can read (a quoted string; the "saved" wording is lost) | pages/wallpaper.plm |
 | 0008 | As a look, the shell's restarts leave starting it again to VictiDE (its keeper made a second copy) | vitreus.luau, logic/bar_monitors.luau, logic/updates.luau, logic/gpu.luau |
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |

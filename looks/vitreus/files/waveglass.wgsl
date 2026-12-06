@@ -12,10 +12,18 @@
 // appends, `pleamar_body_outline`), so the edge rises and dips with the
 // crests, outwards too: the box limen draws in is grown by PLEAMAR_MARGIN.
 //
-// It never reads the time: like wave.wgsl it costs nothing while nothing
-// plays, the scene's springs (the beat's ring) are its clock. wave.wgsl's
-// slow ripple along the screen's edges (the Frame layout) reads the time and
-// is not drawn here .
+// The beat's wave reads no time: the scene's springs (the beat's ring) are
+// its clock. wave.wgsl's slow ripple along the screen's edges (the Frame
+// layout) does read it: here it is `material_time()`, paced
+// (`limen_materials_v1` version 6, MATERIAL_FPS below), so limen draws the
+// glass 20 times a second while it ripples, not at the output's rate. As
+// wave.wgsl does, it ripples only while the bar's group has its shader on
+// (`PLEAMAR_MOVES_WITH_GROUP`: scaena sends the same material still while
+// it is off), so at rest nothing is drawn; on the Island not at all. The
+// glass's ripple runs on limen's clock and the text's on the scene's: the
+// same wave, not in the same phase. With limen of version 5 the time stands
+// at 0 (scaena appends a `material_time()` that says 0): no ripple, as
+// before.
 //
 // Where the group's shader is: scaena gives the box of the group it is in
 // (`material_param(127)`, the group's box from the region's corner, as
@@ -41,15 +49,20 @@
 const WG_IOR: f32 = 1.5;
 
 // How far out of the body's shapes the bent edge may go: the wave's crest
-// (amp ≤ 3.6 px, with the bass's tremble ≤ 4.7) and half a Retro square.
-const PLEAMAR_MARGIN: f32 = 10.0;
+// (amp ≤ 3.6 px, with the bass's tremble ≤ 4.7), the ripple along the
+// screen's edges (5 px) and half a Retro square.
+const PLEAMAR_MARGIN: f32 = 16.0;
+
+// The ripple's steps a second (version 6: `paced`), and that it moves only
+// while the bar's group has its shader on (scaena).
+const MATERIAL_FPS: f32 = 20.0;
+const PLEAMAR_MOVES_WITH_GROUP: bool = true;
 
 fn wg_deviation(s: f32, ior: f32) -> f32 {
     return tan(asin(s) - asin(s / ior));
 }
 
-// wave.wgsl's bend, but the Frame layout's ripple: the point whose glass is
-// seen at p.
+// wave.wgsl's bend: the point whose glass is seen at p.
 fn wg_bend(p: vec2<f32>) -> vec2<f32> {
     let g = material_param(127u);
     if g.z <= 0.0 {
@@ -84,6 +97,19 @@ fn wg_bend(p: vec2<f32>) -> vec2<f32> {
         let side = sign(s_pos.x - src);
         let tremble = sin(s_pos.x * 0.05 - ring * 16.0) * 0.6 + sin(s_pos.x * 0.13 + ring * 23.0) * 0.3;
         q = s_pos + vec2<f32>(amp * 0.4 * crest * side, amp * (crest + pulse * 0.35 * tremble));
+    }
+    // The ripple along the screen's edges (not on the Island): about 5 px
+    // at right angles to each edge, fading over 40 px, a slow wave
+    // travelling round the screen, as wave.wgsl moves it.
+    if floor(a4 / 2.0) < 500.0 {
+        let t = material_time();
+        let wt = exp(-s_pos.y / 40.0);
+        let wb = exp(-(size.y - s_pos.y) / 40.0);
+        let wl = exp(-s_pos.x / 40.0);
+        let wr = exp(-(size.x - s_pos.x) / 40.0);
+        let ay = 5.0 * (wt + wb) * (0.65 * sin(s_pos.x * 0.0125 - t * 2.0) + 0.35 * sin(s_pos.x * 0.0053 + t * 1.2 + 1.7));
+        let ax = 5.0 * (wl + wr) * (0.65 * sin(s_pos.y * 0.0125 - t * 2.0 + 2.0) + 0.35 * sin(s_pos.y * 0.0053 + t * 1.2 + 4.1));
+        q = q + vec2<f32>(ax, ay);
     }
     // The Retro's pixelation, inside the screen's opening only.
     if k > 1.5 {
