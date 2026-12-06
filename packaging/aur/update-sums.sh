@@ -58,18 +58,19 @@ done
 
 sha() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 
-# Rewrite the sha256sums=( ... ) array of PKGBUILD $1 with the sums in the remaining arguments.
+# Rewrite the ARRAY=( ... ) of sums (sha256sums, sha256sums_x86_64) of PKGBUILD $2 with the
+# sums in the remaining arguments.
 write_sums() {
-    local pkgbuild=$1; shift
-    python3 - "$pkgbuild" "$@" <<'EOF'
+    local array=$1 pkgbuild=$2; shift 2
+    python3 - "$array" "$pkgbuild" "$@" <<'EOF'
 import re, sys
-path, sums = sys.argv[1], sys.argv[2:]
+array, path, sums = sys.argv[1], sys.argv[2], sys.argv[3:]
 text = open(path).read()
-pad = " " * len("sha256sums=(")
-new = "sha256sums=(" + ("\n" + pad).join("'%s'" % s for s in sums) + ")"
-text, n = re.subn(r"^sha256sums=\([^)]*\)", new, text, count=1, flags=re.M)
+pad = " " * len(array + "=(")
+new = array + "=(" + ("\n" + pad).join("'%s'" % s for s in sums) + ")"
+text, n = re.subn(r"^%s=\([^)]*\)" % array, new, text, count=1, flags=re.M)
 if n != 1:
-    sys.exit("%s: no sha256sums=( ... )" % path)
+    sys.exit("%s: no %s=( ... )" % (path, array))
 open(path, "w").write(text)
 EOF
 }
@@ -84,14 +85,14 @@ srcinfo() { # srcinfo DIR
 
 if [ -n "$bin" ]; then
     pkgbuild=$here/victi-bin/PKGBUILD
-    files=$(cd "$here/victi-bin" && bash -c 'source ./PKGBUILD >/dev/null; for s in "${source[@]}"; do echo "${s%%::*}"; done')
+    files=$(cd "$here/victi-bin" && bash -c 'source ./PKGBUILD >/dev/null; for s in "${source_x86_64[@]}"; do echo "${s%%::*}"; done')
     sums=()
     for f in $files; do
         s=$(awk -v f="$f" '$2 == f || $2 == "*" f { print $1 }' "$bin")
         [ -n "$s" ] || { echo "$f is not in $bin" >&2; exit 1; }
         sums+=("$s")
     done
-    write_sums "$pkgbuild" "${sums[@]}"
+    write_sums sha256sums_x86_64 "$pkgbuild" "${sums[@]}"
     echo "victi-bin: ${#sums[@]} sums from $bin"
     srcinfo "$here/victi-bin"
     exit 0
@@ -144,6 +145,6 @@ if [ "$bad" = 1 ]; then
     echo "sums NOT written: see above (--accept-remote takes GitHub's when only the compression differs)" >&2
     exit 1
 fi
-write_sums "$pkgbuild" "${sums[@]}"
+write_sums sha256sums "$pkgbuild" "${sums[@]}"
 echo "$pkgbuild: ${#sums[@]} sums for $tag${ref:+ (from $ref, a local test build: do not publish these)}"
 srcinfo "$into"

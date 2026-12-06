@@ -1,0 +1,262 @@
+pkgbase = victi-git
+	pkgver = 0.3.0dev.r0.g0000000
+	pkgrel = 1
+	url = https://github.com/VictiDE/victi-session
+	arch = x86_64
+	license = GPL-3.0-only
+	checkdepends = vulkan-swrast
+	checkdepends = vulkan-icd-loader
+	makedepends = git
+	makedepends = cargo
+	makedepends = clang
+	makedepends = just
+	makedepends = python
+	makedepends = gcc-libs
+	makedepends = glibc
+	makedepends = fontconfig
+	makedepends = libdrm
+	makedepends = libglvnd
+	makedepends = libinput
+	makedepends = libxkbcommon
+	makedepends = mesa
+	makedepends = pam
+	makedepends = pipewire
+	makedepends = seatd
+	makedepends = systemd-libs
+	makedepends = wayland
+	options = !lto
+	options = !debug
+	source = limen::git+https://github.com/VictiDE/limen.git#branch=main
+	source = limen-protocols::git+https://github.com/VictiDE/limen-protocols.git#branch=main
+	source = metator::git+https://github.com/VictiDE/metator.git#branch=main
+	source = scaena::git+https://github.com/VictiDE/scaena.git#branch=main
+	source = victi-shell::git+https://github.com/VictiDE/victi-shell.git#branch=main
+	source = victi-portal::git+https://github.com/VictiDE/victi-portal.git#branch=main
+	source = victi-config::git+https://github.com/VictiDE/victi-config.git#branch=main
+	source = victi-session::git+https://github.com/VictiDE/victi-session.git#branch=main
+	source = victi-settings::git+https://github.com/VictiDE/victi-settings.git#branch=main
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+	sha256sums = SKIP
+
+pkgname = limen-git
+	pkgdesc = VictiDE compositor: Wayland, wgpu renderer, glass materials
+	license = GPL-3.0-only
+	license = MIT
+	depends = gcc-libs
+	depends = glibc
+	depends = libinput
+	depends = libxkbcommon
+	depends = mesa
+	depends = seatd
+	depends = systemd-libs
+	depends = wayland
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	optdepends = xwayland-satellite: X11 programs (limen --xwayland)
+	provides = limen=0.3.0dev.r0.g0000000
+	conflicts = limen
+
+pkgname = limen-protocols-git
+	pkgdesc = The limen_* Wayland protocols of VictiDE (XML)
+	arch = any
+	license = MIT
+	depends = 
+	provides = limen-protocols=0.3.0dev.r0.g0000000
+	conflicts = limen-protocols
+
+pkgname = metator-git
+	pkgdesc = VictiDE window manager: scrolling columns, workspaces, frames
+	license = GPL-3.0-only
+	license = BSD-3-Clause
+	license = MIT
+	depends = fontconfig
+	depends = gcc-libs
+	depends = glibc
+	depends = libxkbcommon
+	depends = pam
+	depends = wayland
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = limen-git
+	depends = victi-config-git
+	depends = victi-shell-git
+	provides = metator=0.3.0dev.r0.g0000000
+	conflicts = metator
+
+pkgname = scaena-git
+	pkgdesc = Scene runtime of VictiDE (fork of pleamar): shell surfaces from scenes
+	license = BSD-3-Clause
+	license = MIT
+	license = MIT OR Apache-2.0
+	depends = fontconfig
+	depends = gcc-libs
+	depends = glibc
+	depends = libglvnd
+	depends = libxkbcommon
+	depends = pam
+	depends = polkit
+	depends = wayland
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	optdepends = wireplumber: volume in the bar (wpctl)
+	optdepends = libpulse: volume in the bar (pactl)
+	optdepends = brightnessctl: brightness
+	optdepends = xdg-utils: links opened from terminals (xdg-open)
+	provides = scaena=0.3.0dev.r0.g0000000
+	conflicts = scaena
+
+pkgname = victi-shell-git
+	pkgdesc = VictiDE shell: supervisor, bar, dock, notifications, launcher, window-manager scenes, screen lock
+	license = GPL-3.0-only
+	license = BSD-3-Clause
+	license = MIT
+	depends = gcc-libs
+	depends = glibc
+	depends = libxkbcommon
+	depends = pam
+	depends = systemd
+	depends = util-linux
+	depends = wayland
+	depends = inter-font
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = limen-git
+	depends = metator-git
+	depends = scaena-git
+	depends = victi-config-git
+	optdepends = networkmanager: network module of the bar
+	optdepends = wireplumber: volume module of the bar
+	optdepends = brightnessctl: brightness
+	optdepends = foot: the default terminal
+	provides = victi-shell=0.3.0dev.r0.g0000000
+	conflicts = victi-shell
+	backup = etc/pam.d/victi-lock
+
+pkgname = victi-greeter-git
+	pkgdesc = VictiDE login screen: a greetd greeter on limen (needs manual setup, see the install message)
+	install = victi-greeter.install
+	license = GPL-3.0-only
+	license = BSD-3-Clause
+	license = MIT
+	depends = gcc-libs
+	depends = glibc
+	depends = libxkbcommon
+	depends = pam
+	depends = systemd
+	depends = wayland
+	depends = greetd
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = limen-git
+	depends = scaena-git
+	depends = victi-config-git
+	depends = victi-shell-git
+	provides = victi-greeter=0.3.0dev.r0.g0000000
+	conflicts = victi-greeter
+
+pkgname = victi-portal-git
+	pkgdesc = VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance
+	license = GPL-3.0-only
+	license = BSD-3-Clause
+	license = MIT
+	depends = dbus
+	depends = gcc-libs
+	depends = glibc
+	depends = libdrm
+	depends = mesa
+	depends = pipewire
+	depends = xdg-desktop-portal
+	depends = xdg-desktop-portal-gtk
+	depends = limen-git
+	depends = victi-config-git
+	depends = victi-shell-git
+	optdepends = wireplumber: PipeWire session manager (screen sharing)
+	provides = victi-portal=0.3.0dev.r0.g0000000
+	conflicts = victi-portal
+
+pkgname = victi-config-git
+	pkgdesc = VictiDE settings: default victi.toml, limen.toml, metator.toml, shell.toml, and a checker
+	depends = gcc-libs
+	depends = glibc
+	provides = victi-config=0.3.0dev.r0.g0000000
+	conflicts = victi-config
+
+pkgname = victi-session-git
+	pkgdesc = VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal
+	depends = dbus
+	depends = gcc-libs
+	depends = glibc
+	depends = systemd
+	depends = limen-git
+	depends = metator-git
+	depends = scaena-git
+	depends = victi-config-git
+	depends = victi-portal-git
+	depends = victi-shell-git
+	provides = victi-session=0.3.0dev.r0.g0000000
+	conflicts = victi-session
+
+pkgname = victi-settings-git
+	pkgdesc = VictiDE settings window: appearance, displays, keyboard, windows, shortcuts, bar, lock
+	license = GPL-3.0-only
+	license = BSD-3-Clause
+	license = MIT
+	depends = fontconfig
+	depends = gcc-libs
+	depends = glibc
+	depends = libxkbcommon
+	depends = wayland
+	depends = xkeyboard-config
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = scaena-git
+	depends = victi-config-git
+	depends = victi-shell-git
+	optdepends = xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)
+	optdepends = victi-portal-git: the Privacy page (screen sharing now and remembered)
+	provides = victi-settings=0.3.0dev.r0.g0000000
+	conflicts = victi-settings
+
+pkgname = victi-git
+	pkgdesc = VictiDE, a Wayland desktop environment: compositor, window manager, shell and session (meta package)
+	arch = any
+	license = GPL-3.0-only
+	depends = limen-git
+	depends = limen-protocols-git
+	depends = metator-git
+	depends = scaena-git
+	depends = victi-config-git
+	depends = victi-portal-git
+	depends = victi-session-git
+	depends = victi-settings-git
+	depends = victi-shell-git
+	depends = dbus
+	depends = foot
+	depends = inter-font
+	depends = pipewire
+	depends = pipewire-pulse
+	depends = polkit
+	depends = seatd
+	depends = vulkan-driver
+	depends = vulkan-icd-loader
+	depends = wireplumber
+	depends = xdg-desktop-portal
+	depends = xdg-desktop-portal-gtk
+	depends = xdg-utils
+	depends = xwayland-satellite
+	optdepends = victi-greeter-git: login screen (greetd; set up by hand)
+	optdepends = networkmanager: network module of the bar
+	optdepends = brightnessctl: brightness
+	optdepends = power-profiles-daemon: power profile
+	optdepends = upower: battery module of the bar
+	provides = victi=0.3.0dev.r0.g0000000
+	provides = victide=0.3.0dev.r0.g0000000
+	conflicts = victi
+	conflicts = victide

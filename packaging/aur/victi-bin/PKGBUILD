@@ -24,29 +24,30 @@ url=https://github.com/VictiDE/victi-session
 license=(GPL-3.0-only)
 # Already stripped, no debug information to split.
 options=(!strip !debug)
+# The packages, by name and architecture (only x86_64 is built; two are arch=any).
 _pkgs=(limen:x86_64 limen-protocols:any metator:x86_64 scaena:x86_64 victi-shell:x86_64
        victi-greeter:x86_64 victi-portal:x86_64 victi-config:x86_64 victi-session:x86_64
        victi-settings:x86_64 victi:any)
-source=()
+source_x86_64=()
 noextract=()
 for _p in "${_pkgs[@]}"; do
     _f=${_p%%:*}-$pkgver-$_rel-${_p#*:}.pkg.tar.zst
-    source+=("$_f::https://github.com/VictiDE/victi-session/releases/download/v$_version/$_f")
+    source_x86_64+=("$_f::https://github.com/VictiDE/victi-session/releases/download/v$_version/$_f")
     noextract+=("$_f")
 done
 unset _p _f
 # Written by update-sums.sh --bin from the release's SHA256SUMS.
-sha256sums=('SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP')
+sha256sums_x86_64=('SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP'
+                   'SKIP')
 
 # NAME's prebuilt package into $pkgdir: its files, not its metadata (this package has its own).
 _unpack_pkg() { # _unpack_pkg NAME
