@@ -2719,6 +2719,29 @@ fn bar_popups(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                 sleep(100);
             };
             ctx.did(format!("{taken} has the keyboard"));
+            // `kb` is the bar's own fact, true at once; the keyboard comes
+            // with the bar's next commit (`keyboard: exclusive while kb`).
+            // A key pressed before limen gives it the focus goes to the
+            // window that had it, and the Escape with it: the bar kept `kb`.
+            // A person presses once the ring shows.
+            let start = Instant::now();
+            loop {
+                let lst = ctx.state()?;
+                let focused = arr(&lst["layers"])
+                    .iter()
+                    .find(|l| l["focused"] == true)
+                    .and_then(|l| l["namespace"].as_str())
+                    .map(String::from);
+                if focused.as_deref() == Some(taken.as_str()) {
+                    break;
+                }
+                if start.elapsed() > S(10) {
+                    return violation(format!(
+                        "{taken} has kb but not limen's keyboard within 10 s (on layer {focused:?})"
+                    ));
+                }
+                sleep(50);
+            }
             for _ in 0..rng.range(0, 6) {
                 ctx.key(*rng.pick(&[LEFT, RIGHT]))?;
             }
@@ -3781,7 +3804,7 @@ fn config(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
             (
                 "shell.toml",
                 format!(
-                    "version = 1\n[bar]\nenabled = true\nposition = \"{}\"\nheight = {}\nmodules_left = {left}\nmodules_center = [\"clock\"]\nmodules_right = {right}\n[bar.clock]\nformat = \"{}\"\nshow_date = {}\n[notifications]\nposition = \"{}\"\ntimeout_ms = {}\nmax_visible = {}\n",
+                    "version = 2\n[bar]\nenabled = true\nposition = \"{}\"\nheight = {}\nmodules_left = {left}\nmodules_center = [\"clock\"]\nmodules_right = {right}\n[bar.clock]\nformat = \"{}\"\nshow_date = {}\n[notifications]\nposition = \"{}\"\ntimeout_ms = {}\nmax_visible = {}\n",
                     if rng.chance(0.75) { "top" } else { "bottom" },
                     rng.range(28, 56),
                     rng.pick(&["%H:%M", "%H:%M", "%a %d %b %H:%M", "%I:%M %p"]),
@@ -5924,14 +5947,23 @@ fn dock_outputs(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
     let names = output_names(&st);
     let what = if rng.chance(0.35) {
         // HEADLESS-1 given another size and scale (the walks' dock and
-        // close-button misses were on an output changed this way).
+        // close-button misses were on an output changed this way); in a
+        // walk that removed it, the first output there is
+        // (`no output named HEADLESS-1` was the class's own error).
         let spec = format!(
             "{}@{}:transform=normal",
             rng.pick(&["1024x768", "1280x720", "1600x900", "1920x1080"]),
             rng.pick(&["1", "1.25", "1.5", "2"])
         );
-        ctx.debug(&format!("output-set HEADLESS-1 {spec}"))?;
-        format!("output-set HEADLESS-1 {spec}")
+        let name = if names.iter().any(|n| n == "HEADLESS-1") {
+            "HEADLESS-1".to_string()
+        } else if let Some(first) = names.first() {
+            first.clone()
+        } else {
+            return skip("no output");
+        };
+        ctx.debug(&format!("output-set {name} {spec}"))?;
+        format!("output-set {name} {spec}")
     } else if names.len() >= 3 {
         let name = names
             .iter()
@@ -7941,7 +7973,7 @@ fn dock_restart(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         }
         2 => {
             let text = format!(
-                "version = 1\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {}\nmagnification = {:.1}\n[lock]\nmonitors_off_after = {}\n",
+                "version = 2\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {}\nmagnification = {:.1}\n[lock]\nmonitors_off_after = {}\n",
                 rng.pick(&["32", "40", "48", "56", "64"]),
                 rng.pick(&[1.0, 1.2, 1.4, 1.6, 2.0]),
                 ctx.monitors_off
@@ -8329,7 +8361,7 @@ fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
         (48, 32)
     };
     let text = format!(
-        "version = 1\n[bar]\nheight = {h}\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {icon}\n[lock]\nmonitors_off_after = {}\n",
+        "version = 2\n[bar]\nheight = {h}\n[dock]\npinned = [\"soakdock-a\", \"soakdock-b\"]\nicon_size = {icon}\n[lock]\nmonitors_off_after = {}\n",
         ctx.monitors_off
     );
     ctx.write_config("shell.toml", &text)

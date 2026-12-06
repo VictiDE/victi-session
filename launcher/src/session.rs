@@ -63,13 +63,16 @@ pub const SESSION_PID_VAR: &str = "VICTI_SESSION_PID";
 /// The systemd user unit that stands for a running session.
 pub const TARGET: &str = "victi-session.target";
 
-/// The variables that describe the session to the user manager and D-Bus.
-const SESSION_VARS: [&str; 5] = [
+/// The variables that describe the session to the user manager and D-Bus
+/// (`VICTI_SESSION_PID` too: a D-Bus-activated part, the portal, then
+/// carries it, and `--version --all` counts it as this session's).
+const SESSION_VARS: [&str; 6] = [
     "WAYLAND_DISPLAY",
     "XDG_CURRENT_DESKTOP",
     "XDG_SESSION_TYPE",
     "XDG_SESSION_DESKTOP",
     "DESKTOP_SESSION",
+    SESSION_PID_VAR,
 ];
 
 macro_rules! log {

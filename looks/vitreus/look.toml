@@ -28,6 +28,11 @@ satellites = ["wptrans/wptrans.plm", "desktopclock/desktopclock.plm", "desktopsy
 # launcher searches (cliphist), as upstream's installer starts them.
 autostart = [["awww-daemon"], ["wl-paste", "--watch", "cliphist", "store"]]
 compat = "pleamar"
+# One copy of its scene per monitor (`screens: each max N`, up to its 4):
+# VictiDE writes N for the outputs before starting it, as upstream's keeper
+# leaves it, so it does not start itself again a few seconds after it came
+# up (docs/look-vitreus.md).
+fit_screens = 4
 # Every replaceable part is Vitreus's: its own notifications server, volume
 # and brightness pills, power menu, wallpaper, clipboard, screenshots. The
 # lock, the login screen, the polkit and secret dialogs are VictiDE's always.
@@ -84,6 +89,29 @@ why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, l
 "osd mic mute" = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]
 "osd brightness up" = ["sh", "-c", "f=$(brightnessctl -e4 -n2 -m set 5%+ | awk -F, '{printf \"%.4f\", $3/$5}') && exec pleamar --say vitreus \"emit bright_key $f\""]
 "osd brightness down" = ["sh", "-c", "f=$(brightnessctl -e4 -n2 -m set 5%- | awk -F, '{printf \"%.4f\", $3/$5}') && exec pleamar --say vitreus \"emit bright_key $f\""]
+
+# Programs it uses that need not be installed: it comes up without them;
+# `victi-look info` and Settings' install dialog list the missing ones.
+[shell.optional]
+awww-daemon = "the wallpaper (awww): the desktop stays its plain colour"
+awww = "choosing and changing the wallpaper"
+wl-paste = "the clipboard history (wl-clipboard): nothing is kept"
+wl-copy = "copying from the shell (wl-clipboard)"
+cliphist = "the clipboard history: nothing is kept or searched"
+grim = "screenshots"
+slurp = "screenshots of a region"
+playerctl = "the player's controls and what plays"
+brightnessctl = "the brightness keys and slider"
+wpctl = "the volume keys and slider (PipeWire)"
+socat = "the shell's live updates from Hyprland's event socket"
+python3 = "most of its helpers (Settings' pages, weather, wallpapers, lyrics)"
+wf-recorder = "screen recording"
+ffmpeg = "screen recording's pieces joined, video wallpapers' stills"
+magick = "pictures in the clipboard history, the palette from a wallpaper"
+cava = "the music visualiser"
+tesseract = "text from a screenshot"
+yt-dlp = "web links in View"
+udisksctl = "mounting drives from Files"
 
 [shell.suggest]
 # Vitreus's bar shows ten workspaces, always there.
