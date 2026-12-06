@@ -44,6 +44,10 @@ INCOMPATIBLE = {
     "GPL-2.0", "GPL-2.0-only", "Apache-1.0", "Apache-1.1", "OpenSSL", "CDDL-1.0", "CDDL-1.1",
     "EPL-1.0", "EPL-2.0", "SSPL-1.0", "BUSL-1.1", "Elastic-2.0", "CC-BY-NC-4.0", "JSON",
 }
+# Generic texts for a crate that ships no licence file: VictiDE's (packaging/licences/spdx/,
+# the licences Arch's `licenses` package does not carry, MIT above all), then the system's.
+SPDX_DIRS = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "licences", "spdx"),
+             "/usr/share/licenses/spdx"]
 LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE|NOTICE|COPYRIGHT)([-_.].*)?$", re.I)
 
 
@@ -150,6 +154,20 @@ def other_part(pkg, own):
     return pkg["source"] is None and not vendored(pkg) and pkg["license"] != own
 
 
+def generic_texts(expr):
+    """[(id, path)] of the generic texts for the identifiers of a licence expression."""
+    out = []
+    for t in tokens(expr or ""):
+        if t in ("(", ")") or t.upper() in ("AND", "OR", "WITH"):
+            continue
+        for d in SPDX_DIRS:
+            path = os.path.join(d, t.rstrip("+") + ".txt")
+            if os.path.isfile(path):
+                out.append((t, path))
+                break
+    return out
+
+
 def vendored(pkg):
     """A crate of crates.io kept in a vendor/ folder with a change (a [patch.crates-io] path)."""
     return pkg["source"] is None and f"{os.sep}vendor{os.sep}" in pkg["manifest_path"]
@@ -203,7 +221,14 @@ def main():
             h = hashlib.sha256(text.encode()).hexdigest()
             texts.setdefault(h, (text, []))[1].append(f'{p["name"]} {p["version"]}')
         if not files:
-            print(f"    (no licence file in the crate; licence field: {p['license']})", file=sys.stderr)
+            # The crate as published carries no licence file: the generic text of each licence
+            # it names (no copyright line of its own to reproduce).
+            for ident, path in generic_texts(p["license"]):
+                text = "(The crates below ship no licence file; the text of %s follows.)\n\n%s" % (
+                    ident, open(path, errors="replace").read().strip())
+                h = hashlib.sha256(text.encode()).hexdigest()
+                texts.setdefault(h, (text, []))[1].append(f'{p["name"]} {p["version"]}')
+            print(f"    (no licence file in {p['name']} {p['version']}; licence field: {p['license']})", file=sys.stderr)
     print()
     for text, names in sorted(texts.values(), key=lambda t: t[1][0]):
         print("-" * 78)
