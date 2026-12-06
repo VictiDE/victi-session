@@ -118,10 +118,11 @@ jobs:
           runuser -u builder -- env SRCDEST=/work/src PKGDEST=/work/out SOURCE_DATE_EPOCH="$epoch" \
             makepkg --nobuild --noconfirm
           # No network from here on: --frozen in the recipe, and a namespace without network
-          # where the container allows one (Docker's default seccomp profile may not).
+          # (loopback up: some tests talk to themselves) where the container allows one
+          # (Docker's default seccomp profile may not).
           nonet=
-          if runuser -u builder -- unshare --user --map-current-user --net true 2>/dev/null; then
-            nonet="unshare --user --map-current-user --net"
+          if runuser -u builder -- sh /work/side/victi-session/packaging/arch/offline.sh true 2>/dev/null; then
+            nonet="sh /work/side/victi-session/packaging/arch/offline.sh"
           else
             echo "note: no network namespace here; the build is offline by --frozen alone"
           fi

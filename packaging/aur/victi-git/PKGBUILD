@@ -139,6 +139,11 @@ check() {
     [[ ${pkgver%%.r[0-9]*} == "$want" ]] || { echo "pkgver $pkgver is not VERSION's $want" >&2; return 1; }
     python3 "$srcdir/victi-session/dev/set-version" --root "$srcdir" --check || return 1
     export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+    # victi-lock's two tests of the system's real PAM type a wrong password for the user who
+    # builds: no authentication attempts on a builder's account (and none work in a container
+    # or user namespace). A service that does not exist makes them skip; the lock's own logic
+    # is tested with its stand-in authenticator.
+    export VICTI_LOCK_PAM_SERVICE=victi-pkgbuild-no-such-service
     # A private runtime directory: tests open sockets there.
     export XDG_RUNTIME_DIR=$srcdir/runtime
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
