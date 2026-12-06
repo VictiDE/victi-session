@@ -16,7 +16,15 @@ Checked for the 0.3.0 packaging (2026-12-06), on the mains of that day with the 
 | victi-session | GPL-3.0 | `GPL-3.0-only` (launcher, compat/hypr, tests) | |
 | victi-settings | GPL-3.0 | `GPL-3.0-only` | the logo and the icon GPL-3.0 (README, on `aur`) |
 
-"GPL-3.0" files are the GNU GPL version 3 text; the crates say `-only`, and so do the packages. Whether the project means "or later" is a decision still open (release.md's list); nothing here depends on it.
+**"Only" or "or later": what the files say today** (2026-12-06, mains with `aur`):
+
+- `LICENSE` of the seven GPL repositories: the unmodified GNU GPL version 3 text. That text does not itself choose: "or any later version" appears only in its "How to Apply" appendix, as a model for headers.
+- `license` of every Cargo.toml in them: `GPL-3.0-only` (limen, metator, victi-shell's supervisor, lock and greeter, victi-portal, victi-config, victi-session's launcher, look, compat/hypr and tests, victi-settings).
+- Headers: no `.rs`, `.scn` or `.luau` file of VictiDE's carries a licence header; the only SPDX line is in victi-session (`GPL-3.0-only`, in an example of `docs/looks.md`). The files with code adapted from niri say so in a header, with niri's own licence: GPL-3.0-or-later (limen `src/backend/drm/gamma.rs`, `src/protocol/gamma.rs`; metator `src/layout/view.rs`; victi-portal `src/pacing.rs`, `src/dbus/screensaver.rs`; the lists in each `THIRD-PARTY.md`). Code under "or later" may be used in a GPL-3.0-only program, so this is consistent.
+- READMEs: "GPL-3.0"; on `aur` now "GPL-3.0-only (as every Cargo.toml says)", matching the rest (limen, metator, victi-shell, victi-config, victi-session; victi-portal and victi-settings said `-only` already).
+- Packages: `GPL-3.0-only`.
+
+So the project says "only" everywhere it says anything. Changing to "or later" is the maintainer's decision: it would be the Cargo.toml fields, the READMEs, the PKGBUILD's `license` arrays and `licences/deny.toml`, nothing else; the niri parts allow either.
 
 ## What each package's licence field says, and why
 
@@ -63,6 +71,20 @@ Linked dynamically, from Arch's packages (the dependency audit, aur/README.md): 
 | VictiDE logo `victi.svg` | victi-settings `scenes/settings/victi.svg` (`/usr/share/victi/scenes/settings/`), shown on Settings' About page only | GPL-3.0, The VictiDE authors | the project's own drawing, copied in 2026-11-30 |
 | Settings icon `victi-settings.svg` | victi-settings `data/` (`/usr/share/icons/hicolor/scalable/apps/`) | GPL-3.0, The VictiDE authors | made for victi-settings (2026-11-29) |
 | Inter (font), the default UI font | not shipped: the `inter-font` package (dependency) | OFL-1.1-RFN | Arch's package of rsms/inter |
-| scaena's `assets/` (screenshots, gallery), `docs/shells/img/`, `examples/`, test images; limen's test references | **not installed** (only `*.md`/`*.txt` of `docs/` go into the packages) | upstream's (pleamar) or VictiDE's | before the repositories go public: check what of upstream's pictures may be redistributed (release.md's list) |
+| scaena's pictures (list below), limen's test references | **not installed**: no package ships an image of scaena's, and the scaena binary embeds none (its `include_str!`/`include_bytes!` are shaders, `lib/ui.plm` and its docs); only `*.md`/`*.txt` of `docs/` go into the packages | below | in the source tarball, so redistributed by GitHub's archive (the AUR's download) once public |
+
+### scaena's pictures from upstream (pleamar)
+
+Every image, font or sound file in scaena outside `vendor/` (26 files), by who added it (`git log --diff-filter=A --follow`). The ones by k4ditano are pleamar's (upstream's author, before or alongside the fork); the twelve `tests/jpeg/` files are VictiDE's own, made for the JPEG decoder's tests.
+
+| File | Added by | Licence statement in scaena | Installed |
+|---|---|---|---|
+| `assets/desktop.png`, `assets/effects.png`, `assets/glass.webp`, `assets/header.svg`, `assets/marea.webp`, `assets/papel.webp` (README pictures) | k4ditano (pleamar) | none of their own; only the repository's `LICENSE` (BSD-3-Clause, Copyright (c) 2026, Abel) | no |
+| `examples/pieces/boat.svg`, `hat.svg`, `whale.svg`, `spin.gif` (example scenes) | k4ditano (pleamar) | same: the repository's `LICENSE` only | no |
+| `tests/plugins/logo.png`, `tests/common/piece.svg` (test inputs) | k4ditano (pleamar) | same | no |
+| `docs/shells/img/vitreus-2026-11-03_12-26-30.jpg` (by natepayn3), `docs/shells/img/beskar-home.jpg` (by neerajlovecyber) | committed by k4ditano | **none**: `docs/shells/img/CREDITS.md` says they are screenshots their authors posted in pleamar's Discord, "ask and we remove or change it"; no licence was given by their authors | no |
+| `tests/jpeg/*` (12 files) | VictiDE | the repository's `LICENSE` | no |
+
+Nothing without a clear licence is in a package, so nothing had to be excluded. What remains to decide: whether pleamar's own pictures may be taken as BSD-3-Clause with the repository (they are its author's, in his repository under that licence, without a separate statement), and whether the two community screenshots stay in the public source (their authors' permission is only implied by posting; removing them from `docs/shells/img/` and `CREDITS.md` is the cautious choice).
 
 No sounds, no other fonts or icon sets are in the installed set. The scenes draw their other glyphs from `lib/icons.scn` (code points of the Phosphor font).

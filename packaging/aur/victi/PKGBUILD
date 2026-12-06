@@ -204,6 +204,11 @@ _legal() { # _legal PKG REPO [PROGRAM...]
     local pkg=$1 repo=$2 n
     shift 2
     install -Dm644 "$srcdir/$repo/LICENSE" "$pkgdir/usr/share/licenses/$pkg/LICENSE"
+    # Code adapted from other projects, with their licence and copyright (niri's in limen,
+    # metator and victi-portal; pleamar's upstream list in scaena; the icon font's in victi-shell).
+    if [[ -f $srcdir/$repo/THIRD-PARTY.md ]]; then
+        install -Dm644 "$srcdir/$repo/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/$pkg/THIRD-PARTY.md"
+    fi
     for n in "$@"; do
         install -Dm644 "$srcdir/notices/$n.txt" "$pkgdir/usr/share/licenses/$pkg/THIRD-PARTY-$n.txt"
     done
@@ -293,7 +298,6 @@ package_scaena() {
     _take usr/bin/scaena
     _legal scaena scaena scaena
     # Upstream's list of crates and licences, kept with the fork.
-    install -Dm644 "$srcdir/scaena/THIRD-PARTY.md" "$pkgdir/usr/share/licenses/scaena/THIRD-PARTY.md"
     _docs scaena scaena
 }
 
