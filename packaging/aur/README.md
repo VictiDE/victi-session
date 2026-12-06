@@ -51,6 +51,45 @@ Checked on 2026-12-06, read-only: the AUR's RPC (`/rpc/v5/info` for every name b
 - **Scriptlets**: only `victi-greeter.install`, which prints the manual steps to set up greetd after install and, after an upgrade, a note when `/etc/greetd/config.toml` (read only) predates `systemd-cat`. No network, nothing written, nothing in a home directory. The rest is pacman's hooks: sysusers and tmpfiles (systemd), the desktop and MIME databases.
 - **Reproducibility.** makepkg sets `SOURCE_DATE_EPOCH` (the release workflow sets it to the tag's commit time) and clamps the files' times to it; no program embeds a build time (their stamp is the version and the commit); `--remap-path-prefix` (Rust) and `-ffile-prefix-map` (C, C++) turn `$srcdir` into `/build` and the crate registry into `/cargo`; `verify.sh` fails on any `/home/`, `/Users/`, `/build/src`, `makepkg` or `victi-pkg` string in an installed file, and the gate below looked with `strings` for the build directories themselves.
 
+## Dependencies
+
+Audited on the packages of the gate (below): for every ELF file, `readelf -d` NEEDED, each library's owner on an up-to-date Arch (`pacman -Qqo`), against the package's `depends`; and the names of libraries in the binaries' strings, for what is opened at run time.
+
+- Linked, and in `depends`: glibc; libgcc and libstdc++ through `gcc-libs` (Arch has split them out; `gcc-libs` depends on both and keeps the recipe valid on systems before the split); libinput, seatd (libseat), systemd-libs (libudev), mesa (libgbm), libxkbcommon, wayland (limen); libxkbcommon and pam (metator, scaena, victi-shell, victi-greeter, victi-settings: scaena's lock and polkit parts link libpam); libpipewire, mesa, libxkbcommon, pam (victi-portal). The audit found three missing and they were added: victi-portal's `libpipewire`, `libxkbcommon`, `pam`, and victi-settings' `pam`.
+- Opened at run time, so in `depends` though no ELF names them: Vulkan through `vulkan-icd-loader` and a `vulkan-driver` (wgpu), fontconfig (scaena's text), libglvnd (scaena's GL fallback), wayland's client library (the shell parts), xkeyboard-config (keymaps), polkit (the agent).
+- Started as programs: dbus, systemd (`systemctl --user`, `systemd-cat`), util-linux, greetd (greeter), xdg-desktop-portal(-gtk), pipewire; `foot`, `xwayland-satellite`, wireplumber, pipewire-pulse, xdg-utils, inter-font in the meta package `victi` (the default session's terminal, X11, sound, links, font); the rest are optdepends with their reason.
+- `libnvidia-ml.so.1` appears in the strings of the scaena-based programs: wgpu asks NVIDIA's management library for memory figures when it is there; optional, not a dependency.
+- `makedepends`: the toolchain (cargo, clang for bindgen, just, python for the notices) and the libraries the crates link or probe with pkg-config at build time. `checkdepends`: lavapipe (`vulkan-swrast`) and the loader.
+
+## namcap
+
+The verdict on every warning of `namcap` 3.6 on the three recipes and the eleven packages of the gate:
+
+| Warning | Where | Verdict |
+|---|---|---|
+| `Split PKGBUILD needs additional makedepends [...]` (E) | all three recipes | false positive: namcap wants every split package's runtime depends in `makedepends`, which would install foot, greetd, xwayland-satellite and the rest to build; known namcap behaviour for split PKGBUILDs |
+| `Reference to x86_64 should be changed to $CARCH` | victi-bin | intended: the `_pkgs` list names each package's own architecture (two are `any`) |
+| `Unused shared library '/usr/lib64/ld-linux-x86-64.so.2'` | every program | false positive: Rust links the dynamic loader explicitly; normal for Rust packages |
+| `Dependency libgcc/libstdc++ detected and implicitly satisfied` | every program | fine: satisfied through `gcc-libs` (above) |
+| `Dependency libpipewire, pam, libxkbcommon detected and implicitly satisfied` | victi-portal, victi-settings (first run) | **fixed**: added to `depends` |
+| `Dependency included, but may not be needed` for Vulkan, fontconfig, wayland, libglvnd, xkeyboard-config, polkit, inter-font | the programs | needed: opened or used at run time (above); namcap sees only NEEDED |
+| `... may not be needed` for dbus, systemd, util-linux, greetd, pipewire, xdg-desktop-portal(-gtk) | victi-session, victi-shell, victi-greeter, victi-portal | needed: started or talked to as programs and services |
+| `... may not be needed` for the other VictiDE packages | metator, victi-shell, victi-greeter, victi-portal, victi-session, victi-settings, victi | needed: scenes, settings and programs of each other, at the same version (packaging/README.md) |
+| `Dependency hicolor-icon-theme detected and implicitly satisfied but optional` | victi-settings | fine: the icon theme's folders; every desktop has it |
+| `.INSTALL file runs a command (systemd-sysusers / systemd-tmpfiles) provided by hooks` | victi-greeter | false positive: the scriptlet only prints these names in its instructions; it runs nothing |
+
+## The gate (2026-12-06)
+
+Built on the build host (Arch-based, x86_64) with `makepkg` from local tarballs of the nine mains (0.3.0-dev, the work branches on top; made as GitHub would, `git archive | gzip -n`, sums filled by `update-sums.sh --tarballs`), Arch's default makepkg.conf (not the host's `-march=native`), `CARGO_BUILD_JOBS=4`, `nice -n 19`: `makepkg --nobuild` (sums, `prepare()`, `cargo fetch --locked`) online, then build, check and package under `../arch/offline.sh` (no network). Nothing was installed.
+
+- `build()`: 43 minutes. `check()`: 110 test suites, 3239 passed, 25 ignored (GPU-only and benchmarks, each says why), 23 scenes checked. Its first runs found what is now in the recipe: victi-lock's real-PAM test fails without a password database to ask (namespace), scaena's cover test needs loopback (hence `offline.sh` instead of a bare `unshare --net`), and limen's idle wake-up count failed once under load (now skipped); the last run's only failure was that one, before the skip.
+- `package()`: eleven packages (limen 5.2M, limen-protocols 108K, metator 13M, scaena 11M, victi-shell 36M, victi-greeter 11M, victi-portal 12M, victi-config 868K, victi-session 872K, victi-settings 12M, victi 32K), every file owned by root.
+- `../arch/verify.sh`: passes (no file in two packages, no host path in any file, every scene and import installed, versions, revisions, `--version` of the twelve programs, desktop files, units, PAM file).
+- `strings` over every installed file for the build and home directories: nothing but random bytes inside a PNG.
+- `check.sh`: ready (generated parts, `.SRCINFO`, pkgver, namcap as above). `dev/set-version --check`: 58 places in 35 files agree.
+
+victi-git and victi-bin were not built: their recipes are generated from this one and were checked with `makepkg --printsrcinfo` and namcap; victi-bin needs the workflow's packages, which exist only after a release.
+
 ## When a branch adds files
 
 The recipe lists what each package takes from the staging tree (`_take`), so a new installed file must be added to `victi/PKGBUILD`, then `python3 generate.py` (victi-git, victi-bin), and to `../arch/verify.sh` where it checks programs or scene folders; then `just package-arch` and `verify.sh`. The branch of work (victi-session, victi-shell, victi-config, victi-settings) does this for `packaging/arch/PKGBUILD`, which no longer exists: when it merges, take its hunks into `victi/PKGBUILD` instead (`victi-session/look` in `_crates` and `_check_crates`; `_take usr/share/victi/looks` in `package_victi-shell`; `_take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop` and the notice `victi-session-look` in `package_victi-session`), keep its `arch/locks/victi-session-look.lock` only if `look/Cargo.lock` does not hold, run `generate.py`, `update-sums.sh`/`.SRCINFO`, and rerun the gate. `shared-mime-info`'s and `desktop-file-utils`' pacman hooks update the databases; no scriptlet is needed.
