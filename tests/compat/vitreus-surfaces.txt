@@ -1,0 +1,25 @@
+# The surfaces of Vitreus photographed by vitreus-headless.sh (VITREUS_GALLERY=1)
+# and by victi-shell's e2e --look-vitreus, so the original and the look are
+# taken the same way. NAME | lines said to the scene to open it | to close it
+# (each line one `pleamar --say vitreus` argument, ; between lines).
+bar | | 
+launcher | emit launch_toggle | fact panel none
+settings | emit settings_toggle | fact panel none
+controls | emit controls_toggle | fact panel none
+controls-network | fact panel controls;fact panel_sub netview | fact panel_sub none;fact panel none
+controls-bluetooth | fact panel controls;fact panel_sub btview | fact panel_sub none;fact panel none
+power-menu | fact panel controls;fact panel_sub powview | fact panel_sub none;fact panel none
+calendar | fact panel calendar | fact panel none
+player | fact panel player | fact panel none
+volume | fact panel volume | fact panel none
+# (`volume` and the old `notif` are values of `panel` upstream no longer draws:
+# the volume shows in its pill, the history in the calendar's Notifications tab)
+notifications | fact dash_tab dtab_ntf;fact panel calendar | fact panel none;fact dash_tab dtab_cal
+tray | fact panel tray | fact panel none
+battery | fact panel battery | fact panel none
+desk | emit desk_toggle | emit desk_toggle
+wallpaper-picker | emit wp_picker_toggle | emit wp_picker_toggle
+overview | emit ov_toggle | emit ov_toggle
+dashboard | emit dash_toggle | emit dash_toggle
+osd-brightness | emit bright_key 0.6 | 
+osd-lockkeys | emit lockkeys | 

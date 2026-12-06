@@ -12,6 +12,12 @@
 #   TREE  the shell's checkout (Vitreus: vitreus.plm at its top)
 #   OUT   where the logs, the screenshots and report.txt go (made, emptied)
 #
+# VITREUS_GALLERY=1: also a second 1920×1080 output, and a picture of every
+# surface of vitreus-surfaces.txt opened and closed (gallery-NAME.png), as
+# victi-shell's e2e --look-vitreus takes them of the look.
+# VITREUS_BIN=1: the shell's own bin/ on its PATH (as its installer links
+# it into ~/.local/bin), else the stubs below.
+#
 # The shell is third-party code: it runs with a private HOME and private
 # XDG folders under OUT, no session or system bus, and NO NETWORK (the whole
 # trial runs in `unshare -rn`: a user and network namespace of its own; the
@@ -82,6 +88,7 @@ if [ -n "${VITREUS_STUBS:-}" ]; then
     done
 fi
 export PATH="$stubs:$PATH"
+[ -n "${VITREUS_BIN:-}" ] && export PATH="$tree/bin:$PATH"
 
 # The shell where Vitreus's installer puts it.
 mkdir -p "$XDG_CONFIG_HOME/pleamar/shells"
@@ -199,6 +206,27 @@ sort "$out/socket2.log" | cut -d'>' -f1 | uniq -c | sed 's/^/  /' | tee -a "$rep
 sleep 10
 debug "screenshot $out/vitreus-2.png" > /dev/null
 say "screenshot: vitreus-2.png ($(kill -0 "$vit" 2> /dev/null && echo running || echo GONE))"
+if [ -n "${VITREUS_GALLERY:-}" ]; then
+    say "== gallery"
+    set +e
+    say "second output: $(debug "output-add 1920x1080+1920+0" < /dev/null 2>&1 | head -1)"
+    # The pointer on the first output: a summoned surface opens on the
+    # monitor the pointer is on, the one photographed.
+    debug "pointer 960 540" < /dev/null > /dev/null
+    sleep 8
+    here=$(cd "$(dirname "$0")" && pwd)
+    grep -v '^#' "$here/vitreus-surfaces.txt" | while IFS='|' read -r name open close; do
+        name=$(echo "$name" | tr -d ' ')
+        [ -n "$name" ] || continue
+        echo "$open" | tr ';' '\n' | while read -r l; do [ -n "$l" ] && pleamar --say vitreus "$l" < /dev/null > /dev/null 2>&1; done
+        sleep 4
+        debug "screenshot $out/gallery-$name.png" < /dev/null > /dev/null
+        say "gallery $name: panel=$(pleamar --say vitreus 'get panel' < /dev/null 2>&1 | head -1)"
+        echo "$close" | tr ';' '\n' | while read -r l; do [ -n "$l" ] && pleamar --say vitreus "$l" < /dev/null > /dev/null 2>&1; done
+        sleep 2
+    done
+    set -e
+fi
 say "== what the shell's logs say is missing"
 grep -hE "not available here|runtime error|cannot run|I don't know|error" "$out/vitreus.log" "$out/lockscreen.log" \
     | sort | uniq -c | sed 's/^/  /' | tee -a "$report"
