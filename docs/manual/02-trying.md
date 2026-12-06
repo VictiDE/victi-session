@@ -17,7 +17,7 @@ The project does not list its build dependencies. From its `Cargo.toml` files th
 
 ### Get and build it
 
-The eight repositories must sit side by side. `dev/setup.sh` clones the missing ones next to `victi-session`:
+The nine repositories must sit side by side. `dev/setup.sh` clones the missing ones next to `victi-session`:
 
 ```
 git clone https://github.com/VictiDE/victi-session.git
