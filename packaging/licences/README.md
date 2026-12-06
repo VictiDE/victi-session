@@ -42,7 +42,17 @@ Each package has `/usr/share/licenses/PKG/THIRD-PARTY-PROGRAM.txt` per program i
 
 ## Findings (licence report of 2026-12-06)
 
-REPORT
+Run on the tree of the gate build (the nine mains of 2026-12-06 with the work branches), for every program crate: `third-party-notices.py --crate DIR --report` and `cargo deny --config deny.toml check licenses` (cargo-deny 0.22.3, Arch's package, run from an unpacked copy without installing).
+
+**Nothing blocks.** No crate under an incompatible or unknown licence:
+
+- cargo-deny: `licenses ok` for all eleven program crates (limen, metator, scaena, victi-shell's supervisor, lock and greeter, victi-portal, victi-config, the launcher, compat/hypr, victi-settings). Its only warnings are licences in `deny.toml` that no crate uses (66 `license-not-encountered`, harmless: the list is shared by all programs).
+- third-party-notices.py: every expression `ok` (no `REVIEW`, no `INCOMPATIBLE`). Crates per program: limen 172, metator 298, scaena 273, victi-shell 124 (supervisor), victi-lock and victi-greeter 288, victi-portal 321, victi-config 27, victi-session 1 (launcher) and 6 (victi-hypr), victi-settings 288. The licences met: MIT, Apache-2.0 (and its LLVM exception), BSD-2/3-Clause, ISC, Zlib, 0BSD, CC0-1.0, Unlicense, Unicode-3.0, in `OR`/`AND` combinations.
+- One dual licence to note: `self_cell` 1.3.0 is `Apache-2.0 OR GPL-2.0-only`; Apache-2.0 is taken (compatible with GPL-3.0; GPL-2.0-only is not). In metator, the lock, the greeter, the portal and Settings.
+- **Crates without a licence file**, whose notice now carries the generic text: `accesskit` 0.25.2, `accesskit_atspi_common` 0.21.1 (as published; scaena's own build uses the vendored copy, which has its files now), `accesskit_consumer` 0.39.2, `accesskit_unix` 0.24.1, `harfrust` 0.5.2, `mlua-sys` 0.12.0 / 0.14.0, `profiling` 1.0.18, `spirv` 0.4.0, `drm-fourcc` 2.2.0, `gbm-sys` 0.4.0, `libseat` 0.2.4, `libseat-sys` 0.2.0, `cookie-factory` 0.3.3. Their licences are permissive (MIT and/or Apache-2.0); the copyright lines their authors would have put in a file are missing upstream, which is upstream's to fix.
+- The parts of VictiDE under another licence now appear in the notices of the programs that compile them in (scaena's BSD-3-Clause in metator, victi-lock, victi-greeter, victi-portal, victi-settings; limen-protocols' MIT in limen, metator, scaena).
+
+Linked dynamically, from Arch's packages (the dependency audit, aur/README.md): glibc, gcc-libs, libwayland, libxkbcommon, libinput, libseat, libudev, libgbm/Mesa, libdrm, libpam, libpipewire, fontconfig, libglvnd: all under licences that allow linking from a GPL-3.0 program (LGPL, MIT, BSD, GCC runtime exception). Started, not linked: xwayland-satellite (MPL-2.0), foot (MIT), greetd (GPL-3.0).
 
 ## Assets: fonts, icons, pictures
 
