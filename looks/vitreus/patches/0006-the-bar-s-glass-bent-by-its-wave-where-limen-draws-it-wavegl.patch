@@ -17,10 +17,12 @@ limen draws in is grown by 10 px). Where the wave is measured from is
 the box of the group, which scaena gives a body drawn with its own
 outline, so the glass and the text wave as one, and the Retro's squares
 line up. Eight parameters hold eleven numbers, packed as waveglass.wgsl
-says. It never reads the time (nothing drawn at rest). Not drawn by it:
-the Frame layout's slow ripple along the screen's edges, which reads the
-time . Elsewhere (no limen, high
-contrast) the glass is what its other properties say.
+says. The Frame layout's slow ripple along the screen's edges reads the
+time: `material_time()`, paced at 20 steps a second (limen_materials_v1
+version 6), and only while the group's shader is on
+(PLEAMAR_MOVES_WITH_GROUP), so nothing is drawn at rest; with limen of
+version 5 it stands still. Elsewhere (no limen, high contrast) the glass
+is what its other properties say.
 
 Needs scaena with strokes and far-parked shapes in a body's outline, the
 group's box and `pleamar_body_outline`: before it, scaena
