@@ -39,7 +39,7 @@ not counted as a difference.
 | Surface | State | Original vs look | vs README | |
 |---|---|---|---|---|
 | Bar | at rest | identical | differs: README is older (dots for workspaces, a tinted palette) | |
-| Bar's glass | the wave moving (a beat, a hover) | differs | — | the glass bends with the packet through `waveglass` (patch 0006), its edge only inward; the Frame ripple and Retro's squares stay off: the notes |
+| Bar's glass | the wave moving (a beat, a hover) | differs | — | upstream's glass bends with the wave; here it stands still: `waveglass` (patch 0006) bends a body's glass under limen (shown in a probe scene), but scaena sends none of the bar's bodies to limen as a material ; the edge only inward, the Frame ripple and Retro's squares: §1–3 |
 | Launcher | open (Super+D / Super+Space) | identical | identical in layout (search, mode row, list, footer) | |
 | Launcher | clipboard mode (Super+V) | identical | — | |
 | Settings | open, Wallpaper page | identical | identical in layout (settings-about's frame) | the Greeter row hidden in both (patch 0009) |
@@ -102,7 +102,8 @@ below.
    `resizewindowpixel exact`, `movewindowpixel exact` on metator's
    `move-window-to-floating` and a floating window's position and size
    (metator has no absolute move yet: a metator need, not limen's).
-4. **The glass**: the notes (outward edge, Frame ripple,
+4. **The glass**: the notes (the bar's bodies not handed to
+   limen as a material, outward edge, Frame ripple,
    Retro squares).
 
 ## How it runs
@@ -187,7 +188,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0003 | Lock with VictiDE's lock; leave the polkit agent to VictiDE | vitreus.luau, vitreus.plm, logic/capture_power.luau |
 | 0004 | git only in the shell's own repository (Settings > About finds none in the look) | logic/updates.luau |
 | 0005 | Idle: no hypridle as a look | logic/idle.luau |
-| 0006 | The bar's glass bent by its wave where limen draws it (`waveglass` material) | vitreus.plm, pages/bar_glass.plm (+ waveglass.wgsl, added) |
+| 0006 | The bar's glass bent by its wave where limen draws it (`waveglass` material; not yet sent by scaena for the bar's bodies, the notes) | vitreus.plm, pages/bar_glass.plm (+ waveglass.wgsl, added) |
 | 0007 | The Wallhaven key's field: a placeholder scaena can read (a quoted string; the "saved" wording is lost) | pages/wallpaper.plm |
 | 0008 | As a look, the shell's restarts leave starting it again to VictiDE (its keeper made a second copy) | vitreus.luau, logic/bar_monitors.luau, logic/updates.luau, logic/gpu.luau |
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |
