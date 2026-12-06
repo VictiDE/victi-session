@@ -154,7 +154,11 @@ check() {
         # to itself: in the shared target directory those are the real parts. Its own one.
         if [[ $c == victi-session/launcher ]]; then export CARGO_TARGET_DIR=$srcdir/target-launcher
         else export CARGO_TARGET_DIR=$target; fi
-        (cd "$c" && cargo test --release --frozen -- --test-threads 4) || failed+=("$c")
+        # limen's idle tests count the compositor's wake-ups in ten seconds: a measure of
+        # the machine's load as much as of limen, not for a build host (just check runs them).
+        local skip=()
+        [[ $c == limen ]] && skip=(--skip idle::)
+        (cd "$c" && cargo test --release --frozen -- --test-threads 4 "${skip[@]}") || failed+=("$c")
     done
     export CARGO_TARGET_DIR=$target
     # Every scene parses and type-checks (scaena --check, no display needed).
