@@ -148,6 +148,10 @@ pub fn describe(
         })).collect::<Vec<_>>(),
         "applicable": unmet.is_none(),
         "unmet": unmet,
+        "missing": victi_config::look::missing_programs(m, dir, victi_config::look::compat_bin().as_deref())
+            .into_iter()
+            .map(|(p, what)| format!("{p}: {what}"))
+            .collect::<Vec<_>>(),
     })
 }
 

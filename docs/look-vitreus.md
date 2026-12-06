@@ -166,7 +166,22 @@ below.
 - **OSD.** Vitreus's own pills (its scene watches the volume and
   brightness); VictiDE's OSD part does not run.
 - **Restarts.** Vitreus restarts its own scene when its monitors change
-  (it rewrites `screens:` and quits); the supervisor starts it again.
+  (it rewrites `screens:` and quits); the supervisor starts it again. Its
+  first start is fitted (`[shell] fit_screens = 4`): the supervisor writes
+  `screens: each max N` for the outputs into the run copy before starting
+  it. Shipped as `each max 1`, on two monitors it came up, ended itself
+  and its desktop widgets about 3 s later (status 0, the whole look in
+  the log as if it had crashed) and drew nothing for
+  several seconds more; applied by hand on a busy machine that looked like
+  a look that draws nothing. Now one start, the bar at about 4 s.
+- **Programs it does without.** look.toml's `[shell.optional]` names the
+  programs Vitreus uses but comes up without (awww, wl-clipboard, cliphist,
+  grim, slurp, playerctl, brightnessctl, wpctl, socat, python3, wf-recorder,
+  ffmpeg, ImageMagick, cava, tesseract, yt-dlp, udisksctl) and what stops
+  working without each; `victi-look info vitreus` and Settings' install
+  dialog list those missing on this machine. Nothing is installed. An
+  `autostart` program that is missing (`awww-daemon`) is not started, with
+  a line in the log, and is not counted in the trial.
   What upstream's keeper adds to such a start is not passed (patch 0008):
   a theme's own typeface (`vitreus-fonts`' fontconfig file: the shell is
   drawn in Space Grotesk whatever the theme), the discrete-GPU choice
@@ -288,9 +303,11 @@ Left out, and what that costs:
   while applied, VictiDE's host again after the revert).
 - **Workspaces, struts, monitors**: ten fixed workspaces offered as a
   suggestion; the bar's room comes from victi-hypr's `set-struts`; a
-  second monitor added (e2e and the compat trial: 2 × 1920×1080) makes it
-  restart itself to fit (`screens:` rewritten in the run copy), and
-  VictiDE starts it again: one copy (e2e), patch 0008; the pictures are of
+  second monitor added later makes it restart itself to fit (`screens:`
+  rewritten in the run copy), and VictiDE starts it again: one copy,
+  patch 0008; on two monitors from the start it is fitted before its first
+  start and starts once (e2e `--look-vitreus`, also from the installed
+  tree with `VICTI_E2E_PREFIX`); the pictures are of
   the first monitor only. `hyprctl reload` is answered.
 - **Network endpoints of the scenes** (not of a helper): Open-Meteo
   (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) every 30 min for

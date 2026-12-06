@@ -122,6 +122,18 @@ fn print_info(v: &serde_json::Value) {
     for n in v["notes"].as_array().into_iter().flatten() {
         println!("  note: {}", n.as_str().unwrap_or(""));
     }
+    let missing: Vec<&str> = v["missing"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str())
+        .collect();
+    if !missing.is_empty() {
+        println!("  not installed here (it comes up without them; what stops working):");
+        for m in missing {
+            println!("    {m}");
+        }
+    }
     if let Some(u) = v["unmet"].as_str() {
         println!("  cannot be applied here: {u}");
     }
