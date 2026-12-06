@@ -497,3 +497,44 @@ A shell can ask for the same while it runs (`set-struts`, metator's docs/ipc.md)
 
 Tried in the project's tests against headless limen; not yet with waybar, which is not on the test machine.
 
+
+## 21. Effects over windows: rounded corners, shadows, blur, dim
+
+limen can draw every window with rounded corners, a shadow, blur behind it where the window is translucent, lighter and dimmed while another window has the focus, and through a window shader of your own. metator decides who gets what; everything is off until you turn it on. In `metator.toml`:
+
+```toml metator.toml
+version = 1
+
+[effects]
+corner_radius = 10
+shadow = true
+inactive_opacity = 0.92
+inactive_dim = 0.15
+blur = 12
+
+[[rules]]
+app_id = "foot"
+blur = 20
+tint = { amount = 0.1 }
+
+[[rules]]
+app_id = "mpv"
+corner = 0
+shadow = false
+```
+
+Colours you do not set follow the palette (`[theme.palette]` in `victi.toml`): the dim and the blur's tint are its surface colour, a tint without a colour its accent. A full-screen window (a game, a film) gets none unless `fullscreen = true`, so it is shown exactly as the program draws it. X11 tooltips and menus get none unless a rule says `override_redirect = true`. Corners are only drawn: a click in a cut-off corner still reaches the window. Blur shows only where the window is translucent (a terminal with a transparent background, for example).
+
+The Settings app has the main keys on the Windows page, under "Effects", and the rule editor has a window's own.
+
+One window, for now: `metator msg window-effect` sets an effect on the focused window (or `--window ID`, an id from `metator msg state`) until you take it back; it lasts across a restart of metator, not across a new session.
+
+```
+metator msg window-effect blur 16
+metator msg window-effect corner default
+metator msg window-effect reset
+```
+
+**A window shader.** `shader = "~/.config/victi/shaders/look.wgsl"` in `[effects]` (or in a rule) draws windows through a WGSL function `fn window_effect(coords: vec2<f32>, w: WindowEffect) -> vec4<f32>` that reads the window with `window_picture(coords)` (`w.size`, `w.time`, `w.scale`; the same limits as glass shaders). Set `shader_animated = true` only if it uses `w.time`: then frames keep coming while a window using it is shown. A shader limen refuses, or one that takes more than 6 ms of a frame, is switched off, with a notification that says why; fix the file and save `metator.toml` to try it again. The interface is in limen's `docs/window-effects.md`.
+
+**What it costs.** Corners, shadows, dim and colour cost a little drawing per window and no memory; blur needs the glass ladder of the monitor (as the bar's glass does); a window shader two more full-screen images while it is shown. At rest, none of it draws anything. Tried in the project's tests on a software renderer; not yet looked at on a real graphics card.

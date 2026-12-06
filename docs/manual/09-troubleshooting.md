@@ -212,7 +212,7 @@ The parts also speak protocols and write files whose formats have numbers of the
 
 | What | Number now | What it means |
 |---|---|---|
-| `limen_window_management_v1` (limen and metator) | revision 6 | the window manager's protocol; every revision is incompatible with the one before (limen refuses a window manager of another revision), so limen and metator are always upgraded together; what is added within a revision goes behind a capability (workspaces for bars, taskbars' requests, output details), so either side of revision 6 works with the other |
+| `limen_window_management_v1` (limen and metator) | revision 6 | the window manager's protocol; every revision is incompatible with the one before (limen refuses a window manager of another revision), so limen and metator are always upgraded together; what is added within a revision goes behind a capability (workspaces for bars, taskbars' requests, output details, window effects), so either side of revision 6 works with the other |
 | `limen_materials_v1` (limen and the scenes' glass) | version 5 | Wayland's usual versioning: a newer limen still serves a client that binds an older version; each version adds requests (3: the backdrop's tone, 4: groups, 5: the scenes' own shaders) |
 | `limen_pointer_position_v1` (limen and the scenes' `cursor.x`) | version 1 | the pointer anywhere, for programs that are not sandboxed; Wayland's usual versioning |
 | The launcher channel (`limen --launcher-fd`) | no number | one byte per message and per reply between victi-session and limen; `limen --features` lists what a limen understands (`launcher-fd`, `launcher-replies`, ...) |
