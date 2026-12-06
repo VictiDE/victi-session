@@ -136,7 +136,8 @@ package_victi-greeter-bin() {
 package_victi-portal-bin() {
     pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
     license=(GPL-3.0-only BSD-3-Clause MIT)
-    depends=(dbus gcc-libs glibc libdrm mesa pipewire xdg-desktop-portal xdg-desktop-portal-gtk
+    depends=(dbus gcc-libs glibc libdrm libpipewire libxkbcommon mesa pam pipewire
+             vulkan-driver vulkan-icd-loader xdg-desktop-portal xdg-desktop-portal-gtk
              "limen-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
     optdepends=('wireplumber: PipeWire session manager (screen sharing)')
     provides=("victi-portal=$pkgver")
@@ -165,7 +166,7 @@ package_victi-session-bin() {
 package_victi-settings-bin() {
     pkgdesc='VictiDE settings window: appearance, displays, keyboard, windows, shortcuts, bar, lock'
     license=(GPL-3.0-only BSD-3-Clause MIT)
-    depends=(fontconfig gcc-libs glibc libxkbcommon wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland xkeyboard-config vulkan-driver vulkan-icd-loader
              "scaena-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
     optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
                 'victi-portal-bin: the Privacy page (screen sharing now and remembered)')

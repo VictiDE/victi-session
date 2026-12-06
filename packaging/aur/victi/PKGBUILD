@@ -208,11 +208,19 @@ _legal() { # _legal PKG REPO [PROGRAM...]
     done
 }
 # README, docs and the REVISION record.
+# The project's working notes (audits, soak findings, inventories, drafts of upstream reports)
+# are not documentation for users: they stay in the repositories.
+_docs_notes=('*-inventory.md' '*-findings.md' '*-audit-*.md' working-set.md
+             'milestones/*' 'upstream/*')
 _docs() { # _docs PKG REPO
     install -Dm644 "$srcdir/$2/README.md" "$pkgdir/usr/share/doc/$1/README.md"
     if [[ -d $srcdir/$2/docs ]]; then
+        local f n
         find "$srcdir/$2/docs" -type f \( -name '*.md' -o -name '*.txt' \) -printf '%P\n' |
-            while read -r f; do install -Dm644 "$srcdir/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"; done
+            while read -r f; do
+                for n in "${_docs_notes[@]}"; do [[ $f == $n ]] && continue 2; done
+                install -Dm644 "$srcdir/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"
+            done
     fi
     _revision "$1" "$2"
 }
@@ -339,7 +347,10 @@ package_victi-portal() {
     pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
     license=(GPL-3.0-only BSD-3-Clause MIT)
     # Its dialogs (picker, Access) are scenes of its own that import victi-shell's lib/.
-    depends=(dbus gcc-libs glibc libdrm mesa pipewire xdg-desktop-portal xdg-desktop-portal-gtk
+    # Linked: libpipewire (screen casts), libgbm (mesa), libxkbcommon and libpam (scaena's
+    # dialogs); pipewire for the daemon those casts come from.
+    depends=(dbus gcc-libs glibc libdrm libpipewire libxkbcommon mesa pam pipewire
+             vulkan-driver vulkan-icd-loader xdg-desktop-portal xdg-desktop-portal-gtk
              "limen=$pkgver" "victi-config=$pkgver" "victi-shell=$pkgver")
     optdepends=('wireplumber: PipeWire session manager (screen sharing)')
     _take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
@@ -376,7 +387,7 @@ package_victi-settings() {
     license=(GPL-3.0-only BSD-3-Clause MIT)
     # Its scene imports victi-shell's lib/ (share/victi/scenes/lib); it validates with
     # victi-config's schema (linked) and the parts read what it writes.
-    depends=(fontconfig gcc-libs glibc libxkbcommon wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland xkeyboard-config vulkan-driver vulkan-icd-loader
              "scaena=$pkgver" "victi-config=$pkgver" "victi-shell=$pkgver")
     optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
                 'victi-portal: the Privacy page (screen sharing now and remembered)')

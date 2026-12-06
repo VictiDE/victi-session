@@ -214,7 +214,8 @@ e=$(sed -n 's/^Exec=//p' "$s"); [ -x "$root$e" ] && echo "  dbus Exec=$e exists"
 
 echo "== pam"
 p=$root/etc/pam.d/victi-lock
-awk '!/^#/ && NF { if ($1 !~ /^(auth|account|password|session)$/ || NF < 2) { print "  bad line: " $0; bad=1 } else print "  ok: " $0 } END { exit bad }' "$p" || bad "pam file"
+# A leading "-" (skip the line quietly when the module is missing) is PAM syntax.
+awk '!/^#/ && NF { if ($1 !~ /^-?(auth|account|password|session)$/ || NF < 2) { print "  bad line: " $0; bad=1 } else print "  ok: " $0 } END { exit bad }' "$p" || bad "pam file"
 [ -f /etc/pam.d/login ] && echo "  /etc/pam.d/login exists on this machine (included)"
 
 if command -v namcap >/dev/null; then

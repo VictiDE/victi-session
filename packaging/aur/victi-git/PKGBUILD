@@ -186,11 +186,19 @@ _legal() { # _legal PKG REPO [PROGRAM...]
     done
 }
 # README, docs and the REVISION record.
+# The project's working notes (audits, soak findings, inventories, drafts of upstream reports)
+# are not documentation for users: they stay in the repositories.
+_docs_notes=('*-inventory.md' '*-findings.md' '*-audit-*.md' working-set.md
+             'milestones/*' 'upstream/*')
 _docs() { # _docs PKG REPO
     install -Dm644 "$srcdir/$2/README.md" "$pkgdir/usr/share/doc/$1/README.md"
     if [[ -d $srcdir/$2/docs ]]; then
+        local f n
         find "$srcdir/$2/docs" -type f \( -name '*.md' -o -name '*.txt' \) -printf '%P\n' |
-            while read -r f; do install -Dm644 "$srcdir/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"; done
+            while read -r f; do
+                for n in "${_docs_notes[@]}"; do [[ $f == $n ]] && continue 2; done
+                install -Dm644 "$srcdir/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"
+            done
     fi
     _revision "$1" "$2"
 }
@@ -328,12 +336,15 @@ package_victi-greeter-git() {
 package_victi-portal-git() {
     pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
     license=(GPL-3.0-only BSD-3-Clause MIT)
-    depends=(dbus gcc-libs glibc libdrm mesa pipewire xdg-desktop-portal xdg-desktop-portal-gtk
+    depends=(dbus gcc-libs glibc libdrm libpipewire libxkbcommon mesa pam pipewire
+             vulkan-driver vulkan-icd-loader xdg-desktop-portal xdg-desktop-portal-gtk
              limen-git victi-config-git victi-shell-git)
     optdepends=('wireplumber: PipeWire session manager (screen sharing)')
     provides=("victi-portal=$pkgver")
     conflicts=(victi-portal)
     # Its dialogs (picker, Access) are scenes of its own that import victi-shell's lib/.
+    # Linked: libpipewire (screen casts), libgbm (mesa), libxkbcommon and libpam (scaena's
+    # dialogs); pipewire for the daemon those casts come from.
     _take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
           usr/lib/systemd/user/victi-portal.service usr/share/victi/scenes/portal
     _legal victi-portal victi-portal victi-portal
@@ -370,7 +381,7 @@ package_victi-session-git() {
 package_victi-settings-git() {
     pkgdesc='VictiDE settings window: appearance, displays, keyboard, windows, shortcuts, bar, lock'
     license=(GPL-3.0-only BSD-3-Clause MIT)
-    depends=(fontconfig gcc-libs glibc libxkbcommon wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland xkeyboard-config vulkan-driver vulkan-icd-loader
              scaena-git victi-config-git victi-shell-git)
     optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
                 'victi-portal-git: the Privacy page (screen sharing now and remembered)')
