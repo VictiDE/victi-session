@@ -147,7 +147,7 @@ def check_command(usage, where, words):
             args = [w for w in rest[1:]]
             if args[:1] == ["--socket"]:
                 args = args[2:]
-            if not args or args[0] not in ("state", "subscribe", "version", "action", "script", "corners", "corner", "--help"):
+            if not args or args[0] not in ("state", "subscribe", "version", "action", "script", "corners", "corner", "window-effect", "--help"):
                 fail(where, "metator msg has no request %r" % (args[:1],))
             elif args[0] == "action" and (len(args) < 2 or (args[1] not in usage.actions and not args[1].isupper())):
                 fail(where, "metator has no action %r" % (args[1:2],))
