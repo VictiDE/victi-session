@@ -194,7 +194,8 @@ _take() {
     for f in "$@"; do
         [[ -e $srcdir/stage/$f ]] || { echo "missing in staging: $f" >&2; return 1; }
         install -d "$pkgdir/$(dirname "$f")"
-        cp -a "$srcdir/stage/$f" "$pkgdir/$f"
+        # Modes, times and links as staged; owners are fakeroot's (root), not the builder's.
+        cp -dR --preserve=mode,timestamps,links "$srcdir/stage/$f" "$pkgdir/$f"
     done
 }
 # The licence of a part and the third-party notices of its programs.
