@@ -558,7 +558,7 @@ fn imports_the_environment_and_starts_the_target_unless_told_not_to() {
     assert_eq!(
         lines[systemctl],
         "systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP \
-         XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION"
+         XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION VICTI_SESSION_PID"
     );
     assert!(lines[dbus].starts_with("dbus WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"));
     // The target comes after every part.
@@ -586,7 +586,7 @@ fn imports_the_environment_and_starts_the_target_unless_told_not_to() {
         "{lines:#?}"
     );
     assert!(index_of(&lines, "stop limen") < unset, "{lines:#?}");
-    assert!(lines[unset].ends_with("unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION"));
+    assert!(lines[unset].ends_with("unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP DESKTOP_SESSION VICTI_SESSION_PID"));
     h.assert_nothing_left();
 }
 
