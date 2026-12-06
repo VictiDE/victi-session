@@ -30,7 +30,8 @@ makedepends=(cargo clang just python
              seatd systemd-libs wayland)
 # check(): limen and scaena render in their tests with lavapipe, in process.
 checkdepends=(vulkan-swrast vulkan-icd-loader)
-# lto: the C++ of the Luau interpreter and Rust's own LTO do not mix with makepkg's -flto;
+# lto: makepkg's -flto=auto would put GCC LTO bytecode into the static archives of the C++
+# the crates build (the Luau interpreter), which rustc's link does not reliably handle;
 # debug: ten Rust programs with full debug information double the build and the download,
 # and bug reports go by `victi-session --version --all` (dev/README.md).
 options=(!lto !debug)
