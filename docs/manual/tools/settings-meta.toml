@@ -678,6 +678,137 @@ note = "As in `[[bindings]]`."
 
 [[key]]
 file = "metator.toml"
+path = "effects.inactive_opacity"
+type = "number"
+allowed = "0.1 to 1.0"
+live = "yes"
+note = "How opaque windows without the focus are; 1 leaves them as they are."
+
+[[key]]
+file = "metator.toml"
+path = "effects.blur"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+note = "Blur behind translucent windows (σ); 0 is off."
+
+[[key]]
+file = "metator.toml"
+path = "effects.blur_tint"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes"
+note = "How much the blur behind windows is tinted with `blur_tint_color`."
+
+[[key]]
+file = "metator.toml"
+path = "effects.blur_tint_color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes"
+default = "unset"
+note = "The blur's tint; the palette's `surface` when unset."
+
+[[key]]
+file = "metator.toml"
+path = "effects.corner_radius"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+note = "Every window's corners cut round (drawn only: clicks in a corner still reach the window); 0 is square."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "A shadow under every window."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_radius"
+type = "number"
+allowed = "0 to 128, logical pixels"
+live = "yes"
+note = "How far the shadow reaches."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_offset"
+type = "array"
+allowed = "[x, y], logical pixels"
+live = "yes"
+note = "Where the shadow falls."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes"
+default = "unset"
+note = "The shadow's colour; black when unset."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_opacity"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes"
+note = "The shadow's opacity."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_active"
+type = "number"
+allowed = "1.0 to 2.0"
+live = "yes"
+note = "The focused window's shadow is this much larger and darker."
+
+[[key]]
+file = "metator.toml"
+path = "effects.inactive_dim"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes"
+note = "How much windows without the focus are dimmed towards `dim_color`; 0 is off."
+
+[[key]]
+file = "metator.toml"
+path = "effects.dim_color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes"
+default = "unset"
+note = "The dim's colour; the palette's `surface` when unset."
+
+[[key]]
+file = "metator.toml"
+path = "effects.fullscreen"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "Effects on full-screen windows too. Off, a full-screen window is shown as it is (and may be scanned out directly)."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shader"
+type = "string"
+allowed = "a path to a WGSL file (`~` is your home folder); empty: none"
+live = "yes"
+note = "A window shader every window is drawn through: `fn window_effect(coords: vec2<f32>, w: WindowEffect) -> vec4<f32>`, reading the window with `window_picture(coords)`; the limits of material shaders. One that limen refuses, or that takes more than 6 ms of a frame, is switched off with a notification."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shader_animated"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The shader uses `w.time`: frames keep coming while a window using it is shown, none otherwise."
+
+[[key]]
+file = "metator.toml"
 path = "pointer_bindings[].chord"
 type = "string"
 allowed = "modifiers as for keys, then one of `MouseLeft`, `MouseRight`, `MouseMiddle`, `MouseBack`, `MouseForward`. No modifier is allowed"
@@ -837,6 +968,114 @@ allowed = "\"left\", \"right\", \"top-left\", \"top-right\", \"bottom-left\", \"
 live = "yes, for windows that open afterwards"
 default = "unset"
 note = "Open the window snapped to that part of the usable area (this becomes its free geometry)."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].inactive_opacity"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "The window's opacity while another window has the focus, over `[effects] inactive_opacity`."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].blur"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "Blur behind the window (seen where it is translucent), over `[effects] blur`."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].corner"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "The window's corner radius, over `[effects] corner_radius`."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].shadow"
+type = "boolean"
+allowed = "true or false"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "A shadow under the window or none, over `[effects] shadow`."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].dim"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "How much the window is dimmed while another window has the focus, over `[effects] inactive_dim`."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].shader"
+type = "string"
+allowed = "a path to a WGSL file (`~` is your home folder); empty: none"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "A window shader for the window, over `[effects] shader` (see `[effects] shader`)."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].shader_animated"
+type = "boolean"
+allowed = "true or false"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "The rule's shader uses its time."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].override_redirect"
+type = "boolean"
+allowed = "true or false"
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "Effects also on the windows the rule matches that place themselves (X11 tooltips and menus), which get none otherwise."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].tint.color"
+type = "string"
+allowed = "\"#rrggbb\""
+live = "yes, at the next update, for every window it matches"
+default = "unset"
+note = "The colour mixed into the window; the palette's `accent` when unset."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].tint.amount"
+type = "number"
+allowed = "0.0 to 1.0"
+live = "yes, at the next update, for every window it matches"
+default = "0"
+note = "How much of `color` is mixed in."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].tint.saturation"
+type = "number"
+allowed = "0.0 to 4.0"
+live = "yes, at the next update, for every window it matches"
+default = "1"
+note = "The window's saturation: 0 grey, 1 as drawn."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].tint.brightness"
+type = "number"
+allowed = "0.0 to 4.0"
+live = "yes, at the next update, for every window it matches"
+default = "1"
+note = "The window's brightness: 0 black, 1 as drawn."
 
 [[key]]
 file = "metator.toml"
