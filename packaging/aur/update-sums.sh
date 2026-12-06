@@ -16,6 +16,8 @@
 #                   victi-session; a worktree can stand in: NAME is looked up as DIR/NAME)
 #   --ref REF       archive REF instead of the tag vX.Y.Z (local test builds of untagged
 #                   state; the tarballs keep the names the PKGBUILD expects)
+#   --into DIR      write the sums into DIR/PKGBUILD (and DIR/.SRCINFO) instead of
+#                   victi/PKGBUILD (build-local.sh: a copy for a local build)
 #   --tarballs DIR  also write the tarballs to DIR (makepkg takes a source file it finds
 #                   next to the PKGBUILD or in SRCDEST instead of downloading it)
 #   --remote        once the repositories are public and tagged: download what GitHub
@@ -39,15 +41,17 @@ tarballs=
 remote=0
 accept=0
 bin=
+into=$here/victi
 while [ $# -gt 0 ]; do
     case "$1" in
         --side) side=$2; shift 2 ;;
         --ref) ref=$2; shift 2 ;;
         --tarballs) tarballs=$2; shift 2 ;;
+        --into) into=$(cd "$2" && pwd); shift 2 ;;
         --remote) remote=1; shift ;;
         --accept-remote) accept=1; shift ;;
         --bin) bin=$2; shift 2 ;;
-        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
         *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -93,7 +97,7 @@ if [ -n "$bin" ]; then
     exit 0
 fi
 
-pkgbuild=$here/victi/PKGBUILD
+pkgbuild=$into/PKGBUILD
 version=$(sed -n 's/^_version=//p' "$pkgbuild")
 repos=$(sed -n 's/^_repos=(\(.*\))$/\1/p' "$pkgbuild")
 [ -n "$version" ] && [ -n "$repos" ] || { echo "no _version or _repos in $pkgbuild" >&2; exit 1; }
@@ -106,7 +110,8 @@ sums=()
 bad=0
 for r in $repos; do
     repo=$side/$r
-    [ "$r" = victi-session ] && [ ! -e "$side/$r/.git" ] && repo=$top
+    # victi-session: the checkout this script is in (a worktree too).
+    [ "$r" = victi-session ] && repo=$top
     git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || { echo "$repo is not a git repository" >&2; exit 1; }
     want=${ref:-$tag}
     git -C "$repo" rev-parse -q --verify "$want^{commit}" >/dev/null || { echo "$r: no $want" >&2; exit 1; }
@@ -140,5 +145,5 @@ if [ "$bad" = 1 ]; then
     exit 1
 fi
 write_sums "$pkgbuild" "${sums[@]}"
-echo "victi/PKGBUILD: ${#sums[@]} sums for $tag${ref:+ (from $ref, a local test build: do not publish these)}"
-srcinfo "$here/victi"
+echo "$pkgbuild: ${#sums[@]} sums for $tag${ref:+ (from $ref, a local test build: do not publish these)}"
+srcinfo "$into"

@@ -1,0 +1,37 @@
+# cargo-about's configuration for VictiDE's third-party notices (packaging/licences/README.md).
+# `accepted` is the list of licences a crate compiled into a GPL-3.0-only program (or
+# scaena's BSD-3-Clause one) may carry: a crate under any other licence fails the build,
+# for a person to look at. Keep it in step with third-party-notices.py's COMPATIBLE.
+accepted = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "LGPL-2.1-or-later",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "NCSA",
+    "OFL-1.1",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "Zlib",
+    "bzip2-1.0.6",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+]
+# Only what the programs link: no build or dev dependencies' notices are needed in a
+# binary package, but build scripts' outputs (bindgen) are generated code under the
+# crate's own licence, so build dependencies are left out.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# VictiDE's own crates that carry the program's licence are not third parties; they are
+# all publish = false or path crates, listed through their licence anyway (scaena's BSD
+# and limen-protocols' MIT must travel with the binaries that compile them in).
+targets = ["x86_64-unknown-linux-gnu"]

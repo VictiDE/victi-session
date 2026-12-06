@@ -1,0 +1,194 @@
+# Maintainer: The VictiDE authors
+#
+# VictiDE, prebuilt: the packages of the source recipe `victi` as the release workflow
+# built them from the tags (packaging/ci/release.yml in victi-session: an Arch Linux
+# container, makepkg, verify.sh) and attached to the GitHub release of victi-session,
+# with SHA256SUMS and a provenance note. Each package NAME-bin holds exactly NAME's
+# files, provides NAME and conflicts with it.
+#
+# Built on Arch Linux as of the release day (glibc and Mesa of that day: PROVENANCE.txt
+# of the release names them); x86_64 baseline (-march=x86-64), Vulkan 1.3 driver.
+# What this file holds below the generated-part line comes from victi/PKGBUILD
+# (packaging/aur/generate.py in victi-session): edit it there.
+
+pkgbase=victi-bin
+pkgname=(limen-bin limen-protocols-bin metator-bin scaena-bin victi-shell-bin victi-greeter-bin victi-portal-bin
+         victi-config-bin victi-session-bin victi-settings-bin victi-bin)
+_version=0.3.0-dev
+pkgver=0.3.0dev
+# The pkgrel of the packages the release workflow built (they keep their own).
+_rel=1
+pkgrel=1
+arch=(x86_64)
+url=https://github.com/VictiDE/victi-session
+license=(GPL-3.0-only)
+# Already stripped, no debug information to split.
+options=(!strip !debug)
+_pkgs=(limen:x86_64 limen-protocols:any metator:x86_64 scaena:x86_64 victi-shell:x86_64
+       victi-greeter:x86_64 victi-portal:x86_64 victi-config:x86_64 victi-session:x86_64
+       victi-settings:x86_64 victi:any)
+source=()
+noextract=()
+for _p in "${_pkgs[@]}"; do
+    _f=${_p%%:*}-$pkgver-$_rel-${_p#*:}.pkg.tar.zst
+    source+=("$_f::https://github.com/VictiDE/victi-session/releases/download/v$_version/$_f")
+    noextract+=("$_f")
+done
+unset _p _f
+# Written by update-sums.sh --bin from the release's SHA256SUMS.
+sha256sums=('SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP')
+
+# NAME's prebuilt package into $pkgdir: its files, not its metadata (this package has its own).
+_unpack_pkg() { # _unpack_pkg NAME
+    local p f
+    for p in "${_pkgs[@]}"; do
+        [[ ${p%%:*} == "$1" ]] && f=$1-$pkgver-$_rel-${p#*:}.pkg.tar.zst
+    done
+    bsdtar -xpf "$srcdir/$f" -C "$pkgdir" \
+        --exclude .PKGINFO --exclude .BUILDINFO --exclude .MTREE --exclude .INSTALL --exclude .CHANGELOG
+}
+
+# ---- generated from ../victi/PKGBUILD by ../generate.py: edit that file, not below ----
+
+package_limen-bin() {
+    pkgdesc='VictiDE compositor: Wayland, wgpu renderer, glass materials'
+    license=(GPL-3.0-only MIT)
+    depends=(gcc-libs glibc libinput libxkbcommon mesa seatd systemd-libs wayland
+             vulkan-driver vulkan-icd-loader)
+    optdepends=('xwayland-satellite: X11 programs (limen --xwayland)')
+    provides=("limen=$pkgver")
+    conflicts=(limen)
+    _unpack_pkg limen
+}
+
+package_limen-protocols-bin() {
+    pkgdesc='The limen_* Wayland protocols of VictiDE (XML)'
+    arch=(any)
+    license=(MIT)
+    depends=()
+    provides=("limen-protocols=$pkgver")
+    conflicts=(limen-protocols)
+    _unpack_pkg limen-protocols
+}
+
+package_metator-bin() {
+    pkgdesc='VictiDE window manager: scrolling columns, workspaces, frames'
+    license=(GPL-3.0-only BSD-3-Clause MIT)
+    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland vulkan-driver vulkan-icd-loader
+             "limen-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
+    provides=("metator=$pkgver")
+    conflicts=(metator)
+    _unpack_pkg metator
+}
+
+package_scaena-bin() {
+    pkgdesc='Scene runtime of VictiDE (fork of pleamar): shell surfaces from scenes'
+    license=(BSD-3-Clause MIT 'MIT OR Apache-2.0')
+    depends=(fontconfig gcc-libs glibc libglvnd libxkbcommon pam polkit wayland
+             vulkan-driver vulkan-icd-loader)
+    optdepends=('wireplumber: volume in the bar (wpctl)'
+                'libpulse: volume in the bar (pactl)'
+                'brightnessctl: brightness'
+                'xdg-utils: links opened from terminals (xdg-open)')
+    provides=("scaena=$pkgver")
+    conflicts=(scaena)
+    _unpack_pkg scaena
+}
+
+package_victi-shell-bin() {
+    pkgdesc='VictiDE shell: supervisor, bar, dock, notifications, launcher, window-manager scenes, screen lock'
+    license=(GPL-3.0-only BSD-3-Clause MIT)
+    depends=(gcc-libs glibc libxkbcommon pam systemd util-linux wayland inter-font
+             vulkan-driver vulkan-icd-loader
+             "limen-bin=$pkgver" "metator-bin=$pkgver" "scaena-bin=$pkgver" "victi-config-bin=$pkgver")
+    optdepends=('networkmanager: network module of the bar'
+                'wireplumber: volume module of the bar'
+                'brightnessctl: brightness'
+                'foot: the default terminal')
+    backup=(etc/pam.d/victi-lock)
+    provides=("victi-shell=$pkgver")
+    conflicts=(victi-shell)
+    _unpack_pkg victi-shell
+}
+
+package_victi-greeter-bin() {
+    pkgdesc='VictiDE login screen: a greetd greeter on limen (needs manual setup, see the install message)'
+    license=(GPL-3.0-only BSD-3-Clause MIT)
+    depends=(gcc-libs glibc libxkbcommon pam systemd wayland greetd vulkan-driver vulkan-icd-loader
+             "limen-bin=$pkgver" "scaena-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
+    install=victi-greeter.install
+    provides=("victi-greeter=$pkgver")
+    conflicts=(victi-greeter)
+    _unpack_pkg victi-greeter
+}
+
+package_victi-portal-bin() {
+    pkgdesc='VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance'
+    license=(GPL-3.0-only BSD-3-Clause MIT)
+    depends=(dbus gcc-libs glibc libdrm mesa pipewire xdg-desktop-portal xdg-desktop-portal-gtk
+             "limen-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
+    optdepends=('wireplumber: PipeWire session manager (screen sharing)')
+    provides=("victi-portal=$pkgver")
+    conflicts=(victi-portal)
+    _unpack_pkg victi-portal
+}
+
+package_victi-config-bin() {
+    pkgdesc='VictiDE settings: default victi.toml, limen.toml, metator.toml, shell.toml, and a checker'
+    depends=(gcc-libs glibc)
+    provides=("victi-config=$pkgver")
+    conflicts=(victi-config)
+    _unpack_pkg victi-config
+}
+
+package_victi-session-bin() {
+    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal'
+    depends=(dbus gcc-libs glibc systemd
+             "limen-bin=$pkgver" "metator-bin=$pkgver" "scaena-bin=$pkgver" "victi-config-bin=$pkgver"
+             "victi-portal-bin=$pkgver" "victi-shell-bin=$pkgver")
+    provides=("victi-session=$pkgver")
+    conflicts=(victi-session)
+    _unpack_pkg victi-session
+}
+
+package_victi-settings-bin() {
+    pkgdesc='VictiDE settings window: appearance, displays, keyboard, windows, shortcuts, bar, lock'
+    license=(GPL-3.0-only BSD-3-Clause MIT)
+    depends=(fontconfig gcc-libs glibc libxkbcommon wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+             "scaena-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
+    optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
+                'victi-portal-bin: the Privacy page (screen sharing now and remembered)')
+    provides=("victi-settings=$pkgver")
+    conflicts=(victi-settings)
+    _unpack_pkg victi-settings
+}
+
+package_victi-bin() {
+    pkgdesc='VictiDE, a Wayland desktop environment: compositor, window manager, shell and session (meta package)'
+    arch=(any)
+    license=(GPL-3.0-only)
+    depends=("limen-bin=$pkgver" "limen-protocols-bin=$pkgver" "metator-bin=$pkgver" "scaena-bin=$pkgver"
+             "victi-config-bin=$pkgver" "victi-portal-bin=$pkgver" "victi-session-bin=$pkgver"
+             "victi-settings-bin=$pkgver" "victi-shell-bin=$pkgver"
+             dbus foot inter-font pipewire pipewire-pulse polkit seatd vulkan-driver
+             vulkan-icd-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
+             xwayland-satellite)
+    optdepends=('victi-greeter-bin: login screen (greetd; set up by hand)'
+                'networkmanager: network module of the bar'
+                'brightnessctl: brightness'
+                'power-profiles-daemon: power profile'
+                'upower: battery module of the bar')
+    provides=("victi=$pkgver" "victide=$pkgver")
+    conflicts=(victi victide)
+    _unpack_pkg victi
+}

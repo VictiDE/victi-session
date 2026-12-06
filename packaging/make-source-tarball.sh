@@ -60,16 +60,14 @@ for r in limen limen-protocols metator scaena victi-shell victi-portal victi-con
     git -C "$repo" archive "$rev" | $tar -x -C "$tree/$r"
     echo "$r $rev" >> "$tree/REVISIONS"
 done
-# victi-settings is no submodule yet (no remote): the commit arch/PKGBUILD pins, from the
-# checkout next to victi-session.
-srev=$(git -C "$top" show "$ref:packaging/arch/PKGBUILD" | sed -n 's/^_rev_victi_settings=//p')
-if [ -n "$srev" ]; then
-    git -C "$side/victi-settings" cat-file -e "$srev^{commit}" 2>/dev/null \
-        || { echo "no victi-settings with $srev in $side" >&2; exit 1; }
-    mkdir "$tree/victi-settings"
-    git -C "$side/victi-settings" archive "$srev" | $tar -x -C "$tree/victi-settings"
-    echo "victi-settings $srev" >> "$tree/REVISIONS"
-fi
+# victi-settings is no submodule yet: its tag v$version from the checkout next to
+# victi-session (the release has the same tag in all nine repositories), else, for a
+# build of untagged state, that checkout's HEAD.
+srev=$(git -C "$side/victi-settings" rev-parse -q --verify "v$version^{commit}" 2>/dev/null) \
+    || { srev=$(git -C "$side/victi-settings" rev-parse HEAD) && echo "note: victi-settings has no tag v$version: its HEAD $srev" >&2; }
+mkdir "$tree/victi-settings"
+git -C "$side/victi-settings" archive "$srev" | $tar -x -C "$tree/victi-settings"
+echo "victi-settings $srev" >> "$tree/REVISIONS"
 mkdir "$tree/victi-session"
 git -C "$top" archive "$ref" | $tar -x -C "$tree/victi-session"
 # The submodules are placeholders in an archive; the parts are next to it.

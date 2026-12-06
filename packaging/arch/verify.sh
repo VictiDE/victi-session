@@ -16,6 +16,8 @@ dir=$(cd "$1" && pwd)
 root=${2:-$dir/root}
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
+# A package's plain name: victi-git builds NAME-git, victi-bin NAME-bin, with NAME's files.
+plain() { local x=${1%-git}; echo "${x%-bin}"; }
 
 pkgs=("$dir"/*.pkg.tar.zst)
 echo "== packages"
@@ -61,7 +63,7 @@ for s in $scene_dirs; do
     if [ -d "$root/usr/share/victi/scenes/$s" ]; then
         want=$(owner_of "$s"); has=
         for p in "${pkgs[@]}"; do
-            bsdtar -tf "$p" | grep -q "^usr/share/victi/scenes/$s/" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+            bsdtar -tf "$p" | grep -q "^usr/share/victi/scenes/$s/" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
         done
         echo "  scenes/$s: $(find "$root/usr/share/victi/scenes/$s" -type f | wc -l) files, in:$has"
         [ "$has" = " $want" ] || bad "scenes/$s should be in $want only, is in:$has"
@@ -106,7 +108,7 @@ for w in victi-tide victi-blinds victi-light; do
     if [ -f "$root/$f" ] && file -b "$root/$f" | grep -q '^PNG image data'; then
         has=
         for p in "${pkgs[@]}"; do
-            bsdtar -tf "$p" | grep -qx "$f" && has="$has $(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')"
+            bsdtar -tf "$p" | grep -qx "$f" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
         done
         echo "  wallpapers/$w.png: $(du -k "$root/$f" | cut -f1) KiB, in:$has"
         [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
@@ -118,23 +120,29 @@ done
 ls "$root/usr/share/victi/defaults" | sed 's/^/  defaults\//'
 
 echo "== versions: every dependency between VictiDE packages on the same version"
+# The packages of victi, victi-git (NAME-git) and victi-bin (NAME-bin): a -git package depends
+# on its siblings without a version (they are built together, from one pkgbase).
 ours=" limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings victi victide "
 vers=
 for p in "${pkgs[@]}"; do
     info=$(bsdtar -xOf "$p" .PKGINFO)
     n=$(echo "$info" | sed -n 's/^pkgname = //p'); v=$(echo "$info" | sed -n 's/^pkgver = //p')
     vers="$vers ${v%-*}"
-    deps=$(echo "$info" | sed -n 's/^depend = //p' | while read -r d; do case "$ours" in *" ${d%%[<>=]*} "*) echo "$d" ;; esac; done | tr '\n' ' ')
+    deps=$(echo "$info" | sed -n 's/^depend = //p' | while read -r d; do case "$ours" in *" $(plain "${d%%[<>=]*}") "*) echo "$d" ;; esac; done | tr '\n' ' ')
     echo "  $n $v: $deps"
     for d in $deps; do
-        case "$d" in *=*) [ "${d#*=}" = "${v%-*}" ] || bad "$n: $d is not its own version ${v%-*}" ;; *) bad "$n: $d without a version" ;; esac
+        case "$d" in
+            *=*) [ "${d#*=}" = "${v%-*}" ] || bad "$n: $d is not its own version ${v%-*}" ;;
+            *-git) case "$n" in *-git) ;; *) bad "$n: $d without a version" ;; esac ;;
+            *) bad "$n: $d without a version" ;;
+        esac
     done
 done
 [ "$(echo $vers | tr ' ' '\n' | sort -u | wc -l)" = 1 ] && echo "  all packages:$(echo $vers | tr ' ' '\n' | sort -u)" || bad "packages of different versions:$vers"
 
 echo "== revisions (usr/share/doc/PKG/REVISION)"
 for p in "${pkgs[@]}"; do
-    n=$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')
+    n=$(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")
     if [ "$n" = victi ]; then
         echo "  victi: REVISIONS $(bsdtar -xOf "$p" usr/share/doc/victi/REVISIONS 2>/dev/null | tr '\n' ' ')"
         [ "$(readlink "$root/usr/share/doc/victide/REVISIONS")" = ../victi/REVISIONS ] \

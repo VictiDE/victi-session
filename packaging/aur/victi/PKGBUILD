@@ -105,7 +105,10 @@ prepare() {
     target=$(rustc -vV | sed -n 's/^host: //p')
     for c in "${_crates[@]}" limen-protocols; do
         n=${c//\//-}
-        (( _lock_may_float )) || { [[ -f $locks/$n.lock ]] && cp "$locks/$n.lock" "$c/Cargo.lock"; }
+        # (victi-git: only where the part has no lock of its own.)
+        if [[ -f $locks/$n.lock ]] && { (( ! _lock_may_float )) || [[ ! -f $c/Cargo.lock ]]; }; then
+            cp "$locks/$n.lock" "$c/Cargo.lock"
+        fi
         if ! (cd "$c" && cargo fetch --locked --target "$target"); then
             (( _lock_may_float )) || { echo "$c: Cargo.lock does not hold; packaging/arch/update-locks.sh" >&2; return 1; }
             echo "==> WARNING: $c: Cargo.lock needs updating, building with the newest crates it lacks" >&2
