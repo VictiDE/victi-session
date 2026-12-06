@@ -75,20 +75,27 @@ The verdict on every warning of `namcap` 3.6 on the three recipes and the eleven
 | `Dependency included, but may not be needed` for Vulkan, fontconfig, wayland, libglvnd, xkeyboard-config, polkit, inter-font | the programs | needed: opened or used at run time (above); namcap sees only NEEDED |
 | `... may not be needed` for dbus, systemd, util-linux, greetd, pipewire, xdg-desktop-portal(-gtk) | victi-session, victi-shell, victi-greeter, victi-portal | needed: started or talked to as programs and services |
 | `... may not be needed` for the other VictiDE packages | metator, victi-shell, victi-greeter, victi-portal, victi-session, victi-settings, victi | needed: scenes, settings and programs of each other, at the same version (packaging/README.md) |
-| `Dependency hicolor-icon-theme detected and implicitly satisfied but optional` | victi-settings | fine: the icon theme's folders; every desktop has it |
+| `Dependency hicolor-icon-theme detected and implicitly satisfied but optional` | victi-settings (first run) | **fixed**: in `depends` (its icon goes into hicolor's folders) |
+| `Uncommon license identifiers ... require license files below /usr/share/licenses/NAME-git` (E) | victi-git (first build) | **fixed**: licences go to `/usr/share/licenses/$pkgname` |
+| `Symlink (usr/lib/victi/compat/bin/pleamar) points to non-existing ../../../../bin/scaena` (E) | victi-session-git | false positive: the target is scaena-git's, a dependency |
 | `.INSTALL file runs a command (systemd-sysusers / systemd-tmpfiles) provided by hooks` | victi-greeter | false positive: the scriptlet only prints these names in its instructions; it runs nothing |
 
-## The gate (2026-12-06)
+## The gate (2026-12-06, second run, on the mains after `looks`)
 
-Built on the build host (Arch-based, x86_64) with `makepkg` from local tarballs of the nine mains (0.3.0-dev, the work branches on top; made as GitHub would, `git archive | gzip -n`, sums filled by `update-sums.sh --tarballs`), Arch's default makepkg.conf (not the host's `-march=native`), `CARGO_BUILD_JOBS=4`, `nice -n 19`: `makepkg --nobuild` (sums, `prepare()`, `cargo fetch --locked`) online, then build, check and package under `../arch/offline.sh` (no network). Nothing was installed.
+Built on an Arch-based x86_64 system with `makepkg` from local tarballs of the nine repositories (victi-session `6823cc4`, limen `ece6d27`, metator `849bfaf`, scaena `e02f891`, victi-shell `03178b4`, victi-portal `d69a2f8`, victi-config `42650d3`, victi-settings `f0c82ee`, limen-protocols `fba27b2`; made as GitHub would, `git archive | gzip -n`, sums by `update-sums.sh --tarballs`), Arch's default makepkg.conf (not the host's `-march=native`), `CARGO_BUILD_JOBS=4`, `nice -n 19`: `makepkg --nobuild` online, then build, check and package under `../arch/offline.sh` (no network). Nothing was installed.
 
-- `build()`: 43 minutes. `check()`: 110 test suites, 3239 passed, 25 ignored (GPU-only and benchmarks, each says why), 23 scenes checked. Its first runs found what is now in the recipe: victi-lock's real-PAM test fails without a password database to ask (namespace), scaena's cover test needs loopback (hence `offline.sh` instead of a bare `unshare --net`), and limen's idle wake-up count failed once under load (now skipped); the last run's only failure was that one, before the skip.
-- `package()`: eleven packages (limen 5.2M, limen-protocols 108K, metator 13M, scaena 11M, victi-shell 36M, victi-greeter 11M, victi-portal 12M, victi-config 868K, victi-session 872K, victi-settings 12M, victi 32K), every file owned by root.
-- `../arch/verify.sh`: passes (no file in two packages, no host path in any file, every scene and import installed, versions, revisions, `--version` of the twelve programs, desktop files, units, PAM file).
-- `strings` over every installed file for the build and home directories: nothing but random bytes inside a PNG.
-- `check.sh`: ready (generated parts, `.SRCINFO`, pkgver, namcap as above). `dev/set-version --check`: 58 places in 35 files agree.
+- `prepare()` first stopped, as it should: the mains' locks did not hold after `looks` (victi-config gained `sha2`, which the locks of limen, metator, victi-shell's three crates, victi-portal and victi-settings lacked, and `arch/locks/victi-config.lock`). Fixed on the work branches (`Cargo.lock` only).
+- `build()`: about 55 minutes. `check()`: 110 suites, 3276 passed, 2 failed, 23 ignored (GPU-only and benchmarks), 23 scenes checked:
+  - limen `tests/memory` `cycles::windows_and_outputs_coming_and_going_leave_nothing_behind`: malloc's blocks in use grew by 4.8 MB over 200 cycles (bound 4 MB), a step between cycles 40 and 60 and flat after it. Run alone twice afterwards, in the same namespace: passed both times. Load-dependent (malloc in use counts lavapipe's own allocations); for limen to judge, not skipped here.
+  - scaena `tests/version.rs`: fails on scaena's main as it is: `--version` now says `pleamar-compatible 0.8.0-exp.49 · language 0.15 + victi 3`, and the test expects three dot-separated numbers for the pleamar release. A test that main's change of the version line did not follow; for scaena.
+  - limen's idle tests are skipped (above); victi-lock's real-PAM tests skip.
+- `package()` (repackaged with `makepkg -R` after the failed check, from the same build): eleven packages (limen 5.4M, limen-protocols 108K, metator 13M, scaena 11M, victi-shell 37M, victi-greeter 11M, victi-portal 12M, victi-config 896K, victi-session 2.6M, victi-settings 13M, victi 32K); `usr/share/victi/looks` (victi, victi-classic), `victi-look` with its MIME type and desktop file, each part's `THIRD-PARTY.md` beside its licence.
+- `../arch/verify.sh`: passes (thirteen programs' `--version`, `victi-look` included). namcap: only the warnings of the table above.
+- `check.sh`: ready. `dev/set-version --check`: 63 places in 38 files agree.
 
-victi-git and victi-bin were not built: their recipes are generated from this one and were checked with `makepkg --printsrcinfo` and namcap; victi-bin needs the workflow's packages, which exist only after a release.
+**victi-git, built once for real** on the same host: its nine sources from local bare mirrors standing in for GitHub (the repositories are private; same URLs, `makepkg --holdver` so nothing is fetched), at the `aur` heads before the lock fixes. `prepare()` warned for the eight stale locks and fetched what they lacked, as victi-git should; build and package offline with `--nocheck` (its `check()` is the same code as above), 24 minutes; eleven `-git` packages, `pkgver` `0.3.0dev.r3227.g3fce46a`. `verify.sh` passes on them after two fixes it found (licences now go to `/usr/share/licenses/$pkgname`, i.e. `NAME-git`, as namcap requires; verify's Phosphor check knows `-git` names). namcap on them adds one error, a false positive: `victi-session-git`'s link `compat/bin/pleamar` to `/usr/bin/scaena`, a file of its dependency `scaena-git`, not installed where namcap ran.
+
+**victi-bin cannot be built here**: its sources are the packages a release's workflow attaches, which do not exist before a tag. Checked with `makepkg --printsrcinfo` and namcap only; its licences are moved to `NAME-bin` like victi-git's.
 
 ## When a branch adds files
 

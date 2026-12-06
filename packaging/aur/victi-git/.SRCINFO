@@ -216,6 +216,7 @@ pkgname = victi-settings-git
 	depends = fontconfig
 	depends = gcc-libs
 	depends = glibc
+	depends = hicolor-icon-theme
 	depends = libxkbcommon
 	depends = pam
 	depends = wayland
