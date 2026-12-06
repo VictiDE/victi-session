@@ -41,11 +41,13 @@ leak=0
 # No known leaks since 0.2.3 (the parts keep CARGO_MANIFEST_DIR to debug builds): any host path in an
 # installed file fails. KNOWN_LEAKS (an extended regex) can still name one to list instead of failing.
 known=${KNOWN_LEAKS:-}
+# The placeholder home of the docs' examples (scaena: `/home/you/.local/share/...`) is no leak.
+placeholder='/home/(you|user|USER)/'
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
-        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
+        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$placeholder" | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
     else
-        m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | head -3)
+        m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | grep -v -E "$placeholder" | head -3)
     fi
     [ -n "$m" ] && { echo "  ${f#$root}:"; echo "$m" | sed 's/^/      /'; leak=1; }
 done < <(find "$root" -type f)
@@ -91,7 +93,9 @@ for f in usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.
     [ -f "$root/$f" ] || bad "$f"
 done
 [ -e "$root/etc/greetd" ] && bad "/etc/greetd must not be installed"
-[ -f "$root/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt" ] || bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
+# (victi-shell, victi-shell-git or victi-shell-bin: the licences go by the package's name)
+ls "$root"/usr/share/licenses/victi-shell{,-git,-bin}/THIRD-PARTY-phosphor-icons.txt >/dev/null 2>&1 ||
+    bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
 # Every file a scene includes is installed (an include of a missing file fails the scene at its start).
 scenes_root=$root/usr/share/victi/scenes
 missing=$(find "$scenes_root" -name '*.scn' | while read -r f; do

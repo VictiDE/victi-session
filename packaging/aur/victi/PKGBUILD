@@ -200,8 +200,10 @@ _take() {
     done
 }
 # The licence of a part and the third-party notices of its programs.
+# Into /usr/share/licenses/$pkgname: the package's own name (NAME-git, NAME-bin in the other
+# recipes), where pacman and namcap look; PKG is the part's plain name, kept for reading.
 _legal() { # _legal PKG REPO [PROGRAM...]
-    local pkg=$1 repo=$2 n
+    local pkg=$pkgname repo=$2 n
     shift 2
     install -Dm644 "$srcdir/$repo/LICENSE" "$pkgdir/usr/share/licenses/$pkg/LICENSE"
     # Code adapted from other projects, with their licence and copyright (niri's in limen,
@@ -328,11 +330,11 @@ package_victi-shell() {
     _take usr/share/victi/looks
     _legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
     install -Dm644 "$srcdir/victi-shell/wallpapers/LICENSE.md" \
-        "$pkgdir/usr/share/licenses/victi-shell/WALLPAPERS.md"
+        "$pkgdir/usr/share/licenses/$pkgname/WALLPAPERS.md"
     # The shell's icons are the Phosphor Light font (MIT), installed with the scenes
     # (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
     install -Dm644 "$srcdir/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
-        "$pkgdir/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt"
+        "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-phosphor-icons.txt"
     install -Dm644 "$srcdir/victi-shell/THIRD-PARTY.md" "$pkgdir/usr/share/doc/victi-shell/THIRD-PARTY.md"
     _docs victi-shell victi-shell
 }
@@ -396,7 +398,8 @@ package_victi-settings() {
     license=(GPL-3.0-only BSD-3-Clause MIT)
     # Its scene imports victi-shell's lib/ (share/victi/scenes/lib); it validates with
     # victi-config's schema (linked) and the parts read what it writes.
-    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+    depends=(fontconfig gcc-libs glibc hicolor-icon-theme libxkbcommon pam wayland xkeyboard-config
+             vulkan-driver vulkan-icd-loader
              "scaena=$pkgver" "victi-config=$pkgver" "victi-shell=$pkgver")
     optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
                 'victi-portal: the Privacy page (screen sharing now and remembered)')

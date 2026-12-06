@@ -57,6 +57,10 @@ _unpack_pkg() { # _unpack_pkg NAME
     done
     bsdtar -xpf "$srcdir/$f" -C "$pkgdir" \
         --exclude .PKGINFO --exclude .BUILDINFO --exclude .MTREE --exclude .INSTALL --exclude .CHANGELOG
+    # Licences where pacman and namcap look for this package's: /usr/share/licenses/NAME-bin.
+    if [[ -d $pkgdir/usr/share/licenses/$1 ]]; then
+        mv "$pkgdir/usr/share/licenses/$1" "$pkgdir/usr/share/licenses/$pkgname"
+    fi
 }
 
 # ---- generated from ../victi/PKGBUILD by ../generate.py: edit that file, not below ----
@@ -166,7 +170,8 @@ package_victi-session-bin() {
 package_victi-settings-bin() {
     pkgdesc='VictiDE settings window: appearance, displays, keyboard, windows, shortcuts, bar, lock'
     license=(GPL-3.0-only BSD-3-Clause MIT)
-    depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland xkeyboard-config vulkan-driver vulkan-icd-loader
+    depends=(fontconfig gcc-libs glibc hicolor-icon-theme libxkbcommon pam wayland xkeyboard-config
+             vulkan-driver vulkan-icd-loader
              "scaena-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")
     optdepends=('xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)'
                 'victi-portal-bin: the Privacy page (screen sharing now and remembered)')
