@@ -7,9 +7,13 @@
 DIR is a crate (or workspace member) whose dependencies are already fetched; the
 crate list is `cargo metadata --frozen --filter-platform <host>` restricted to what
 the program links (normal and build dependencies, no dev-dependencies). Crates that
-live in a path (VictiDE's own parts, scaena) are not third parties and are left out,
-except crates vendored under a `vendor/` folder (scaena's `[patch.crates-io]`: crates of
-crates.io kept with a change), which are third parties and are marked as vendored.
+live in a path (VictiDE's own parts) are left out when they carry the program's own
+licence; a part under another licence that the program compiles in (scaena,
+BSD-3-Clause, in metator, victi-lock, victi-greeter, victi-portal and victi-settings;
+limen-protocols, MIT, in limen, metator and scaena) is listed with its licence text,
+since BSD-3-Clause and MIT require their notice to travel with binaries. Crates
+vendored under a `vendor/` folder (scaena's `[patch.crates-io]`: crates of crates.io
+kept with a change) are third parties and are marked as vendored.
 The notices carry, per crate, name, version, licence expression and, once per
 distinct text, the licence files found in the crate's sources: the copyright
 notices that MIT, BSD and Apache-2.0 require to travel with binaries.
@@ -133,6 +137,19 @@ def licence_files(pkg):
     return d, found
 
 
+def root_licence(meta):
+    root = meta["resolve"]["root"]
+    for p in meta["packages"]:
+        if p["id"] == root:
+            return p["license"]
+    return None
+
+
+def other_part(pkg, own):
+    """A VictiDE part (a path crate, not vendored) under another licence than the program's."""
+    return pkg["source"] is None and not vendored(pkg) and pkg["license"] != own
+
+
 def vendored(pkg):
     """A crate of crates.io kept in a vendor/ folder with a change (a [patch.crates-io] path)."""
     return pkg["source"] is None and f"{os.sep}vendor{os.sep}" in pkg["manifest_path"]
@@ -144,7 +161,9 @@ def main():
     ap.add_argument("--report", action="store_true", help="licence table and findings, no texts")
     a = ap.parse_args()
 
-    pkgs = [p for p in linked_packages(cargo_metadata(a.crate)) if p["source"] is not None or vendored(p)]
+    meta = cargo_metadata(a.crate)
+    own = root_licence(meta)
+    pkgs = [p for p in linked_packages(meta) if p["source"] is not None or vendored(p) or other_part(p, own)]
     pkgs.sort(key=lambda p: (p["name"], p["version"]))
 
     if a.report:
@@ -159,6 +178,11 @@ def main():
             if v is not True:
                 for n in names:
                     print(f"                      {n}")
+        bare = [f'{p["name"]} {p["version"]}' for p in pkgs if not licence_files(p)[1]]
+        if bare:
+            print(f"{len(bare)} crates carry no licence file (the notice names their licence only):")
+            for n in bare:
+                print(f"                      {n}")
         return
 
     print("Third-party software in this program")
@@ -170,6 +194,8 @@ def main():
     texts = {}  # sha -> (text, [crate names])
     for p in pkgs:
         mark = " (vendored with changes, see its folder's README)" if vendored(p) else ""
+        if other_part(p, own):
+            mark = " (a part of VictiDE under its own licence)"
         print(f'{p["name"]} {p["version"]}: {p["license"] or "see its files"}{mark}')
         d, files = licence_files(p)
         for f in files:
