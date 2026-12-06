@@ -344,3 +344,120 @@ fn an_export_round_trips() {
         },
     );
 }
+
+/// A look with a face for the lock: `face/lock.scn` is `scene`.
+fn face_look(root: &Path, scene: &str) -> std::path::PathBuf {
+    let d = root.join("night");
+    let _ = fs::remove_dir_all(&d);
+    write(
+        &d,
+        "look.toml",
+        b"[look]\nid = \"night\"\nname = \"Night\"\nversion = \"1.0.0\"\nkind = \"style\"\n[face]\nlock = \"face/lock.scn\"\ngreeter = \"face/greeter.scn\"\n",
+    );
+    write(&d, "face/lock.scn", scene.as_bytes());
+    write(
+        &d,
+        "face/greeter.scn",
+        b"language 0.9\nscene G {\n    fact ow = 0\n}\n",
+    );
+    d
+}
+
+/// `victi-look verify` refuses a face for each thing a face may not do
+/// (victi-config's `look::face` holds the rules; the lock and the login
+/// screen check them again when they load the face).
+#[test]
+fn verify_refuses_every_forbidden_construct_in_a_face() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("src");
+    let pkg = t.path().join("night.victi-look");
+    let good = "language 0.9\nimport \"../lib/tokens.scn\"\nscene F {\n    fact ow = 0\n    text clock_text = \"\"\n    image me = from user_face, 0, 0\n    text clock_text { at: 10, 10 }\n}\n";
+    let d = face_look(&src, good);
+    let _ = fs::remove_file(&pkg);
+    packed(&d, &pkg);
+    verify(&pkg, None).unwrap();
+    let cases: &[(&str, &str)] = &[
+        (
+            "scene F { permissions { services: \"clock\" } }",
+            "permissions",
+        ),
+        ("scene F { service clock as c { time: text } }", "service"),
+        (
+            "scene F { on idle 5 { launch \"foot\" } }",
+            "launching a program",
+        ),
+        ("scene F { let x = run }", "a program"),
+        ("scene F { let x = spawn }", "a program"),
+        ("scene F { let a = sys.ask }", "system's services"),
+        ("scene F { let f = files.read }", "files"),
+        ("scene F { let s = stream }", "stream"),
+        ("scene F { let n = network.up }", "network"),
+        ("scene F { input pw { at: 0, 0 } }", "text field"),
+        ("scene F { surface { keyboard: exclusive } }", "keyboard"),
+        (
+            "scene F { on key Escape { x: 1 } }",
+            "keys go to the program",
+        ),
+        ("scene F { let gx = cursor.x }", "pointer"),
+        ("scene F { popup p { } }", "popup"),
+        ("scene F { terminal t { } }", "terminal"),
+        ("scene F { surface second { size: 1, 1 } }", "named surface"),
+        (
+            "scene F { on change x { emit unlock } }",
+            "telling the program",
+        ),
+        ("import \"lib:tide/tokens\"\nscene F { }", "library by name"),
+        (
+            "import \"/usr/share/victi/scenes/lib/tokens.scn\"\nscene F { }",
+            "absolute",
+        ),
+        ("import \"../../x.scn\"\nscene F { }", "outside"),
+        (
+            "scene F { image a = icon \"firefox\", 1, 1 }",
+            "own folder only",
+        ),
+        (
+            "scene F { image a = file \"/etc/x.png\", 1, 1 }",
+            "absolute",
+        ),
+        ("scene F { figure f = file \"f.svg\" }", "figure"),
+        ("scene F { material m = file \"m.wgsl\" { } }", "material"),
+        ("scene F { repeat i in 0..50000 { box { } } }", "turns"),
+    ];
+    for (scene, why) in cases {
+        let d = face_look(&src, scene);
+        let _ = fs::remove_file(&pkg);
+        packed(&d, &pkg);
+        let e = verify(&pkg, None)
+            .err()
+            .unwrap_or_else(|| panic!("verified: {scene}"));
+        assert!(e.contains(why), "{scene}: {e:?} does not say {why:?}");
+    }
+    // Logic beside a face, a program, and a shader outside the subset.
+    let d = face_look(&src, good);
+    write(&d, "face/lock.luau", b"print(1)\n");
+    let _ = fs::remove_file(&pkg);
+    packed(&d, &pkg);
+    assert!(verify(&pkg, None).err().unwrap().contains("logic"));
+    let d = face_look(
+        &src,
+        &good.replace(
+            "    fact ow = 0\n",
+            "    fact ow = 0\n    shader s = file \"s.wgsl\"\n",
+        ),
+    );
+    write(
+        &d,
+        "face/s.wgsl",
+        b"fn shade(s: Shader) -> vec4<f32> { loop { } }\n",
+    );
+    let _ = fs::remove_file(&pkg);
+    packed(&d, &pkg);
+    assert!(verify(&pkg, None).err().unwrap().contains("loop"));
+    // More than a face may carry.
+    let d = face_look(&src, good);
+    let mut big = PNG.to_vec();
+    big.resize(17 * 1024 * 1024, 0);
+    write(&d, "face/big.png", &big);
+    assert!(check_folder(&d).is_err());
+}
