@@ -6,30 +6,99 @@
 // group shader cannot reach, so the glass stood still while the text and the
 // controls on it waved. This material is scaena's own body glass
 // (scaena src/body_glass.wgsl: the bevel's bend with its dispersion, the
-// dome, the tint, the rim lit from the pointer) with wave.wgsl's packet
-// added: the backdrop and the outline are read where the wave moved them.
+// dome, the tint, the rim lit from the pointer) bent by wave.wgsl's own
+// function: the glass at p is the glass the group shows at q = bend(p), its
+// outline included (`material_outline`, built on the body's outline scaena
+// appends, `pleamar_body_outline`), so the edge rises and dips with the
+// crests, outwards too: the box limen draws in is grown by PLEAMAR_MARGIN.
 //
 // It never reads the time: like wave.wgsl it costs nothing while nothing
 // plays, the scene's springs (the beat's ring) are its clock. wave.wgsl's
-// slow ripple along the screen's edges (the Frame layout) and the Retro's
-// pixelation are not drawn here (they read the time, or the opening's
-// place): see docs/look-vitreus.md.
+// slow ripple along the screen's edges (the Frame layout) reads the time and
+// is not drawn here .
+//
+// Where the group's shader is: scaena gives the box of the group it is in
+// (`material_param(127)`, the group's box from the region's corner, as
+// wave.wgsl's `s.pos` and `s.size` are measured; 0 wide while the group's
+// shader is off, and then nothing bends). The Retro's squares line up with
+// the group's because they are measured from that box.
 //
 //   m.params[0].x  refraction (the body's `refraction:`, 1 = 100 %)
 //   m.params[1].x  dispersion (`dispersion:`)
 //   m.params[2].x  dome (`dome:`)
 //   m.params[3]    the tint: the body's colour, its alpha the tint's amount
-//   m.params[4].x  the rim light's intensity (limen's rim light: 0.3 × mirror)
-//   m.params[5].x  how far the wave bends, px (wave.wgsl's s.b.x)
-//   m.params[6].x  how hard the bass is right now, 0..1 (s.a.x)
+//   m.params[4].x  the rim light's intensity (0..0.3) + 2 × the frame's
+//                  thickness (wave.wgsl's s.b.w: plus 1000 on the Island)
+//   m.params[5].x  how far the wave bends, px (s.b.x, below 8) + 8 × how far
+//                  its front goes (s.b.y, the bar's width)
+//   m.params[6].x  how hard the bass is (s.a.x, 0..1.99) + 2 × (4 × the
+//                  Retro's square, px (s.b.z) + 256 × the strip's width
+//                  (s.a.w, at most 1023))
 //   m.params[7].x  4 × round(where the packet starts × 1000) + how far it
-//                  has travelled (0..1): two numbers in one parameter, as a
-//                  body's own material has eight
+//                  has travelled (0..1): s.a.z and s.a.y
+// Numbers packed so, because a material has eight parameters.
 
 const WG_IOR: f32 = 1.5;
 
+// How far out of the body's shapes the bent edge may go: the wave's crest
+// (amp ≤ 3.6 px, with the bass's tremble ≤ 4.7) and half a Retro square.
+const PLEAMAR_MARGIN: f32 = 10.0;
+
 fn wg_deviation(s: f32, ior: f32) -> f32 {
     return tan(asin(s) - asin(s / ior));
+}
+
+// wave.wgsl's bend, but the Frame layout's ripple: the point whose glass is
+// seen at p.
+fn wg_bend(p: vec2<f32>) -> vec2<f32> {
+    let g = material_param(127u);
+    if g.z <= 0.0 {
+        return p;
+    }
+    let s_pos = p - g.xy;
+    let size = g.zw;
+    let a5 = max(material_param(5u).x, 0.0);
+    let reach = floor(a5 / 8.0);
+    let amp = a5 - 8.0 * reach;
+    let a6 = max(material_param(6u).x, 0.0);
+    let retro = floor(a6 / 2.0);
+    let pulse = a6 - 2.0 * retro;
+    let strip = floor(retro / 256.0);
+    let k = (retro - 256.0 * strip) / 4.0;
+    let a4 = max(material_param(4u).x, 0.0);
+    var fth = floor(a4 / 2.0);
+    if fth > 500.0 {
+        fth = fth - 1000.0;
+    }
+    let a7 = max(material_param(7u).x, 0.0);
+    let at = floor(a7 / 4.0);
+    let ring = clamp(a7 - 4.0 * at, 0.0, 1.0);
+    let src = at / 1000.0 * size.x;
+
+    var q = s_pos;
+    if amp > 0.0 {
+        let d = abs(s_pos.x - src);
+        let ahead = d - ring * reach;
+        let env = exp(-pow(ahead / 34.0, 2.0)) * (1.0 - ring);
+        let crest = sin(ahead * 0.2) * env;
+        let side = sign(s_pos.x - src);
+        let tremble = sin(s_pos.x * 0.05 - ring * 16.0) * 0.6 + sin(s_pos.x * 0.13 + ring * 23.0) * 0.3;
+        q = s_pos + vec2<f32>(amp * 0.4 * crest * side, amp * (crest + pulse * 0.35 * tremble));
+    }
+    // The Retro's pixelation, inside the screen's opening only.
+    if k > 1.5 {
+        let inner = s_pos.x > strip + k && s_pos.x < size.x - fth - k && s_pos.y > fth + k && s_pos.y < size.y - fth - k;
+        if inner {
+            q = (floor(q / k) + vec2<f32>(0.5, 0.5)) * k;
+        }
+    }
+    return q + g.xy;
+}
+
+// The glass's edge where the wave moved it: limen cuts, antialiases and
+// lights the glass along it.
+fn material_outline(p: vec2<f32>) -> f32 {
+    return pleamar_body_outline(wg_bend(p));
 }
 
 fn material(m: MaterialIn) -> vec4<f32> {
@@ -37,41 +106,17 @@ fn material(m: MaterialIn) -> vec4<f32> {
     let disp = m.params[1].x;
     let dome = m.params[2].x;
     let tint = m.params[3];
-    let rim = m.params[4].x;
-    let amp = m.params[5].x;
-    let pulse = m.params[6].x;
-    let packed = max(m.params[7].x, 0.0);
-    let k = floor(packed / 4.0);
-    let ring = clamp(packed - 4.0 * k, 0.0, 1.0);
-    let src = k / 1000.0 * m.size.x;
-
-    // wave.wgsl's packet: a few crests in a soft envelope leaving `src`,
-    // and a tremble with the bass. The glass at p shows the glass at q.
+    let rim = m.params[4].x - 2.0 * floor(max(m.params[4].x, 0.0) / 2.0);
     let p = m.position;
-    var q = p;
-    if amp > 0.0 {
-        let reach = m.size.x;
-        let d = abs(p.x - src);
-        let ahead = d - ring * reach;
-        let env = exp(-pow(ahead / 34.0, 2.0)) * (1.0 - ring);
-        let crest = sin(ahead * 0.2) * env;
-        let side = sign(p.x - src);
-        let tremble = sin(p.x * 0.05 - ring * 16.0) * 0.6 + sin(p.x * 0.13 + ring * 23.0) * 0.3;
-        q = p + vec2<f32>(amp * 0.4 * crest * side, amp * (crest + pulse * 0.35 * tremble));
-    }
-    // The outline where the wave moved it (to first order: the distance
-    // grows along the normal by how far q is from p that way). limen's own
-    // edge is the unbent outline, so the glass can only give way inside it.
-    let dist = m.distance + dot(m.normal, q - p);
-    let cover = clamp(0.5 - dist, 0.0, 1.0);
-    if cover <= 0.0 {
-        return vec4<f32>(0.0);
-    }
+    let q = wg_bend(p);
+    // The body's own box: the region's, without the margin.
+    let size = max(m.size - vec2<f32>(2.0 * PLEAMAR_MARGIN), vec2<f32>(1.0));
+    let dist = m.distance;
 
     // The bevel's bend, as limen's glass and scaena's body glass make it:
     // a third of the short side (4 to 30 px), bent at most a quarter of it
     // at 100 %, red, green and blue each by its own index.
-    let band = clamp(min(m.size.x, m.size.y) / 3.0, 4.0, 30.0);
+    let band = clamp(min(size.x, size.y) / 3.0, 4.0, 30.0);
     let depth = min(0.25 * refr, 0.5) * band;
     var shift = vec3<f32>(0.0);
     if depth > 0.0 {
@@ -88,7 +133,7 @@ fn material(m: MaterialIn) -> vec4<f32> {
     var at = q;
     if dome != 0.0 {
         let centre = m.size * 0.5;
-        let reach = max(min(m.size.x, m.size.y) * 0.5, 1.0);
+        let reach = max(min(size.x, size.y) * 0.5, 1.0);
         let inner = clamp(-dist / reach, 0.0, 1.0);
         at = centre + (at - centre) / (1.0 + dome * inner * inner);
     }
@@ -121,5 +166,5 @@ fn material(m: MaterialIn) -> vec4<f32> {
         let lit = 0.25 + 0.75 * max(facing, 0.0) + 0.4 * max(-facing, 0.0);
         colour += vec3<f32>(rim * 0.55 * lit * falloff * falloff);
     }
-    return vec4<f32>(colour, 1.0) * cover;
+    return vec4<f32>(colour, 1.0);
 }

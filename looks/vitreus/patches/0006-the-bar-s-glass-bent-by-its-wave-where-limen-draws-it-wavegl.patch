@@ -8,108 +8,116 @@ bar's text and controls waved over a glass that stood still.
 The 8 liquid glass bodies of pages/bar_glass.plm (those with
 `shine: pointer`) take `material: waveglass(...)`, declared in
 vitreus.plm: waveglass.wgsl (added by the look) is scaena's body glass
-(bevel, dispersion, dome, tint, rim lit from the pointer) with
-wave.wgsl's packet added, fed the same values as the group's shader.
-It never reads the time (nothing drawn at rest). Not drawn by it: the
-Frame layout's slow ripple along the screen's edges and the Retro's
-pixelation (see docs/look-vitreus.md). Elsewhere (no limen, high
+(bevel, dispersion, dome, tint, rim lit from the pointer) bent by
+wave.wgsl's own function, fed the same values as the group's shader:
+the backdrop is read where the wave moved it, and so is the glass's
+edge (its `material_outline`, built on the body's outline scaena
+appends), which rises and dips with the crests, outwards too (the box
+limen draws in is grown by 10 px). Where the wave is measured from is
+the box of the group, which scaena gives a body drawn with its own
+outline, so the glass and the text wave as one, and the Retro's squares
+line up. Eight parameters hold eleven numbers, packed as waveglass.wgsl
+says. It never reads the time (nothing drawn at rest). Not drawn by it:
+the Frame layout's slow ripple along the screen's edges, which reads the
+time . Elsewhere (no limen, high
 contrast) the glass is what its other properties say.
+
+Needs scaena with strokes and far-parked shapes in a body's outline, the
+group's box and `pleamar_body_outline`: before it, scaena
+handed none of the bar's bodies to limen (the frame's ring is a stroke).
 
 Files: pages/bar_glass.plm, vitreus.plm
 
-diff --git a/pages/bar_glass.plm b/pages/bar_glass.plm
-index e9c2f16..3375cca 100644
 --- a/pages/bar_glass.plm
 +++ b/pages/bar_glass.plm
-@@ -21,6 +21,8 @@ part BarGlass {
+@@ -21,6 +21,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and not glass_auto) and fw_act < 0.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -41,6 +43,8 @@ part BarGlass {
+@@ -41,6 +43,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and not glass_auto) and fw_act > 0.5 and fw_act < 1.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -62,6 +66,8 @@ part BarGlass {
+@@ -62,6 +66,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and not glass_auto) and fw_act > 1.5 and fw_act < 2.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -83,6 +89,8 @@ part BarGlass {
+@@ -83,6 +89,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and not glass_auto) and fw_act > 2.5 and fw_act < 3.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -105,6 +113,8 @@ part BarGlass {
+@@ -105,6 +113,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and glass_auto) and fw_act < 0.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -125,6 +135,8 @@ part BarGlass {
+@@ -125,6 +135,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and glass_auto) and fw_act > 0.5 and fw_act < 1.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -146,6 +158,8 @@ part BarGlass {
+@@ -146,6 +158,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and glass_auto) and fw_act > 1.5 and fw_act < 2.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-@@ -167,6 +181,8 @@ part BarGlass {
+@@ -167,6 +181,8 @@
              tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
              rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
              shine: pointer
-+            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same packet bends it in the material, waveglass.wgsl)
-+            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim: 0.3 * (1 - gsk), amp: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg), pulse: pv, wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
++            //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
++            material: waveglass(refr: glass_refr, disp: glass_disp, dome: glass_dome, tint: fade(mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke), 22% + 45% * glass_smoke), rim_frame: 0.3 * (1 - gsk) + 2 * round(lf.t + 1000 * if(fm < 0.5, 1, 0)), amp_reach: 2.6 * u * (1 - min(1, drop * 2)) * (1 - lm) * (1 - sg) + 8 * round(bar.w), pulse_retro: clamp(pv, 0, 1.99) + 2 * (round(4 * min(pxa, 63)) + 256 * min(round(lf.w), 1023)), wave: 4 * round(1000 * clamp(mix((mc - (cx - bar.w / 2)) / bar.w, 0.5, clamp(ring_mid, 0, 1)), 0, 1)) + clamp(mix(clamp(ring, 0, 1), 1, lm), 0, 1))
              shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
              show: (obs < 0.996 and glass_auto) and fw_act > 2.5 and fw_act < 3.5
              highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-diff --git a/vitreus.plm b/vitreus.plm
-index 67afb7f..e1ffe86 100644
 --- a/vitreus.plm
 +++ b/vitreus.plm
-@@ -1351,6 +1351,17 @@ scene Vitreus {
+@@ -1351,6 +1351,18 @@
      let glyph_a = 0.4 * (1 - uwu_k)              // how strong the little marks on the toggle knobs are: kept subtle
  
      shader wave = file "wave.wgsl"
-+    //  (VictiDE: the bar's glass as limen draws it, bent by the same wave as the group (pages/bar_glass.plm): waveglass.wgsl, which the look adds)
++    //  (VictiDE: the bar's glass as limen draws it, bent by the same wave as the group (pages/bar_glass.plm): waveglass.wgsl, which the look adds;
++    //  its numbers come packed two or three to a parameter, as waveglass.wgsl says, because a material has eight)
 +    material waveglass = file "waveglass.wgsl" {
 +        refr: 1
 +        disp: 1
 +        dome: 0
 +        tint: #1b212738
-+        rim: 0.3
-+        amp: 0
-+        pulse: 0
++        rim_frame: 0.3
++        amp_reach: 0
++        pulse_retro: 0
 +        wave: 4
 +    }
      shader pixelate = file "pixelate.wgsl"
