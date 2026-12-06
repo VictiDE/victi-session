@@ -40,7 +40,7 @@ The revisions are the `main` of each repository on 2026-11-29 (`victi-settings` 
 
 - `launcher/`: the `victi-session` binary. Starts limen (with X11), metator, the shell, the lock daemon and the portal in order, waits for each to be ready, keeps them running, takes the lock over when its program dies, imports the environment and starts `victi-session.target`. `victi-session --help` lists the options.
 - `data/`: `victi.desktop` (the entry for display managers) and `systemd/victi-session.target`. The session has no settings of its own: victi-config's defaults are a usable session.
-- `dev/`: `setup.sh` clones the other repositories side by side (not victi-settings, which has no remote yet: it says so and leaves a checkout of it to you); `remote` builds on a Linux host; `try.sh` runs the session as a window.
+- `dev/`: `setup.sh` clones the other eight repositories side by side; `remote` builds on a Linux host; `try.sh` runs the session as a window.
 - `packaging/`: the `PKGBUILD` (split packages, `-git`, tarball flavours), its scripts, notes for other distributions, the source tarball script and the release checklist; see [packaging/README.md](packaging/README.md).
 - `justfile` (imports `build/justfile`): `build`, `test`, `clippy`, `fmt-check`, `check`, `scenario`, `try`, `stage-try`, `install PREFIX`, `uninstall PREFIX`, `package-arch`, `run-headless`.
 - `tests/scenarios/`: the real parts end to end, headless, checked by geometry and by picture: the first-milestone slice, the full session with the built-in settings (frames, launcher, notifications, the lock through the daemon and its take-over, switcher, overview, restarts, the portal's Screenshot and Settings, a dark GTK program, X11), the lock take-over on idle, two outputs (see its README).
