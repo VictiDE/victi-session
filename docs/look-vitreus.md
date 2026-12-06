@@ -310,11 +310,14 @@ outputs):
 | | wake-ups/s |
 |---|---|
 | VictiDE's shell (before applying) | 0.0 |
-| Vitreus, total | 79.7 |
-| — its entry scene (`vitreus.plm`) | 74.8 |
-| — `desktopclock`, `desktopsysmon` | 2.3 and 2.2 |
-| — `awww-daemon` | 0.4 |
-| — victi-shell itself while the look is applied | 0.0 (it was ~30 before the fix that stops knocking on the look's processes) |
+| Vitreus, total | 82.5 (79.7 in the run before) |
+| — its entry scene (`vitreus.plm`) | 77.5 (74.8) |
+| — `desktopclock`, `desktopsysmon` | 2.2 and 2.2 (2.3 and 2.2) |
+| — `awww-daemon`, the `wptrans` satellite | 0.2, 0.3 |
+| — victi-shell itself while the look is applied | 0.1 (it was ~30 before the fix that stops knocking on the look's processes) |
+
+For scale, VictiDE's own whole shell in `run.py --idle` (same host, the
+same day): 1.3 wake-ups/s.
 
 What polls, in the entry scene's own logic: nineteen 1 s timers (the clock,
 battery, network rates, the bar's modules), ten 2 s and ten 5 s ones, and
