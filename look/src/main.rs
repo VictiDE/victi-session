@@ -1,0 +1,366 @@
+//! `victi-look`: looks for VictiDE (docs/looks.md). Packs, verifies,
+//! installs, lists, describes, removes, approves and exports looks.
+//! Nothing here contacts the network, and nothing a package holds runs
+//! when it is installed.
+
+mod archive;
+mod export;
+mod ops;
+mod shader;
+mod sign;
+// The same file in every VictiDE program: never reformatted here (see its head).
+#[rustfmt::skip]
+mod victi_version;
+
+use std::io::{IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use victi_config::look;
+
+const USAGE: &str = "usage:
+  victi-look pack DIR [-o FILE] [--sign SECRET_KEY]   pack a look's folder into ID-VERSION.victilook
+  victi-look verify FILE [--json]                     check a package: every rule, its signature
+  victi-look check DIR|ID [--scaena PROG] [--json]    the checks made before a look is applied
+  victi-look install FILE [--system [--root DIR]] [--yes]
+                                                      install (or update) a look
+  victi-look list [--json]                            the looks installed
+  victi-look info ID|FILE [--json]                    what a look is, changes and asks
+  victi-look remove ID                                remove a look of yours
+  victi-look approve ID                               approve what an installed look asks
+  victi-look export [-o FILE] [--id ID] [--name NAME] the current appearance as a new style look
+  victi-look --version";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("victi-look: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn flag(args: &[String], name: &str) -> bool {
+    args.iter().any(|a| a == name)
+}
+
+fn value(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+/// The words that are not options (nor options' values).
+fn plain(args: &[String]) -> Vec<String> {
+    let with_value = ["-o", "--sign", "--scaena", "--root", "--id", "--name"];
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if with_value.contains(&a.as_str()) {
+            skip = true;
+        } else if !a.starts_with('-') {
+            out.push(a.clone());
+        }
+    }
+    out
+}
+
+fn config_dir() -> Option<PathBuf> {
+    victi_config::config_dir()
+}
+
+fn print_info(v: &serde_json::Value) {
+    let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+    println!(
+        "{} {} ({}), a {} look",
+        s("name"),
+        s("version"),
+        s("id"),
+        s("kind")
+    );
+    if !s("author").is_empty() {
+        println!(
+            "  by {}{}",
+            s("author"),
+            if s("licence").is_empty() {
+                String::new()
+            } else {
+                format!(", {}", s("licence"))
+            }
+        );
+    }
+    if !s("description").is_empty() {
+        println!("  {}", s("description"));
+    }
+    if let Some(sig) = v["signature"].as_str() {
+        println!("  {sig}");
+    }
+    for c in v["changes"].as_array().into_iter().flatten() {
+        println!("  changes {}", c.as_str().unwrap_or(""));
+    }
+    let asks: Vec<&str> = v["asks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str())
+        .collect();
+    if asks.is_empty() {
+        println!("  asks for nothing: it holds no logic");
+    } else {
+        println!("  asks:");
+        for a in asks {
+            println!("    {a}");
+        }
+    }
+    for n in v["notes"].as_array().into_iter().flatten() {
+        println!("  note: {}", n.as_str().unwrap_or(""));
+    }
+    if let Some(u) = v["unmet"].as_str() {
+        println!("  cannot be applied here: {u}");
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("");
+    let rest = &args[args.len().min(1)..];
+    let words = plain(rest);
+    let json = flag(rest, "--json");
+    match cmd {
+        "--version" => {
+            println!("{}", victi_version::line("victi-look"));
+            Ok(())
+        }
+        "" | "-h" | "--help" | "help" => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        "pack" => {
+            let dir = PathBuf::from(words.first().ok_or(USAGE)?);
+            let c = ops::check_folder(&dir)?;
+            let m = &c.manifest;
+            let out = value(rest, "-o").map(PathBuf::from).unwrap_or_else(|| {
+                PathBuf::from(format!("{}-{}.victilook", m.look.id, m.look.version))
+            });
+            let entries = look::scan::walk(&dir)?;
+            std::fs::write(dir.join(archive::SUMS), archive::sums_of(&dir, &entries)?)
+                .map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(dir.join(archive::SIG));
+            if let Some(key) = value(rest, "--sign") {
+                let st = std::process::Command::new("minisign")
+                    .args(["-S", "-s", &key, "-m"])
+                    .arg(dir.join(archive::SUMS))
+                    .arg("-x")
+                    .arg(dir.join(archive::SIG))
+                    .status()
+                    .map_err(|e| format!("cannot run minisign to sign: {e}"))?;
+                if !st.success() {
+                    return Err("minisign did not sign".into());
+                }
+            }
+            archive::pack(&dir, &out)?;
+            println!("{}", out.display());
+            Ok(())
+        }
+        "verify" => {
+            let file = PathBuf::from(words.first().ok_or(USAGE)?);
+            let v = ops::verify(&file, None)?;
+            let info = ops::describe(
+                &v.checked.manifest,
+                Some(&v.checked.findings),
+                Some(&v.signed),
+                None,
+            );
+            if json {
+                println!("{info}");
+            } else {
+                print_info(&info);
+                println!("  ok: it would install");
+            }
+            Ok(())
+        }
+        "check" => {
+            let what = words.first().ok_or(USAGE)?;
+            let dir = if Path::new(what).join("look.toml").is_file() {
+                PathBuf::from(what)
+            } else {
+                look::find(what)?
+                    .dir
+                    .ok_or("VictiDE's own look: nothing to check")?
+            };
+            let c = ops::check_folder(&dir)?;
+            if let Some(s) = value(rest, "--scaena") {
+                ops::check_scenes(&dir, &c.manifest, Path::new(&s))?;
+            }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "hash": c.findings.hash, "asks": c.findings.asks.lines(), "notes": c.findings.notes})
+                );
+            } else {
+                println!("ok: {} {}", c.manifest.look.id, c.manifest.look.version);
+            }
+            Ok(())
+        }
+        "install" => {
+            let file = PathBuf::from(words.first().ok_or(USAGE)?);
+            let system = flag(rest, "--system");
+            let root = value(rest, "--root").map(PathBuf::from);
+            let target = ops::target_dir(system, root.as_deref())?;
+            let yes = flag(rest, "--yes");
+            let approvals = if system { None } else { ops::approvals_path() };
+            let mut ask = |v: &ops::Verified, new: &std::collections::BTreeSet<String>| {
+                let info = ops::describe(
+                    &v.checked.manifest,
+                    Some(&v.checked.findings),
+                    Some(&v.signed),
+                    None,
+                );
+                print_info(&info);
+                if !new.is_empty() {
+                    println!("  new since the version you approved:");
+                    for n in new {
+                        println!("    {n}");
+                    }
+                }
+                if yes {
+                    return ops::Consent::Yes;
+                }
+                if !std::io::stdin().is_terminal() {
+                    eprintln!(
+                        "victi-look: this look runs logic; say --yes to approve what it asks"
+                    );
+                    return ops::Consent::No;
+                }
+                print!("Install it and allow what it asks? [y/N] ");
+                let _ = std::io::stdout().flush();
+                let mut line = String::new();
+                let _ = std::io::stdin().read_line(&mut line);
+                if line.trim().eq_ignore_ascii_case("y") || line.trim().eq_ignore_ascii_case("yes")
+                {
+                    ops::Consent::Yes
+                } else {
+                    ops::Consent::No
+                }
+            };
+            let (id, how) = ops::install(&file, &target, system, approvals.as_deref(), &mut ask)?;
+            match how {
+                ops::Installed::New => println!("installed {id} in {}", target.join(&id).display()),
+                ops::Installed::Updated { from } => {
+                    println!(
+                        "updated {id} (was {from}) in {}",
+                        target.join(&id).display()
+                    )
+                }
+            }
+            Ok(())
+        }
+        "list" => {
+            let active = ops::active_id(config_dir().as_deref());
+            let (looks, bad) = look::list();
+            if json {
+                let v: Vec<serde_json::Value> = looks
+                    .iter()
+                    .map(|l| {
+                        let mut d = ops::describe(&l.manifest, None, None, l.dir.as_deref());
+                        d["origin"] = l.origin.name().into();
+                        d["active"] = (l.id() == active).into();
+                        d
+                    })
+                    .collect();
+                println!("{}", serde_json::Value::Array(v));
+            } else {
+                for l in &looks {
+                    let m = &l.manifest.look;
+                    println!(
+                        "{} {:<24} {:<10} {:<6} {} ({})",
+                        if l.id() == active { "*" } else { " " },
+                        m.id,
+                        m.version,
+                        m.kind.name(),
+                        m.name,
+                        l.origin.name()
+                    );
+                }
+            }
+            for (p, e) in bad {
+                eprintln!("victi-look: {}: {e}", p.display());
+            }
+            Ok(())
+        }
+        "info" => {
+            let what = words.first().ok_or(USAGE)?;
+            let info = if what.ends_with(".victilook") || Path::new(what).is_file() {
+                let v = ops::verify(Path::new(what), None)?;
+                ops::describe(
+                    &v.checked.manifest,
+                    Some(&v.checked.findings),
+                    Some(&v.signed),
+                    None,
+                )
+            } else {
+                let l = look::find(what)?;
+                let findings = l.dir.as_deref().map(ops::check_folder).transpose();
+                match findings {
+                    Ok(c) => ops::describe(
+                        &l.manifest,
+                        c.as_ref().map(|c| &c.findings),
+                        None,
+                        l.dir.as_deref(),
+                    ),
+                    Err(e) => {
+                        let mut d = ops::describe(&l.manifest, None, None, l.dir.as_deref());
+                        d["problem"] = e.into();
+                        d
+                    }
+                }
+            };
+            if json {
+                println!("{info}");
+            } else {
+                print_info(&info);
+            }
+            Ok(())
+        }
+        "remove" => {
+            let id = words.first().ok_or(USAGE)?;
+            let dir = ops::remove(id, &ops::active_id(config_dir().as_deref()))?;
+            println!("removed {}", dir.display());
+            Ok(())
+        }
+        "approve" => {
+            let id = words.first().ok_or(USAGE)?;
+            let path = ops::approvals_path().ok_or("no state folder ($HOME)")?;
+            let asks = ops::approve(id, &path)?;
+            println!("approved {id}{}", if asks.is_empty() { "" } else { ":" });
+            for a in asks {
+                println!("  {a}");
+            }
+            Ok(())
+        }
+        "export" => {
+            let id = value(rest, "--id").unwrap_or_else(|| "my-look".into());
+            let name = value(rest, "--name").unwrap_or_else(|| "My look".into());
+            let out = value(rest, "-o")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(format!("{id}.victilook")));
+            let tmp = tempfile::Builder::new()
+                .prefix("victi-look-export-")
+                .tempdir()
+                .map_err(|e| e.to_string())?;
+            let dir = tmp.path().join(&id);
+            export::export_to(&dir, &id, &name, config_dir().as_deref())?;
+            ops::check_folder(&dir)?;
+            archive::pack(&dir, &out)?;
+            println!("{}", out.display());
+            Ok(())
+        }
+        other => Err(format!("unknown command {other:?}\n{USAGE}")),
+    }
+}

@@ -50,7 +50,7 @@ _lock_may_float=1
 
 # Cargo directories of the programs, relative to the root of the side-by-side tree.
 _crates=(limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal
-         victi-config victi-session/launcher victi-session/compat/hypr victi-settings)
+         victi-config victi-session/launcher victi-session/compat/hypr victi-session/look victi-settings)
 
 _rust_env() {
     export RUSTUP_TOOLCHAIN=stable
@@ -128,7 +128,8 @@ build() {
 # `just scenario`) and every repository's tests/e2e need a running session and are not run
 # here. `makepkg --nocheck` (or !check in makepkg.conf) skips all of it.
 _check_crates=(limen-protocols victi-config limen metator scaena victi-shell/supervisor victi-shell/lock
-               victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-settings)
+               victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr
+               victi-session/look victi-settings)
 
 check() {
     _rust_env
@@ -307,6 +308,8 @@ package_victi-shell-git() {
     done
     # The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
+    # The looks it ships (victi, victi-classic: docs/looks.md in victi-session).
+    _take usr/share/victi/looks
     _legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
     install -Dm644 "$srcdir/victi-shell/wallpapers/LICENSE.md" \
         "$pkgdir/usr/share/licenses/victi-shell/WALLPAPERS.md"
@@ -372,7 +375,9 @@ package_victi-session-git() {
     # compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.
     _take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
           usr/lib/systemd/user/victi-session.target usr/lib/victi/compat
-    _legal victi-session victi-session victi-session-launcher victi-session-compat-hypr
+    # victi-look and what opens a .victilook (its MIME type; the install dialog is Settings').
+    _take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop
+    _legal victi-session victi-session victi-session-launcher victi-session-compat-hypr victi-session-look
     _docs victi-session victi-session
     # The audits are review records of the repositories, not documentation of the session.
     rm -f "$pkgdir"/usr/share/doc/victi-session/*-audit-*.md

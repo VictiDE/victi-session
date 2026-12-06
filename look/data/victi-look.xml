@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A VictiDE look packed by victi-look (docs/looks.md, section 5): a tar
+     archive compressed with zstd. Installed as
+     PREFIX/share/mime/packages/victi-look.xml. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-victi-look">
+    <comment>VictiDE look</comment>
+    <sub-class-of type="application/zstd"/>
+    <generic-icon name="preferences-desktop-theme"/>
+    <glob pattern="*.victilook"/>
+  </mime-type>
+</mime-info>

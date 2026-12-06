@@ -73,6 +73,7 @@ PROGRAMS = [
     ("victi-config", "."),
     ("victi-session", "launcher"),
     ("victi-session", "compat/hypr"),
+    ("victi-session", "look"),
     ("victi-session", "tests/soak"),
     ("victi-settings", "."),
 ]
