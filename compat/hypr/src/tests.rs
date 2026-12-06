@@ -101,6 +101,8 @@ struct Fake {
     refuse: Option<&'static str>,
     reloaded: bool,
     env: Vec<(String, String)>,
+    /// A shell look's programs (`$VICTI_LOOK_DIR/bin`): empty, no look.
+    look_bin: Vec<String>,
 }
 
 impl Desktop for Fake {
@@ -131,8 +133,12 @@ impl Desktop for Fake {
     fn reloaded(&mut self) {
         self.reloaded = true;
     }
-    fn exec_env(&self) -> Vec<(String, String)> {
-        self.env.clone()
+    fn exec_env(&self, cmd: &str) -> Vec<(String, String)> {
+        if self.look_bin.is_empty() || crate::system::is_look_own(cmd, &self.look_bin) {
+            self.env.clone()
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -998,4 +1004,87 @@ fn a_program_started_with_exec_keeps_the_compat_environment() {
             "spawn env PATH=/usr/lib/victi/compat/bin:/usr/bin HYPRLAND_INSTANCE_SIGNATURE=victi-compat-w sh -c vitreus-files ~"
         ]
     );
+}
+
+#[test]
+fn only_a_look_s_own_programs_keep_its_environment_when_exec_starts_them() {
+    let look_bin: Vec<String> = ["vitreus-keep", "vitreus-files", "pleamar", "hyprctl"]
+        .map(String::from)
+        .to_vec();
+    let mut f = Fake {
+        state: state(),
+        env: vec![
+            (
+                "PATH".into(),
+                "/look/bin:/usr/lib/victi/compat/bin:/usr/bin".into(),
+            ),
+            ("VICTI_LOOK_TOKEN".into(), "1-1".into()),
+        ],
+        look_bin,
+        ..Default::default()
+    };
+    // The look's own: its keeper (Vitreus's line, PATH export and all), a
+    // scene of its own through `pleamar`, its file manager.
+    for cmd in [
+        r#"export PATH=\"$HOME/.local/bin:$PATH\"; vitreus-keep \"${VICTI_LOOK_DIR:-x}/desktopnotes/desktopnotes.plm\""#,
+        r#"pleamar --scene /x/tour/tour.plm --no-hud"#,
+        r#"vitreus-files ~"#,
+    ] {
+        f.actions.clear();
+        let r = run(
+            &mut f,
+            &["dispatch", &format!("hl.dsp.exec_cmd(\"{cmd}\")")],
+        );
+        assert!(r.ok, "{}", r.text);
+        assert!(
+            f.actions[0].starts_with("spawn env PATH=/look/bin:"),
+            "{cmd}: {:?}",
+            f.actions
+        );
+        assert!(
+            f.actions[0].contains("VICTI_LOOK_TOKEN=1-1"),
+            "{cmd}: {:?}",
+            f.actions
+        );
+    }
+    // An application the launcher starts gets the desktop's environment:
+    // not the look's programs, not the stand-in hyprctl, no token.
+    for cmd in [
+        r#"export PATH=\"$HOME/.local/bin:$PATH\"; firefox"#,
+        "foot -e htop",
+        "vitreus-keeper-of-something-else",
+    ] {
+        f.actions.clear();
+        let r = run(
+            &mut f,
+            &["dispatch", &format!("hl.dsp.exec_cmd(\"{cmd}\")")],
+        );
+        assert!(r.ok, "{}", r.text);
+        assert!(
+            f.actions[0].starts_with("spawn sh -c "),
+            "{cmd}: {:?}",
+            f.actions
+        );
+    }
+}
+
+#[test]
+fn a_look_s_own_program_is_named_by_a_word_of_the_command() {
+    let bin: Vec<String> = ["vitreus-keep", "pleamar"].map(String::from).to_vec();
+    assert!(crate::system::is_look_own("vitreus-keep a.plm", &bin));
+    assert!(crate::system::is_look_own(
+        "/home/u/look/bin/vitreus-keep a.plm",
+        &bin
+    ));
+    assert!(crate::system::is_look_own(
+        "x=1; [ -n \"$a\" ] || pleamar --say v 'emit go'",
+        &bin
+    ));
+    assert!(crate::system::is_look_own(
+        "sh \"$VICTI_LOOK_DIR/peekrun/music.sh\"",
+        &bin
+    ));
+    assert!(!crate::system::is_look_own("firefox --new-window", &bin));
+    assert!(!crate::system::is_look_own("vitreus-keepx", &bin));
+    assert!(!crate::system::is_look_own("echo pleamarish", &bin));
 }

@@ -35,16 +35,58 @@ pub fn config(file: &str) -> Option<String> {
     std::fs::read_to_string(base.join("victi").join(file)).ok()
 }
 
-/// The compat environment a program started with `exec` keeps: `PATH` and
-/// `HYPRLAND_INSTANCE_SIGNATURE`, as this process has them.
-pub fn exec_env() -> Vec<(String, String)> {
-    ["PATH", "HYPRLAND_INSTANCE_SIGNATURE"]
-        .into_iter()
-        .filter_map(|k| {
-            Some((
-                k.to_owned(),
-                std::env::var(k).ok().filter(|v| !v.is_empty())?,
-            ))
-        })
-        .collect()
+/// The compat environment a program started with `exec` keeps: `PATH`,
+/// `HYPRLAND_INSTANCE_SIGNATURE` and a shell look's `VICTI_LOOK_DIR` and
+/// `VICTI_LOOK_TOKEN`, as this process has them. Under a shell look (the
+/// supervisor sets `VICTI_LOOK_DIR`) only for what is the look's own (a
+/// program of its `bin/`, `pleamar`, `hyprctl`, its folder): an
+/// application its launcher starts gets the desktop's environment, so the
+/// look's programs and the stand-in `hyprctl` never reach other programs'
+/// PATH, and it is not ended with the look.
+pub fn exec_env(cmd: &str) -> Vec<(String, String)> {
+    if let Some(dir) = std::env::var_os("VICTI_LOOK_DIR").filter(|v| !v.is_empty()) {
+        let bin = look_programs(&PathBuf::from(dir));
+        if !is_look_own(cmd, &bin) {
+            return Vec::new();
+        }
+    }
+    [
+        "PATH",
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "VICTI_LOOK_DIR",
+        "VICTI_LOOK_TOKEN",
+    ]
+    .into_iter()
+    .filter_map(|k| {
+        Some((
+            k.to_owned(),
+            std::env::var(k).ok().filter(|v| !v.is_empty())?,
+        ))
+    })
+    .collect()
+}
+
+/// The names a look's own commands start: its `bin/` programs, and the
+/// compat folder's `pleamar` and `hyprctl`.
+pub fn look_programs(dir: &std::path::Path) -> Vec<String> {
+    let mut out: Vec<String> = ["pleamar", "hyprctl"].map(String::from).to_vec();
+    if let Ok(rd) = std::fs::read_dir(dir.join("bin")) {
+        out.extend(
+            rd.flatten()
+                .filter_map(|e| e.file_name().to_str().map(str::to_owned)),
+        );
+    }
+    out
+}
+
+/// Whether a command is a shell look's own: a word of it (or a word's file
+/// name) is one of `programs`, or it names the look's folder.
+pub fn is_look_own(cmd: &str, programs: &[String]) -> bool {
+    if cmd.contains("VICTI_LOOK_DIR") {
+        return true;
+    }
+    cmd.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+' | '/')))
+        .filter(|w| !w.is_empty())
+        .map(|w| w.rsplit('/').next().unwrap_or(w))
+        .any(|w| programs.iter().any(|p| p == w))
 }

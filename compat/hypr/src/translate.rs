@@ -51,10 +51,12 @@ pub trait Desktop {
     fn config(&mut self, file: &str) -> Option<String>;
     /// Said once a reload was asked (the event socket says `configreloaded>>`).
     fn reloaded(&mut self) {}
-    /// What a program started with `exec` keeps of the asker's environment:
-    /// the compat PATH and the Hyprland instance, so what the shell starts
-    /// (its own helpers, which call `pleamar` and `hyprctl` again) finds them.
-    fn exec_env(&self) -> Vec<(String, String)> {
+    /// What a program started with `exec` keeps of the asker's environment
+    /// (`cmd` is what it runs): the compat PATH and the Hyprland instance,
+    /// so what the shell starts (its own helpers, which call `pleamar` and
+    /// `hyprctl` again) finds them; nothing for anything else.
+    fn exec_env(&self, cmd: &str) -> Vec<(String, String)> {
+        let _ = cmd;
         Vec::new()
     }
 }
@@ -561,7 +563,7 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         // environment, not as a child of the asking shell.
         Dispatch::Exec(cmd) => {
             let env: Vec<String> = d
-                .exec_env()
+                .exec_env(&cmd)
                 .into_iter()
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect();
