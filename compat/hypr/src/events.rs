@@ -66,7 +66,9 @@ fn existing(s: &Value) -> BTreeMap<i64, (String, i64, String)> {
 
 /// The focused output's name and its shown workspace (metator id, index, name).
 fn focused(s: &Value) -> Option<(String, i64, i64, String)> {
-    let o = outputs(s).into_iter().find(|o| o["focused"] == true)?;
+    let o = outputs(s)
+        .into_iter()
+        .find(|o| crate::model::is_focused(s, o))?;
     let w = o["workspaces"]
         .as_array()?
         .iter()
@@ -238,6 +240,17 @@ pub fn between(prev: &Value, next: &Value) -> Vec<String> {
     let (ub, ua) = (urgent(prev), urgent(next));
     for id in ua.difference(&ub) {
         ev.push(format!("urgent>>{}", bare(&address(id))));
+    }
+    // Not Hyprland's: metator's mode or the tiling layout changed (Super+Space,
+    // the layout keys). Hyprland has no such event; a VictiDE look's page
+    // that shows `general:layout` reads it again on it.
+    let mode = |s: &Value| (s["mode"].clone(), s["layout"].clone());
+    if !prev["mode"].is_null() && mode(prev) != mode(next) && !next["mode"].is_null() {
+        ev.push(format!(
+            "victimode>>{},{}",
+            next["mode"].as_str().unwrap_or(""),
+            next["layout"].as_str().unwrap_or("")
+        ));
     }
     let layout = |s: &Value| s["keyboard"]["layout"].clone();
     if layout(prev) != layout(next) && !next["keyboard"].is_null() {

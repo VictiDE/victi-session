@@ -59,6 +59,167 @@ pub trait Desktop {
         let _ = cmd;
         Vec::new()
     }
+    /// The `gaps_out` asked for before (kept by the daemon, which lives as
+    /// long as the look; a `hyprctl` alone knows none).
+    fn gaps_kept(&mut self) -> Gaps {
+        Gaps::default()
+    }
+    /// Keeps the `gaps_out` asked for so far.
+    fn keep_gaps(&mut self, gaps: Gaps) {
+        let _ = gaps;
+    }
+    /// The `general:layout` the shell was last told or last set (kept
+    /// beside the sockets, as `hyprctl` alone remembers nothing).
+    fn layout_seen(&mut self) -> Option<String> {
+        None
+    }
+    fn see_layout(&mut self, layout: &str) {
+        let _ = layout;
+    }
+    /// metator's `set-palette NAME=#rrggbb...` (the window frames' colours).
+    fn palette(&mut self, pairs: &[String]) -> Result<(), String> {
+        let _ = pairs;
+        Err("no set-palette".into())
+    }
+}
+
+/// Hyprland's `general:layout` as VictiDE has it: metator's mode
+/// (`scrolling`, `tiling`, `stacking`), one for the whole system.
+fn layout_now(d: &mut dyn Desktop) -> String {
+    d.state()
+        .ok()
+        .and_then(|s| s["mode"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| "scrolling".into())
+}
+
+/// The metator actions for a `general:layout`: a mode, or one of
+/// Hyprland's tiling layouts (tiling mode with that layout). `None`: no
+/// VictiDE meaning.
+pub fn layout_actions(layout: &str) -> Option<Vec<Vec<&'static str>>> {
+    Some(match layout {
+        "scrolling" => vec![vec!["set-mode", "scrolling"]],
+        "tiling" => vec![vec!["set-mode", "tiling"]],
+        "stacking" | "floating" => vec![vec!["set-mode", "stacking"]],
+        "dwindle" => vec![vec!["set-mode", "tiling"], vec!["set-layout", "dwindle"]],
+        "master" => vec![
+            vec!["set-mode", "tiling"],
+            vec!["set-layout", "master-stack"],
+        ],
+        "monocle" => vec![vec!["set-mode", "tiling"], vec!["set-layout", "monocle"]],
+        _ => return None,
+    })
+}
+
+/// A Hyprland colour (`rgba(RRGGBBAA)`, `rgb(RRGGBB)`, `0xAARRGGBB`) as
+/// `#rrggbb`.
+fn hypr_colour(c: &str) -> Option<String> {
+    let c = c.trim().trim_matches('"');
+    let hex = if let Some(v) = c.strip_prefix("rgba(").or_else(|| c.strip_prefix("rgb(")) {
+        v.trim_end_matches(')').get(..6)?.to_owned()
+    } else {
+        c.strip_prefix("0x")?.get(2..8)?.to_owned()
+    };
+    hex.chars()
+        .all(|x| x.is_ascii_hexdigit())
+        .then(|| format!("#{}", hex.to_ascii_lowercase()))
+}
+
+/// The frames' palette for the border colours an `eval`/`keyword` sets:
+/// `col.active_border` (its first colour; a gradient's others are not
+/// drawn) as `border_active` and `accent`, `col.inactive_border` as
+/// `border_inactive`.
+pub fn border_colours(code: &str) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    let first = |v: &Lua| -> Option<String> {
+        match v {
+            Lua::Table(_) => v
+                .get("colors")
+                .and_then(|c| c.get("1"))
+                .or_else(|| v.get("1"))
+                .and_then(|c| hypr_colour(&c.text())),
+            other => other.text().split_whitespace().find_map(hypr_colour),
+        }
+    };
+    let t = code.trim();
+    for (key, names) in [
+        (
+            "general:col.active_border",
+            &["border_active", "accent"][..],
+        ),
+        ("general:col.inactive_border", &["border_inactive"][..]),
+    ] {
+        if let Some(v) = t.strip_prefix(key)
+            && let Some(c) = v.split_whitespace().find_map(hypr_colour)
+        {
+            out.extend(names.iter().map(|n| (*n, c.clone())));
+        }
+    }
+    let mut rest = t;
+    while let Some(at) = rest.find("hl.config(") {
+        rest = &rest[at + "hl.config(".len()..];
+        let mut r = LuaReader {
+            s: rest.as_bytes(),
+            at: 0,
+        };
+        let Some(v) = r.value() else { continue };
+        let Some(col) = v.get("general").and_then(|g| g.get("col")) else {
+            continue;
+        };
+        if let Some(c) = col.get("active_border").and_then(first) {
+            out.push(("border_active", c.clone()));
+            out.push(("accent", c));
+        }
+        if let Some(c) = col.get("inactive_border").and_then(first) {
+            out.push(("border_inactive", c));
+        }
+    }
+    out
+}
+
+/// The `general:layout` an `eval`/`keyword` sets, if any.
+pub fn layout_in(code: &str) -> Option<String> {
+    let t = code.trim();
+    if let Some(v) = t.strip_prefix("general:layout") {
+        let v = v.trim().trim_matches('"');
+        return (!v.is_empty()).then(|| v.to_owned());
+    }
+    let mut rest = t;
+    while let Some(at) = rest.find("hl.config(") {
+        rest = &rest[at + "hl.config(".len()..];
+        let mut r = LuaReader {
+            s: rest.as_bytes(),
+            at: 0,
+        };
+        if let Some(v) = r.value()
+            && let Some(l) = v.get("general").and_then(|g| g.get("layout"))
+        {
+            return Some(l.text());
+        }
+    }
+    None
+}
+
+/// The room round the windows a shell asked for, as Hyprland keeps it: the
+/// global `gaps_out` and each monitor's own (a workspace rule `m[NAME]`),
+/// which wins over the global one there. Top, right, bottom, left.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Gaps {
+    pub global: Option<[i64; 4]>,
+    pub rules: std::collections::BTreeMap<String, [i64; 4]>,
+}
+
+/// A number of metator.toml (`key = N`, the first line that sets it), or
+/// `default`.
+fn metator_number(d: &mut dyn Desktop, key: &str, default: f64) -> f64 {
+    d.config("metator.toml")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            let l = l.trim();
+            let v = l.strip_prefix(key)?.trim_start().strip_prefix('=')?;
+            v.split('#').next()?.trim().parse::<f64>().ok()
+        })
+        .unwrap_or(default)
 }
 
 /// `hyprctl`'s command line: flags (`-j`, `--batch`, `-i`, `-q`, `-r`)
@@ -253,17 +414,7 @@ pub fn answer(req: &Request, d: &mut dyn Desktop) -> Reply {
 /// `getoption NAME`: the few options with a VictiDE meaning, read from
 /// metator.toml; the others are Hyprland's defaults.
 fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
-    let metator = d.config("metator.toml").unwrap_or_default();
-    let number = |key: &str, default: f64| {
-        metator
-            .lines()
-            .find_map(|l| {
-                let l = l.trim();
-                let v = l.strip_prefix(key)?.trim_start().strip_prefix('=')?;
-                v.split('#').next()?.trim().parse::<f64>().ok()
-            })
-            .unwrap_or(default)
-    };
+    let mut number = |key: &str, default: f64| metator_number(d, key, default);
     enum V {
         Int(i64),
         Css([i64; 4]),
@@ -282,7 +433,14 @@ fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
         "decoration:rounding" => V::Int(12),
         "general:border_size" => V::Int(1),
         "decoration:screen_shader" => V::Str(String::new()),
-        "general:layout" => V::Str("scrolling".into()),
+        // metator's mode, and what the shell was told, so that the same
+        // value sent back later (a page that sends every option with any
+        // change) does not turn a mode chosen since back.
+        "general:layout" => {
+            let mode = layout_now(d);
+            d.see_layout(&mode);
+            V::Str(mode)
+        }
         "animations:enabled" | "decoration:blur:enabled" | "general:resize_on_border" => V::Int(1),
         "general:allow_tearing" | "input:touchpad:natural_scroll" | "input:sensitivity" => {
             V::Int(0)
@@ -562,6 +720,19 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         // Started by metator, as Hyprland starts it: in the desktop's
         // environment, not as a child of the asking shell.
         Dispatch::Exec(cmd) => {
+            // A program opens on Hyprland's focused monitor, the pointer's;
+            // metator opens it on the output with the keyboard focus, which
+            // is told first where the two differ.
+            if let Ok(s) = d.state() {
+                let pointer = s["outputs"].as_array().and_then(|a| {
+                    a.iter()
+                        .find(|o| o["pointer"] == true && o["focused"] != true)
+                        .and_then(|o| o["name"].as_str().map(str::to_owned))
+                });
+                if let Some(name) = pointer {
+                    let _ = d.action(&["focus-output".to_owned(), name]);
+                }
+            }
             let env: Vec<String> = d
                 .exec_env(&cmd)
                 .into_iter()
@@ -699,7 +870,7 @@ fn hyprsunset(args: &[String], d: &mut dyn Desktop) -> Reply {
 fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
     let mut notes = Vec::new();
     let mut failed = Vec::new();
-    for (output, sides) in gaps_out(code) {
+    for (output, sides) in struts_for(code, d) {
         let [t, r, b, l] = sides;
         let mut words = vec![
             "set-struts".to_owned(),
@@ -718,12 +889,44 @@ fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
             ));
         }
     }
+    // The layout: metator's mode (and a tiling layout), only when it is not
+    // what the shell was last told or last set (see `getoption`): a page
+    // that sends every option with any change sends back an old layout
+    // with a new gap.
+    if let Some(layout) = layout_in(code) {
+        let seen = d.layout_seen();
+        if seen.as_deref() != Some(layout.as_str()) {
+            match layout_actions(&layout) {
+                Some(actions) => {
+                    for a in actions {
+                        let w: Vec<String> = a.iter().map(|x| x.to_string()).collect();
+                        if let Err(e) = d.action(&w) {
+                            failed.push(format!("layout {layout}: {e}"));
+                        }
+                    }
+                    d.see_layout(&layout);
+                }
+                None => notes.push(format!(
+                    "ignored: layout «{layout}» (metator's modes: scrolling, tiling, stacking; layouts: dwindle, master, monocle)"
+                )),
+            }
+        }
+    }
+    // The border colours (a shell that themes itself from its wallpaper
+    // sends them with every new palette): the frames' palette, so that the
+    // window frames follow the shell's colours as Hyprland's borders do.
+    let colours = border_colours(code);
+    if !colours.is_empty() {
+        let pairs: Vec<String> = colours.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        if let Err(e) = d.palette(&pairs) {
+            notes.push(format!("border colours not passed on ({e})"));
+        }
+    }
     for (word, why) in [
         ("blur", "blur is limen's material"),
         ("rounding", "window corners are the frames'"),
         ("shadow", "shadows are the frames'"),
         ("border", "borders are the frames'"),
-        ("col.", "border colours are the frames'"),
         ("animations", "motion is limen.toml's"),
         ("screen_shader", "screen shaders are not offered"),
         ("hl.monitor", "displays are victi-settings' (limen.toml)"),
@@ -744,6 +947,117 @@ fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
         eprintln!("victi-hypr · {}", notes.join("; "));
     }
     Reply::ok("ok\n")
+}
+
+/// metator's struts for the `gaps_out` that `code` sets, with what was set
+/// before: Hyprland's `gaps_out` is how far the windows keep from the
+/// edge of the area the panels leave, and a monitor's own rule takes the
+/// place of the global one there; metator's struts add up per side, for
+/// every output (`*`) and for one, and its `outer_gap` comes on top of
+/// them. So each output gets one set of struts, its own rule or the
+/// global gaps, less `outer_gap`; `None` (every output) only while metator
+/// names no output. Nothing if `code` sets no `gaps_out`.
+fn struts_for(code: &str, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])> {
+    let asked = gaps_out(code);
+    if asked.is_empty() {
+        return Vec::new();
+    }
+    let mut kept = d.gaps_kept();
+    for (output, sides) in asked {
+        match output {
+            None => kept.global = Some(sides),
+            Some(o) => {
+                kept.rules.insert(o, sides);
+            }
+        }
+    }
+    d.keep_gaps(kept.clone());
+    struts_of(&kept, d)
+}
+
+/// The struts that `gaps_out` kept asks for, per output.
+fn struts_of(kept: &Gaps, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])> {
+    if kept.global.is_none() && kept.rules.is_empty() {
+        return Vec::new();
+    }
+    let outer = metator_number(d, "outer_gap", 8.0).round() as i64;
+    let less = |g: [i64; 4]| g.map(|v| (v - outer).max(0));
+    let mut names: Vec<String> = d
+        .state()
+        .ok()
+        .and_then(|s| {
+            s["outputs"].as_array().map(|a| {
+                a.iter()
+                    .filter_map(|o| o["name"].as_str().map(str::to_owned))
+                    .collect()
+            })
+        })
+        .unwrap_or_default();
+    if names.is_empty() {
+        return kept
+            .global
+            .map(|g| vec![(None, less(g))])
+            .unwrap_or_default();
+    }
+    for o in kept.rules.keys() {
+        if !names.contains(o) {
+            names.push(o.clone());
+        }
+    }
+    names
+        .into_iter()
+        .filter_map(|n| {
+            let g = kept.rules.get(&n).copied().or(kept.global)?;
+            Some((Some(n), less(g)))
+        })
+        .collect()
+}
+
+/// The struts of the `gaps_out` kept, sent again: the daemon that held
+/// them started again (metator drops a process's struts when it ends).
+pub fn struts_again(d: &mut dyn Desktop) -> Vec<String> {
+    let kept = d.gaps_kept();
+    let mut failed = Vec::new();
+    for (output, [t, r, b, l]) in struts_of(&kept, d) {
+        let mut words = vec![
+            "set-struts".to_owned(),
+            t.to_string(),
+            r.to_string(),
+            b.to_string(),
+            l.to_string(),
+        ];
+        words.extend(output);
+        if let Err(e) = d.action(&words) {
+            failed.push(e);
+        }
+    }
+    failed
+}
+
+impl Gaps {
+    /// As kept in the instance's folder (`victi-gaps.json`).
+    pub fn to_json(&self) -> Value {
+        serde_json::json!({ "global": self.global, "rules": self.rules })
+    }
+
+    pub fn from_json(v: &Value) -> Gaps {
+        let sides = |v: &Value| -> Option<[i64; 4]> {
+            let a = v.as_array()?;
+            let n: Vec<i64> = a.iter().filter_map(Value::as_i64).collect();
+            <[i64; 4]>::try_from(n).ok()
+        };
+        Gaps {
+            global: sides(&v["global"]),
+            rules: v["rules"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .filter_map(|(k, v)| Some((k.clone(), sides(v)?)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
 }
 
 /// The `gaps_out` an `eval`/`keyword` sets: for every output (`None`) or for

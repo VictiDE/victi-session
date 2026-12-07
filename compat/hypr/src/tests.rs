@@ -4,7 +4,7 @@
 //! `devices`; the wiki's "IPC" page for the events).
 
 use crate::translate::{
-    Desktop, Dispatch, Reply, Request, answer, parse_cli, parse_dispatch, parse_wire,
+    Desktop, Dispatch, Gaps, Reply, Request, answer, parse_cli, parse_dispatch, parse_wire,
 };
 use crate::{events, model};
 use serde_json::{Value, json};
@@ -103,6 +103,8 @@ struct Fake {
     env: Vec<(String, String)>,
     /// A shell look's programs (`$VICTI_LOOK_DIR/bin`): empty, no look.
     look_bin: Vec<String>,
+    gaps: Gaps,
+    seen: Option<String>,
 }
 
 impl Desktop for Fake {
@@ -121,6 +123,23 @@ impl Desktop for Fake {
     }
     fn shell(&mut self, words: &[String]) -> Result<(), String> {
         self.shell.push(words.join(" "));
+        Ok(())
+    }
+    fn gaps_kept(&mut self) -> Gaps {
+        self.gaps.clone()
+    }
+    fn keep_gaps(&mut self, gaps: Gaps) {
+        self.gaps = gaps;
+    }
+    fn layout_seen(&mut self) -> Option<String> {
+        self.seen.clone()
+    }
+    fn see_layout(&mut self, layout: &str) {
+        self.seen = Some(layout.to_owned());
+    }
+    fn palette(&mut self, pairs: &[String]) -> Result<(), String> {
+        self.actions
+            .push(format!("set-palette {}", pairs.join(" ")));
         Ok(())
     }
     fn config(&mut self, file: &str) -> Option<String> {
@@ -698,14 +717,25 @@ fn settings_with_a_victide_meaning_and_the_rest_ignored() {
     let table: Vec<(&str, Vec<&str>)> = vec![
         (
             "hl.config({ general = { gaps_out = { top = 67, right = 24, bottom = 24, left = 24 } } })",
-            vec!["set-struts 67 24 24 24"],
+            // Less metator's outer_gap (6), which comes on top; one set
+            // for each output, never `*` and an output's adding up.
+            vec![
+                "set-struts 61 18 18 18 DP-1",
+                "set-struts 61 18 18 18 HDMI-A-1",
+            ],
         ),
         (
             "hl.config({ general = { gaps_out = { top = 20, right = 20, bottom = 20, left = 20 } } }) \
              hl.workspace_rule({ workspace = \"m[DP-1]\", gaps_out = { top = 20, right = 24, bottom = 24, left = 67 } })",
-            vec!["set-struts 20 20 20 20", "set-struts 20 24 24 67 DP-1"],
+            vec![
+                "set-struts 14 18 18 61 DP-1",
+                "set-struts 14 14 14 14 HDMI-A-1",
+            ],
         ),
-        ("general:gaps_out 10,20", vec!["set-struts 10 20 10 20"]),
+        (
+            "general:gaps_out 10,20",
+            vec!["set-struts 4 14 4 14 DP-1", "set-struts 4 14 4 14 HDMI-A-1"],
+        ),
         (
             "hl.config({ decoration = { rounding = 14, blur = { size = 8 } } })",
             vec![],
@@ -727,6 +757,31 @@ fn settings_with_a_victide_meaning_and_the_rest_ignored() {
         assert!(r.ok, "{code}: {}", r.text);
         assert_eq!(f.actions, struts, "{code}");
     }
+    // What was asked before stays (the daemon keeps it): a monitor's rule
+    // alone leaves the other monitor the global gaps.
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    run(
+        &mut f,
+        &["eval", "hl.config({ general = { gaps_out = 20 } })"],
+    );
+    f.actions.clear();
+    run(
+        &mut f,
+        &[
+            "eval",
+            "hl.workspace_rule({ workspace = \"m[HDMI-A-1]\", gaps_out = { top = 90, right = 20, bottom = 20, left = 20 } })",
+        ],
+    );
+    assert_eq!(
+        f.actions,
+        [
+            "set-struts 14 14 14 14 DP-1",
+            "set-struts 84 14 14 14 HDMI-A-1"
+        ]
+    );
     // A metator without a struts request: not yet, said.
     let mut f = Fake {
         state: state(),
@@ -738,6 +793,112 @@ fn settings_with_a_victide_meaning_and_the_rest_ignored() {
         !r.ok && r.text.contains("not yet: room round the windows"),
         "{}",
         r.text
+    );
+}
+
+#[test]
+fn the_focused_monitor_is_the_pointer_s() {
+    // The keyboard focus on HDMI-A-1, the pointer moved to DP-1 (a key
+    // binding's press told metator).
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    f.state["outputs"][0]["pointer"] = json!(true);
+    f.state["outputs"][1]["pointer"] = json!(false);
+    let r = run(&mut f, &["-j", "monitors"]);
+    let list: Value = serde_json::from_str(&r.text).unwrap();
+    let focused: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["focused"] == true)
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(focused, ["DP-1"]);
+    let r = run(&mut f, &["-j", "activeworkspace"]);
+    assert!(r.text.contains("\"monitor\":\"DP-1\""), "{}", r.text);
+    // What it starts opens there.
+    run(&mut f, &["dispatch", "hl.dsp.exec_cmd(\"foot\")"]);
+    assert_eq!(f.actions, ["focus-output DP-1", "spawn sh -c foot"]);
+    // Before metator has said where the pointer is: the keyboard's.
+    for o in f.state["outputs"].as_array_mut().unwrap() {
+        o["pointer"] = json!(false);
+    }
+    let r = run(&mut f, &["-j", "monitors"]);
+    let list: Value = serde_json::from_str(&r.text).unwrap();
+    assert_eq!(list[1]["focused"], true);
+    assert_eq!(list[0]["focused"], false);
+}
+
+#[test]
+fn border_colours_are_the_frames_palette() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    // As Vitreus sends its palette (iris_fx.border_code).
+    run(
+        &mut f,
+        &[
+            "eval",
+            "hl.config({ general = { col = { active_border = { colors = { \"rgba(9ED6BDff)\", \"rgba(c0f0dcff)\" }, angle = 45 }, inactive_border = \"rgba(3a3f44aa)\" } } })",
+        ],
+    );
+    assert_eq!(
+        f.actions,
+        ["set-palette border_active=#9ed6bd accent=#9ed6bd border_inactive=#3a3f44"]
+    );
+    f.actions.clear();
+    run(
+        &mut f,
+        &["keyword", "general:col.inactive_border", "0xaa112233"],
+    );
+    assert_eq!(f.actions, ["set-palette border_inactive=#112233"]);
+}
+
+#[test]
+fn the_layout_is_metator_s_mode() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    f.state["mode"] = json!("tiling");
+    let r = run(&mut f, &["getoption", "general:layout"]);
+    assert_eq!(r.text, "str: tiling\nset: false\n");
+    // The same value sent back with every option: nothing changes.
+    let all = "hl.config({ general = { gaps_in = 5, border_size = 3, layout = \"tiling\", resize_on_border = false } })";
+    run(&mut f, &["eval", all]);
+    assert!(f.actions.is_empty(), "{:?}", f.actions);
+    // The page picks another: metator's mode.
+    run(
+        &mut f,
+        &["eval", &all.replace("\"tiling\"", "\"scrolling\"")],
+    );
+    assert_eq!(f.actions, ["set-mode scrolling"]);
+    // Sent again with a new gap, after the keyboard chose stacking: the
+    // old value does not turn it back.
+    f.actions.clear();
+    f.state["mode"] = json!("stacking");
+    run(
+        &mut f,
+        &[
+            "eval",
+            &all.replace("\"tiling\"", "\"scrolling\"")
+                .replace("gaps_in = 5", "gaps_in = 9"),
+        ],
+    );
+    assert!(f.actions.is_empty(), "{:?}", f.actions);
+    // Hyprland's own layouts: tiling mode with that layout.
+    run(&mut f, &["keyword", "general:layout", "master"]);
+    assert_eq!(f.actions, ["set-mode tiling", "set-layout master-stack"]);
+    assert_eq!(
+        crate::translate::layout_in("general:layout dwindle").as_deref(),
+        Some("dwindle")
+    );
+    assert_eq!(
+        crate::translate::layout_in("hl.config({ decoration = { rounding = 3 } })"),
+        None
     );
 }
 
@@ -854,10 +1015,14 @@ fn events_for_what_changed() {
             ],
         ),
         (
+            // Hyprland's focused monitor is the pointer's: the keyboard's
+            // focus and the pointer both go to the other output.
             "focus to the other output",
             Box::new(|s| {
                 s["outputs"][0]["focused"] = json!(true);
                 s["outputs"][1]["focused"] = json!(false);
+                s["outputs"][0]["pointer"] = json!(true);
+                s["outputs"][1]["pointer"] = json!(false);
             }),
             vec![
                 "workspace>>1",

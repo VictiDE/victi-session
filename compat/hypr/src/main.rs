@@ -49,6 +49,15 @@ impl Desktop for Live {
     fn config(&mut self, file: &str) -> Option<String> {
         system::config(file)
     }
+    fn layout_seen(&mut self) -> Option<String> {
+        system::layout_seen()
+    }
+    fn see_layout(&mut self, layout: &str) {
+        system::see_layout(layout);
+    }
+    fn palette(&mut self, pairs: &[String]) -> Result<(), String> {
+        system::palette(pairs)
+    }
     fn exec_env(&self, cmd: &str) -> Vec<(String, String)> {
         system::exec_env(cmd)
     }
@@ -65,6 +74,32 @@ impl Desktop for Live {
     }
 }
 
+/// A request whose effect outlives the asking process, answered by the
+/// daemon (`victi-hypr serve`, the look's) when it runs: the room round the
+/// windows (`gaps_out`, metator's `set-struts`). metator keeps struts while
+/// the process that asked for them runs, and `hyprctl` ends at once, so the
+/// room it asked for went with it (the windows stood against the bar and
+/// the frame); the daemon lives as long as the look. `None`: answer here.
+fn held_by_daemon(req: &translate::Request) -> Option<translate::Reply> {
+    use std::io::{Read, Write};
+    let cmd = req.words.first()?;
+    if !(cmd == "eval" || cmd == "keyword") {
+        return None;
+    }
+    if translate::gaps_out(&req.words[1..].join(" ")).is_empty() {
+        return None;
+    }
+    let dir = serve::instance_dir().ok()?;
+    let mut s = sockpath::connect(&dir.join(".socket.sock")).ok()?;
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+    s.write_all(req.words.join(" ").as_bytes()).ok()?;
+    let _ = s.shutdown(std::net::Shutdown::Write);
+    let mut text = String::new();
+    s.read_to_string(&mut text).ok()?;
+    let ok = text.trim() == "ok";
+    Some(translate::Reply { text, ok })
+}
+
 fn ctl(args: &[String]) -> i32 {
     let (requests, quiet) = match translate::parse_cli(args) {
         Ok(r) => r,
@@ -78,7 +113,7 @@ fn ctl(args: &[String]) -> i32 {
     // VICTI_HYPR_LOG: every request and how it went, a line each (for trials).
     let log = std::env::var_os("VICTI_HYPR_LOG").filter(|p| !p.is_empty());
     for req in &requests {
-        let reply = translate::answer(req, &mut desk);
+        let reply = held_by_daemon(req).unwrap_or_else(|| translate::answer(req, &mut desk));
         if let Some(path) = &log {
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new()

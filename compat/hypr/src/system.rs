@@ -90,3 +90,28 @@ pub fn is_look_own(cmd: &str, programs: &[String]) -> bool {
         .map(|w| w.rsplit('/').next().unwrap_or(w))
         .any(|w| programs.iter().any(|p| p == w))
 }
+
+/// The `general:layout` the shell was last told or last set: a file beside
+/// the Hyprland sockets (`victi-layout`), shared by `hyprctl` and the
+/// daemon (`translate::Desktop::layout_seen`).
+pub fn layout_seen() -> Option<String> {
+    let dir = crate::serve::instance_dir().ok()?;
+    std::fs::read_to_string(dir.join("victi-layout"))
+        .ok()
+        .map(|s| s.trim().to_owned())
+}
+
+pub fn see_layout(layout: &str) {
+    if let Ok(dir) = crate::serve::instance_dir()
+        && dir.is_dir()
+    {
+        let _ = std::fs::write(dir.join("victi-layout"), layout);
+    }
+}
+
+/// metator's `set-palette NAME=#rrggbb...`.
+pub fn palette(pairs: &[String]) -> Result<(), String> {
+    let mut w = vec!["set-palette".to_owned()];
+    w.extend_from_slice(pairs);
+    crate::metator::ask(&w).map(|_| ())
+}

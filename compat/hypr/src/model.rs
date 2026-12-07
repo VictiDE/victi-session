@@ -88,11 +88,27 @@ fn active_workspace(o: &Value) -> Option<&Value> {
         .find(|w| w["active"] == true)
 }
 
-/// The focused output: `focused`, else the first.
+/// Whether Hyprland would call output `o` focused: the one the pointer is
+/// on (Hyprland's focused monitor follows the mouse: a shell opens a panel
+/// a key summons there, and a program starts there), as metator last said
+/// it (`outputs[].pointer`, said with every update, the one of a key
+/// binding's press too); before metator has said where the pointer is, the
+/// one with the keyboard focus (`focused`). metator's `focused` alone stays
+/// where a window last took focus, so a launcher asked for on the other
+/// monitor came up on that one, every time.
+pub fn is_focused(state: &Value, o: &Value) -> bool {
+    if outputs(state).iter().any(|x| x["pointer"] == true) {
+        o["pointer"] == true
+    } else {
+        o["focused"] == true
+    }
+}
+
+/// The focused output (`is_focused`), else the first.
 pub fn focused_output(state: &Value) -> Option<&Value> {
     outputs(state)
         .iter()
-        .find(|o| o["focused"] == true)
+        .find(|o| is_focused(state, o))
         .or_else(|| outputs(state).first())
 }
 
@@ -177,7 +193,7 @@ pub fn monitors(state: &Value) -> Value {
                     "reserved": reserved,
                     "scale": scale,
                     "transform": transform,
-                    "focused": o["focused"] == true,
+                    "focused": is_focused(state, o),
                     "dpmsStatus": true,
                     "vrr": false,
                     "solitary": "0",
@@ -255,7 +271,7 @@ fn workspace_json(state: &Value, mid: usize, o: &Value, w: &Value) -> Value {
         "ispersistent": w["name"].is_string(),
         // Not Hyprland's: what niri's stand-in adds, and shells read there.
         "active": w["active"] == true,
-        "focused": w["active"] == true && o["focused"] == true,
+        "focused": w["active"] == true && is_focused(state, o),
     })
 }
 

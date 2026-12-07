@@ -85,6 +85,8 @@ fn same_user(s: &UnixStream) -> bool {
 struct Shared {
     state: Option<Value>,
     listeners: Vec<UnixStream>,
+    /// The `gaps_out` the shell asked for (`translate::Gaps`).
+    gaps: translate::Gaps,
 }
 
 fn broadcast(shared: &Mutex<Shared>, lines: &[String]) {
@@ -126,11 +128,35 @@ impl Desktop for Kept<'_> {
     fn config(&mut self, file: &str) -> Option<String> {
         system::config(file)
     }
+    fn layout_seen(&mut self) -> Option<String> {
+        system::layout_seen()
+    }
+    fn see_layout(&mut self, layout: &str) {
+        system::see_layout(layout);
+    }
+    fn palette(&mut self, pairs: &[String]) -> Result<(), String> {
+        system::palette(pairs)
+    }
     fn exec_env(&self, cmd: &str) -> Vec<(String, String)> {
         system::exec_env(cmd)
     }
     fn reloaded(&mut self) {
         self.reloaded = true;
+    }
+    fn gaps_kept(&mut self) -> translate::Gaps {
+        self.shared
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .gaps
+            .clone()
+    }
+    fn keep_gaps(&mut self, gaps: translate::Gaps) {
+        // Kept in the instance's folder too: a daemon started again (it
+        // ended, the supervisor restarted it) holds them again.
+        if let Ok(dir) = instance_dir() {
+            let _ = std::fs::write(dir.join("victi-gaps.json"), gaps.to_json().to_string());
+        }
+        self.shared.lock().unwrap_or_else(|p| p.into_inner()).gaps = gaps;
     }
 }
 
@@ -247,6 +273,26 @@ pub fn run() -> i32 {
     {
         let shared = shared.clone();
         std::thread::spawn(move || follow(shared));
+    }
+    // The room a daemon before this one held for the shell (it ended, and
+    // metator let its struts go): held again, by this process.
+    if let Some(gaps) = std::fs::read_to_string(dir.join("victi-gaps.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .map(|v| translate::Gaps::from_json(&v))
+        .filter(|g| g.global.is_some() || !g.rules.is_empty())
+    {
+        shared.lock().unwrap_or_else(|p| p.into_inner()).gaps = gaps;
+        let shared = shared.clone();
+        std::thread::spawn(move || {
+            let mut desk = Kept {
+                shared: &shared,
+                reloaded: false,
+            };
+            for e in translate::struts_again(&mut desk) {
+                eprintln!("victi-hypr serve: the room kept before: {e}");
+            }
+        });
     }
     {
         let shared = shared.clone();
