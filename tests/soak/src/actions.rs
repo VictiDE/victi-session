@@ -8371,13 +8371,15 @@ fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
     ctx.did(format!("shell.toml: bar height {h}, dock icons {icon}"));
     sleep(1500);
     ctx.settle(S(20))?;
+    // The bar is one surface over its whole output; what it keeps for
+    // windows is its islands' height and 8 px either side.
     ctx.wait("the bar at its new height", S(20), move |s| {
         arr(&s["layers"]).iter().any(|l| {
             l["mapped"] == true
                 && l["namespace"]
                     .as_str()
                     .is_some_and(|n| n.starts_with("victi-bar"))
-                && rect(&l["rect"])[3] == h
+                && l["exclusive_zone"] == h + 16
         })
     })
     .map(|_| ())
