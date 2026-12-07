@@ -74,10 +74,11 @@ bin_name() { case "$1" in
 esac; }
 # The scene directories of victi-shell (bar lib wm notifications launcher
 # lock ...): every top-level directory with a .scn file in it, but tests/ (the
-# end-to-end test's own scenes, never installed).
+# end-to-end test's own scenes, never installed) and looks/ (the looks it ships,
+# whose faces are scenes: installed once, in share/victi/looks, where they are read).
 scene_dirs() { for d in "$root"/victi-shell/*/; do
     d=${d%/}
-    [ "$(basename "$d")" = tests ] && continue
+    case "$(basename "$d")" in tests | looks) continue ;; esac
     [ -n "$(find "$d" -path '*/target' -prune -o -name '*.scn' -print | head -n 1)" ] \
         && basename "$d"
 done; }
