@@ -207,7 +207,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0007 | The Wallhaven key's field: a placeholder scaena can read (a quoted string; the "saved" wording is lost) | pages/wallpaper.plm |
 | 0008 | As a look, the shell's restarts leave starting it again to VictiDE (its keeper made a second copy) | vitreus.luau, logic/bar_monitors.luau, logic/updates.luau, logic/gpu.luau |
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |
-| 0010 | The Hyprland page's Layout is VictiDE's window-management mode: Tiling, Stacking, Scrolling (victi-hypr maps `general:layout` to metator's mode), read again when the mode changes by keys (`victimode>>`); the rows victi-hypr does not apply (gaps inside, rounding, border, blur, animations, input) faded, their sections titled "VictiDE's settings" | vitreus.luau, pages/hyprland.plm |
+| 0010 | The Hyprland page's Layout is VictiDE's window-management mode: Tiling, Stacking, Scrolling (victi-hypr maps `general:layout` to metator's mode), read again when the mode changes by keys (`victimode>>`); (its fading of the other rows is taken back by 0011) the rows victi-hypr does not apply (gaps inside, rounding, border, blur, animations, input) faded, their sections titled "VictiDE's settings" | vitreus.luau, pages/hyprland.plm |
 | 0011 | Settings that are VictiDE's: the Hyprland page's gaps, corners, animations and input write VictiDE's settings through victi-hypr (in place of 0010's fading), its border and resize rows open Settings > Windows; Idle's times are shell.toml's `[lock]`; the Lock screen and Keybinds rows and Display's Apply open VictiDE's Settings on their page | vitreus.luau, logic/idle.luau, pages/hyprland.plm, pages/idle.plm, pages/settings_panel.plm |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
@@ -414,7 +414,7 @@ Found on a real machine (0.3.0-rc.1, RTX 4060, two 1080p outputs),
 reproduced headless (two 1920×1080 outputs, lavapipe, limen with a raised
 material budget).
 
-1. **Settings that did nothing**: above.
+1. **Settings that did nothing**: above. Each entry with a VictiDE equivalent now sets it or opens it (patch 0011, victi-hypr's `wired.rs`, `victi-idle`); e2e `--look-vitreus` moves Corner rounding, Natural scroll and Idle's lock time and reads metator.toml, limen.toml and shell.toml, and presses the Lock screen and Keybinds rows and Display's Apply (VictiDE's Settings started on `lock`, `shortcuts`, `displays`).
 2. **A strong glow along the glass's edges.** scaena paints the glass's
    highlight over limen's glass with upstream's alpha, mixed by upstream in
    sRGB values; limen blends in linear light, where its faint tail
