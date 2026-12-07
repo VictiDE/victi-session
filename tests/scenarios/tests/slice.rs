@@ -34,6 +34,10 @@ const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
 const BAR_HEIGHT: i32 = 46;
 const ISLAND: f64 = 30.0;
 const ISLAND_GAP: f64 = 8.0;
+/// Half the islands' rim (`border_w`, a stroke on their edge): materials
+/// version 6 hands the stroked box to limen as part of the glass's outline,
+/// so an island's glass is the island and the rim's outer half, 32 px high.
+const RIM_OUT: f64 = 1.0;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
 /// limen's background, where nothing is drawn.
 const BACKGROUND: [u8; 3] = [0x20, 0x28, 0x38];
@@ -99,7 +103,11 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     let islands: Vec<[f64; 4]> = glass
         .iter()
         .map(|g| std::array::from_fn(|i| g["rect"][i].as_f64().unwrap_or(f64::NAN)))
-        .filter(|r: &[f64; 4]| (r[1] - ISLAND_GAP).abs() <= 1.0 && (r[3] - ISLAND).abs() <= 1.0)
+        .filter(|r: &[f64; 4]| {
+            (r[1] - ISLAND_GAP).abs() <= RIM_OUT + 1.0
+                && r[3] >= ISLAND - 1.0
+                && r[3] <= ISLAND + 2.0 * RIM_OUT + 1.0
+        })
         .collect();
     let at_left = islands.iter().any(|r| r[0] <= ISLAND_GAP + 1.0);
     let at_right = islands
@@ -116,7 +124,7 @@ fn check_bar(state: &serde_json::Value, image: &Image) -> Result<(), String> {
     for r in &islands {
         // The rim of each island is lit along its top edge.
         let x = (r[0] + r[2] / 2.0) as i32;
-        let y = r[1] as i32;
+        let y = ISLAND_GAP as i32;
         let luma = image.luma(x, y);
         ensure!(
             luma > 100.0,

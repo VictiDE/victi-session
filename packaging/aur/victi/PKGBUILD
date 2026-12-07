@@ -215,21 +215,38 @@ _legal() { # _legal PKG REPO [PROGRAM...]
         install -Dm644 "$srcdir/notices/$n.txt" "$pkgdir/usr/share/licenses/$pkg/THIRD-PARTY-$n.txt"
     done
 }
-# README, docs and the REVISION record.
-# The project's working notes (audits, soak findings, inventories, drafts of upstream reports)
-# are not documentation for users: they stay in the repositories.
-_docs_notes=('*-inventory.md' '*-findings.md' '*-audit-*.md' working-set.md
-             'milestones/*' 'upstream/*')
+# README, the documents for users and the REVISION record.
+# Only the documents named here are packaged (REPO/FILE, FILE in REPO's docs/). A docs/ also
+# holds the project's working papers (audits, check and soak reports, inventories, needs-lists,
+# drafts of upstream reports, incident notes), which stay in the repositories: a new one needs
+# nothing here, a new document for users gets a line. One named here that is missing fails the
+# package. verify.sh fails on a working paper that is packaged all the same, and on any file that
+# names a developer's path.
+_user_docs=(
+    limen/{animation-shaders,architecture,capture,color,drm,gpu-errors,limits,lock-security}.md
+    limen/{material-shaders,memory,nested,performance,window-effects}.md
+    limen-protocols/{architecture,material-shaders,materials,window-management}.md
+    metator/{architecture,invariants,ipc,layouts,scripting}.md
+    scaena/{00-index,01-why,02-how-it-works,03-language-draft-0,04-marea-test,05-decisions}.md
+    scaena/{06-sketches,07-whats-missing,08-limitations,09-language-v0,10-luau-logic}.md
+    scaena/{11-language-reference,12-agents,design-deferred-include,guide,install-nix,minify}.md
+    scaena/{quick-tour,recipes,shells,tools,under-the-hood,whats-new,why}.md
+    victi-shell/{architecture,bar-modules}.md
+    victi-portal/architecture.md
+    victi-config/architecture.md
+    victi-session/{architecture,session,trying,looks,writing-a-look,look-vitreus}.md
+    victi-session/manual/{index,01-what-is-victide,02-trying,03-installing,04-desktop}.md
+    victi-session/manual/{05-shortcuts,06-settings,07-recipes,08-scripting}.md
+    victi-session/manual/{09-troubleshooting,10-glossary}.md
+    victi-settings/architecture.md
+)
 _docs() { # _docs PKG REPO
     install -Dm644 "$srcdir/$2/README.md" "$pkgdir/usr/share/doc/$1/README.md"
-    if [[ -d $srcdir/$2/docs ]]; then
-        local f n
-        find "$srcdir/$2/docs" -type f \( -name '*.md' -o -name '*.txt' \) -printf '%P\n' |
-            while read -r f; do
-                for n in "${_docs_notes[@]}"; do [[ $f == $n ]] && continue 2; done
-                install -Dm644 "$srcdir/$2/docs/$f" "$pkgdir/usr/share/doc/$1/$f"
-            done
-    fi
+    local d
+    for d in "${_user_docs[@]}"; do
+        [[ $d == "$2"/* ]] || continue
+        install -Dm644 "$srcdir/$2/docs/${d#"$2"/}" "$pkgdir/usr/share/doc/$1/${d#"$2"/}" || return 1
+    done
     _revision "$1" "$2"
 }
 # The commit a part is built from: its git checkout (victi-git), else the commit `git archive`
@@ -393,8 +410,6 @@ package_victi-session() {
     _take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop
     _legal victi-session victi-session victi-session-launcher victi-session-compat-hypr victi-session-look
     _docs victi-session victi-session
-    # The audits are review records of the repositories, not documentation of the session.
-    rm -f "$pkgdir"/usr/share/doc/victi-session/*-audit-*.md
 }
 
 package_victi-settings() {

@@ -4,7 +4,8 @@
 #   verify.sh DIR [ROOT]
 #
 # DIR holds the *.pkg.tar.zst of one build. Checks: no file in two packages; no build
-# host paths in any file; the desktop file, user units, D-Bus service and PAM file are
+# host or developer paths in any file; no working paper among the documents; the shipped looks
+# in share/victi/looks once; the desktop file, user units, D-Bus service and PAM file are
 # valid and name files that exist; scenes are where the programs look, each scene
 # directory in the package it belongs to; the three wallpapers in victi-shell's; every dependency between VictiDE packages is
 # on the same version; every package records its revision; every program's --version says the packages'
@@ -43,11 +44,13 @@ leak=0
 known=${KNOWN_LEAKS:-}
 # The placeholder home of the docs' examples (scaena: `/home/you/.local/share/...`) is no leak.
 placeholder='/home/(you|user|USER)/'
+# A developer's machine: a home on Linux or macOS, macOS's temporary folders, a build directory.
+devpaths='/home/[a-z]|/Users/|/private/(tmp|var)/|victi-pkg'
 while IFS= read -r f; do
     if file -b "$f" | grep -q ELF; then
-        m=$(strings -a "$f" | grep -E '/home/[a-z]|/Users/|/build/(src|pkg)|makepkg|victi-pkg' | grep -v -E "$placeholder" | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
+        m=$(strings -a "$f" | grep -E "$devpaths|/build/(src|pkg)|makepkg" | grep -v -E "$placeholder" | { if [ -n "$known" ]; then grep -v -E "$known"; else cat; fi; } | head -3)
     else
-        m=$(grep -I -E '/home/[a-z]|/Users/|victi-pkg' "$f" 2>/dev/null | grep -v -E "$placeholder" | head -3)
+        m=$(grep -I -E "$devpaths" "$f" 2>/dev/null | grep -v -E "$placeholder" | head -3)
     fi
     [ -n "$m" ] && { echo "  ${f#$root}:"; echo "$m" | sed 's/^/      /'; leak=1; }
 done < <(find "$root" -type f)
@@ -55,6 +58,30 @@ done < <(find "$root" -type f)
 for p in "${pkgs[@]}"; do
     bsdtar -xOf "$p" .BUILDINFO 2>/dev/null | grep -E '^(builddir|startdir)' | sed 's/^/  (BUILDINFO, normal) /'
 done | head -2
+
+echo "== documents: for users only"
+# The recipe packages the documents it names (_user_docs); the repositories' working papers
+# (check and soak reports, audits, inventories, needs-lists, drafts of upstream reports, incident
+# notes, trial records) stay out. One by the names they have had:
+papers=$(cd "$root/usr/share/doc" && find . -type f | sed 's|^\./||' | grep -E \
+    '(^|/)([a-z0-9-]*-findings|[a-z-]*-inventory|[a-z-]*-audit-|[a-z-]*-needs-|working-set)[^/]*\.md$|/(milestones|upstream)/')
+[ -z "$papers" ] && echo "  $(cd "$root/usr/share/doc" && find . -name '*.md' | wc -l) documents, no working paper" \
+    || { echo "$papers" | sed 's/^/  /'; bad "working papers packaged as documentation"; }
+
+echo "== looks (share/victi/looks, victi-shell's; nowhere else)"
+# The looks VictiDE ships, where victi-config reads them ($XDG_DATA_DIRS/victi/looks), each once.
+for l in victi victi-classic; do
+    f=usr/share/victi/looks/$l/look.toml
+    has=
+    for p in "${pkgs[@]}"; do
+        bsdtar -tf "$p" | grep -qx "$f" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
+    done
+    echo "  looks/$l: $(find "$root/usr/share/victi/looks/$l" -type f 2>/dev/null | wc -l) files, in:$has"
+    [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
+done
+# A look's manifest anywhere else is a second copy (0.3.0-rc.1 had both under scenes/looks too).
+dups=$(cd "$root" && find . -name look.toml | sed 's|^\./||' | grep -v -E '^usr/share/victi/looks/[^/]+/look\.toml$')
+[ -z "$dups" ] || { echo "$dups" | sed 's/^/  also: /'; bad "a look installed outside share/victi/looks"; }
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).

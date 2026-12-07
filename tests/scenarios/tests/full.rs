@@ -36,6 +36,10 @@ const BAR_HEIGHT: i32 = 46;
 const OUTPUT: [i32; 4] = [0, 0, 1280, 720];
 const ISLAND: f64 = 30.0;
 const ISLAND_GAP: f64 = 8.0;
+/// Half the islands' rim (`border_w`, a stroke on their edge): materials
+/// version 6 hands the stroked box to limen as part of the glass's outline,
+/// so an island's glass is the island and the rim's outer half, 32 px high.
+const RIM_OUT: f64 = 1.0;
 const USABLE: [i32; 4] = [0, BAR_HEIGHT, 1280, 720 - BAR_HEIGHT];
 
 /// limen's background, where nothing is drawn.
@@ -86,7 +90,11 @@ fn islands(glass: &[Value]) -> Result<Vec<[f64; 4]>, String> {
     let all: Vec<[f64; 4]> = glass
         .iter()
         .map(|g| std::array::from_fn(|i| g["rect"][i].as_f64().unwrap_or(f64::NAN)))
-        .filter(|r: &[f64; 4]| (r[1] - ISLAND_GAP).abs() <= 1.0 && (r[3] - ISLAND).abs() <= 1.0)
+        .filter(|r: &[f64; 4]| {
+            (r[1] - ISLAND_GAP).abs() <= RIM_OUT + 1.0
+                && r[3] >= ISLAND - 1.0
+                && r[3] <= ISLAND + 2.0 * RIM_OUT + 1.0
+        })
         .collect();
     let left = all.iter().any(|r| r[0] <= ISLAND_GAP + 1.0);
     let right = all.iter().any(|r| r[0] + r[2] >= 1280.0 - ISLAND_GAP - 1.0);

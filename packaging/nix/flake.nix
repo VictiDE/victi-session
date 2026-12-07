@@ -91,16 +91,19 @@
           install -Dm755 ${victi-portal}/bin/victi-portal $out/lib/victi-portal
 
           # Scenes: what build/justfile's scene_files copies (the scene sources only).
-          # tests/ holds the end-to-end test's own scenes: never installed.
+          # tests/ holds the end-to-end test's own scenes: never installed; looks/ (the
+          # looks it ships, whose faces are scenes) goes to share/victi/looks, below.
           for d in victi-shell/*/; do
             d=''${d%/}
-            [ "$(basename $d)" != tests ] || continue
+            [ "$(basename $d)" != tests ] && [ "$(basename $d)" != looks ] || continue
             [ -n "$(find $d -name '*.scn' -print -quit)" ] || continue
             (cd $d && find . -type f \( -name '*.scn' -o -name '*.luau' -o -name '*.wgsl' -o -name '*.png' -o -name '*.svg' \
                -o -name '*.ttf' -o -name '*.otf' -o -name '*.LICENSE.txt' \) -exec install -Dm644 {} $out/share/victi/scenes/$(basename $d)/{} \;)
           done
           # The wallpapers victi-shell ships, beside the scenes where it looks for them.
           install -Dm644 -t $out/share/victi/wallpapers victi-shell/wallpapers/*.png
+          # The looks it ships (victi, victi-classic), where victi-config reads looks.
+          mkdir -p $out/share/victi && cp -r victi-shell/looks $out/share/victi/looks
           install -Dm644 -t $out/share/victi/defaults victi-config/defaults/*.toml
 
           # The session entry; the launcher finds the parts next to itself.

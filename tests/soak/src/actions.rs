@@ -891,7 +891,9 @@ fn stub_args(ctx: &Ctx, rng: &mut Rng, app_id: &str) -> Vec<String> {
             ]);
         }
     }
-    if rng.chance(0.1) {
+    // VICTI_SOAK_POPUP=1: every stub with its popup (a loop that isolates
+    // a close button pressed on a window with one open).
+    if rng.chance(0.1) || std::env::var_os("VICTI_SOAK_POPUP").is_some() {
         args.extend(["--popup".into(), rng.color()]);
     }
     // Size hints: columns honour them (and settle).
@@ -5163,6 +5165,13 @@ fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
         sleep(150);
         return Ok(());
     }
+    // Under a full-screen window the edge is the window's: the dock does
+    // not come (by design).
+    if ctx.get(scene, "dock.fullscreen") == "true" {
+        return skip(format!(
+            "{scene} is down under a full-screen window, whose edge it is"
+        ));
+    }
     let Some((edge, _)) = zone_labelled(ctx, scene, "Show the dock") else {
         return violation(format!("{scene} is down and has no edge to bring it up"));
     };
@@ -5198,51 +5207,50 @@ type Aimed = (f64, f64, String, [f64; 4]);
 /// Puts the pointer on an item of the dock (by its name, the label's
 /// first part), brought up first: the item under the pointer is the one
 /// magnified most and stays under it, so its place is read again once the
-/// pointer is there. Returns where, its label and its box.
+/// pointer is there, until the pointer is well inside the item's box as
+/// the dock draws it then. Its neighbours move while the magnification
+/// follows the pointer: a press made when the item's centre had stopped
+/// moving by 2 px between two readings, but before the pointer was inside
+/// its box, went to the next item (a soak run, step 477: the
+/// zones under the pointer went it10, it9 and it10, it10 and it11, then
+/// the press was on it9, another program's). Returns where, its label and
+/// its box.
 fn dock_aim(ctx: &mut Ctx, scene: &str, dock: [i32; 4], name: &str) -> R<Option<Aimed>> {
     dock_summon(ctx, scene, dock)?;
     let origin = (f64::from(dock[0]), f64::from(dock[1]));
-    let mut last: Option<(f64, f64)> = None;
-    for _ in 0..4 {
-        let items = dock_items(ctx, scene);
-        let Some((label, b)) = items
-            .iter()
-            .find(|(l, _)| {
-                l.split(',')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .eq_ignore_ascii_case(name)
-            })
-            .cloned()
-        else {
-            return Ok(None);
-        };
-        let (x, y) = centre_of(b, origin);
-        if let Some((px, py)) = last
-            && (px - x).abs() < 2.0
-            && (py - y).abs() < 2.0
-        {
-            return Ok(Some((x, y, label, b)));
-        }
-        ctx.pointer(x, y)?;
-        sleep(250);
-        last = Some((x, y));
-    }
-    let items = dock_items(ctx, scene);
-    Ok(items
-        .iter()
-        .find(|(l, _)| {
+    let find = |ctx: &Ctx| {
+        dock_items(ctx, scene).into_iter().find(|(l, _)| {
             l.split(',')
                 .next()
                 .unwrap_or("")
                 .trim()
                 .eq_ignore_ascii_case(name)
         })
-        .map(|(l, b)| {
-            let (x, y) = centre_of(*b, origin);
-            (x, y, l.clone(), *b)
-        }))
+    };
+    // Well inside: 4 px from each edge of the box.
+    let inside = |b: [f64; 4], (x, y): (f64, f64)| {
+        let (l, t) = (origin.0 + b[0], origin.1 + b[1]);
+        x >= l + 4.0 && x <= l + b[2] - 4.0 && y >= t + 4.0 && y <= t + b[3] - 4.0
+    };
+    let mut at: Option<(f64, f64)> = None;
+    for _ in 0..12 {
+        let Some((label, b)) = find(ctx) else {
+            return Ok(None);
+        };
+        if let Some(p) = at
+            && inside(b, p)
+        {
+            return Ok(Some((p.0, p.1, label, b)));
+        }
+        let c = centre_of(b, origin);
+        ctx.pointer(c.0, c.1)?;
+        sleep(250);
+        at = Some(c);
+    }
+    Ok(find(ctx).map(|(l, b)| {
+        let (x, y) = centre_of(b, origin);
+        (x, y, l, b)
+    }))
 }
 
 /// Every process of the session and of the soak's clients, alive now:
@@ -8369,13 +8377,15 @@ fn shell_rewrite(ctx: &mut Ctx, _rng: &mut Rng) -> R<()> {
     ctx.did(format!("shell.toml: bar height {h}, dock icons {icon}"));
     sleep(1500);
     ctx.settle(S(20))?;
+    // The bar is one surface over its whole output; what it keeps for
+    // windows is its islands' height and 8 px either side.
     ctx.wait("the bar at its new height", S(20), move |s| {
         arr(&s["layers"]).iter().any(|l| {
             l["mapped"] == true
                 && l["namespace"]
                     .as_str()
                     .is_some_and(|n| n.starts_with("victi-bar"))
-                && rect(&l["rect"])[3] == h
+                && l["exclusive_zone"] == h + 16
         })
     })
     .map(|_| ())
