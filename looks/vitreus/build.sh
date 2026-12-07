@@ -151,9 +151,13 @@ for pal in palette wm-palette; do
 done
 
 # VictiDE's own files: the manifest, the notice, the glass material,
-# the previews.
+# its programs, the previews.
 cp "$here/look.toml" "$here/NOTICE" "$tree/"
 cp "$here"/files/* "$tree/"
+# VictiDE's programs for the shell, beside its own: bin/iris (the
+# wallpaper's colours without Iris installed, `victi-shell palette`).
+cp "$here"/bin/* "$tree/bin/"
+chmod 0755 "$tree"/bin/*
 if [ -d "$here/previews" ]; then
     mkdir -p "$tree/previews"
     cp "$here"/previews/*.png "$tree/previews/"

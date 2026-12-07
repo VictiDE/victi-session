@@ -28,6 +28,10 @@ satellites = ["wptrans/wptrans.plm", "desktopclock/desktopclock.plm", "desktopsy
 # launcher searches (cliphist), as upstream's installer starts them.
 autostart = [["awww-daemon"], ["wl-paste", "--watch", "cliphist", "store"]]
 compat = "pleamar"
+# The wallpaper chosen in VictiDE's Settings or with `victi-shell msg
+# wallpaper` is shown with awww, as Vitreus's own picker shows one: Vitreus
+# then takes its colours from it (bin/iris).
+wallpaper = ["awww", "img"]
 # One copy of its scene per monitor (`screens: each max N`, up to its 4):
 # VictiDE writes N for the outputs before starting it, as upstream's keeper
 # leaves it, so it does not start itself again a few seconds after it came
@@ -93,6 +97,8 @@ why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, l
 # Programs it uses that need not be installed: it comes up without them;
 # `victi-look info` and Settings' install dialog list the missing ones.
 [shell.optional]
+# (The palette from the wallpaper needs nothing more: the look's bin/iris is
+# Iris where Iris is installed, else VictiDE's port, victi-shell palette.)
 awww-daemon = "the wallpaper (awww): the desktop stays its plain colour"
 awww = "choosing and changing the wallpaper"
 wl-paste = "the clipboard history (wl-clipboard): nothing is kept"
@@ -107,7 +113,7 @@ socat = "the shell's live updates from Hyprland's event socket"
 python3 = "most of its helpers (Settings' pages, weather, wallpapers, lyrics)"
 wf-recorder = "screen recording"
 ffmpeg = "screen recording's pieces joined, video wallpapers' stills"
-magick = "pictures in the clipboard history, the palette from a wallpaper"
+magick = "pictures in the clipboard history, the lens's copy of the wallpaper"
 cava = "the music visualiser"
 tesseract = "text from a screenshot"
 yt-dlp = "web links in View"
@@ -122,18 +128,6 @@ file = "metator.toml"
 key = "fixed_workspaces.count"
 value = 10
 why = "Vitreus's bar shows ten workspaces that are always there, as Hyprland's are in its setup."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Space", action = "spawn", command = ["scaena", "--say", "vitreus", "emit launch_toggle"] }
-why = "Vitreus's launcher, on its own key (VictiDE's Super+D opens it too). In place of metator's floating toggle."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Shift+Space", action = "spawn", command = ["scaena", "--say", "vitreus", "emit settings_toggle"] }
-why = "Vitreus's settings."
 
 [[suggest]]
 file = "metator.toml"

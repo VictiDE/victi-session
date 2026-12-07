@@ -1,0 +1,17 @@
+#!/bin/sh
+# iris: the wallpaper's colours, for Vitreus (it runs
+# `iris --json-only --dark 1 --glass PICTURE` on every wallpaper change and
+# themes itself from the JSON). Upstream installs Iris (iris-colors, Python
+# with Pillow and NumPy) for it; VictiDE has a port of Iris's generator,
+# `victi-shell palette`, that needs nothing more. Iris itself is used where
+# it is installed; this file is VictiDE's (looks/vitreus/bin/iris).
+self=$(readlink -f "$0")
+IFS=:
+for d in $PATH; do
+    [ -n "$d" ] && [ -x "$d/iris" ] || continue
+    [ "$(readlink -f "$d/iris")" = "$self" ] && continue
+    unset IFS
+    exec "$d/iris" "$@"
+done
+unset IFS
+exec victi-shell palette "$@"

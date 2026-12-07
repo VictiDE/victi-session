@@ -1,0 +1,94 @@
+Subject: The Hyprland page's Layout is VictiDE's window-management mode
+
+Under VictiDE `general:layout` is metator's mode, as victi-hypr answers it
+and sets it: tiling, stacking or scrolling (Hyprland's dwindle and master
+are tiling mode with that layout). The Layout row offered Dwindle, Master
+and Scrolling, and the two first were tiling layouts the page could not
+tell apart from each other once set: it now offers the three modes, in
+Vitreus's order of the slots (the third is still Scrolling). The page reads
+the mode again when it changes (victi-hypr's `victimode>>` event: Super+Space
+and the layout keys too), so it shows what is in use.
+
+The scrolling layout's room at the sides (`iris_fx.side_comp`, Hyprland's
+gaps_in kept between a column and the screen's edge) is none: metator keeps
+the same room at every edge in every mode, so the frame's room was 4 px
+short at the sides.
+
+The gaps, corners, borders, blur, motion and input rows set Hyprland's
+options, which VictiDE's own Settings own (Windows, Input): victi-hypr
+takes them and leaves them (a look does not write the person's settings).
+They are faded, and the two sections' names say where they are set.
+
+Files: vitreus.luau, pages/hyprland.plm
+
+diff --git a/pages/hyprland.plm b/pages/hyprland.plm
+index 7e3e913..9b1a839 100644
+--- a/pages/hyprland.plm
++++ b/pages/hyprland.plm
+@@ -36,8 +36,8 @@ part Hyprland {
+             box { at: spx + 219 * pw, sby + 436.75 * pu; size: 438 * pw, 127.5 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+             box { at: spx + 219 * pw, sby + 436.75 * pu; size: 438 * pw, 127.5 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 8 * pu + 0.5); text "GENERAL & LAYOUT" { at: floor(spx + 14 * pw + 0.5), floor(sby + 8 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); text "ANIMATIONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 360 * pu + 0.5); text "INPUT" { at: floor(spx + 14 * pw + 0.5), floor(sby + 360 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
++            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); text "ANIMATIONS · VICTIDE'S SETTINGS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
++            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 360 * pu + 0.5); text "INPUT · VICTIDE'S SETTINGS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 360 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+ 
+             //  Layout.
+             measure ldr_hyp1
+@@ -49,12 +49,15 @@ part Hyprland {
+             repeat i in 0..3 {
+                 let lx = spx + 199 * pw + i * 90 * pw
+                 box { at: lx, sby + 47 * pu; size: 84 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * hy_lay_hit.$i.hover }
+-                group { scale: rs; pivot: floor(lx + 0.5), floor(sby + 47 * pu + 0.5); text pick(i, "Dwindle", "Master", "Scrolling") { at: floor(lx + 0.5), floor(sby + 47 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (80 * pw) / rs; lines: 1; color: if(hy_layout == i + 1, mint, ink); family: "Space Grotesk" } }
++                group { scale: rs; pivot: floor(lx + 0.5), floor(sby + 47 * pu + 0.5); text pick(i, "Tiling", "Stacking", "Scrolling") { at: floor(lx + 0.5), floor(sby + 47 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (80 * pw) / rs; lines: 1; color: if(hy_layout == i + 1, mint, ink); family: "Space Grotesk" } }
+                 zone box hy_lay_hit.$i { at: lx, sby + 47 * pu; size: 86 * pu, 26 * pu; corner: 13 * pu; cursor: pointer }
+                 on scroll hy_lay_hit.$i { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+                 on press hy_lay_hit.$i { emit hy_layout_set(i + 1) }
+             }
+ 
++            //  (VictiDE: the gaps, corners, borders, motion and input are VictiDE's Settings' (Windows, Input): faded here, and what is set is not applied.)
++            group {
++            opacity: 40%
+             //  Gaps, 0 to 30 px.
+             measure ldr_hyp2
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); text "Gaps" { at: floor(spx + 14 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); measure: ldr_hyp2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+@@ -131,6 +134,7 @@ part Hyprland {
+                 on press hy_tg_hit.$i { emit hy_toggle(i) }
+             }
+             }
++            }
+             let hy.thh = set.h * set.h / max(set.h, hy.h)
+             let hy.thy = hy.thh / 2 + hy.sc / max(1, hy.h - set.h) * (set.h - hy.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(hy.h > set.h, 6%, 0%) }
+diff --git a/vitreus.luau b/vitreus.luau
+index 08bc2a6..7e77959 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -2900,6 +2900,7 @@ function watch_urgent()
+                 -- A reload of Hyprland's config (any file of ours written to its folder, such as the Gaps slider's vitreus_hypr.lua) drops what was sent live: the workspace rules
+                 -- that carry the bar's and the docks' room. Send them again (only the command: writing the files again would reload it once more).
+                 if line:match("^configreloaded>>") and iris_fx and iris_fx.resend_gaps then iris_fx.resend_gaps() end
++                if line:match("^victimode>>") and hy_read_again then hy_read_again() end      -- (VictiDE: the mode changed, from its keys too: the Hyprland page shows it)
+                 if line:match("^activelayout>>") and LOCKKEYS and LOCKKEYS.layout then LOCKKEYS.layout() end           -- the keyboard layout changed (logic/lockkeys.luau)
+                 if line:match("^fullscreen>>") or line:match("^activewindowv2>>") or line:match("^workspacev2>>") or line:match("^closewindow>>") then DQ.poke() end
+                 -- A special workspace (the scratchpads) shown or put away: `activespecial>>special:magic,<name>`, with no name when it is put away.
+@@ -6999,7 +7000,8 @@ end
+ -- shown are what Hyprland says now. A change is sent with `hyprctl eval` at once, and once it has settled it is
+ -- written to vitreus_hypr.lua, which hyprland.lua loads after hypr_style.lua (the installer adds the line, also to an older install) so it wins on the next start.
+ do
+-    local LAYOUTS = { "dwindle", "master", "scrolling" }
++    -- (VictiDE: the layout is metator's mode, `general:layout` as victi-hypr answers it: tiling, stacking or scrolling.)
++    local LAYOUTS = { "tiling", "stacking", "scrolling" }
+     local hy = { layout = 3, gaps = 5, round = 10, border = 3, blur = 3, blur_on = true, passes = 1, resize = false, tear = false, anim = true, sens = 0, follow = 1, nat = false, center = 0, colw = 1, single = false }
+     local hy_waiting = false
+ 
+@@ -7036,7 +7038,7 @@ do
+         fact.ni_colw = hy.colw
+         fact.ni_single = hy.single
+         text.hy_gaps_text = string.format("%d px", hy.gaps)
+-        local sc = (LAYOUTS[hy.layout] == "scrolling") and hy.gaps or 0          -- the scrolling layout's extra room at the sides (see iris_fx.gaps_code)
++        local sc = 0          -- (VictiDE: metator keeps the same room at every edge in every mode, none extra at the sides in scrolling)
+         if sc ~= iris_fx.side_comp then
+             iris_fx.side_comp = sc
+             if iris_fx.apply_hypr then iris_fx.apply_hypr() end
