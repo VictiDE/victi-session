@@ -105,6 +105,8 @@ struct Fake {
     look_bin: Vec<String>,
     gaps: Gaps,
     seen: Option<String>,
+    /// Settings files written (and then read in place of the fixed ones).
+    files: std::collections::BTreeMap<String, String>,
 }
 
 impl Desktop for Fake {
@@ -142,7 +144,14 @@ impl Desktop for Fake {
             .push(format!("set-palette {}", pairs.join(" ")));
         Ok(())
     }
+    fn write_config(&mut self, file: &str, text: &str) -> Result<(), String> {
+        self.files.insert(file.to_owned(), text.to_owned());
+        Ok(())
+    }
     fn config(&mut self, file: &str) -> Option<String> {
+        if let Some(t) = self.files.get(file) {
+            return Some(t.clone());
+        }
         match file {
             "metator.toml" => Some("[columns]\ngap = 10.0\nouter_gap = 6.0 # room\n".into()),
             "limen.toml" => Some("[keyboard]\nlayout = \"us,ru\"\n".into()),
@@ -420,7 +429,7 @@ fn options_from_metator_toml() {
         ),
         (
             &["getoption", "decoration:rounding", "-j"][..],
-            json!({"option": "decoration:rounding", "int": 12, "set": false}),
+            json!({"option": "decoration:rounding", "int": 0, "set": false}),
         ),
         (
             &["getoption", "decoration:screen_shader", "-j"][..],
@@ -442,7 +451,96 @@ fn options_from_metator_toml() {
             "getoption decoration:rounding ; getoption general:border_size",
         ],
     );
-    assert_eq!(r.text, "int: 12\nset: false\nint: 1\nset: false\n");
+    assert_eq!(r.text, "int: 0\nset: false\nint: 1\nset: false\n");
+}
+
+/// What Vitreus's Settings > Hyprland sends with any change: every option.
+fn page_sends(gaps: i64, round: i64, anim: bool, sens: f64, follow: i64, nat: bool) -> String {
+    format!(
+        "hl.config({{ general = {{ gaps_in = {gaps}, border_size = 3, layout = \"tiling\", resize_on_border = false, allow_tearing = false }}, \
+         decoration = {{ rounding = {round}, blur = {{ enabled = true, size = 3, passes = 1 }} }}, animations = {{ enabled = {anim} }}, \
+         input = {{ sensitivity = {sens:.2}, follow_mouse = {follow}, touchpad = {{ natural_scroll = {nat} }} }} }})"
+    )
+}
+
+#[test]
+fn the_person_s_settings_from_a_shell_s_page() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    f.files.insert(
+        "metator.toml".into(),
+        "# mine\n[columns]\ngap = 10.0 # wide\nouter_gap = 6.0\n".into(),
+    );
+    f.files.insert(
+        "limen.toml".into(),
+        "[input.touchpad]\nnatural_scroll = false\n".into(),
+    );
+    // Read as the page reads them: VictiDE's values, in Hyprland's words.
+    let r = run(
+        &mut f,
+        &[
+            "--batch",
+            "getoption general:gaps_in ; getoption decoration:rounding ; getoption animations:enabled ; \
+             getoption input:sensitivity ; getoption input:follow_mouse ; getoption input:touchpad:natural_scroll",
+        ],
+    );
+    assert_eq!(
+        r.text,
+        "css gap data: 5 5 5 5\nset: false\nint: 0\nset: false\nbool: true\nset: false\n\
+         float: 0.000000\nset: false\nint: 0\nset: false\nbool: false\nset: false\n"
+    );
+    // Sent back as they are: nothing written.
+    let files = f.files.clone();
+    assert!(run(&mut f, &["eval", &page_sends(5, 0, true, 0.0, 0, false)]).ok);
+    assert_eq!(f.files, files);
+    // One moved: that one written, the file's comments kept.
+    assert!(run(&mut f, &["eval", &page_sends(5, 14, true, 0.0, 0, false)]).ok);
+    assert_eq!(f.files["limen.toml"], files["limen.toml"]);
+    assert_eq!(
+        f.files["metator.toml"],
+        "# mine\n[columns]\ngap = 10.0 # wide\nouter_gap = 6.0\n\n[effects]\ncorner_radius = 14.0\n"
+    );
+    run(&mut f, &["eval", &page_sends(7, 14, false, 0.5, 2, true)]);
+    let m = &f.files["metator.toml"];
+    assert!(
+        m.contains("gap = 14.0 # wide") && m.contains("follows_mouse = true"),
+        "{m}"
+    );
+    let l = &f.files["limen.toml"];
+    assert!(
+        l.contains("[input.touchpad]\nnatural_scroll = true\naccel_speed = 0.5")
+            && l.contains("[input.pointer]\naccel_speed = 0.5")
+            && l.contains("[motion]\nenabled = false"),
+        "{l}"
+    );
+    // Held to the schema's range; `keyword` too.
+    run(&mut f, &["keyword", "decoration:rounding", "200"]);
+    assert!(f.files["metator.toml"].contains("corner_radius = 64.0"));
+    run(&mut f, &["keyword", "input:follow_mouse", "0"]);
+    assert!(f.files["metator.toml"].contains("follows_mouse = false"));
+    // A file that does not parse is left as it is.
+    f.files.insert("metator.toml".into(), "[columns\n".into());
+    run(&mut f, &["keyword", "general:gaps_in", "2"]);
+    assert_eq!(f.files["metator.toml"], "[columns\n");
+}
+
+#[test]
+fn the_idle_times_are_the_lock_s() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    // shell.toml's defaults: lock after 5 minutes, monitors off after 10.
+    assert_eq!(run(&mut f, &["victi-idle"]).text, "5 10\n");
+    assert!(run(&mut f, &["victi-idle", "3", "0"]).ok);
+    assert_eq!(
+        f.files["shell.toml"],
+        "[lock]\nidle_after = 180\nmonitors_off_after = 0\n"
+    );
+    assert_eq!(run(&mut f, &["victi-idle"]).text, "3 0\n");
+    assert!(!run(&mut f, &["victi-idle", "x", "1"]).ok);
 }
 
 #[test]

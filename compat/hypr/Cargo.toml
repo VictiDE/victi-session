@@ -13,3 +13,6 @@ publish = false
 [dependencies]
 libc = "0.2"
 serde_json = "1"
+# The settings that are the person's, written keeping the file's comments
+# (src/wired.rs): the same toml_edit as victi-settings and the supervisor.
+toml_edit = "0.25"

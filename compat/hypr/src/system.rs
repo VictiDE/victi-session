@@ -26,13 +26,28 @@ pub fn shell(words: &[String]) -> Result<(), String> {
     }
 }
 
-/// `$XDG_CONFIG_HOME/victi/FILE` (`~/.config/victi/FILE`), if it is there.
-pub fn config(file: &str) -> Option<String> {
+fn config_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    std::fs::read_to_string(base.join("victi").join(file)).ok()
+    Some(base.join("victi"))
+}
+
+/// `$XDG_CONFIG_HOME/victi/FILE` (`~/.config/victi/FILE`), if it is there.
+pub fn config(file: &str) -> Option<String> {
+    std::fs::read_to_string(config_dir()?.join(file)).ok()
+}
+
+/// Writes `$XDG_CONFIG_HOME/victi/FILE` whole (a file beside it, then
+/// renamed: the programs that watch it never read half of it).
+pub fn write_config(file: &str, text: &str) -> Result<(), String> {
+    let dir = config_dir().ok_or("no HOME")?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join(file);
+    let tmp = dir.join(format!(".{file}.victi-hypr.{}", std::process::id()));
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The compat environment a program started with `exec` keeps: `PATH`,

@@ -49,6 +49,12 @@ pub trait Desktop {
     fn shell(&mut self, words: &[String]) -> Result<(), String>;
     /// A VictiDE settings file's text (`metator.toml`, `limen.toml`), if there is one.
     fn config(&mut self, file: &str) -> Option<String>;
+    /// Writes a VictiDE settings file (the options that are the person's
+    /// settings: `crate::wired`).
+    fn write_config(&mut self, file: &str, text: &str) -> Result<(), String> {
+        let _ = (file, text);
+        Err("no settings files here".into())
+    }
     /// Said once a reload was asked (the event socket says `configreloaded>>`).
     fn reloaded(&mut self) {}
     /// What a program started with `exec` keeps of the asker's environment
@@ -389,6 +395,7 @@ pub fn answer(req: &Request, d: &mut dyn Desktop) -> Reply {
             }
         }
         "getoption" => getoption(args.first().map_or("", String::as_str), req.json, d),
+        "victi-idle" => idle(args, d),
         "dispatch" => dispatch(args, d),
         "switchxkblayout" => switch_layout(args, d),
         "keyword" => setting(&args.join(" "), d),
@@ -411,26 +418,65 @@ pub fn answer(req: &Request, d: &mut dyn Desktop) -> Reply {
     }
 }
 
-/// `getoption NAME`: the few options with a VictiDE meaning, read from
-/// metator.toml; the others are Hyprland's defaults.
-fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
-    let mut number = |key: &str, default: f64| metator_number(d, key, default);
-    enum V {
-        Int(i64),
-        Css([i64; 4]),
-        Str(String),
+/// `victi-idle [LOCK OFF]`, VictiDE's own request: the minutes without
+/// input after which the screen locks and the monitors go off (shell.toml's
+/// `[lock]`), read, or set (0 never). For a shell look's idle page
+/// (Vitreus's Settings > Idle), which set hypridle's times.
+fn idle(args: &[String], d: &mut dyn Desktop) -> Reply {
+    let text = d.config("shell.toml");
+    match args {
+        [] => {
+            let (l, o) = crate::wired::idle_minutes(text.as_deref());
+            Reply::ok(format!("{l} {o}\n"))
+        }
+        [l, o] => {
+            let (Ok(l), Ok(o)) = (l.parse::<u32>(), o.parse::<u32>()) else {
+                return Reply::fail("victi-idle LOCK OFF: minutes, 0 for never\n");
+            };
+            if crate::wired::idle_minutes(text.as_deref()) == (l.min(1440), o.min(1440)) {
+                return Reply::ok("ok\n");
+            }
+            match crate::wired::set_idle_minutes(text.as_deref(), l, o)
+                .and_then(|new| d.write_config("shell.toml", &new))
+            {
+                Ok(()) => Reply::ok("ok\n"),
+                Err(e) => Reply::fail(format!("{e}\n")),
+            }
+        }
+        _ => Reply::fail("victi-idle [LOCK OFF]: minutes, 0 for never\n"),
     }
+}
+
+/// An option's value as `getoption` gives it.
+enum V {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Css([i64; 4]),
+    Str(String),
+}
+
+/// `getoption NAME`: the options with a VictiDE meaning, read from
+/// metator.toml and limen.toml (`crate::wired`); the others are Hyprland's
+/// defaults.
+fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
+    if let Some(w) = crate::wired::WIRED.iter().find(|w| w.hypr == name) {
+        let text = d.config(w.file);
+        let v = match w.read(text.as_deref()) {
+            // Hyprland says gaps_in as a CSS gap, one value a side.
+            crate::wired::HyprValue::Int(n) if name == "general:gaps_in" => V::Css([n; 4]),
+            crate::wired::HyprValue::Int(n) => V::Int(n),
+            crate::wired::HyprValue::Float(f) => V::Float(f),
+            crate::wired::HyprValue::Bool(b) => V::Bool(b),
+        };
+        return getoption_reply(name, json, v);
+    }
+    let mut number = |key: &str, default: f64| metator_number(d, key, default);
     let v = match name {
         "general:gaps_out" => {
             let g = number("outer_gap", 8.0) as i64;
             V::Css([g, g, g, g])
         }
-        "general:gaps_in" => {
-            let g = (number("gap", 8.0) / 2.0).round() as i64;
-            V::Css([g, g, g, g])
-        }
-        // The frames' corners (victi-shell's wm scenes).
-        "decoration:rounding" => V::Int(12),
         "general:border_size" => V::Int(1),
         "decoration:screen_shader" => V::Str(String::new()),
         // metator's mode, and what the shell was told, so that the same
@@ -441,18 +487,23 @@ fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
             d.see_layout(&mode);
             V::Str(mode)
         }
-        "animations:enabled" | "decoration:blur:enabled" | "general:resize_on_border" => V::Int(1),
-        "general:allow_tearing" | "input:touchpad:natural_scroll" | "input:sensitivity" => {
-            V::Int(0)
-        }
+        "decoration:blur:enabled" | "general:resize_on_border" => V::Bool(true),
+        "general:allow_tearing" => V::Bool(false),
         "decoration:blur:size" => V::Int(8),
         "decoration:blur:passes" => V::Int(1),
-        "input:follow_mouse" => V::Int(1),
         _ => return Reply::fail(format!("no such option: {name}\n")),
     };
+    getoption_reply(name, json, v)
+}
+
+fn getoption_reply(name: &str, json: bool, v: V) -> Reply {
     Reply::ok(match (v, json) {
         (V::Int(n), true) => format!("{}\n", json!({"option": name, "int": n, "set": false})),
         (V::Int(n), false) => format!("int: {n}\nset: false\n"),
+        (V::Float(f), true) => format!("{}\n", json!({"option": name, "float": f, "set": false})),
+        (V::Float(f), false) => format!("float: {f:.6}\nset: false\n"),
+        (V::Bool(b), true) => format!("{}\n", json!({"option": name, "bool": b, "set": false})),
+        (V::Bool(b), false) => format!("bool: {b}\nset: false\n"),
         (V::Css(c), true) => {
             let css = format!("{} {} {} {}", c[0], c[1], c[2], c[3]);
             format!(
@@ -922,18 +973,34 @@ fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
             notes.push(format!("border colours not passed on ({e})"));
         }
     }
+    // The options that are the person's VictiDE settings: each one asked
+    // for that is not what the file says now is written there (a page that
+    // sends every option with any change writes only the one moved).
+    for w in crate::wired::WIRED {
+        let Some(v) = w.asked(code) else { continue };
+        let text = d.config(w.file);
+        if w.read(text.as_deref()) == v {
+            continue;
+        }
+        match w.write(text.as_deref(), &v) {
+            Ok(new) if Some(new.as_str()) == text.as_deref() => {}
+            Ok(new) => {
+                if let Err(e) = d.write_config(w.file, &new) {
+                    failed.push(format!("{}: {} not written ({e})", w.hypr, w.file));
+                }
+            }
+            Err(e) => notes.push(format!("{}: {e}", w.hypr)),
+        }
+    }
     for (word, why) in [
         ("blur", "blur is limen's material"),
-        ("rounding", "window corners are the frames'"),
         ("shadow", "shadows are the frames'"),
         ("border", "borders are the frames'"),
-        ("animations", "motion is limen.toml's"),
         ("screen_shader", "screen shaders are not offered"),
         ("hl.monitor", "displays are victi-settings' (limen.toml)"),
         ("hl.bind", "key bindings are metator.toml's"),
         ("submap", "key bindings are metator.toml's"),
         ("tearing", "tearing is each window's request"),
-        ("gaps_in", "the gap between windows is metator.toml's"),
     ] {
         if code.contains(word) {
             notes.push(format!("ignored: {why}"));

@@ -17,6 +17,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 mod translate;
+mod wired;
 // The same file in every VictiDE program: never reformatted here (see its head).
 #[rustfmt::skip]
 mod victi_version;
@@ -48,6 +49,9 @@ impl Desktop for Live {
     }
     fn config(&mut self, file: &str) -> Option<String> {
         system::config(file)
+    }
+    fn write_config(&mut self, file: &str, text: &str) -> Result<(), String> {
+        system::write_config(file, text)
     }
     fn layout_seen(&mut self) -> Option<String> {
         system::layout_seen()
