@@ -376,8 +376,7 @@ not shown.
 | Idle | every entry | dead | patch 0005: no hypridle; the idle times are VictiDE's lock daemon's (Settings > Lock & power) |
 | Greeter | — | hidden | patch 0009: the login screen is VictiDE's |
 | Hyprland | Layout | wired | patch 0010 and victi-hypr: metator's mode (Super+Space switches it, the row follows) |
-| Hyprland | Gaps (outside) | wired | `gaps_out` → metator struts (held by the daemon, per output, less `outer_gap`) |
-| Hyprland | gaps inside, rounding, border, blur, animations, sensitivity, follow mouse, natural scroll, resize on border, tearing | dead, faded | patch 0010: a look does not write the person's window settings; they are VictiDE's (Settings > Windows, Pointer) |
+| Hyprland | Gaps (Hyprland's `gaps_in`), corner rounding, border, resize from border, tearing, blur, animations, sensitivity, follow mouse, natural scroll | dead, faded | patch 0010: a look does not write the person's window settings; they are VictiDE's (Settings > Windows, Pointer). The room round the windows (`gaps_out`) is not a row: the bar sends it for its layout, and victi-hypr's daemon holds it as metator struts |
 | Keybinds | every entry | dead | it reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have: "No keybinds found"; the keys are VictiDE's (Settings > Shortcuts) |
 | System monitor | every entry | works | `vitreus-sysmon` (python3) |
 | Network | Wi-Fi, address | works | `nmcli` where NetworkManager runs |
