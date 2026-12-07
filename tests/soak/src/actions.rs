@@ -5165,6 +5165,13 @@ fn dock_summon(ctx: &mut Ctx, scene: &str, dock: [i32; 4]) -> R<()> {
         sleep(150);
         return Ok(());
     }
+    // Under a full-screen window the edge is the window's: the dock does
+    // not come (by design).
+    if ctx.get(scene, "dock.fullscreen") == "true" {
+        return skip(format!(
+            "{scene} is down under a full-screen window, whose edge it is"
+        ));
+    }
     let Some((edge, _)) = zone_labelled(ctx, scene, "Show the dock") else {
         return violation(format!("{scene} is down and has no edge to bring it up"));
     };
