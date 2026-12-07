@@ -954,9 +954,10 @@ fn setting(code: &str, d: &mut dyn Desktop) -> Reply {
 /// edge of the area the panels leave, and a monitor's own rule takes the
 /// place of the global one there; metator's struts add up per side, for
 /// every output (`*`) and for one, and its `outer_gap` comes on top of
-/// them. So each output gets one set of struts, its own rule or the
-/// global gaps, less `outer_gap`; `None` (every output) only while metator
-/// names no output. Nothing if `code` sets no `gaps_out`.
+/// them in the tiling layouts. So each output gets one set of struts, its
+/// own rule or the global gaps (`None`, every output, only while metator
+/// names no output), each side as `room` makes it. Nothing if `code` sets
+/// no `gaps_out`.
 fn struts_for(code: &str, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])> {
     let asked = gaps_out(code);
     if asked.is_empty() {
@@ -975,13 +976,27 @@ fn struts_for(code: &str, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])
     struts_of(&kept, d)
 }
 
+/// A side's strut for Hyprland's `gaps_out` `v`, metator's `outer_gap`
+/// being `outer`. `hyprctl getoption general:gaps_out` answers `outer_gap`,
+/// so a side no wider than it is the person's own gap given back, which
+/// metator adds itself: no strut. A wider one is room the shell asked for
+/// its own surfaces (Vitreus's frame: 11 px of glass and its 13 px gap),
+/// which may take presses anywhere short of where Hyprland starts the
+/// windows: held whole, or a window that metator puts against the usable
+/// area's edge (stacking, maximized) lies under the shell's glass and its
+/// edge cannot be pressed there (2026-12-07). The tiling layouts
+/// then keep `outer_gap` more than Hyprland would.
+pub fn room(v: i64, outer: i64) -> i64 {
+    if v > outer { v } else { 0 }
+}
+
 /// The struts that `gaps_out` kept asks for, per output.
 fn struts_of(kept: &Gaps, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])> {
     if kept.global.is_none() && kept.rules.is_empty() {
         return Vec::new();
     }
     let outer = metator_number(d, "outer_gap", 8.0).round() as i64;
-    let less = |g: [i64; 4]| g.map(|v| (v - outer).max(0));
+    let less = |g: [i64; 4]| g.map(|v| room(v, outer));
     let mut names: Vec<String> = d
         .state()
         .ok()

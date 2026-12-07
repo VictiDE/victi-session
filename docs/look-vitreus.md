@@ -434,7 +434,11 @@ material budget).
    asks for (`gaps_out`) was held by the short-lived `hyprctl` process, so
    metator let it go at once: windows under the frame, 24–36 of 48 presses
    on window edges reaching Vitreus's surface. Island's exclusive zone was
-   right. Now held by victi-hypr's daemon, per output, less `outer_gap`;
+   right. Now held by victi-hypr's daemon, per output, and whole: with
+   `outer_gap` taken off (as first done) the stacking windows, put against
+   the usable area's edge, still lost 3 px of their edge to the frame's
+   glass (4 of 48 presses); a side wider than `outer_gap` is the look's and
+   held whole, so tiled windows keep 8 px more than under Hyprland;
    e2e `--look-vitreus` presses every edge of four windows on two outputs in
    every mode and both layouts (limen's debug `under X Y`).
 

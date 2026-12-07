@@ -717,24 +717,26 @@ fn settings_with_a_victide_meaning_and_the_rest_ignored() {
     let table: Vec<(&str, Vec<&str>)> = vec![
         (
             "hl.config({ general = { gaps_out = { top = 67, right = 24, bottom = 24, left = 24 } } })",
-            // Less metator's outer_gap (6), which comes on top; one set
-            // for each output, never `*` and an output's adding up.
+            // Wider than metator's outer_gap (6): room the shell asked for,
+            // held whole; one set for each output, never `*` and an
+            // output's adding up.
             vec![
-                "set-struts 61 18 18 18 DP-1",
-                "set-struts 61 18 18 18 HDMI-A-1",
+                "set-struts 67 24 24 24 DP-1",
+                "set-struts 67 24 24 24 HDMI-A-1",
             ],
         ),
         (
             "hl.config({ general = { gaps_out = { top = 20, right = 20, bottom = 20, left = 20 } } }) \
              hl.workspace_rule({ workspace = \"m[DP-1]\", gaps_out = { top = 20, right = 24, bottom = 24, left = 67 } })",
             vec![
-                "set-struts 14 18 18 61 DP-1",
-                "set-struts 14 14 14 14 HDMI-A-1",
+                "set-struts 20 24 24 67 DP-1",
+                "set-struts 20 20 20 20 HDMI-A-1",
             ],
         ),
         (
-            "general:gaps_out 10,20",
-            vec!["set-struts 4 14 4 14 DP-1", "set-struts 4 14 4 14 HDMI-A-1"],
+            // The person's own gap (outer_gap, 6) given back: no strut.
+            "general:gaps_out 6,20",
+            vec!["set-struts 0 20 0 20 DP-1", "set-struts 0 20 0 20 HDMI-A-1"],
         ),
         (
             "hl.config({ decoration = { rounding = 14, blur = { size = 8 } } })",
@@ -778,8 +780,8 @@ fn settings_with_a_victide_meaning_and_the_rest_ignored() {
     assert_eq!(
         f.actions,
         [
-            "set-struts 14 14 14 14 DP-1",
-            "set-struts 84 14 14 14 HDMI-A-1"
+            "set-struts 20 20 20 20 DP-1",
+            "set-struts 90 20 20 20 HDMI-A-1"
         ]
     );
     // A metator without a struts request: not yet, said.
