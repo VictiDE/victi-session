@@ -97,8 +97,13 @@ why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, l
 # Programs it uses that need not be installed: it comes up without them;
 # `victi-look info` and Settings' install dialog list the missing ones.
 [shell.optional]
-# (The palette from the wallpaper needs nothing more: the look's bin/iris is
-# Iris where Iris is installed, else VictiDE's port, victi-shell palette.)
+# (iris: the look's own bin/iris runs Iris where it is installed, else
+# VictiDE's port of its generator, `victi-shell palette`. hyprsunset:
+# upstream's logic/nightmode.luau asks `which hyprsunset` and only then
+# sends `hyprctl hyprsunset ...`, which victi-hypr turns into VictiDE's
+# night light; docs/look-vitreus.md.)
+iris = "the palette from the wallpaper (iris-colors, AUR): without it VictiDE's own palette generator (victi-shell palette, a port of Iris's) makes the colours"
+hyprsunset = "Night mode: without it Vitreus takes Hyprland's screen shader instead, which VictiDE does not offer, so Night mode does nothing (with it, the switch and the schedule turn VictiDE's night light on and off, at the temperature of shell.toml's [night_light])"
 awww-daemon = "the wallpaper (awww): the desktop stays its plain colour"
 awww = "choosing and changing the wallpaper"
 wl-paste = "the clipboard history (wl-clipboard): nothing is kept"

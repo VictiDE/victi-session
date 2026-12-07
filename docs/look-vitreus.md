@@ -178,7 +178,7 @@ below.
 - **Programs it does without.** look.toml's `[shell.optional]` names the
   programs Vitreus uses but comes up without (awww, wl-clipboard, cliphist,
   grim, slurp, playerctl, brightnessctl, wpctl, socat, python3, wf-recorder,
-  ffmpeg, ImageMagick, cava, tesseract, yt-dlp, udisksctl) and what stops
+  ffmpeg, ImageMagick, cava, tesseract, yt-dlp, udisksctl, iris, hyprsunset) and what stops
   working without each; `victi-look info vitreus` and Settings' install
   dialog list those missing on this machine. Nothing is installed. An
   `autostart` program that is missing (`awww-daemon`) is not started, with
@@ -294,9 +294,14 @@ Left out, and what that costs:
   polkit rules; VictiDE's polkit dialog if asked); Log out runs `hyprctl
   dispatch hl.dsp.exit()`, which victi-hypr turns into `victi-shell msg
   session logout` (VictiDE's own way out).
-- **Night light**: Vitreus starts `hyprsunset` if it has it, then sets
-  the temperature with `hyprctl hyprsunset temperature K` / `identity`,
-  which victi-hypr maps to VictiDE's night light: works without hyprsunset.
+- **Night light**: needs `hyprsunset` installed (the manifest lists it as
+  optional). Vitreus asks `which hyprsunset` (`logic/nightmode.luau`); with
+  it, it starts the daemon and sends `hyprctl hyprsunset temperature K` /
+  `identity`, which victi-hypr maps to VictiDE's night light on and off (the
+  temperature is shell.toml's `[night_light]`, not K). Without it, Vitreus
+  falls back to a Hyprland screen shader (`decoration:screen_shader`), which
+  victi-hypr refuses ("screen shaders are not offered"): Night mode then
+  does nothing.
 - **Network, Bluetooth, audio**: through scaena's services (NetworkManager,
   BlueZ, PipeWire), the same ones VictiDE's shell uses; secrets and
   pairing go to VictiDE's agents (`netagent`, never replaced). Volume and
@@ -373,7 +378,7 @@ not shown.
 | Lock screen | the sidebar row | opens VictiDE's Settings | patch 0011: upstream's lock screen is excluded and its page could change nothing; the row opens Settings > Lock & power (`victi-settings --page lock`: idle lock, monitors off, lock before sleep, keep warm, the lock's face with the look) |
 | Display | the monitors, read | wired | `hyprctl monitors` answered by victi-hypr |
 | Display | Apply (a mode, a scale, a position) | opens VictiDE's Settings | patch 0011: opens Settings > Displays, which writes limen.toml and asks before keeping a change (`hl.monitor` stays ignored: a trial with its own revert is the Displays page's) |
-| Night mode | on, off, schedule | wired | `hyprctl hyprsunset temperature`/`identity` → VictiDE's night light (`msg night-light on/off`); the temperature is VictiDE's (shell.toml `[night_light]`), not the slider's |
+| Night mode | on, off, schedule | wired where `hyprsunset` is installed, dead without | `hyprctl hyprsunset temperature`/`identity` → VictiDE's night light (`msg night-light on/off`); the temperature is VictiDE's (shell.toml `[night_light]`), not the slider's. Without `hyprsunset` Vitreus sets a screen shader instead, which victi-hypr refuses |
 | Idle | Lock the screen, Turn the screen off | wired | patch 0011: shell.toml `[lock] idle_after`, `monitors_off_after` through `hyprctl victi-idle` (read when the page loads, written when a slider moves); no hypridle (patch 0005) |
 | Idle | Sleep (suspend), Lock even while video plays | faded | VictiDE has no sleep after idle, and its lock daemon honours every inhibitor |
 | Greeter | — | hidden | patch 0009: the login screen is VictiDE's |
