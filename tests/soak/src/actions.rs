@@ -891,7 +891,9 @@ fn stub_args(ctx: &Ctx, rng: &mut Rng, app_id: &str) -> Vec<String> {
             ]);
         }
     }
-    if rng.chance(0.1) {
+    // VICTI_SOAK_POPUP=1: every stub with its popup (a loop that isolates
+    // a close button pressed on a window with one open).
+    if rng.chance(0.1) || std::env::var_os("VICTI_SOAK_POPUP").is_some() {
         args.extend(["--popup".into(), rng.color()]);
     }
     // Size hints: columns honour them (and settle).
