@@ -208,7 +208,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0008 | As a look, the shell's restarts leave starting it again to VictiDE (its keeper made a second copy) | vitreus.luau, logic/bar_monitors.luau, logic/updates.luau, logic/gpu.luau |
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |
 | 0010 | The Hyprland page's Layout is VictiDE's window-management mode: Tiling, Stacking, Scrolling (victi-hypr maps `general:layout` to metator's mode), read again when the mode changes by keys (`victimode>>`); the rows victi-hypr does not apply (gaps inside, rounding, border, blur, animations, input) faded, their sections titled "VictiDE's settings" | vitreus.luau, pages/hyprland.plm |
-| 0011 | No Lock screen, Idle or Keybinds rows in the sidebar: those pages could change nothing in VictiDE (the rows under them move up; the SYSTEM rows follow their heading without the Greeter row's gap) | vitreus.plm, pages/settings_panel.plm |
+| 0011 | Settings that are VictiDE's: the Hyprland page's gaps, corners, animations and input write VictiDE's settings through victi-hypr (in place of 0010's fading), its border and resize rows open Settings > Windows; Idle's times are shell.toml's `[lock]`; the Lock screen and Keybinds rows and Display's Apply open VictiDE's Settings on their page | vitreus.luau, logic/idle.luau, pages/hyprland.plm, pages/idle.plm, pages/settings_panel.plm |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -370,15 +370,20 @@ not shown.
 | Add-ons | list, reorder, remove | works | install and update need the network (`vitreus-addons`) |
 | Notifications | quiet hours, size, sound | works | the scene's own server |
 | Notifications | mail account | dead | `bin/vitreus-mail` is left out (a Rust crate); the page says so ("Mail needs vitreus-mail, which is not built yet") and offers Build it, which needs cargo |
-| Lock screen | every entry | hidden | patch 0011: upstream's lock screen is excluded; the lock is VictiDE's (victi-lock), its settings are Settings > Lock & power |
+| Lock screen | the sidebar row | opens VictiDE's Settings | patch 0011: upstream's lock screen is excluded and its page could change nothing; the row opens Settings > Lock & power (`victi-settings --page lock`: idle lock, monitors off, lock before sleep, keep warm, the lock's face with the look) |
 | Display | the monitors, read | wired | `hyprctl monitors` answered by victi-hypr |
-| Display | apply a mode, a scale, a position | dead | `hl.monitor` is taken and ignored: displays are VictiDE's (Settings > Displays, limen.toml) |
+| Display | Apply (a mode, a scale, a position) | opens VictiDE's Settings | patch 0011: opens Settings > Displays, which writes limen.toml and asks before keeping a change (`hl.monitor` stays ignored: a trial with its own revert is the Displays page's) |
 | Night mode | on, off, schedule | wired | `hyprctl hyprsunset temperature`/`identity` → VictiDE's night light (`msg night-light on/off`); the temperature is VictiDE's (shell.toml `[night_light]`), not the slider's |
-| Idle | every entry | hidden | patches 0005 and 0011: no hypridle; the idle times are VictiDE's lock daemon's (Settings > Lock & power) |
+| Idle | Lock the screen, Turn the screen off | wired | patch 0011: shell.toml `[lock] idle_after`, `monitors_off_after` through `hyprctl victi-idle` (read when the page loads, written when a slider moves); no hypridle (patch 0005) |
+| Idle | Sleep (suspend), Lock even while video plays | faded | VictiDE has no sleep after idle, and its lock daemon honours every inhibitor |
 | Greeter | — | hidden | patch 0009: the login screen is VictiDE's |
 | Hyprland | Layout | wired | patch 0010 and victi-hypr: metator's mode (Super+Space switches it, the row follows) |
-| Hyprland | Gaps (Hyprland's `gaps_in`), corner rounding, border, resize from border, tearing, blur, animations, sensitivity, follow mouse, natural scroll | dead, faded | patch 0010: a look does not write the person's window settings; they are VictiDE's (Settings > Windows, Pointer). The room round the windows (`gaps_out`) is not a row: the bar sends it for its layout, and victi-hypr's daemon holds it as metator struts |
-| Keybinds | every entry | hidden | patch 0011: it reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have ("No keybinds found"); the keys are VictiDE's (Settings > Shortcuts) |
+| Hyprland | Gaps (`gaps_in`), Corner rounding | wired | patch 0011 and victi-hypr: metator.toml `[columns] gap` (twice `gaps_in`), `[effects] corner_radius`; a theme no longer changes the corners. The room round the windows (`gaps_out`) is not a row: the bar sends it for its layout, and victi-hypr's daemon holds it as metator struts |
+| Hyprland | Window manager animations | wired | limen.toml `[motion] enabled` (the system's reduced motion is VictiDE's `reduced_motion`, not sent as off) |
+| Hyprland | Sensitivity, Follow mouse, Natural scroll (touchpad) | wired | limen.toml `[input.pointer]`/`[input.touchpad] accel_speed`, metator.toml `[focus] follows_mouse` (Off / On, Loose, Full), limen.toml `[input.touchpad] natural_scroll` |
+| Hyprland | Border thickness, Resize from border | opens VictiDE's Settings | the frames' (Settings > Windows); faded |
+| Hyprland | Allow screen tearing | faded | nothing in VictiDE: each window's own request |
+| Keybinds | the sidebar row | opens VictiDE's Settings | patch 0011: its page reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have ("No keybinds found"); the row opens Settings > Shortcuts (metator.toml's `[[bindings]]`) |
 | System monitor | every entry | works | `vitreus-sysmon` (python3) |
 | Network | Wi-Fi, address | works | `nmcli` where NetworkManager runs |
 | Network | VPN profiles, NordVPN | works where installed | `nmcli`, `nordvpn` |
@@ -386,10 +391,15 @@ not shown.
 | Controls | Caffeine | hidden | upstream hides it without `vitreus-inhibit` (left out: C) |
 | About | version, build | works | patch 0004: no update check (the look is updated as a package) |
 
-Still dead and shown: the mail account (the page says why and offers to
-build the helper) and Display's apply (the page reads the monitors right;
-what it applies is ignored, VictiDE's Settings > Displays applies). Hiding
-them would take rows out of pages that otherwise work.
+Nothing is hidden for being VictiDE's: an entry VictiDE has sets it
+(through victi-hypr), or its row opens the page of VictiDE's Settings that
+has it, this panel put away (`victi-settings --page`). Faded, with nothing
+in VictiDE: Allow screen tearing, Idle's Sleep and Lock even while video
+plays. Hidden: the Greeter page (the login screen is VictiDE's greeter) and
+Caffeine (upstream hides it without its helper). Still dead and shown: the
+mail account (the page says why and offers to build the helper) and the VPN
+split. Glass's blur is Vitreus's own glass (limen's material), not
+Hyprland's window blur, and VictiDE's window blur is Settings > Windows.
 
 VictiDE's own Settings say plainly what the look owns: with a shell look
 applied, Appearance says it draws the bar, dock, launcher and panels with
