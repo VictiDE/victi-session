@@ -10,7 +10,7 @@ Checked for the 0.3.0 packaging (2026-12-06), on the mains of that day with the 
 | limen-protocols | MIT, Copyright (c) 2026 The VictiDE authors | `MIT` | the XML carry SPDX headers |
 | metator | GPL-3.0 | `GPL-3.0-only` | |
 | scaena | BSD-3-Clause: pleamar's notice (Copyright (c) 2026, Abel) and, on branch of work, a line for VictiDE's changes below it | `BSD-3-Clause` | a fork of [pleamar](https://github.com/k4ditano/pleamar); README states the origin; upstream's `THIRD-PARTY.md` kept and installed. Vendored with changes (`vendor/`, README there): `smithay-client-toolkit` 0.21.1 (MIT, its `LICENSE.txt`), `accesskit_atspi_common` 0.21.1 (`MIT OR Apache-2.0`, partly derived from Chromium, BSD-3-Clause; the crate as published carries no licence file, so `LICENSE-MIT`, `LICENSE-APACHE` and `LICENSE.chromium` from AccessKit's tag were added beside it on `aur`) |
-| victi-shell | GPL-3.0 | `GPL-3.0-only` (supervisor, lock, greeter) | wallpapers GPL-3.0 (`wallpapers/LICENSE.md`); the Phosphor Light font MIT (`THIRD-PARTY.md`) |
+| victi-shell | GPL-3.0 | `GPL-3.0-only` (supervisor, lock, greeter) | wallpapers GPL-3.0 (`wallpapers/LICENSE.md`); the Phosphor Light font MIT, `victi-shell palette` translated from Iris, MIT (`THIRD-PARTY.md`) |
 | victi-portal | GPL-3.0 | `GPL-3.0-only` | |
 | victi-config | GPL-3.0 | `GPL-3.0-only` | |
 | victi-session | GPL-3.0 | `GPL-3.0-only` (launcher, compat/hypr, tests) | |
@@ -36,7 +36,7 @@ A package's `license` lists its own licence and those of VictiDE's parts its pro
 | limen-protocols | `MIT` | |
 | metator | `GPL-3.0-only BSD-3-Clause MIT` | scaena (BSD-3-Clause) and limen-protocols compiled in |
 | scaena | `BSD-3-Clause MIT 'MIT OR Apache-2.0'` | its own; limen-protocols and the vendored smithay-client-toolkit (MIT), accesskit_atspi_common (MIT OR Apache-2.0, with Chromium's BSD-3-Clause, covered by the first) |
-| victi-shell | `GPL-3.0-only BSD-3-Clause MIT` | victi-lock compiles in scaena; the Phosphor font is MIT |
+| victi-shell | `GPL-3.0-only BSD-3-Clause MIT` | victi-lock compiles in scaena; the Phosphor font and the palette generator translated from Iris are MIT |
 | victi-greeter, victi-portal, victi-settings | `GPL-3.0-only BSD-3-Clause MIT` | scaena compiled in (victi-portal: its dialogs, the default feature `picker`) |
 | victi-config, victi-session, victi | `GPL-3.0-only` | |
 
@@ -66,6 +66,7 @@ Linked dynamically, from Arch's packages (the dependency audit, aur/README.md): 
 
 | What | Where (installed) | Licence | Provenance |
 |---|---|---|---|
+| Iris's colour scheme generator, translated to Rust: `victi-shell palette` | victi-shell `supervisor/src/palette.rs` (in the `victi-shell` binary; notice `/usr/share/licenses/victi-shell/THIRD-PARTY-iris.txt`) | MIT, Copyright (c) 2024 the Iris authors | [Harman1307/iris](https://github.com/Harman1307/iris), iris-colors 0.1.1, `iris/generator.py`, SHA-256 `b550efb9313499e20c1de1caa710efc9b250ef42fbd8753d1d522f64a342a449` |
 | Phosphor Icons, Light (font): the shell's and Settings' icons | victi-shell `lib/fonts/Phosphor-Light.ttf` (`/usr/share/victi/scenes/lib/fonts/`, licence beside it and `/usr/share/licenses/victi-shell/THIRD-PARTY-phosphor-icons.txt`) | MIT, Copyright (c) 2020-2021 Phosphor Icons | [phosphor-icons/web](https://github.com/phosphor-icons/web) commit `70854726d7bd82ae21f0dc81b5b5c35240a77066`, `src/light/Phosphor-Light.ttf`; SHA-256 `a10ef7a0631da04626fca2eab921d14b391749fddfa3465749368f21b28fd46c` (checked: the file in the repository has it) |
 | Wallpapers `victi-tide.png` (default), `victi-blinds.png`, `victi-light.png` | victi-shell `wallpapers/` (`/usr/share/victi/wallpapers/`; licence note `/usr/share/licenses/victi-shell/WALLPAPERS.md`) | GPL-3.0, Copyright (C) 2026 The VictiDE authors | VictiDE's own (project decision on record; `wallpapers/LICENSE.md`) |
 | VictiDE logo `victi.svg` | victi-settings `scenes/settings/victi.svg` (`/usr/share/victi/scenes/settings/`), shown on Settings' About page only | GPL-3.0, The VictiDE authors | the project's own drawing, copied in 2026-11-30 |

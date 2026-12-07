@@ -96,6 +96,8 @@ done
 # (victi-shell, victi-shell-git or victi-shell-bin: the licences go by the package's name)
 compgen -G "$root/usr/share/licenses/victi-shell*/THIRD-PARTY-phosphor-icons.txt" >/dev/null ||
     bad "the Phosphor font's licence in usr/share/licenses/victi-shell"
+compgen -G "$root/usr/share/licenses/victi-shell*/THIRD-PARTY-iris.txt" >/dev/null ||
+    bad "Iris's licence (victi-shell palette) in usr/share/licenses/victi-shell"
 # Every file a scene includes is installed (an include of a missing file fails the scene at its start).
 scenes_root=$root/usr/share/victi/scenes
 missing=$(find "$scenes_root" -name '*.scn' | while read -r f; do

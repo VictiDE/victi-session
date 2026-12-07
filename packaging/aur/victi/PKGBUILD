@@ -306,7 +306,8 @@ package_scaena() {
 package_victi-shell() {
     pkgdesc='VictiDE shell: supervisor, bar, dock, notifications, launcher, window-manager scenes, screen lock'
     # GPL-3.0 (programs, scenes, wallpapers), scaena's BSD in victi-lock, the Phosphor Light
-    # icon font's MIT (THIRD-PARTY-phosphor-icons.txt).
+    # icon font's MIT (THIRD-PARTY-phosphor-icons.txt), Iris's
+    # generator's MIT (THIRD-PARTY-iris.txt).
     license=(GPL-3.0-only BSD-3-Clause MIT)
     depends=(gcc-libs glibc libxkbcommon pam systemd util-linux wayland inter-font
              vulkan-driver vulkan-icd-loader
@@ -335,6 +336,9 @@ package_victi-shell() {
     # (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
     install -Dm644 "$srcdir/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
         "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-phosphor-icons.txt"
+    # victi-shell palette is a translation of Iris's generator (MIT).
+    install -Dm644 "$srcdir/victi-shell/supervisor/src/palette.LICENSE-iris.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-iris.txt"
     install -Dm644 "$srcdir/victi-shell/THIRD-PARTY.md" "$pkgdir/usr/share/doc/victi-shell/THIRD-PARTY.md"
     _docs victi-shell victi-shell
 }
