@@ -1,0 +1,109 @@
+Subject: No Lock screen, Idle or Keybinds rows: they are VictiDE's
+
+Settings > Lock screen sets upstream's lock screen, which a look does not
+have (the lock is victi-lock); Settings > Idle restarts hypridle, which
+the look does not start (patch 0005: the idle times are VictiDE's lock
+daemon's); Settings > Keybinds reads and writes Hyprland's binds, which a
+VictiDE session does not have ("No keybinds found"). Each page could change
+nothing (2026-12-07: "some functions of the settings disappeared").
+Their sidebar rows are hidden and the rows under them take their places;
+the SYSTEM heading's rows follow it without the gap the Greeter row left.
+VictiDE's own Settings have them: Lock & power, Shortcuts.
+
+Files: vitreus.plm, pages/settings_panel.plm
+
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index 91662b4..e5b42ca 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -204,6 +204,7 @@ part SettingsPanel {
+                 on press side_nt { set_page = pg_night }
+                 //  Idle: a small clock face.
+                 group {
++                    show: false                 // (VictiDE: hidden, see side.lk in vitreus.plm)
+                     opacity: 65% + 35% * set_pgi
+                     pivot: sl + 30 * pu, sby + side.id * pu
+                     scale: 1 + 0.28 * set_pgi + 0.03 * set_pgi * sin(floor(time * 5 * pn_rate) * 47)
+@@ -212,8 +213,8 @@ part SettingsPanel {
+                     line { from: sl + 30 * pu, sby + side.id * pu; to: sl + 30 * pu, sby + (side.id - 3.6) * pu; width: 1.4 * pu; color: mix(ink, mint, set_pgi) }
+                     line { from: sl + 30 * pu, sby + side.id * pu; to: sl + 32.6 * pu, sby + (side.id + 1.6) * pu; width: 1.4 * pu; color: mix(ink, mint, set_pgi) }
+                 }
+-                group { scale: rs * (1 + 0.1 * set_pgi); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); text "Idle" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgi); opacity: 85% + 15% * set_pgi; family: "Space Grotesk" } }
+-                zone box side_id { at: sl + 75 * pu, sby + side.id * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.id * pu - side.off > sby and sby + side.id * pu - side.off < sby + set.h * pu }
++                group { show: false; scale: rs * (1 + 0.1 * set_pgi); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); text "Idle" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgi); opacity: 85% + 15% * set_pgi; family: "Space Grotesk" } }
++                zone box side_id { show: false; at: sl + 75 * pu, sby + side.id * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.id * pu - side.off > sby and sby + side.id * pu - side.off < sby + set.h * pu }
+                 on press side_id { set_page = pg_idle }
+                 //  Greeter (the login screen): an arrow going in through a door. Only where SDDM is installed.
+                 group {
+@@ -286,6 +287,7 @@ part SettingsPanel {
+                 group { scale: rs * (1 + 0.1 * set_pgt); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.nt * pu + 0.5); text "Notifications" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.nt * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgt); opacity: 85% + 15% * set_pgt; family: "Space Grotesk" } }
+                 //  Lock screen: a padlock.
+                 group {
++                    show: false                 // (VictiDE: hidden, see side.lk in vitreus.plm)
+                     opacity: 65% + 35% * set_pgl
+                     pivot: sl + 30 * pu, sby + side.lk * pu
+                     scale: 1 + 0.28 * set_pgl + 0.03 * set_pgl * sin(floor(time * 5 * pn_rate) * 47)
+@@ -293,7 +295,7 @@ part SettingsPanel {
+                     path { at: sl + 30 * pu, sby + side.lk * pu - 2.5 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgl); move -3.5 * pu, -1 * pu; line -3.5 * pu, -4 * pu; curve 3.5 * pu, -4 * pu via 0 * pu, -10.5 * pu; line 3.5 * pu, -1 * pu }
+                     box { at: sl + 30 * pu, sby + side.lk * pu + 2 * pu; size: 12 * pu, 8.5 * pu; corner: 2.2 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgl) }
+                 }
+-                group { scale: rs * (1 + 0.1 * set_pgl); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); text "Lock screen" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgl); opacity: 85% + 15% * set_pgl; family: "Space Grotesk" } }
++                group { show: false; scale: rs * (1 + 0.1 * set_pgl); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); text "Lock screen" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgl); opacity: 85% + 15% * set_pgl; family: "Space Grotesk" } }
+                 //  Widgets: four small tiles.
+                 group {
+                     opacity: 65% + 35% * set_pgk
+@@ -349,6 +351,7 @@ part SettingsPanel {
+                 on press side_vpn { set_page = pg_vpn }
+                 //  Keybinds: a keyboard, a plate of keys.
+                 group {
++                    show: false                 // (VictiDE: hidden, see side.lk in vitreus.plm)
+                     opacity: 65% + 35% * set_pgy
+                     pivot: sl + 30 * pu, sby + side.ky * pu
+                     scale: 1 + 0.28 * set_pgy + 0.03 * set_pgy * sin(floor(time * 5 * pn_rate) * 47)
+@@ -357,10 +360,10 @@ part SettingsPanel {
+                     repeat k in 0..3 { ellipse { at: sl + (6 + 20.5 + k * 3.5) * pu, sby + (side.ky - 2) * pu; radius: 0.8 * pu; color: mix(ink, mint, set_pgy) } }
+                     line { from: sl + 27 * pu, sby + (side.ky + 2.2) * pu; to: sl + 33 * pu, sby + (side.ky + 2.2) * pu; width: 1.2 * pu; color: mix(ink, mint, set_pgy) }
+                 }
+-                group { scale: rs * (1 + 0.1 * set_pgy); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); text "Keybinds" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgy); opacity: 85% + 15% * set_pgy; family: "Space Grotesk" } }
+-                zone box side_ky { at: sl + 75 * pu, sby + side.ky * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.ky * pu - side.off > sby and sby + side.ky * pu - side.off < sby + set.h * pu }
++                group { show: false; scale: rs * (1 + 0.1 * set_pgy); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); text "Keybinds" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgy); opacity: 85% + 15% * set_pgy; family: "Space Grotesk" } }
++                zone box side_ky { show: false; at: sl + 75 * pu, sby + side.ky * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.ky * pu - side.off > sby and sby + side.ky * pu - side.off < sby + set.h * pu }
+                 on press side_ky { set_page = pg_keys }
+-                zone box side_lk { at: sl + 75 * pu, sby + side.lk * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.lk * pu - side.off > sby and sby + side.lk * pu - side.off < sby + set.h * pu }
++                zone box side_lk { show: false; at: sl + 75 * pu, sby + side.lk * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.lk * pu - side.off > sby and sby + side.lk * pu - side.off < sby + set.h * pu }
+                 on press side_lk { set_page = pg_lock }
+                 zone box side_ck { at: sl + 75 * pu, sby + side.ck * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.ck * pu - side.off > sby and sby + side.ck * pu - side.off < sby + set.h * pu }
+                 on press side_ck { set_page = pg_clock }
+diff --git a/vitreus.plm b/vitreus.plm
+index bfa8b17..f187f4a 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -6844,17 +6844,19 @@ scene Vitreus {
+     let side.ck = 240                  // the Widgets row
+     let side.ao = 268                  // the Add-ons row
+     let side.nt = 296
+-    let side.lk = 324
+-    let side.h3 = 358
+-    let side.dp = 382
+-    let side.nm = 410                  // the Night mode row
+-    let side.id = 438                  // the Idle row
+-    let side.gg = 466                  // the Greeter row (the login screen): only where SDDM is installed
+-    let side.h4 = if(gr_sddm, 500, 472)
+-    let side.hy = 524
++    //  (VictiDE: no Lock screen, Idle or Keybinds rows: the lock, the idle times and the keys are VictiDE's (Settings > Lock & power, Shortcuts), and those pages
++    //  could change nothing. Their places are taken by the rows under them; the pages stay, unreachable from the sidebar.)
++    let side.lk = 296
++    let side.h3 = 330
++    let side.dp = 354
++    let side.nm = 382                  // the Night mode row
++    let side.id = 382                  // the Idle row (hidden)
++    let side.gg = 410                  // the Greeter row (the login screen): only where SDDM is installed
++    let side.h4 = if(gr_sddm, 444, 416)
++    let side.hy = side.h4 + 24
+     let side.wm = side.hy + if(wm_hypr or wm_niri, 28, 0)    // the Hyprland row is only there on Hyprland (and the niri one on niri), and the Pleamar-WM one only under pleamar-wm
+     let side.ky = side.wm + if(wm_pwm, 28, 0)              // the Keybinds row
+-    let side.vpn = side.ky + 28
++    let side.vpn = side.ky                                   // (VictiDE: the Keybinds row hidden)
+     let side.mon = side.vpn + 28
+     let side.last = side.mon
+     let side.ab = side.last + 28

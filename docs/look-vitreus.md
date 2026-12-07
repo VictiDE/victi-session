@@ -208,6 +208,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0008 | As a look, the shell's restarts leave starting it again to VictiDE (its keeper made a second copy) | vitreus.luau, logic/bar_monitors.luau, logic/updates.luau, logic/gpu.luau |
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |
 | 0010 | The Hyprland page's Layout is VictiDE's window-management mode: Tiling, Stacking, Scrolling (victi-hypr maps `general:layout` to metator's mode), read again when the mode changes by keys (`victimode>>`); the rows victi-hypr does not apply (gaps inside, rounding, border, blur, animations, input) faded, their sections titled "VictiDE's settings" | vitreus.luau, pages/hyprland.plm |
+| 0011 | No Lock screen, Idle or Keybinds rows in the sidebar: those pages could change nothing in VictiDE (the rows under them move up; the SYSTEM rows follow their heading without the Greeter row's gap) | vitreus.plm, pages/settings_panel.plm |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -369,15 +370,15 @@ not shown.
 | Add-ons | list, reorder, remove | works | install and update need the network (`vitreus-addons`) |
 | Notifications | quiet hours, size, sound | works | the scene's own server |
 | Notifications | mail account | dead | `bin/vitreus-mail` is left out (a Rust crate); the page says so ("Mail needs vitreus-mail, which is not built yet") and offers Build it, which needs cargo |
-| Lock screen | every entry | dead | upstream's lock screen is excluded: the lock is VictiDE's (victi-lock), its settings are Settings > Lock & power |
+| Lock screen | every entry | hidden | patch 0011: upstream's lock screen is excluded; the lock is VictiDE's (victi-lock), its settings are Settings > Lock & power |
 | Display | the monitors, read | wired | `hyprctl monitors` answered by victi-hypr |
 | Display | apply a mode, a scale, a position | dead | `hl.monitor` is taken and ignored: displays are VictiDE's (Settings > Displays, limen.toml) |
 | Night mode | on, off, schedule | wired | `hyprctl hyprsunset temperature`/`identity` → VictiDE's night light (`msg night-light on/off`); the temperature is VictiDE's (shell.toml `[night_light]`), not the slider's |
-| Idle | every entry | dead | patch 0005: no hypridle; the idle times are VictiDE's lock daemon's (Settings > Lock & power) |
+| Idle | every entry | hidden | patches 0005 and 0011: no hypridle; the idle times are VictiDE's lock daemon's (Settings > Lock & power) |
 | Greeter | — | hidden | patch 0009: the login screen is VictiDE's |
 | Hyprland | Layout | wired | patch 0010 and victi-hypr: metator's mode (Super+Space switches it, the row follows) |
 | Hyprland | Gaps (Hyprland's `gaps_in`), corner rounding, border, resize from border, tearing, blur, animations, sensitivity, follow mouse, natural scroll | dead, faded | patch 0010: a look does not write the person's window settings; they are VictiDE's (Settings > Windows, Pointer). The room round the windows (`gaps_out`) is not a row: the bar sends it for its layout, and victi-hypr's daemon holds it as metator struts |
-| Keybinds | every entry | dead | it reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have: "No keybinds found"; the keys are VictiDE's (Settings > Shortcuts) |
+| Keybinds | every entry | hidden | patch 0011: it reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have ("No keybinds found"); the keys are VictiDE's (Settings > Shortcuts) |
 | System monitor | every entry | works | `vitreus-sysmon` (python3) |
 | Network | Wi-Fi, address | works | `nmcli` where NetworkManager runs |
 | Network | VPN profiles, NordVPN | works where installed | `nmcli`, `nordvpn` |
@@ -385,10 +386,10 @@ not shown.
 | Controls | Caffeine | hidden | upstream hides it without `vitreus-inhibit` (left out: C) |
 | About | version, build | works | patch 0004: no update check (the look is updated as a package) |
 
-Still dead and shown (not hidden in this round): the mail account, the
-Lock screen, Display's apply, Idle and Keybinds pages. Each says or shows
-that nothing is there; hiding a sidebar row needs the sidebar's fixed
-offsets changed (`side.*` in vitreus.plm), not done yet.
+Still dead and shown: the mail account (the page says why and offers to
+build the helper) and Display's apply (the page reads the monitors right;
+what it applies is ignored, VictiDE's Settings > Displays applies). Hiding
+them would take rows out of pages that otherwise work.
 
 VictiDE's own Settings say plainly what the look owns: with a shell look
 applied, Appearance says it draws the bar, dock, launcher and panels with
