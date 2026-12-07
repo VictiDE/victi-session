@@ -28,7 +28,7 @@ place of patch 0010's fading of the whole Hyprland page.
 - Display: Apply opens Settings > Displays (limen.toml, with its own
   keep-or-revert); the page still reads the monitors.
 
-Files: vitreus.luau, logic/idle.luau, pages/hyprland.plm, pages/idle.plm,
+Files: vitreus.luau, vitreus.plm, logic/idle.luau, pages/hyprland.plm, pages/idle.plm,
 pages/settings_panel.plm
 
 diff --git a/pages/hyprland.plm b/pages/hyprland.plm
@@ -276,3 +276,15 @@ index 7e77959..af441c4 100644
          if k == 0 then hy.resize = not hy.resize
          elseif k == 1 then hy.tear = not hy.tear
          elseif k == 2 then hy.anim = not hy.anim
+diff --git a/vitreus.plm b/vitreus.plm
+index bfa8b17..98b24e7 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -671,6 +671,7 @@ scene Vitreus {
+     event hy_sens_set ->
+     event hy_follow_set ->
+     event hy_toggle ->
++    event victi_page ->             // (VictiDE: a row that opens VictiDE's Settings on a page: 1 windows, 2 lock, 3 shortcuts, 4 displays; vitreus.luau)
+     event hy_refresh ->
+     event motion_reduced ->
+     event ni_center_set ->
