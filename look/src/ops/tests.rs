@@ -461,3 +461,19 @@ fn verify_refuses_every_forbidden_construct_in_a_face() {
     write(&d, "face/big.png", &big);
     assert!(check_folder(&d).is_err());
 }
+
+/// A shell look that shows VictiDE's settings says so in `info` and in the
+/// install dialog: one line, only when its manifest says it.
+#[test]
+fn a_look_that_changes_victide_s_settings_says_so() {
+    let base = "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"shell\"\n[shell]\nentry = \"v.plm\"\n";
+    let line = "shows VictiDE's settings in its own settings and can change every one of them";
+    let quiet = Manifest::parse(base).unwrap();
+    assert!(!changes(&quiet).iter().any(|l| l == line));
+    let says = Manifest::parse(&base.replace(
+        "entry = \"v.plm\"\n",
+        "entry = \"v.plm\"\nsettings = true\n",
+    ))
+    .unwrap();
+    assert_eq!(changes(&says).iter().filter(|l| *l == line).count(), 1);
+}
