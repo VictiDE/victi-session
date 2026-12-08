@@ -187,8 +187,9 @@ impl Wired {
 
     /// `text` (the file, or none) with the value set, or why not.
     pub fn write(&self, text: Option<&str>, v: &HyprValue) -> Result<String, String> {
+        let fresh = new_file(self.file);
         let mut doc: DocumentMut = text
-            .unwrap_or_default()
+            .unwrap_or(&fresh)
             .parse()
             .map_err(|e| format!("{} does not parse, left as it is: {e}", self.file))?;
         let new: TomlValue = match (self.kind, v) {
@@ -295,10 +296,24 @@ pub fn idle_minutes(text: Option<&str>) -> (u32, u32) {
     )
 }
 
+/// What a file that is not there yet starts as: a short header and its
+/// `version` (victi-config's `new_file_text`), so that it holds only what
+/// was changed and every other key keeps its default.
+pub fn new_file(file: &str) -> String {
+    let version = if file == "shell.toml" { 2 } else { 1 };
+    let stem = file.trim_end_matches(".toml");
+    format!(
+        "# {file}: every key is optional; what is missing takes its default\n\
+         # (`victi-config defaults {stem}` prints them all, with what each does).\n\
+         # Unknown keys are an error, so a typo is noticed.\n\nversion = {version}\n"
+    )
+}
+
 /// shell.toml with `[lock]` set to these minutes (0 never; at most a day).
 pub fn set_idle_minutes(text: Option<&str>, lock: u32, off: u32) -> Result<String, String> {
+    let fresh = new_file("shell.toml");
     let mut doc: DocumentMut = text
-        .unwrap_or_default()
+        .unwrap_or(&fresh)
         .parse()
         .map_err(|e| format!("shell.toml does not parse, left as it is: {e}"))?;
     let t = doc

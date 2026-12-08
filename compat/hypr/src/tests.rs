@@ -535,9 +535,19 @@ fn the_idle_times_are_the_lock_s() {
     // shell.toml's defaults: lock after 5 minutes, monitors off after 10.
     assert_eq!(run(&mut f, &["victi-idle"]).text, "5 10\n");
     assert!(run(&mut f, &["victi-idle", "3", "0"]).ok);
-    assert_eq!(
-        f.files["shell.toml"],
-        "[lock]\nidle_after = 180\nmonitors_off_after = 0\n"
+    // A new file: its header, its version and the two keys, nothing else.
+    let sh = &f.files["shell.toml"];
+    assert!(
+        sh.starts_with(&crate::wired::new_file("shell.toml")),
+        "{sh}"
+    );
+    assert!(
+        sh.ends_with("[lock]\nidle_after = 180\nmonitors_off_after = 0\n"),
+        "{sh}"
+    );
+    assert!(
+        sh.contains("\nversion = 2\n") && sh.lines().count() < 10,
+        "{sh}"
     );
     assert_eq!(run(&mut f, &["victi-idle"]).text, "3 0\n");
     assert!(!run(&mut f, &["victi-idle", "x", "1"]).ok);
