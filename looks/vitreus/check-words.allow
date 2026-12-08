@@ -1,0 +1,85 @@
+# Strings of the Vitreus look that may name Hyprland or its tools
+# (check-words.py): FILE<TAB>PIECE<TAB>WHY, the piece as written in the
+# file, quotes included. Each is a name a command needs (the compat folder's
+# hyprctl answers for VictiDE, victi-hypr), a shell command, or the text of
+# a file written for another program; none is shown to a person. Anything
+# a person reads is in VictiDE's words (docs/look-vitreus.md, "Words").
+vitreus.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"dispatch"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"hypridle"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"hypridle.service"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"desktopmenu/desktopmenu_hypr.plm"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"-- edits here are overwritten. hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n"	written into a file for another program (a config, a stylesheet), never shown
+vitreus.luau	"/hypr"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"awww"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"tree wp 1000 ~cache/awww"	a shell command it runs, never shown
+vitreus.luau	"hyprglass"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"-- hyprland.lua loads it after hypr_style.lua, so it wins for the monitors it names."	written into a file for another program (a config, a stylesheet), never shown
+vitreus.luau	"-- Written by Vitreus (Settings > Hyprland); edits here are overwritten.\n"	written into a file for another program (a config, a stylesheet), never shown
+vitreus.luau	"-- hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n"	written into a file for another program (a config, a stylesheet), never shown
+vitreus.luau	"vitreus_hypr.lua"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"/vitreus_hypr.lua"	a program, path or variable name in a command or a permission, never shown
+vitreus.luau	"hypr"	a program, path or variable name in a command or a permission, never shown
+vitreus.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+vitreus.plm	"awww"	a program, path or variable name in a command or a permission, never shown
+addons/pleamar-themes/pleamarthemes.luau	"awww"	a program, path or variable name in a command or a permission, never shown
+addons/pleamar-themes/pleamarthemes.plm	"awww"	a program, path or variable name in a command or a permission, never shown
+desktopcards/desktopcards.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopcards/desktopcards.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+desktopcards/desktopcards.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+desktopcards/desktopcards.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopclock/desktopclock.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopclock/widget_place.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopclock/widget_place.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+desktopclock/widget_place.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+desktopnotes/desktopnotes.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopnotes/desktopnotes.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+desktopnotes/desktopnotes.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+desktopnotes/desktopnotes.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopsun/desktopsun.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopsun/widget_place.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopsun/widget_place.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+desktopsun/widget_place.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+desktopsysmon/desktopsysmon.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopsysmon/widget_place.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+desktopsysmon/widget_place.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+desktopsysmon/widget_place.luau	"/hypr/"	a program, path or variable name in a command or a permission, never shown
+files/files.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+files/files.luau	"dispatch"	a program, path or variable name in a command or a permission, never shown
+files/files.luau	"awww"	a program, path or variable name in a command or a permission, never shown
+files/files.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+files/files.plm	"awww"	a program, path or variable name in a command or a permission, never shown
+logic/bar_position.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/capture_power.luau	'o=$(hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .name" 2> /dev/null | head -n 1); if [ -z "$o" ]; then i=$(pleamar --say wm "get mon" 2>/dev/null); o=$(grep "^monitor " "${PLEAMAR_SOCKETS:-/nonexistent}/desktop" 2>/dev/null | sed -n "$((${i:-0} + 1))p" | cut -d" " -f2); fi; '	a shell command it runs, never shown
+logic/capture_power.luau	' $c -o "$(hyprctl monitors | awk "/^Monitor /{n=\\$2} /focused: yes/{print n; exit}")"'	a shell command it runs, never shown
+logic/capture_power.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+logic/capture_power.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/capture_power.luau	"dispatch"	a program, path or variable name in a command or a permission, never shown
+logic/clock.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/gamemode.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+logic/gamemode.luau	"hypr"	a program, path or variable name in a command or a permission, never shown
+logic/gamemode.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/gtk_skin.luau	"/* libadwaita's named colours: tints of the shell's glass, a little see-through (Hyprland does not blur these windows, so they stay fairly dense). */"	written into a file for another program (a config, a stylesheet), never shown
+logic/idle.luau	"listener {\n    timeout = %d\n    on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'\n    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'\n}\n"	written into a file for another program (a config, a stylesheet), never shown
+logic/idle.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/idle.luau	"hypridle"	a program, path or variable name in a command or a permission, never shown
+logic/lockkeys.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/nightmode.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+logic/nightmode.luau	"hyprsunset"	a program, path or variable name in a command or a permission, never shown
+logic/nightmode.luau	"exec hyprsunset -i >/dev/null 2>&1 </dev/null"	a shell command it runs, never shown
+logic/nightmode.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+snap/snap.luau	'o="$SNAP_OUTPUT"; [ -n "$o" ] || o=$(hyprctl -j monitors 2>/dev/null | jq -r \'.[] | select(.focused) | .name\' 2>/dev/null | head -n 1); if [ -z "$o" ]; then i=$(pleamar --say wm "get mon" 2>/dev/null); o=$(grep "^monitor " "${PLEAMAR_SOCKETS:-/nonexistent}/desktop" 2>/dev/null | sed -n "$((${i:-0} + 1))p" | cut -d" " -f2); fi; '	a shell command it runs, never shown
+snap/snap.luau	"$HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+view/view.luau	'o=$(hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .name" 2> /dev/null | head -n 1); '	a shell command it runs, never shown
+view/view.luau	'hyprctl dispatch focuswindow "pid:$PPID" > /dev/null 2>&1'	a shell command it runs, never shown
+view/view.luau	"awww"	a program, path or variable name in a command or a permission, never shown
+view/view.luau	'g=$(hyprctl -j clients 2> /dev/null | jq -r --argjson p "$PPID" \'.[] | select(.pid == $p) | "\\(if .floating then 1 else 0 end) \\(.at[0]) \\(.at[1]) \\(.size[0]) \\(.size[1])"\' 2> /dev/null | head -n 1); '	a shell command it runs, never shown
+view/view.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+view/view.luau	'hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .scale" 2> /dev/null | head -n 1'	a shell command it runs, never shown
+view/view.plm	"hyprctl"	a program, path or variable name in a command or a permission, never shown
+view/view.plm	"awww"	a program, path or variable name in a command or a permission, never shown
+wptrans/wptrans.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
+wptrans/wptrans.luau	"awww"	a program, path or variable name in a command or a permission, never shown
+wptrans/wptrans.plm	"awww"	a program, path or variable name in a command or a permission, never shown

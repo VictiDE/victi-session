@@ -209,6 +209,8 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0009 | No Greeter page: the login screen is VictiDE's (the row is hidden, as upstream hides it without SDDM) | vitreus.plm |
 | 0010 | The Hyprland page's Layout is VictiDE's window-management mode: Tiling, Stacking, Scrolling (victi-hypr maps `general:layout` to metator's mode), read again when the mode changes by keys (`victimode>>`); (its fading of the other rows is taken back by 0011) the rows victi-hypr does not apply (gaps inside, rounding, border, blur, animations, input) faded, their sections titled "VictiDE's settings" | vitreus.luau, pages/hyprland.plm |
 | 0011 | Settings that are VictiDE's: the Hyprland page's gaps, corners, animations and input write VictiDE's settings through victi-hypr (in place of 0010's fading), its border and resize rows open Settings > Windows; Idle's times are shell.toml's `[lock]`; the Lock screen and Keybinds rows and Display's Apply open VictiDE's Settings on their page | vitreus.luau, logic/idle.luau, pages/hyprland.plm, pages/idle.plm, pages/settings_panel.plm |
+| 0012 | VictiDE's settings drawn in the Settings panel from VictiDE's settings interface (`victi-shell msg settings`): every VictiDE page in the sidebar's VICTIDE section with VictiDE's page glyphs, its rows drawn with Vitreus's own rows (help on as many lines as it takes, a colour's swatch; a setting Vitreus has its own control for, a button to it: `[shell.owns]`), kept in step by `settings watch`; shortcuts recorded in place; Display's Apply tried by VictiDE's Settings (`--try-displays`); the pages it replaces (Hyprland, Idle, Night mode, Lock screen, Greeter, Keybinds, and niri's) removed by build.sh. Takes the place of 0010's and 0011's rows | vitreus.luau, vitreus.plm, pages/settings_panel.plm, pages/wallpaper.plm, pages/victi.plm, pages/victi_keys.plm, logic/victi_settings.luau (the last three new) |
+| 0013 | Words: no string a person reads names Hyprland or its tools where the thing is VictiDE's ("Words", below; `check-words.py` fails the build otherwise) | vitreus.luau, pages/controls_drawer.plm, pages/display.plm, pages/glass.plm, files/files.luau, view/view.luau, addons/pleamar-themes/pleamarthemes.luau |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -354,11 +356,109 @@ Network), `vitreus-calsync` every 15 min, the weather every 30 min,
 widget it keeps. None of it runs once the look is reverted (e2e: nothing
 with the look's token left).
 
+## One place for settings
+
+With Vitreus applied, its Settings panel is the one place for settings: it
+shows Vitreus's own pages and every page of VictiDE's Settings, drawn with
+Vitreus's own rows (patch 0012). VictiDE's Settings window keeps working
+beside it, and the two stay in step: a change in either, or in an editor,
+shows in the other at once.
+
+- **Where.** The sidebar's VICTIDE section (in place of SCREEN) lists
+  VictiDE's pages as `victi-shell msg settings pages` gives them, in
+  VictiDE's order and names, each with the glyph VictiDE's Settings has
+  for it (its `icons.scn`, drawn in Vitreus's pencil): Appearance, Displays, Network, Bluetooth,
+  Keyboard, Mouse & touchpad, Windows, Shortcuts, Window rules, Bar &
+  notifications, Screenshots & clipboard, Widgets, Default apps, Lock &
+  power, Privacy, Advanced, About. Vitreus's own pages (Wallpaper, Theme,
+  Glass, Style, Bar, Workspaces, Widgets, Add-ons, Notifications, Display,
+  System monitor, Network, About) stay as they were. The launcher's
+  "Settings: …" entries open the matching page.
+- **How.** A page is drawn from `settings rows PAGE` (the interface:
+  [writing-a-look.md](writing-a-look.md), "Showing VictiDE's settings in
+  your look"): a card for each section, its name above it; a switch for a
+  toggle; Vitreus's segmented picker for two or three short choices; a
+  stepper for longer lists; a slider with its value for a number with a
+  range; a value with Edit for text, commands, colours (with a swatch of
+  the colour) and the rest; a help line on as many lines as it takes (the
+  logic measures it with the advances of the package's Space Grotesk, and
+  the row grows with it); a dot
+  at the card's edge when the value is not the default, which puts it
+  back. A change is `settings set`, checked and written by VictiDE as its
+  Settings writes it; a refused value says why under the row (in the
+  editor) or at the foot of the page. `settings watch`, kept open by the
+  logic (`spawn`), redraws a row when it changes anywhere; nothing polls.
+  The rows are drawn in 16 slots filled with the ones round the part in
+  view, so a page of any length costs the scene the same.
+- **Once.** The pages that set VictiDE's settings in Hyprland's terms are
+  gone (build.sh removes them, patch 0012 takes their rows out): Hyprland,
+  Idle, Night mode, Lock screen, Greeter, Keybinds (and niri's). What 0011
+  wired there (gaps, corner rounding, animations, sensitivity, follow
+  mouse, natural scroll, the layout, the idle times) and what it handed off
+  (the lock, the shortcuts, the displays) is now VictiDE's own row, once:
+  e2e checks that no setting id is on two pages.
+- **Each setting once, with Vitreus's own.** Where Vitreus has a control
+  of its own for one of VictiDE's settings, the manifest says so
+  (`[shell.owns]`) and VictiDE's row is a button to Vitreus's page instead
+  of a second control: the accent (while Vitreus is applied VictiDE's own
+  surfaces take the accent of Vitreus's colours, its theme and Iris from
+  its wallpaper) and the font, Theme's; the wallpaper (the picture, its
+  mode, fit, colour, rounding and spanning), Wallpaper's. A font picked on
+  Theme is VictiDE's too (`settings set font`), so VictiDE's windows,
+  dialogs and lock follow the shell's face. The light or dark Style is
+  VictiDE's alone (Vitreus's Style page is its drawing style: line and
+  fill), and so is the picture on the lock and login screens. VictiDE's
+  Settings window keeps all of these as its own rows.
+- **Shortcuts, in place.** Each shortcut is a row; Edit records the keys
+  pressed (pages/victi_keys.plm) or takes them typed (`Super+Shift+T`);
+  empty takes them off. A clash says which shortcut has the keys, with Use
+  it anyway (`settings take`: that one loses them). Chords VictiDE itself
+  binds never reach the panel, so those are typed.
+- **Displays, in place.** Displays' Arrange opens Vitreus's own Display
+  page (the monitors on a canvas, modes, scale, rotation). Its Apply hands
+  the layout to VictiDE's Settings, `victi-settings --try-displays
+  'NAME,on,WxH@HZ,X,Y,SCALE,TRANSFORM;…'`, which shows VictiDE's own
+  "keep these settings?" countdown and reverts when it runs out: the safety
+  is VictiDE's dialog's, whoever asked. Displays' other rows (the GPU, the
+  night light and its schedule) are drawn on the page.
+- **The look.** Appearance's first row is the look applied; choosing
+  another applies it (`settings set look ID`): the panel is put away first
+  and Vitreus ends as VictiDE's own shell comes back (e2e reverts this
+  way).
+- **Privileged settings.** The polkit agent and the lock's command are
+  plain rows (shell.toml); the greeter's settings are the administrator's
+  (`victi-greeter`) and are not among VictiDE's Settings' rows, so there is
+  nothing of them to draw; the displays' trial is VictiDE's dialog.
+
+Hand-offs: one clearly marked button (Open) that puts the panel away and
+opens VictiDE's Settings on that page, for each part VictiDE's settings
+interface does not express as rows yet:
+
+| Page | Button | What it would need to be drawn in place |
+|---|---|---|
+| Keyboard | Keyboard layouts | a list of (layout, variant) records with xkb's names to choose from, and the switch key's options |
+| Windows | Column widths, layouts and workspaces | list rows: numbers (the widths), an ordered list of layouts, named records (workspaces), a choice per hot corner |
+| Shortcuts | Add a shortcut, or change what one does | the actions with their arguments (`ACTIONS`) as a choice, and `settings add`/`remove` for bindings |
+| Window rules | Window rules | a list of records (match, then what happens) |
+| Bar & notifications | Bar modules, kept programs and file folders | ordered lists with a picker; while Vitreus is applied its own bar is what shows |
+| Widgets | Desktop widgets | VictiDE's widgets' places and options (Vitreus draws its own widgets) |
+| Default apps | Default apps | choices filled from the desktop entries that open each type |
+| Lock & power | Power mode | a live choice from power-profiles-daemon (Vitreus's Controls have it too) |
+| Privacy | Screen sharing | live portal state |
+| Network, Bluetooth | Networks, Devices | live D-Bus state (Vitreus's own Network page and Controls have them) |
+| Advanced | Every key as TOML | a text editor of the files |
+| About | About VictiDE | kept as a hand-off: VictiDE's About (and its logo) is VictiDE's window's only |
+
+Not a hand-off any more: Appearance's "Pictures that come with VictiDE",
+with the wallpaper's other rows, is a button to Vitreus's own Wallpaper
+page (`[shell.owns]`), which chooses the picture in place.
+
 ## Settings, entry by entry
 
 What each page of Vitreus's Settings does in the look (code read at the
 pinned commit, with the patches; the headless run's pictures:
-`vitreus-shots/owner4/1-*`). "Works": it does what it says. "Wired": it
+`vitreus-shots/uset/after/`, and rc2's, before patch 0012,
+`vitreus-shots/uset/before/`). "Works": it does what it says. "Wired": it
 works through VictiDE (what it calls is answered by victi-hypr, the
 supervisor or metator). "Dead": what it calls has no answer here; "hidden":
 not shown.
@@ -369,26 +469,15 @@ not shown.
 | Wallpaper | Iris: colours from the wallpaper | wired | `bin/iris`: Iris where installed, else `victi-shell palette` (a translation of Iris's generator, MIT); before, Iris was not installed and the colours never followed |
 | Wallpaper | the picture chosen in VictiDE (Settings, `msg wallpaper set`) | wired | the manifest's `[shell] wallpaper = ["awww", "img"]`: the supervisor tells the look every change |
 | Theme, Glass, Style | every entry | works | the scene's own settings; the glass is limen's (materials) |
-| Theme | font | works | patch 0008: Space Grotesk where a theme names a font not installed |
+| Theme | font | works | patch 0008: Space Grotesk where a theme names a font not installed; Space Grotesk itself comes with the package (`files/fonts/`, read by each scene with `font file`: before, a machine without it drew the shell in a fallback whose spacing left wide gaps between words); a font picked here is VictiDE's too |
 | Bar | modules, size, auto-hide, docks, position (Island, Frame) | works | Frame's room: victi-hypr's daemon holds the struts (before: dropped at once, windows under the frame) |
 | Workspaces, Widgets | every entry | works | metator's ten fixed workspaces (`[shell.suggest]`); widgets are satellites |
 | Add-ons | list, reorder, remove | works | install and update need the network (`vitreus-addons`) |
 | Notifications | quiet hours, size, sound | works | the scene's own server |
 | Notifications | mail account | dead | `bin/vitreus-mail` is left out (a Rust crate); the page says so ("Mail needs vitreus-mail, which is not built yet") and offers Build it, which needs cargo |
-| Lock screen | the sidebar row | opens VictiDE's Settings | patch 0011: upstream's lock screen is excluded and its page could change nothing; the row opens Settings > Lock & power (`victi-settings --page lock`: idle lock, monitors off, lock before sleep, keep warm, the lock's face with the look) |
+| Display | Apply (a mode, a scale, a position) | wired | patch 0012: VictiDE's Settings tries it (`victi-settings --try-displays`), with its own keep-or-revert countdown |
+| Desktop | every page of VictiDE's Settings | wired | patch 0012: drawn from VictiDE's settings interface (One place for settings, above); in place of the Hyprland, Idle, Night mode, Lock screen, Greeter and Keybinds pages, removed |
 | Display | the monitors, read | wired | `hyprctl monitors` answered by victi-hypr |
-| Display | Apply (a mode, a scale, a position) | opens VictiDE's Settings | patch 0011: opens Settings > Displays, which writes limen.toml and asks before keeping a change (`hl.monitor` stays ignored: a trial with its own revert is the Displays page's) |
-| Night mode | on, off, schedule | wired where `hyprsunset` is installed, dead without | `hyprctl hyprsunset temperature`/`identity` → VictiDE's night light (`msg night-light on/off`); the temperature is VictiDE's (shell.toml `[night_light]`), not the slider's. Without `hyprsunset` Vitreus sets a screen shader instead, which victi-hypr refuses |
-| Idle | Lock the screen, Turn the screen off | wired | patch 0011: shell.toml `[lock] idle_after`, `monitors_off_after` through `hyprctl victi-idle` (read when the page loads, written when a slider moves); no hypridle (patch 0005) |
-| Idle | Sleep (suspend), Lock even while video plays | faded | VictiDE has no sleep after idle, and its lock daemon honours every inhibitor |
-| Greeter | — | hidden | patch 0009: the login screen is VictiDE's |
-| Hyprland | Layout | wired | patch 0010 and victi-hypr: metator's mode (Super+Space switches it, the row follows) |
-| Hyprland | Gaps (`gaps_in`), Corner rounding | wired | patch 0011 and victi-hypr: metator.toml `[columns] gap` (twice `gaps_in`), `[effects] corner_radius`; a theme no longer changes the corners. The room round the windows (`gaps_out`) is not a row: the bar sends it for its layout, and victi-hypr's daemon holds it as metator struts |
-| Hyprland | Window manager animations | wired | limen.toml `[motion] enabled` (the system's reduced motion is VictiDE's `reduced_motion`, not sent as off) |
-| Hyprland | Sensitivity, Follow mouse, Natural scroll (touchpad) | wired | limen.toml `[input.pointer]`/`[input.touchpad] accel_speed`, metator.toml `[focus] follows_mouse` (Off / On, Loose, Full), limen.toml `[input.touchpad] natural_scroll` |
-| Hyprland | Border thickness, Resize from border | opens VictiDE's Settings | the frames' (Settings > Windows); faded |
-| Hyprland | Allow screen tearing | faded | nothing in VictiDE: each window's own request |
-| Keybinds | the sidebar row | opens VictiDE's Settings | patch 0011: its page reads and writes Hyprland's binds (`hl.bind`), which a VictiDE session does not have ("No keybinds found"); the row opens Settings > Shortcuts (metator.toml's `[[bindings]]`) |
 | System monitor | every entry | works | `vitreus-sysmon` (python3) |
 | Network | Wi-Fi, address | works | `nmcli` where NetworkManager runs |
 | Network | VPN profiles, NordVPN | works where installed | `nmcli`, `nordvpn` |
@@ -396,22 +485,61 @@ not shown.
 | Controls | Caffeine | hidden | upstream hides it without `vitreus-inhibit` (left out: C) |
 | About | version, build | works | patch 0004: no update check (the look is updated as a package) |
 
-Nothing is hidden for being VictiDE's: an entry VictiDE has sets it
-(through victi-hypr), or its row opens the page of VictiDE's Settings that
-has it, this panel put away (`victi-settings --page`). Faded, with nothing
-in VictiDE: Allow screen tearing, Idle's Sleep and Lock even while video
-plays. Hidden: the Greeter page (the login screen is VictiDE's greeter) and
-Caffeine (upstream hides it without its helper). Still dead and shown: the
-mail account (the page says why and offers to build the helper) and the VPN
-split. Glass's blur is Vitreus's own glass (limen's material), not
-Hyprland's window blur, and VictiDE's window blur is Settings > Windows.
+Nothing is hidden for being VictiDE's: VictiDE's settings are VictiDE's
+own rows under VICTIDE, once, and the parts its interface does not draw
+yet open its Settings on their page. Hidden: Caffeine (upstream hides it
+without its helper). Still dead and shown: the mail account (the page says
+why and offers to build the helper) and the VPN split. Glass's blur is
+Vitreus's own glass (limen's material); VictiDE's window blur is VictiDE >
+Windows.
 
 VictiDE's own Settings say plainly what the look owns: with a shell look
 applied, Appearance says it draws the bar, dock, launcher and panels with
 its own theme and that its colours follow the wallpaper; Bar says its
 settings come back when VictiDE's shell does; Windows → Effects says the
-window effects, frames and gaps stay VictiDE's and that the look's own
-settings for them are faded.
+window effects, frames and gaps stay VictiDE's and that the look's
+settings show these same settings.
+
+## Words
+
+As a VictiDE look, nothing a person reads in Vitreus names Hyprland or one
+of its tools (hyprctl, hypridle, hyprlock, hyprsunset, hyprpaper, awww,
+"dispatch", "keyword") where the thing is VictiDE's. Every string of the
+look's scenes and logic at the pinned commit with those words was read
+(the method: `looks/vitreus/check-words.py` lists them); the ones a person
+sees are changed by patches (0012 for the settings and the launcher, 0013
+for the rest, chosen over a table of overrides applied to the run copy so
+that each change sits beside the code that shows it and fails loudly when
+upstream moves), and the build fails when a string still names them,
+unless `check-words.allow` names it with why it may stay: the 79 kept are
+program names in the commands the look runs (`run("hyprctl", …)`, the
+compat folder's hyprctl answers for VictiDE), shell commands, environment
+variables, and the text of files it writes for another window manager;
+none of them is shown. Vitreus has no translations (no locale files at the
+pinned commit): English only, so there is nothing else to treat.
+
+| String | Where it is shown | Now |
+|---|---|---|
+| "No hypridle" | Controls, the Caffeine tile without an idle daemon | "Not available" |
+| "HDR is experimental in Hyprland: some apps look washed out." | Settings > Display, under the monitors | "HDR is experimental: some apps may look washed out." |
+| "Hyprland did not take it: …" | Settings > Display, after Apply | "The displays did not take it: …" (on VictiDE, Apply asks VictiDE's Settings, whose own dialog answers) |
+| "Hyprland's blur, for the flat look and glass that doesn't bend; see Frost" | Settings > Glass, Blur | "The desktop's blur, for the flat look and glass that doesn't bend; see Frost" |
+| "Could not change the wallpaper (is awww running?)" | Files, Set as wallpaper | "Could not change the wallpaper" |
+| "The wallpaper could not be changed (is awww running?)" | View, Set as wallpaper | "The wallpaper could not be changed" |
+| "Pywalfox: no wallpaper (awww) — the theme goes without it." | Settings > Theme, the Pleamar themes add-on | "Pywalfox: no wallpaper is set — the theme goes without it." |
+| Sidebar "Hyprland", "Idle", "Night mode", "Lock screen", "Keybinds" ("Greeter" hidden since 0009), their crumbs, and "niri"'s | Settings | removed: VictiDE's own pages in their place, under VICTIDE, in VictiDE's names (Windows, Pointer, Lock & power, Displays, Shortcuts…) |
+| Sidebar heading "SCREEN" | Settings | "VICTIDE" (VictiDE's pages, then Vitreus's Display) |
+| 0011's rows: "Window manager animations — Hyprland's own window and workspace motion", "Gaps", "Corner rounding", "Follow mouse", sections "· VICTIDE'S SETTINGS"; "opens VictiDE Settings" rows | Settings > Hyprland, Idle, Lock screen, Keybinds | gone with their pages: VictiDE's rows, VictiDE's labels and help ("Window animations — Off makes every window change instant", "Rounded corners", "Focus follows the mouse"…) |
+| Idle's texts (hypridle, "Sleep (suspend)", "Lock even while video plays") | Settings > Idle | gone: Settings > Lock & power (idle lock, monitors off, lock before sleep) |
+| "Settings: Hyprland", "Settings: Idle and sleep", "Settings: Night mode", "Settings: Display", "Settings: Lock screen", "Settings: Keybinds"; search words "hypridle" | Launcher | "Settings: Windows", "Settings: Lock & power", "Settings: Night light", "Settings: Displays", "Settings: Shortcuts", and new "Settings: Mouse & touchpad", "Keyboard", "Appearance" |
+| "Settings: Greeter", "Settings: Pleamar-WM", "Reload Hyprland" | Launcher | hidden: no equivalent (the login screen is VictiDE's; VictiDE takes every setting at once, there is nothing to reload) |
+| look.toml: hyprsunset "Vitreus takes Hyprland's screen shader instead…", socat "Hyprland's event socket", awww-daemon "the wallpaper (awww)", the workspaces suggestion "as Hyprland's are in its setup" | `victi-look info`, the install dialog | reworded in VictiDE's words |
+| "hyprctl", "awww", "hyprsunset" in the list of programs the look runs, and as optional programs | `victi-look info`, the install dialog | kept: they are facts about what the look runs (a program's name) |
+| Settings > About: Vitreus, its author, its licence | Settings > About | kept: facts about Vitreus |
+
+Before and after: `vitreus-shots/uset/before/` (rc2's Settings, every
+page) and `vitreus-shots/uset/after/` (`uset-after-pg_glass.png`,
+`uset-after-pg_disp.png` for the renamed texts).
 
 ## Defects found in daily use (2026-12-07)
 

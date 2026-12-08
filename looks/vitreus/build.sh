@@ -194,6 +194,9 @@ else
 fi
 find "$tree" -type f ! -path "$tree/bin/*" -exec chmod 0644 {} +
 
+# Nothing a person reads names Hyprland or its tools (check-words.py,
+# with the commands and file texts it allows in check-words.allow).
+python3 "$here/check-words.py" "$tree" || die "a string names Hyprland or its tools (above)"
 
 if [ -n "$keep" ]; then
     [ -e "$keep" ] && die "$keep is there already: name a new folder"
