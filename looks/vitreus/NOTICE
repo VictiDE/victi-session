@@ -24,6 +24,10 @@ Third-party material inside Vitreus, as upstream ships it:
   addons/news-weather (c) 2026 jaslrobinson and addons/pleamar-themes
   (c) 2026 Pleamar Themes contributors, each under the MIT licence in its
   folder (LICENSE).
+- fonts/SpaceGrotesk.ttf: Space Grotesk, (c) 2020 The Space Grotesk
+  Project Authors (https://github.com/floriankarsten/space-grotesk), under
+  the SIL Open Font License 1.1 (fonts/OFL.txt); added by VictiDE, the
+  face upstream's installer downloads, unchanged.
 - Sounds and pictures in Vitreus's tree are upstream's, distributed under
   its MIT licence as its repository states; upstream names no other author
   or licence for them.
