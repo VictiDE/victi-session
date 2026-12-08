@@ -189,6 +189,11 @@ pub fn changes(m: &Manifest) -> Vec<String> {
     if m.shell.is_some() {
         out.push("replaces the whole shell".into());
     }
+    if m.shell.as_ref().is_some_and(|s| s.settings) {
+        out.push(
+            "shows VictiDE's settings in its own settings and can change every one of them".into(),
+        );
+    }
     if m.face.lock.is_some() || m.face.greeter.is_some() {
         out.push("the lock and login screens' face".into());
     }
