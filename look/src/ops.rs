@@ -157,46 +157,9 @@ pub fn describe(
 
 /// What a look changes, in words.
 pub fn changes(m: &Manifest) -> Vec<String> {
-    let s = &m.style;
-    let mut out = Vec::new();
-    let n = s.tokens.len() + s.glass.len() + s.theme.len() + s.materials.len();
-    if n > 0 {
-        out.push(format!(
-            "{n} sizes, radii, glass and motion values of the shell"
-        ));
-    }
-    if !s.colors.is_empty() {
-        out.push(format!(
-            "colours: {}",
-            s.colors.keys().cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
-    if !s.palette.is_empty() {
-        out.push("the window frames' colours".into());
-    }
-    if !s.motion.is_empty() {
-        out.push("window animations".into());
-    }
-    if s.fonts.icons.is_some() {
-        out.push("the icon font".into());
-    }
-    if !m.parts.is_empty() {
-        out.push(format!(
-            "replaces: {}",
-            m.parts.keys().cloned().collect::<Vec<_>>().join(", ")
-        ));
-    }
-    if m.shell.is_some() {
-        out.push("replaces the whole shell".into());
-    }
-    if m.shell.as_ref().is_some_and(|s| s.settings) {
-        out.push(
-            "shows VictiDE's settings in its own settings and can change every one of them".into(),
-        );
-    }
-    if m.face.lock.is_some() || m.face.greeter.is_some() {
-        out.push("the lock and login screens' face".into());
-    }
+    // Each with its verb (victi-config's `look::changes`), as the install
+    // dialog says them; the suggestions too, here.
+    let mut out = look::changes(m);
     if !m.suggest.is_empty() {
         out.push(format!(
             "suggests {} settings (each only if you say yes)",
@@ -204,7 +167,7 @@ pub fn changes(m: &Manifest) -> Vec<String> {
         ));
     }
     if out.is_empty() {
-        out.push("nothing: VictiDE's own look".into());
+        out.push("changes nothing: it is VictiDE's own look".into());
     }
     out
 }

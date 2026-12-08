@@ -103,7 +103,7 @@ fn print_info(v: &serde_json::Value) {
         println!("  {sig}");
     }
     for c in v["changes"].as_array().into_iter().flatten() {
-        println!("  changes {}", c.as_str().unwrap_or(""));
+        println!("  {}", c.as_str().unwrap_or(""));
     }
     let asks: Vec<&str> = v["asks"]
         .as_array()
