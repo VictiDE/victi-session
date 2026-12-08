@@ -280,6 +280,65 @@ A package is a zstd-compressed tar with `files.sha256` (and its minisign signatu
 
 A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar.scn"`, the scene named as the shell's own: `bar.scn`, `dock.scn`, `launcher.scn`…), each declaring the services and programs its scenes use and whether it reaches the network. The lock, the login screen, the polkit dialog, the network dialog and the portal's pickers are never replaced. A `shell` look runs a whole pleamar shell in compatibility mode (`[shell] entry`, `satellites`, `autostart`, its `bin/` on its own PATH). Both are listed with what they ask before anyone installs or applies them: ask for what you need and say why. A shell that replaces a part VictiDE's own bindings talk to (`victi-shell msg launcher toggle`, `osd volume up`…) says what answers those orders in `[shell.msg]` (looks.md §1); `looks/vitreus/` in victi-session is a whole example.
 
+## Showing VictiDE's settings in your look
+
+A shell look with a settings panel of its own can show VictiDE's settings there, every one of them, drawn with its own rows, so that a person has one place for settings while the look is applied. VictiDE's Settings window keeps working beside it, and the two stay in step: a change made in either (or in an editor) shows in the other at once. `looks/vitreus/` (patch 0012, `logic/victi_settings.luau` and `pages/victi.plm`) is a whole example.
+
+**Say so in the manifest.** A look that changes VictiDE's settings says it in `look.toml`:
+
+```toml
+[shell]
+settings = true
+```
+
+`victi-look info` and the install dialog then say, in one line, that the look "shows VictiDE's settings in its own settings and can change every one of them". Without it, the look's processes can read the settings but `set`, `take` and `reset` are refused ("the look … does not say it changes VictiDE's settings"). A look may change any setting, the lock's and the idle times included: what it may not do is change them without saying so.
+
+**The interface.** Each order is one call of `victi-shell msg settings …` (on the supervisor's socket; a sandboxed look reaches it as any other `msg`): the answer is printed on stdout with exit status 0, or the reason on stderr (`victi-shell: …`) with exit status 1. From Luau, `run("victi-shell", {"msg", "settings", …}, cb, {errors = true})` with `victi-shell` in the scene's `run:` permissions. The values are checked against VictiDE's schema and written as VictiDE's Settings writes them (the same code, victi-config's `settings` module): the comments in the file kept, an older file's version migrated, only the key changed.
+
+| Order | Answer |
+|---|---|
+| `settings pages` | the pages, in the order of VictiDE's Settings: `[{"id", "title", "subtitle", "icon", "rows", "elsewhere"}]` (`rows`: how many plain settings; `elsewhere`: the parts only VictiDE's Settings draws) |
+| `settings rows PAGE` | the page's rows, in order (below) |
+| `settings get ID` | one row |
+| `settings set ID VALUE` | the value checked and written: the row as it now is, or the reason it was refused (`Cursor size must be from 8 px to 256 px`, `conflict: Ctrl Alt K is already “Close window”`) |
+| `settings take ID CHORD` | a shortcut given keys another shortcut has: that one loses them; the row |
+| `settings reset ID` | the setting back to its default (its key leaves the file); the row |
+| `settings watch` | the connection stays open: `ok watching`, then a line for every change from anywhere, once per change: `changed ID ROW` (the row as JSON), or `pages` when rows came or went (a shortcut added or removed: read the page again) |
+| `settings open [PAGE]` | VictiDE's Settings window, on that page |
+
+A row is one line of JSON:
+
+| Field | What it is |
+|---|---|
+| `id` | the setting's id, stable (`scheme`, `wm_mode`, `effects_corner_radius`, `lock_command`); a shortcut's is `bind:N` (its place in metator.toml's list) or `unbound:ACTION`; `note:PAGE:SECTION` is words only; `open:PAGE:PART` a part only VictiDE's Settings draws; `look` the look applied (Appearance) |
+| `page`, `section` | where it is: rows of one section go together, under its name |
+| `kind` | `toggle`, `number`, `slider` (a number best shown as a slider), `choice`, `text`, `words` (a command), `colour`, `binding` (a shortcut), `note`, `open` |
+| `label`, `help` | its name and one line saying what it does |
+| `min`, `max`, `step`, `unit`, `decimals` | for `number` and `slider` |
+| `choices` | for `choice`: `[{"value", "label"}]`; set the `value`, show the `label` |
+| `value`, `shown` | the value as stored (null when the file does not set it), and as words to show (`16 px`, `Tiling`, `Super+Return`) |
+| `default`, `modified` | the default, and whether the file sets the key (Reset is offered) |
+| `enabled`, `why` | whether it can be changed now, and if not why (`metator.toml has an error: …`, a part not running) |
+| `file`, `key` | where it is written: `metator.toml` and `effects.corner_radius` |
+| `words` | more words a search should find it by |
+| `owner` | the page of yours that has a control of its own for this setting (your `[shell.owns]`), or empty |
+
+What `set` takes: `on` or `off` (also `true`, `false`) for a toggle; a number in range, rounded to the step; a choice's `value`; the text as typed for `text` and `words`; `#rrggbb` for a colour; a chord for a shortcut as VictiDE writes it, modifiers first (`Super+Shift+T`, `Ctrl+Alt+K`, `Super+Page_Up`, `XF86AudioMute`), empty to take its keys off. Keys a look records itself: the chords VictiDE binds never reach a scene, so a recorder should also take the chord typed.
+
+**Each setting once.** Where your shell has a control of its own for one of VictiDE's settings (a theme that sets the accent, a wallpaper page), say so, and the row says which of your pages has it:
+
+```toml
+[shell.owns]
+accent = "Theme"                          # a setting's id
+"open:appearance:pictures" = "Wallpaper"  # or a part only VictiDE's Settings draws
+```
+
+Draw such a row as a way to that page (its label, a line saying where it is set, a button that opens the page) and not as a second control: a person then finds each setting once in your panel. The value is still set and read through the interface as any other, and VictiDE's Settings window keeps its own row. An id VictiDE does not have is refused when the look is installed.
+
+**What stays VictiDE's.** Changing the displays is tried, not written: a look with its own display page hands the layout to VictiDE's Settings, `victi-settings --try-displays 'NAME,on|off[,WxH[@HZ][,X,Y[,SCALE[,TRANSFORM]]]];…'`, whose own dialog asks to keep it and puts the old one back when the count runs out. The `open` rows (the keyboard layouts, the shortcut editor, window rules, the wallpaper pictures, About VictiDE and a few more) are VictiDE's Settings' own pages: show them as one button that calls `settings open PAGE`. VictiDE's logo is on VictiDE's own About page only, never in a look.
+
+**Live.** limen, metator and the shell watch their files: a value set this way is taken at once, without logging in again (the X11 server and the graphics card say "from the next session" in their help).
+
 ## Glass of your own in a parts or shell look
 
 A scene's body with `glass:` can be drawn by limen with a material of the look's (`material ripple = file "ripple.wgsl" { … }` and `material: ripple(…)` on the body; scaena's `victi/materials.md`). What it costs is the look's to keep low:

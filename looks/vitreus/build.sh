@@ -144,6 +144,18 @@ for p in "$here"/patches/*.patch; do
     (cd "$tree" && patch -p1 -s -f --no-backup-if-mismatch < "$p") || die "$(basename "$p") does not apply"
 done
 
+# The pages whose settings are VictiDE's, drawn under Settings > Desktop
+# from VictiDE's settings interface instead (patch 0012): Hyprland (and its
+# niri twin), Idle, Night mode, Lock screen, Greeter, Keybinds with the
+# rules that recorded a key, and the Keybinds page's logic, which rewrote
+# Hyprland's own bindings file.
+for f in pages/hyprland.plm pages/niri.plm pages/idle.plm pages/nightmode.plm \
+    pages/lockscreen.plm pages/greeter.plm pages/keybinds.plm \
+    pages/keybinds_keys.plm logic/keybinds.luau; do
+    [ -e "$tree/$f" ] || die "$f is not in the tree: patch 0012 and this list disagree"
+    rm "$tree/$f"
+done
+
 # What upstream's installer makes before the first start: the palettes the
 # shell rewrites from the wallpaper, from their stock copies.
 for pal in palette wm-palette; do
@@ -153,7 +165,21 @@ done
 # VictiDE's own files: the manifest, the notice, the glass material,
 # its programs, the previews.
 cp "$here/look.toml" "$here/NOTICE" "$tree/"
-cp "$here"/files/* "$tree/"
+cp -R "$here"/files/* "$tree/"
+
+# Its typeface, which every scene names ("Space Grotesk") and upstream's
+# installer puts in ~/.local/share/fonts: brought by the package instead
+# (files/fonts, SIL OFL 1.1), each scene that names it reading it from there
+# (`font file`), so that nothing is installed and a machine without it does
+# not draw the shell in another face (whose spacing and missing weights
+# showed as wide gaps and faint digits).
+find "$tree" -name '*.plm' | while read -r f; do
+    grep -q '^scene [A-Za-z0-9_]* *{' "$f" || continue
+    grep -q 'Space Grotesk' "$f" || continue
+    rel=$(dirname "${f#"$tree"/}")
+    [ "$rel" = . ] || rel=$(printf '%s' "$rel" | sed -e 's|[^/][^/]*|..|g')
+    sed -i "/^scene [A-Za-z0-9_]* *{/a\    font file \"$rel/fonts/SpaceGrotesk.ttf\"" "$f"
+done
 # VictiDE's programs for the shell, beside its own: bin/iris (the
 # wallpaper's colours without Iris installed, `victi-shell palette`).
 cp "$here"/bin/* "$tree/bin/"
@@ -167,6 +193,7 @@ else
     sed -i '/^previews = /d' "$tree/look.toml"
 fi
 find "$tree" -type f ! -path "$tree/bin/*" -exec chmod 0644 {} +
+
 
 if [ -n "$keep" ]; then
     [ -e "$keep" ] && die "$keep is there already: name a new folder"

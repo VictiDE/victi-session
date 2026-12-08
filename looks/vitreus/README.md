@@ -22,8 +22,12 @@ folder, not a look shipped inside VictiDE:
 So this folder holds only what VictiDE adds: the pin (`upstream.toml`:
 the commit and the sha256 of its tree), the manifest (`look.toml`), the
 patches (`patches/*.patch`, each with what it changes and why), the files
-VictiDE adds (`files/`: the bar's glass material), the NOTICE, the
-previews, and `build.sh`, which puts them together.
+VictiDE adds (`files/`: the bar's glass material, and Space Grotesk,
+the typeface every scene names, which upstream's installer downloads:
+`files/fonts/`, SIL OFL 1.1, read by each scene with `font file` so that
+nothing is installed), the NOTICE, the
+previews, the words check (`check-words.py` and the strings it allows,
+`check-words.allow`), and `build.sh`, which puts them together.
 
 ## Making the package
 
@@ -40,9 +44,13 @@ It never runs a script of upstream's: it copies the files (leaving out
 what its list says, with why: installers, the lock screen, the login
 screen, pleamar-wm, the polkit agent, sources that need compiling),
 turns links into copies, keeps programs to `bin/`, applies the patches
-with patch(1), makes the palettes as upstream's installer does
-(`palette.plm` from `palette.default.plm`), adds VictiDE's files and packs
-it with `victi-look pack`.
+with patch(1), removes the pages whose settings VictiDE's settings
+interface draws instead (patch 0012), makes the palettes as upstream's
+installer does (`palette.plm` from `palette.default.plm`), adds VictiDE's
+files, checks that no string a person reads names Hyprland or its tools
+(`check-words.py`: a string that does fails the build unless
+`check-words.allow` names it, with why: a command, a file written for
+another program) and packs it with `victi-look pack`.
 
 To follow upstream: change `commit` and `tree_sha256` in `upstream.toml`,
 run `build.sh`; a patch that no longer applies stops it, and `victi-look

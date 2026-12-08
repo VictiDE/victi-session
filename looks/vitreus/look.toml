@@ -37,6 +37,10 @@ wallpaper = ["awww", "img"]
 # leaves it, so it does not start itself again a few seconds after it came
 # up (docs/look-vitreus.md).
 fit_screens = 4
+# Its Settings shows VictiDE's own settings as its pages (Settings > VictiDE:
+# `victi-shell msg settings`), and changes them there, any of them, as
+# VictiDE's Settings would: `victi-look info` and the install dialog say so.
+settings = true
 # Every replaceable part is Vitreus's: its own notifications server, volume
 # and brightness pills, power menu, wallpaper, clipboard, screenshots. The
 # lock, the login screen, the polkit and secret dialogs are VictiDE's always.
@@ -103,8 +107,8 @@ why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, l
 # sends `hyprctl hyprsunset ...`, which victi-hypr turns into VictiDE's
 # night light; docs/look-vitreus.md.)
 iris = "the palette from the wallpaper (iris-colors, AUR): without it VictiDE's own palette generator (victi-shell palette, a port of Iris's) makes the colours"
-hyprsunset = "Night mode: without it Vitreus takes Hyprland's screen shader instead, which VictiDE does not offer, so Night mode does nothing (with it, the switch and the schedule turn VictiDE's night light on and off, at the temperature of shell.toml's [night_light])"
-awww-daemon = "the wallpaper (awww): the desktop stays its plain colour"
+hyprsunset = "Night mode: with it, Vitreus's switch and schedule turn VictiDE's night light on and off, at the temperature of Settings > Displays; without it, Night mode does nothing"
+awww-daemon = "the wallpaper Vitreus draws: without it the desktop stays its plain colour"
 awww = "choosing and changing the wallpaper"
 wl-paste = "the clipboard history (wl-clipboard): nothing is kept"
 wl-copy = "copying from the shell (wl-clipboard)"
@@ -114,7 +118,7 @@ slurp = "screenshots of a region"
 playerctl = "the player's controls and what plays"
 brightnessctl = "the brightness keys and slider"
 wpctl = "the volume keys and slider (PipeWire)"
-socat = "the shell's live updates from Hyprland's event socket"
+socat = "the shell's live updates of windows and workspaces"
 python3 = "most of its helpers (Settings' pages, weather, wallpapers, lyrics)"
 wf-recorder = "screen recording"
 ffmpeg = "screen recording's pieces joined, video wallpapers' stills"
@@ -124,6 +128,25 @@ tesseract = "text from a screenshot"
 yt-dlp = "web links in View"
 udisksctl = "mounting drives from Files"
 
+# VictiDE's settings Vitreus has a control of its own for: its Settings shows
+# each of them once, its own control, and in VictiDE's row's place a way to
+# it. The accent: while Vitreus is applied, VictiDE's own surfaces take the
+# accent of its colours (its theme, Iris from its wallpaper). The font: the
+# Theme page's font is the shell's, and VictiDE's when picked there. The
+# wallpaper: Vitreus draws it (awww); VictiDE's picture still reaches it from
+# VictiDE's Settings, and what is shown on the lock screen stays VictiDE's.
+[shell.owns]
+accent = "Theme"
+font = "Theme"
+wp = "Wallpaper"
+wp_mode = "Wallpaper"
+wp_path = "Wallpaper"
+wp_fit = "Wallpaper"
+wp_color = "Wallpaper"
+wp_background = "Wallpaper"
+wp_span = "Wallpaper"
+"open:appearance:pictures" = "Wallpaper"
+
 [shell.suggest]
 # Vitreus's bar shows ten workspaces, always there.
 fixed_workspaces = 10
@@ -132,7 +155,7 @@ fixed_workspaces = 10
 file = "metator.toml"
 key = "fixed_workspaces.count"
 value = 10
-why = "Vitreus's bar shows ten workspaces that are always there, as Hyprland's are in its setup."
+why = "Vitreus's bar shows ten workspaces that are always there, as in its own setup."
 
 [[suggest]]
 file = "metator.toml"
