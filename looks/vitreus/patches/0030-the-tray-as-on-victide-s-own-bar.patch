@@ -1,0 +1,223 @@
+Subject: The tray as on VictiDE's own bar: the middle button, the wheel, status and what an app says on hover
+
+As a VictiDE look Vitreus's tray is where VictiDE's plugins' indicators
+show (each is a status-notifier item), so it does what VictiDE's own bar
+does with an item:
+
+- the middle button is the app's second action (SecondaryActivate) and
+  the wheel scrolls it (Scroll), on the bar's icon and on the panel's;
+- an app that says it is idle (Passive) is left off the bar and stays
+  listed in the panel; one asking for attention (NeedsAttention) carries
+  a dot in the palette's alert colour, on the bar and in the panel;
+- under the pointer, what the app says on hover (its tooltip's title and
+  text, else its title) is shown on a small plate beside its icon, away
+  from the bar's edge (under it along the top, over it along the bottom,
+  beside it down a side), and the icon's zone carries the app's title,
+  which a screen reader says.
+
+Files: vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau
+
+diff --git a/logic/tray.luau b/logic/tray.luau
+index 1c76cb6..c85ea97 100644
+--- a/logic/tray.luau
++++ b/logic/tray.luau
+@@ -3,6 +3,9 @@
+ -- click is what clicking the icon would do, a right click opens the app's own menu, drawn here from the tree the app
+ -- publishes (`tray.menu`) with its submenus opening in place. Which apps are pinned, and the bar's mode, are kept in
+ -- tray.json. An app is known by its `id`, which survives restarts; its bus name does not.
++-- (VictiDE: the middle button is an app's second action and the wheel scrolls it, on the bar and on the panel's row, as on VictiDE's own
++-- bar; an app that says it is idle (Passive) is left off the bar but stays listed; one asking for attention carries a dot; what it says on
++-- hover (its tooltip, else its title) is shown beside its icon on the bar.)
+ return function(set_panel)
+     local items = {}            -- what the service reported, in the order the bar shows
+     local listed = {}           -- row of `trays` -> item
+@@ -43,12 +46,15 @@ return function(set_panel)
+         listed, barred = {}, {}
+         for _, t in ipairs(items) do
+             local pin = pinned[ident(t)] == true
++            local attn = t.status == "NeedsAttention"
+             if #rows < 16 then
+-                rows[#rows + 1] = { title = title_of(t), icon = t.icon or "", pinned = pin, menu = t.menu == true }
++                rows[#rows + 1] = { title = title_of(t), icon = t.icon or "", pinned = pin, menu = t.menu == true, attn = attn }
+                 listed[#rows] = t
+             end
+-            if #bar_rows < 8 and (pin or not only_pinned) then
+-                bar_rows[#bar_rows + 1] = { icon = t.icon or "" }
++            if #bar_rows < 8 and (pin or not only_pinned) and t.status ~= "Passive" then
++                local tip = (t.tooltip ~= nil and t.tooltip ~= "") and t.tooltip or title_of(t)
++                if t.tooltip_body ~= nil and t.tooltip_body ~= "" then tip = tip .. "\n" .. t.tooltip_body end
++                bar_rows[#bar_rows + 1] = { icon = t.icon or "", title = title_of(t), tip = tip, attn = attn }
+                 barred[#bar_rows] = t
+             end
+         end
+@@ -140,6 +146,17 @@ return function(set_panel)
+     on("tray_menu_open", function(i) open_menu(listed[i + 1]) end)
+     on("bar_tray_menu", function(i) open_menu(barred[i + 1]) end)
+     on("tray_pin", function(i) toggle_pin(listed[i + 1]) end)
++    -- (VictiDE) The middle button and the wheel. The wheel's number is 10 × the icon's place ± 1.
++    local function alt(t) if t then pcall(sys.call, "tray.secondary", t.key) end end
++    local function roll(rows, v)
++        local k = math.floor((v + 5) / 10)
++        local t = rows[k + 1]
++        if t then pcall(sys.call, "tray.scroll", t.key, v - 10 * k) end
++    end
++    on("bar_tray_alt", function(i) alt(barred[i + 1]) end)
++    on("tray_alt", function(i) alt(listed[i + 1]) end)
++    on("bar_tray_roll", function(v) roll(barred, v) end)
++    on("tray_roll", function(v) roll(listed, v) end)
+     on("tm_pin", function() toggle_pin(cur) end)
+     on("tm_open", function()
+         if cur then pcall(sys.call, "tray.activate", cur.key) end
+diff --git a/pages/bar_icons.plm b/pages/bar_icons.plm
+index e22a564..945bd70 100644
+--- a/pages/bar_icons.plm
++++ b/pages/bar_icons.plm
+@@ -14,7 +14,7 @@ part BarIcons {
+             BarPriv(1) { show: priv_cam }
+             BarPriv(2) { show: priv_scr and not rec_on }
+             BarRec(rec_stop) { show: rec_on }
+-            for t in bartrays { BarTray(t, click: bar_tray_click, menu: bar_tray_menu) { show: bs.tray > 0.02 } }
++            for t in bartrays { BarTray(t, click: bar_tray_click, menu: bar_tray_menu, alt: bar_tray_alt, roll: bar_tray_roll) { show: bs.tray > 0.02 } }
+         }
+         column tray_bar_col {
+             at: floor(lf.x - 9 * bu + 0.5), floor(lv.tray + 0.5)
+@@ -25,7 +25,7 @@ part BarIcons {
+             BarPriv(1) { show: priv_cam }
+             BarPriv(2) { show: priv_scr and not rec_on }
+             BarRec(rec_stop) { show: rec_on }
+-            for t in bartrays { BarTray(t, click: bar_tray_click, menu: bar_tray_menu) { show: bs.tray > 0.02 } }
++            for t in bartrays { BarTray(t, click: bar_tray_click, menu: bar_tray_menu, alt: bar_tray_alt, roll: bar_tray_roll) { show: bs.tray > 0.02 } }
+         }
+         //  The add-ons piece (only on the Island): the add-on pill's icons.
+         row ax_bar_row {
+diff --git a/pages/panel_frame.plm b/pages/panel_frame.plm
+index f7164f2..ca6ef08 100644
+--- a/pages/panel_frame.plm
++++ b/pages/panel_frame.plm
+@@ -593,7 +593,7 @@ part PanelFrame {
+                     view: 426 * cu, 60 * cu
+                     align: end
+                     gap: floor(6 * cu + 0.5)
+-                    for a in trays { TrayIcon(a, click: tray_click, pin: tray_pin, menu: tray_menu_open) }
++                    for a in trays { TrayIcon(a, click: tray_click, pin: tray_pin, menu: tray_menu_open, alt: tray_alt, roll: tray_roll) }
+                 }
+             }
+         }
+diff --git a/vitreus.plm b/vitreus.plm
+index 19a6964..4c08a37 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -315,8 +315,9 @@ scene Vitreus {
+     }
+     fact tw_map = false            // the cards are a workspace on a monitor each (pleamar-wm), not workspace k
+     fact tasks_watch = false       // the panel is open: keep the list fresh
+-    model trays max 16 { title: text; icon: image 30, 30; pinned: bool; menu: bool }
+-    model bartrays max 8 { icon: image 36, 36 }          // the tray apps that ride the bar
++    model trays max 16 { title: text; icon: image 30, 30; pinned: bool; menu: bool; attn: bool }
++    //  (VictiDE: `tip`, what the app says on hover, shown under the pointer; `attn`, it asks for attention (NeedsAttention): a dot in the alert colour.)
++    model bartrays max 8 { icon: image 36, 36; title: text; tip: text; attn: bool }          // the tray apps that ride the bar
+     model cdk_pins max 8 { icon: image 32, 32; logo: image 48, 48; mono: bool }   // the corner dock's pinned apps (logic/dock.luau): `logo` a single-colour mark for the glass-tile look (`mono`: there is one)
+     fact cdk_on = true                                   // the corner dock is shown
+     fact cdk_tiles = false                               // Settings > Bar: the dock's apps as single-colour marks
+@@ -356,6 +357,10 @@ scene Vitreus {
+     event tray_menu_open ->
+     event bar_tray_click ->
+     event bar_tray_menu ->
++    event tray_alt ->               // (VictiDE) the middle button on a tray app: its second action (SecondaryActivate)
++    event tray_roll ->              // (VictiDE) the wheel on one: 10 × its place ± 1 (Scroll)
++    event bar_tray_alt ->
++    event bar_tray_roll ->
+     event cdk_go ->                 // a pinned app, by place: a click (let go without having been pulled) starts it,
+     event cdk_unpin ->              // and a right click lets it go
+     event launch_ctx ->             // a right click on an app's row: pin it to a corner dock, or let it go
+@@ -4355,7 +4360,7 @@ scene Vitreus {
+ 
+     //  One tray app on the background apps' row: its icon, 34 square, with a small accent dot on the corner while it is pinned to the bar. Under the pointer its name appears
+     //  in a label above it (the icon does not change size) and the dot becomes a pin button. A press is what clicking its icon would do; a right press opens its menu.
+-    component TrayIcon(t: record, click: event, pin: event, menu: event) {
++    component TrayIcon(t: record, click: event, pin: event, menu: event, alt: event, roll: event) {
+         prop hk = 0 ~quick
+         follow hk = if(touch.hover > 0.01, 1, 0)
+         size: floor(34 * cu + 0.5), floor(34 * cu + 0.5)
+@@ -4378,8 +4383,11 @@ scene Vitreus {
+             show: hk > 0.02
+             text t.title { size: 12.5; lines: 1; width: 140 * cu; color: ink; family: "Space Grotesk"; tight: true }
+         }
++        ellipse { at: 4 * cu, 4 * cu; radius: 3.6 * cu; color: alert; show: t.attn }
+         on press touch { emit click(t.index); panel = none }
+         on press right touch { emit menu(t.index) }
++        on press middle touch { emit alt(t.index) }
++        on scroll touch { emit roll(t.index * 10 + if(wheel > 0, 1, -1)) }
+         on press pin_z { emit pin(t.index) }
+     }
+ 
+@@ -5919,19 +5927,67 @@ scene Vitreus {
+     }
+ 
+     //  A tray app's icon on the bar: a left click is what clicking it would do, a right click opens its menu.
+-    component BarTray(t: record, click: event, menu: event) {
++    //  (VictiDE: the middle button is its second action and the wheel scrolls it, as on VictiDE's own bar; under the pointer what it says on
++    //  hover is shown beside it, away from the bar's edge; one asking for attention carries a dot in the alert colour.)
++    component BarTray(t: record, click: event, menu: event, alt: event, roll: event) {
+         size: floor(18 * bu + 0.5), floor(18 * bu + 0.5)
++        prop tipk = 0 ~quick
++        follow tipk = if(touch.hover > 0.5 and panel == none, 1, 0)
+         box { at: 9 * bu, 9 * bu; size: 26 * bu, 26 * bu; corner: 8 * bu; color: ink; opacity: 14% * touch.hover * bs.tray }
+         group {
+             pivot: 9 * bu, 9 * bu
+             scale: 1 + 0.14 * touch.hover
+             image t.icon { at: 0, 0; size: floor(18 * bu + 0.5), floor(18 * bu + 0.5); opacity: (78% + 22% * touch.hover) * bs.tray }
+         }
+-        zone box touch { at: 9 * bu, 9 * bu; size: 24 * bu, 30 * bu; cursor: pointer; active: bs.tray > 0.5 }
++        ellipse { at: 16.5 * bu, 1.5 * bu; radius: 3 * bu; color: alert; opacity: bs.tray; show: t.attn }
++        zone box touch { at: 9 * bu, 9 * bu; size: 24 * bu, 30 * bu; cursor: pointer; active: bs.tray > 0.5; label: t.title }
+         //  `panel_scr`: the menu opens on this monitor's copy (the logic opens the panel without saying which, so with the bar on
+         //  more than one monitor it came out wherever the last panel had been). A left click opens it too, for an app that is only a menu.
+         on press touch { panel_scr = screen.index; emit click(t.index) }
+         on press right touch { panel_scr = screen.index; emit menu(t.index) }
++        on press middle touch { emit alt(t.index) }
++        on scroll touch { emit roll(t.index * 10 + if(wheel > 0, 1, -1)) }
++        //  What it says on hover, on a small plate away from the bar's edge: under it along the top, over it along the bottom, beside it down a side.
++        row {
++            at: 9 * bu, 18 * bu + 12 * bu
++            anchor: center top
++            padding: 7 * bu
++            fill: mix(obsidian, ink, 0.1)
++            corner: 8 * bu
++            opacity: tipk
++            show: tipk > 0.02 and bar_anchor == top
++            text t.tip { size: 12.5; lines: 3; width: 220 * bu; color: ink; family: "Space Grotesk"; tight: true }
++        }
++        row {
++            at: 9 * bu, -12 * bu
++            anchor: center bottom
++            padding: 7 * bu
++            fill: mix(obsidian, ink, 0.1)
++            corner: 8 * bu
++            opacity: tipk
++            show: tipk > 0.02 and bar_anchor == bottom
++            text t.tip { size: 12.5; lines: 3; width: 220 * bu; color: ink; family: "Space Grotesk"; tight: true }
++        }
++        row {
++            at: 18 * bu + 12 * bu, 9 * bu
++            anchor: left center
++            padding: 7 * bu
++            fill: mix(obsidian, ink, 0.1)
++            corner: 8 * bu
++            opacity: tipk
++            show: tipk > 0.02 and bar_anchor == left
++            text t.tip { size: 12.5; lines: 3; width: 220 * bu; color: ink; family: "Space Grotesk"; tight: true }
++        }
++        row {
++            at: -12 * bu, 9 * bu
++            anchor: right center
++            padding: 7 * bu
++            fill: mix(obsidian, ink, 0.1)
++            corner: 8 * bu
++            opacity: tipk
++            show: tipk > 0.02 and bar_anchor == right
++            text t.tip { size: 12.5; lines: 3; width: 220 * bu; color: ink; family: "Space Grotesk"; tight: true }
++        }
+     }
+ 
+     //  An add-on on the Island (the add-ons piece, Settings > Bar): the add-on pill's icon, the same click. Its panel drops from the bar under it (`axb`, below).
