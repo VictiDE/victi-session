@@ -170,6 +170,12 @@ Each `[[bindings]]` entry has three switches, written like `repeat = true` next 
 
 **Who decides.** `repeat` is metator's; `allow_when_locked` and `allow_inhibiting` (marked ¹ in the table) are applied by limen, which metator tells with each binding. At the lock screen limen lets a binding have a key only when the chord has `Ctrl`, `Alt` or `Super`, or the key types no character and is not an editing key (the volume and media keys, `Print`, the function keys): a key a password could need always goes to the lock, whatever the file says. `toggle-keyboard-shortcuts-inhibit` gives the keys of the window that has the keyboard back to the desktop until you press it again there, also after metator restarts.
 
+## Plugins' shortcuts
+
+A plugin can propose shortcuts (its install dialog lists them: "adds keyboard shortcuts: Super+grave (Switch windows)"). They appear in Settings, Shortcuts, under **Plugins**, with the plugin's name; change or remove one there, and Reset gives back the plugin's own. A shortcut you already have always wins: a plugin's on the same keys stays unbound, and its row says which shortcut has them. A plugin never gets Escape, Ctrl+Alt+F1 to F12, Ctrl+Alt+Delete, Ctrl+Alt+BackSpace, Alt+Print, Super+L, or a plain key that types; it hears only that its action was pressed, never which keys. Its shortcuts go when you turn it off.
+
+**Ctrl+Alt+Shift+Escape** is kept for dropping every plugin's key remaps at once (plugins that remap keys are not served yet in this release; the combination is reserved so nothing can take it meanwhile).
+
 ## Keys that are not bindings
 
 ### limen (the compositor), on a console

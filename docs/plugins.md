@@ -299,6 +299,74 @@ What each `read` gives (`get` and each change of a `watch`):
 
 **Shown at install and approved by the person.** `victi-plugin install` and Settings' install dialog list each permission in words with its `why`; nothing is installed without a yes. **Approval is bound to the content hash** (SHA-256 over every file's path, executable bit and SHA-256, the manifest included: looks' `scan::content_hash`), kept in `$XDG_STATE_HOME/victi/plugin-approvals.toml` with what was approved. Changed files ask again, and **at once**: the folder of every running plugin is watched (inotify, one thread only while some plugin runs, asleep until a file changes), and a plugin whose files no longer hash to the approved ones is stopped there and then, its state "needs approval", why "changed: approve again", until it is approved again (Settings, or `victi-plugin approve ID` and `msg plugin restart ID`). A file touched or written back the same changes nothing. An update that asks for no more than what was approved is carried over (said); one that asks for more must be approved, its new asks marked. **An upgrade of VictiDE never withdraws an approval of unchanged files**: the approval is of the files, whatever a newer VictiDE reads in them (`Approvals::standing`, the same function as looks'). The shipped plugins are approved the same way when the person enables them.
 
+### 6.1. Keys
+
+A shell part may declare shortcuts, and with a grant of its own a keyboard mode and remap tables (`[keys]`, victi-config's `plugin::keys`). Everything below is checked at install and at every load; a manifest that breaks one rule is refused whole.
+
+```toml
+[[keys.actions]]
+name = "resize"            # what the plugin hears: on("key", "resize")
+label = "Resize mode"      # what Settings and the consent call it
+chord = "Super+R"          # proposed; none: the person gives one
+
+[permissions]
+keyboard_mode = true       # [keys.mode]
+remap_keys = true          # [[keys.remap]]
+
+[keys.mode]
+action = "resize"          # the declared action that may start it
+label = "Resize"
+timeout = 10               # seconds without a key (1 to 60)
+unlisted = "end"           # or "swallow"
+keys = { h = "narrower", l = "wider", Return = "done" }
+
+[[keys.remap]]
+app = "org.example.Editor" # the window rules' app id; none: every window
+layer = "base"             # "base" while it runs, or one an action switches to
+from = "Ctrl+H"
+to = "BackSpace"
+```
+
+**Shortcuts** (no grant: shown in the consent as "adds keyboard shortcuts: Super+R (Resize mode)", and part of what is approved, so a new or changed shortcut asks again). Each is listed in Settings, Shortcuts, under **Plugins**, with the plugin's name; the person rebinds or removes it there (`[plugins.keys.ID]` of victi.toml: `action = "chord"`, `""` for removed; Reset gives back what the plugin proposes). A chord the window manager already binds (metator.toml's `[[bindings]]`, its defaults when it has none), the remap panic combination, or an earlier plugin's shortcut **wins**: the plugin's stays unbound, and its row says by what ("Super+D is already a shortcut in Settings, Keyboard shortcuts: not bound"). metator registers the rest after its own and the scripts' bindings (`plugin-keys`, metator's docs/ipc.md), with no repeat, not at the lock screen, and inhibitable by a window that takes every key; a press is told to the shell as the action's name only (`plugin-key`), never the key, and the plugin hears `on("key", name)`. They go when the plugin is turned off. A chord the session keeps cannot be proposed or chosen: Escape (with any modifier), Ctrl+Alt+F1 to F12 (virtual terminals), Ctrl+Alt+Delete and Ctrl+Alt+BackSpace, Alt+Print (SysRq), Super+L (the lock), Ctrl+Alt+Shift+Escape (the remap panic combination); nor a key that types (a letter, a digit, Space, Return, Tab or punctuation needs Super, Ctrl or Alt; function and media keys are free).
+
+| Grant | Consent text (as shown; the counts and seconds are the manifest's) | Limits | Refused |
+|---|---|---|---|
+| (shortcuts, no grant) | adds keyboard shortcuts: CHORD (LABEL), … | 16 actions; names of lower-case letters, digits and '-' (32); labels one line of 60, no character that turns text round or hides | the reserved chords above; a chord proposed twice; a label with hidden characters |
+| `keyboard_mode` | CAN TAKE THE KEYBOARD FOR A MOMENT (a keyboard mode): after its shortcut, the N keys it lists go to it instead of your windows, ended by any other key (or: swallowing any other key), until Escape or T seconds without a key; it is never told what you type, and a bar shows while it lasts | a table of 32 keys, each a key alone or with Shift; timeout 10 s by default, 60 s at most | without `[keys.mode]` (and the reverse); a mode whose `action` is not one of its own shortcuts; Escape in the table; a key with Ctrl, Alt or Super; a timeout outside 1 to 60 |
+| `remap_keys` | CHANGES WHAT KEYS DO: N of them, in every window (or: in APP, …) (never at the lock screen or in a password dialog; turn it off in Settings, Keyboard, or with Ctrl+Alt+Shift+Escape) | 64 remaps, 4 layers, one remap of a key per app and layer | without `[[keys.remap]]` (and the reverse); a remap from or to a reserved chord (a key may become plain Escape, never the reverse); from or to the panic combination; a key remapped to itself; an app id with spaces or control characters |
+| `window_thumbnails` | SHOWS LIVE PICTURES OF YOUR WINDOWS, small (320 pixels at most, 4 a second, only while its own panel is on screen): it can place them but never read them, and never gets the lock's, a password dialog's, a portal picker's, another user's or one of a window marked secret | 320 px on the longest side, 4 a second per window, only while the plugin's popup or widget is visible; opaque handles | for a plugin with no popup or widget |
+| `screen_colour` | READS YOUR SCREEN'S COLOURS: 8 × 8 average colours per monitor, up to 10 times a second while it asks; enough to tell roughly what is on screen (a bright page, a playing video, where a window is), not to read text; windows marked secret are blanked, and at the lock it gets the lock's colours | an 8 × 8 grid per output, 10 a second, only while asked | for a plugin with no shell part |
+
+**What is in this release.** Shortcuts work end to end (the manifest, the consent, Settings, metator, the plugin's `on("key")`). The keyboard mode, the remap tables, window thumbnails and screen colour are **checked and shown only**: a manifest that asks for them is validated, its consent says them, the approval keeps them, and nothing at run time serves them yet (no remap in limen, and neither `victi.keys` nor `victi.screen` exists in the host: a plugin checks for them before calling). How each is to work when it lands, so a manifest written now keeps its meaning:
+
+- *The mode* starts only from the plugin's own mode shortcut, within a second of its press; never while the session is locked, a password, polkit or secret dialog or a portal picker has the keyboard, or another grab (the launcher, the session menu, the screenshot tool, the switcher, another mode) is open. While it lasts a surface of the shell holds the keyboard and shows the plugin's name and the mode's label (the kit's look under VictiDE's own look, the plugins' popup surface under a shell look); keys are matched against the table and only the action's name goes to the plugin (`on("mode", name)`), never text. Escape always leaves; so do the timeout, the 60 s maximum, the output losing focus, the lock, and the plugin stopping.
+- *Remaps* are applied in limen's input path, per app through the window rules and by layer, never at the lock, the greeter or a password dialog; Settings, Keyboard is to list them with an off switch that works however the plugin behaves (the tables are limen's; the plugin is not asked), and Ctrl+Alt+Shift+Escape is to drop every remap at once (reserved now, so no shortcut can take it).
+- *Thumbnails* are handles the plugin places in its kit (a canvas mark); the pixels never enter its process. *Screen colour* blanks windows marked secret and reports the lock's colours at the lock. "Marked secret" is a window-rule flag (`secret`, with defaults for password managers, shown in Settings, Window rules) that lands with these two; it does not exist yet. A plugin with live thumbnails or colour sampling is named in the bar while it does (its indicator, through the status-notifier path under a shell look).
+- Neither can know a browser's private window: no protocol says it (a private window looks like any other of its browser to the compositor); once the `secret` flag exists, marking such a browser secret keeps it out.
+
+### 6.2. Keys and the screen: threats
+
+What a hostile plugin could try with keys and the screen, what stops it, and the test that shows it (victi-config's `plugin::tests`, metator's and the supervisor's unit tests, victi-shell's `tests/e2e/run.py --plugins`).
+
+| Attack | What stops it | Test |
+|---|---|---|
+| Propose Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L or the panic combination, to trap the person | `keys::reserved`, at install and every load | `a_plugin_cannot_take_the_keys_the_session_needs` |
+| Propose a plain letter or Space to see what is typed | `keys::shortcut`: a key that types needs Super, Ctrl or Alt | `a_plugin_cannot_take_the_keys_the_session_needs` |
+| Take a chord the person already uses | `keys::effective`: the window manager's, the panic combination and earlier plugins' win; metator registers a plugin's chord only if nothing else has it | `a_plugin_s_shortcut_never_takes_a_bound_key_and_the_person_s_choice_wins`, metator `a_plugin_s_shortcut_comes_after_the_configuration_and_the_scripts`, e2e `plugin_shortcuts` |
+| Learn which keys were pressed | metator tells the shell the action's name only (`plugin-key`); the plugin hears `on("key", name)` | e2e `plugin_shortcuts` ("heard as its action's name") |
+| Act at the lock screen, or over a window that takes every key | a plugin's binding has no `when_locked` and is inhibitable | metator `a_plugin_s_shortcut_comes_after_the_configuration_and_the_scripts` |
+| Fake a press of another plugin's action, or one it does not declare | the shell hands on only a declared action of a running plugin | supervisor `no_plugin_no_shortcut_and_an_undeclared_action_is_refused`, e2e `plugin_shortcuts` |
+| Keep its shortcuts after being turned off | they are worked out from the enabled plugins only, and sent again on every change | e2e `plugins_kit` ("its shortcuts gone with it") |
+| Add a shortcut or a grant in an update without asking | the approval keeps every shortcut and grant line; a changed set asks again | `declared_shortcuts_and_a_mode_are_shown_in_the_consent_and_kept_in_the_approval` |
+| Hide what it asks behind text that turns round, or flood the consent | labels one line, no hidden characters; caps on every list | `a_hostile_manifest_s_keys_are_refused_whole` |
+| Flood metator with shortcuts | 16 per plugin; metator refuses more than 256 or a malformed request whole | metator `plugin_keys_parse_as_triples` |
+| Start a keyboard mode from another plugin's key | a mode's `action` must be one of its own shortcuts (the run-time gate, a second after that press, lands with the mode) | `a_mode_needs_its_grant_its_own_action_and_a_bounded_table` |
+| Keep the keyboard: no way out, endless mode | Escape cannot be listed; timeout 1 to 60 s | `a_mode_needs_its_grant_its_own_action_and_a_bounded_table` |
+| Remap Escape away, VT switching, the emergency keys or the panic combination | `validate_remaps` | `remaps_need_their_grant_and_never_take_escape_vt_switching_or_the_panic_combination` |
+| Get thumbnails or screen colours without a loud consent | each is a grant of its own, in capitals, kept by the approval | `the_screen_grants_are_loud_and_thumbnails_need_a_surface` |
+
+The run-time parts of the mode, the remaps, thumbnails and colours are not in this release (§6.1): their rows above stop a manifest; the rest of their threats (a mode during a password dialog, a remap at the greeter, a thumbnail of the lock, pixels in the plugin's process) are to be tested when they land.
+
 ## 7. The API level
 
 `victi.api` is the level this VictiDE has: **1** in 0.3.0 (`victi_config::plugin::API`). A plugin says the level it needs in `requires.api`; one that needs a newer level is listed with why ("needs plugin API 2; this VictiDE has 1"), never run. A later VictiDE keeps every earlier level working or raises the major version of VictiDE.

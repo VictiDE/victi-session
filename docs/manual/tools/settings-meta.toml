@@ -164,6 +164,15 @@ live = "yes"
 default = "unset (every option its default)"
 note = "`[plugins.options.ID]`: the options set for plugin ID (Settings, Plugins, under each plugin). An option left out has its default."
 
+[[key]]
+file = "victi.toml"
+path = "plugins.keys"
+type = "tables, one per plugin id, of action = shortcut"
+allowed = "`[plugins.keys.ID]`: each of the plugin's declared shortcut names, set to a chord (`Super+Alt+K`) or `\"\"` for none; keys another shortcut has, or the session keeps (Escape, Ctrl+Alt+F1 to F12, Ctrl+Alt+Delete, Ctrl+Alt+Shift+Escape, Super+L), are refused"
+live = "yes"
+default = "unset (each shortcut on the keys its plugin proposes, if they are free)"
+note = "The keys you chose for plugins' shortcuts (Settings, Keyboard shortcuts, Plugins). A shortcut left out has the keys its plugin proposes; a binding of metator.toml always wins over it."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]

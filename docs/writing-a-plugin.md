@@ -341,6 +341,41 @@ metator.layout("two-columns", {
 
 After enabling it, `metator msg action set-layout two-columns` (or a key bound to it) arranges the focused workspace, and `next-layout` includes it in tiling mode. A broken layout falls back to `grid`; three failures in a row disable it, and `victi-shell msg plugin status two-columns` says why.
 
+## 5.1. A shortcut of its own: a window switcher on Super+grave
+
+A shell part may declare shortcuts (docs/plugins.md, §6.1); the plugin hears each press as its action's name, never as a key. Add to `plugin.toml`:
+
+```toml
+[[keys.actions]]
+name = "switch"
+label = "Switch windows"
+chord = "Super+grave"
+
+[permissions]
+read = ["windows"]
+control = ["windows"]
+
+[permissions.why]
+read = "the windows to switch between"
+control = "focuses the one chosen"
+```
+
+and to `main.luau`:
+
+```lua
+local windows = {}
+victi.system.watch("windows", function(list) windows = list end)
+
+victi.on("key", function(name)
+    if name ~= "switch" or #windows < 2 then return end
+    -- The window after the focused one, round.
+    local next = windows[2]
+    victi.system.set("windows", { window = next.id, action = "focus" })
+end)
+```
+
+The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install. A keyboard mode (a resize mode: h and l narrower and wider while it lasts) and remap tables are declared the same way with their grants; they are checked and shown at install, and not served at run time in this release.
+
 ## 6. Packing and sharing it
 
 ```sh
@@ -355,5 +390,6 @@ Someone else installs it with `victi-plugin install hello-1.0.0.victiplugin` (or
 - `victi-plugin check ID` passes; `verify` of the package passes.
 - Nothing names a colour, a font or a size; icons are names from the kit's set (`victi-plugin verify` lists them when one is unknown); tones are roles.
 - Every permission has its `why`, and asks for no more than the plugin uses.
+- Its shortcuts have a modifier, a label a person understands, and do nothing surprising when pressed twice.
 - Timers no faster than needed, and work stopped while nothing of it is shown (`open`/`close`).
 - It looks right in dark, light and high contrast, and at a large font: switch them in Settings while its popup is open.
