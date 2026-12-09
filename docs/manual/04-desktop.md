@@ -505,6 +505,8 @@ A **look** is a whole setup of the desktop: the shell's colours, glass, radii, s
 
 How to make one: [Writing a look](../writing-a-look.md). The format: [looks.md](../looks.md).
 
+Plugins add to the desktop under every look: an indicator and its popup in the bar, a desktop widget, results in the launcher, an automation or a window layout. Settings → Plugins lists them; turning one on shows what it may do and asks first. Six come with VictiDE, all off (Weather, System monitor, Calculator, Clipboard history, Centred master, Monitor rules). `victi-plugin install FILE` installs one from a file; nothing is fetched by itself. The format: [plugins.md](../plugins.md); how to make one: [Writing a plugin](../writing-a-plugin.md).
+
 ## The session menu
 
 `Super+Escape`, or the bar's power button, opens a menu: a Settings tile at the left (it opens the Settings app, chapter 6.12; if `victi-settings` is not installed, a notification says so), then lock, log out, suspend, hibernate (where the system can), restart and power off. Log out, restart and power off count down (10 seconds by default) before they go ahead, and the menu says who holds an inhibitor and asks before going past it. `[session]` in `shell.toml` changes the countdown and which actions are offered. Log out ends the VictiDE session. The actions after Log out ask the system's logind (`org.freedesktop.login1`), so they act on the computer: inside the trial window of chapter 2 that is your real computer.

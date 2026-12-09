@@ -233,3 +233,11 @@ Kept up to date here as work lands.
 - The login screen reads the system's `/etc/victi/victi.toml`; it is restyled by system looks only, at its next start (it runs as the `greeter` user).
 - A face has no media line (see "Faces", §3).
 - **Vitreus as a `shell` look**: a separate package, `victi-look-vitreus`, made by `looks/vitreus/build.sh` from a pinned upstream commit; what runs, what differs and why, the patches and the helpers: [look-vitreus.md](look-vitreus.md).
+
+## 10. Looks and plugins
+
+Plugins ([plugins.md](plugins.md)) are small additions (an indicator, a popup, a desktop widget, search results, an automation, a window layout) that work under **every** look, and many at once; changing the look restarts none of them.
+
+- A look draws plugins with its own style: VictiDE's shell renders each plugin's tree with its kit (`lib/kit.scn`), built from the design system a look's `[style]` restyles. A `parts` look that replaces the bar, the widgets or the launcher shows plugins there by the contract of plugins.md §10, or leaves its bar's indicators to the status-notifier tray. A `shell` look (Vitreus) gets each indicator as a StatusNotifierItem with its menu.
+- A look may only **recommend** plugins (`[[recommend]] plugin = "ID"`, `why = "…"`): it never installs, enables or approves one, and applying it changes no plugin.
+- **One options mechanism**: a look's own options use the schema and the code of a plugin's (`[options.KEY]`, victi-config's `options` module), stored in victi.toml `[look.options.ID]` and shown as rows `look:ID:KEY`; that module's documentation lists what the look side adopts.

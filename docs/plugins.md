@@ -245,10 +245,10 @@ A plugin can do only what its manifest declares under `[permissions]` and the pe
 |---|---|---|
 | (always) | its own data folder and a key-value store (`victi.files`, `victi.store`), its own folder read-only (`victi.files.own`), the time | names inside the folder only: relative, no `..`, no links followed; 16 MiB in all, store 1 MiB |
 | `network = ["host", "*.host"]` | `victi.http.request` to those hosts | HTTPS only (TLS checked); a host exactly as listed, `*.example.org` for its subdomains; redirects followed (at most 3) only to listed hosts; the limits of §5.3; done by VictiDE's request function in the host (`curl` run with `--proto =https`, no `.netrc`, no cookies, no configuration file, its argument list built by VictiDE), never a socket the plugin's Luau opens |
-| `run = ["name"]` | `victi.run({"name", "arg", …})` | a program by its exact name, found on the system's `PATH` (never a path, never the plugin's own file); the arguments as a list, no shell; stdin empty; 10 s; 1 MiB of output |
-| `read = [...]` | `victi.system.get(what)`, `victi.system.watch(what, f)` | each one separately: `windows`, `outputs`, `workspaces`, `battery`, `volume`, `network`, `media`, `notifications`, `load` (CPU, memory, disks, temperatures, throughput), `layout` (keyboard) |
-| `control = [...]` | `victi.system.set(what, …)` | each one separately: `windows` (focus, close, move to a workspace), `workspaces` (switch), `volume`, `media` (play, pause, next, previous), `notifications` (do not disturb), `night-light` |
-| `clipboard_history = true` | `victi.clipboard.history()`, `victi.clipboard.restore(id)` | **said loudly**: "can read everything you copy while VictiDE keeps it (the clipboard history)". Only through VictiDE's clipboard history service (the supervisor's, `[clipboard]` of shell.toml): never the live clipboard, never what a password manager marks secret, nothing while the session is locked or the history is off |
+| `run = ["name"]` | `victi.run({"name", "arg", …}, f)` (`f` gets `{ok, code, out, err}`) | a program by its exact name, found on the system's `PATH` (never a path, never the plugin's own file); the arguments as a list, no shell; stdin empty; 10 s; 1 MiB of output |
+| `read = [...]` | `victi.system.get(what, f)`, `victi.system.watch(what)` (then the `system` event) | each one separately: `windows`, `outputs`, `workspaces`, `battery`, `volume`, `network`, `media`, `notifications`, `load` (CPU, memory, disks, temperatures, load averages), `layout` (keyboard). **This version serves** `load`, `windows`, `outputs`, `workspaces` and `layout`; the others are accepted in a manifest and answer "not given to plugins in this version" |
+| `control = [...]` | `victi.system.set(what, args, f)` | each one separately: `windows` (focus, close, move to a workspace), `workspaces` (switch), `volume`, `media` (play, pause, next, previous), `notifications` (do not disturb), `night-light`. **This version serves** `windows` (focus, close), `workspaces`, `notifications` and `night-light` |
+| `clipboard_history = true` | `victi.clipboard.history(f)` (`f` gets `[{id, text, when}]`), `victi.clipboard.restore(id)` | **said loudly**: "can read everything you copy while VictiDE keeps it (the clipboard history)". Only through VictiDE's clipboard history service (the supervisor's, `[clipboard]` of shell.toml): never the live clipboard, never what a password manager marks secret, nothing while the session is locked or the history is off |
 | `clipboard_write = true` | `victi.clipboard.copy(text)` | text only, through the history service, which offers it as its own |
 | `notify = true` | `victi.notify{title, body}` | the plugin's name shown as the sender; at most one a minute |
 | `wm = [...]` (metator part) | beyond layouts, rules and hooks, which every metator part has: `control` (focus, close, float, move, size windows; switch layouts), `bindings` (`metator.bind`, `metator.action`), `spawn` (`metator.spawn`: only the programs of `run`) | the commands not granted are not in its `metator` table |
@@ -285,6 +285,7 @@ Every option has `label`, an optional `help` and a `default` of its kind. Values
 | `victi-plugin pack DIR [-o FILE] [--sign KEY]` | checks DIR as `verify` would, writes `files.sha256`, packs `ID-VERSION.victiplugin` |
 | `victi-plugin verify FILE\|DIR [--json]` | every rule of the format (looks.md §5: tar + zstd, regular files only, names, caps, `files.sha256`, the optional signature) and of plugins (§3, §4.5); status 0 only if it would install |
 | `victi-plugin check DIR\|ID` | what the shell checks before it runs a plugin: the manifest, the files, each Luau file compiled |
+| `victi-plugin get URL -o FILE` | only fetches a package (as `install URL` does), for a dialog to show what is in it before it is installed from that same file |
 | `victi-plugin install FILE\|URL [--yes]` | from a file, or a URL to a file (`https://` only, 32 MiB at most, through `curl`); verify, show the permissions, ask, unpack into `ID.new` and rename into place; records the approval. Does not enable it |
 | `victi-plugin list [--json]` | installed plugins, enabled or not, with their state |
 | `victi-plugin info ID\|FILE [--json]` | the manifest, its permissions in words, its signature, whether it can run here |
@@ -292,7 +293,7 @@ Every option has `label`, an optional `help` and a `default` of its kind. Values
 | `victi-plugin approve ID` | records the approval of the installed files |
 | `victi-plugin remove ID [--data]` | the user's folder of it (never a system one), disabling it first |
 
-**No catalogue, no store, no update check.** Nothing contacts the network but `install URL`, which fetches that one file. A double click on a `.victiplugin` (`application/x-victi-plugin`) opens Settings' install dialog.
+**No catalogue, no store, no update check.** Nothing contacts the network but `install URL` and `get URL`, which fetch that one file. A double click on a `.victiplugin` (`application/x-victi-plugin`) opens Settings' install dialog.
 
 `victi-shell msg plugin …`:
 
@@ -302,12 +303,12 @@ Every option has `label`, an optional `help` and a `default` of its kind. Values
 | `plugin status ID` | one of them, with its process id, restarts, the last error, calls, time spent and memory |
 | `plugin enable ID` / `disable ID` | as `victi-plugin`, but enabling refuses an unapproved plugin ("needs approval: Settings, or victi-plugin enable ID") |
 | `plugin restart ID` | a failed or running plugin started again |
-| `plugin press ID [middle]`, `plugin menu ID ITEM`, `plugin action ID ELEMENT [VALUE]`, `plugin open ID`, `plugin close ID` | what the panel sends: for looks and tests |
+| `plugin press ID [left\|middle\|right]`, `plugin scroll ID ±1`, `plugin choose ID ITEM`, `plugin action ID ELEMENT [VALUE]`, `plugin act ID popup\|widget N`, `plugin open ID [popup\|widget]`, `plugin close ID [popup\|widget]`, `plugin result ID RESULT` | what the panels send: for looks and tests |
 | `plugin search WORDS…` | every provider's results as JSON |
 | `plugin show ID` | the indicator, popup and widget it shows now, as JSON |
 | `plugin watch` | the connection stays open: a line of JSON for each change of a plugin's state, indicator, popup or widget (what a look of its own renders from) |
 
-Settings → **Plugins**: a row per installed plugin (icon, name, kind, version, author, its state; a failed one says why), its switch (enabling an unapproved one opens the consent dialog first), **Details** (description, permissions with their why, signature, origin), its options' rows, **Remove** (the user's), and **Install from file or address…** (a file through the portal's chooser, or a typed `https://` address), each opening the consent dialog: name, author, kind, signature, every permission in words, the clipboard history said in bold words, Install / Cancel. Every control is a row: Tab, arrows, Enter and Escape reach all of it.
+Settings → **Plugins**: a row per installed plugin (name, kind, author, its state: On, Off, Starting, Restarting, Stopped, Waiting for approval, Cannot run here; one that is not running says why). Pressing it opens its details (description, kind and version, author, licence, what it shows, every permission with its why, the clipboard history first and in capitals) with **Turn on** (for an unapproved one **Allow and turn on**: the consent and the approval of these files at once; `victi-plugin enable --yes`) or **Turn off**; the remove button of a row removes one of the user's that is off. **Install from file…** (the portal's chooser) and **Install from an address** (a typed `https://` address, fetched once with `victi-plugin get` and installed from that same file) open the consent dialog: name, author, kind, signature, every permission in words, Install / Cancel; a plugin that asks for the clipboard history makes it a danger dialog. Under the list, each plugin that is on has a section of its options' rows (§8; a `list` option is one field, its entries apart by `;`). `victi-settings --install-plugin FILE` (what a double click on a `.victiplugin` runs) opens the page with that dialog. Every control is a row: Tab, arrows, Enter and Escape reach all of it.
 
 ## 10. Rendering: what the shell does and what a look must do
 
@@ -322,26 +323,28 @@ The contract, for a `parts` look that replaces one of these parts and wants plug
 
 | Part | The supervisor sets | The scene sends |
 |---|---|---|
-| bar | `text plugins.bar`: `[{key, icon, text, tip, state, menu, applet}]`; `text plugins.popup`: `{key, open, blocks}` (the popup's blocks flattened, §4.2, each with `kind`, `id`, `text`, `sub`, `icon`, `value`, `on`, `min`, `max`, `step`, `tone`, `style`, `card` (`none`, `first`, `middle`, `last`, `only`), `items`); `text plugins.menu`: `{key, rows}` | `plugin press KEY [middle]`, `plugin scroll KEY ±1`, `plugin menu KEY` (asks for its menu), `plugin choose KEY ITEM`, `plugin open KEY`, `plugin close KEY`, `plugin action KEY ID [VALUE]` |
-| widgets | `text plugins.widgets`: `{ITEM_ID: {key, blocks}}` | `plugin action KEY ID [VALUE]` |
-| launcher | `text plugins.hits`: `{seq, hits: [{key, id, title, subtitle, icon}]}` after `text plugins.q` `SEQ WORDS…` | `plugin result KEY ID` |
+| bar | `text plugins.bar`: `[{key, name, glyph, text, tip, state, menu, applet}]` (`menu`: `[{id, text, separator, checked, disabled}]`); `text plugins.popups`: `{KEY: {rows, h, segs, marks}}` (below) | into `shell.req`: `SEQ plugin press KEY left\|middle\|right`, `SEQ plugin scroll KEY ±1`, `SEQ plugin choose KEY ITEM`, `SEQ plugin open KEY`, `SEQ plugin close KEY`, `SEQ plugin act KEY popup N` |
+| widgets | `text plugins.widgets`: `{KEY: {rows, h, segs, marks, name, state}}` | into `wid.req`: `SEQ plugin act KEY widget N` |
+| launcher | `fact plugins.search` (a provider is on); `text plugins.hits`: `{seq, q, hits: [{key, id, title, subtitle, icon, glyph}]}` after the scene sets `text plugins.q` to `SEQ WORDS…` | `text plugins.req`: `SEQ result KEY ID` |
+
+The trees are laid out by the supervisor, so a scene only reads records (`lib/kit.scn` draws them): `rows` are the blocks flattened (§4.2) in order, each `{k, c, st, y, g, h, t, sub, value, glyph, tone, num, lo, hi, on, bs, bp, b0…b3}`: `k` the kind (1 heading, 2 text, 3 stat, 4 row, 5 toggle, 6 slider, 7 button, 8 buttons, 9 list item, 10 field, 11 progress, 12 icon, 13 separator), `c` its place in a card (0 none, 1 first, 2 middle, 3 last, 4 only), `y` and `h` in units of `ui`, `g` the gap above it, `tone` an index of the roles (0 `fg` … 7 `danger`), `glyph` the icon's character. `segs` (a canvas's series as segments `{x, y, x2, y2, tone, wd, area}`) and `marks` (`{k: 1 rect, 2 circle, 3 text, x, y, w, h, r, t, tone}`) are in the canvas's own units, 0 to its width and height. A scene never names a plugin's element: **`act KEY PLACE N`** says which control of which row (`N = row × 8 + what`: 0 the row itself or its switch or button, 1–4 the buttons of a `buttons` row, 5 and 6 a slider's minus and plus), and the supervisor finds the element and the value from its own copy of the tree.
 
 A `parts` look whose bar does not show plugins says nothing extra: the indicators are then exported to the status-notifier tray (below) so they are not lost.
 
-**Compatibility looks** (a `shell` look such as Vitreus, a shell of its own run in scaena's pleamar mode): every plugin indicator is exported as a **StatusNotifierItem** by the supervisor (`org.kde.StatusNotifierItem-PID-N`, registered with the session's watcher, its menu as `com.canonical.dbusmenu`): icon (the glyph drawn to a pixmap in the look's text colour), title, tooltip, status (`attention` and `warning` as `NeedsAttention`), Activate as a press, the menu's items as `choose`. No patch per plugin: any tray shows them. The applet's popup and the widgets in such a look are drawn by VictiDE's kit in a surface of its own (VictiDE's style until the look hands its palette over). **The patch points for a shell look** (later work, not in this version): (1) its palette and glass as the kit's tokens (the kit reads `kit_*` lets of `lib/tokens.scn` and the roles of `lib/theme.scn`, which a look's `[style]` sets), (2) `[shell] kit = "kit/"`, a folder of scenes with the kit's components by name that replace VictiDE's, (3) `plugin watch` on the shell's socket, for a shell that draws plugin indicators in its own bar rather than in its tray.
+**Compatibility looks** (a `shell` look such as Vitreus, a shell of its own run in scaena's pleamar mode): every plugin indicator is exported as a **StatusNotifierItem** by the supervisor (a connection of its own per indicator, registered by its unique name with the session's watcher, its menu as `com.canonical.dbusmenu` at `/MenuBar`): icon (a freedesktop symbolic icon name chosen for the kit's icon, `application-x-addon-symbolic` when there is none: the look's icon theme draws it), title (the plugin's name and its text), tooltip, status (`attention` and `warning` as `NeedsAttention`), Activate as a press, the menu's items as `choose`. No patch per plugin: any tray shows them. The applet's popup and the widgets in such a look are drawn by VictiDE's kit in a surface of its own (VictiDE's style until the look hands its palette over). **The patch points for a shell look** (later work, not in this version): (1) its palette and glass as the kit's tokens (the kit reads `kit_*` lets of `lib/tokens.scn` and the roles of `lib/theme.scn`, which a look's `[style]` sets), (2) `[shell] kit = "kit/"`, a folder of scenes with the kit's components by name that replace VictiDE's, (3) `plugin watch` on the shell's socket, for a shell that draws plugin indicators in its own bar rather than in its tray.
 
 When the look changes, nothing of a plugin restarts: the registry stays, and the new look's parts draw it.
 
 ## 11. The shipped plugins
 
-Six plugins ship in the `victide` package (`/usr/share/victi/plugins/`), **disabled**, as examples and as the proof of each extension point. Their sources: victi-shell's `plugins/`.
+Six plugins ship with victi-shell (its package installs them in `/usr/share/victi/plugins/`), **disabled**, as examples and as the proof of each extension point. Their sources: victi-shell's `plugins/`.
 
 | id | Kind | Shows | Asks | Timer floor |
 |---|---|---|---|---|
-| `weather` | shell | indicator, applet | `network` (Open-Meteo's two hosts) | 900 s (the forecast every 30 min by default) |
-| `system-monitor` | shell | widget (canvas graphs), indicator (optional) | `read = ["load"]` | 2 s while its widget or popup is shown; none while hidden |
-| `calculator` | shell | search | `clipboard_write` | none |
-| `clipboard-search` | shell | search | `clipboard_history`, `clipboard_write` | none |
+| `weather` | shell | indicator, applet (a 24-hour canvas), widget | `network` (Open-Meteo's two hosts) | 900 s (the forecast every 30 min by default) |
+| `system-monitor` | shell | indicator (optional), applet and widget (canvas graphs) | `read = ["load"]` | 2 s while its popup or widget is shown; 60 s with only its indicator; none otherwise |
+| `calculator` | shell | search (`=` or any expression) | `clipboard_write` | none |
+| `clipboard-history` | shell | indicator, applet (the history as a list), search (`clip …`) | `clipboard_history`, `clipboard_write` | none |
 | `centred-master` | layout | a layout | — | none |
 | `monitor-rules` | automation | — | `wm = ["control"]` | none |
 
