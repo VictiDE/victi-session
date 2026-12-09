@@ -1510,9 +1510,27 @@ note = "1.0 settles without overshoot; less bounces."
 file = "limen.toml"
 path = "motion.workspace"
 type = "string"
-allowed = "\"slide\", \"fade\", \"none\""
+allowed = "\"slide\", \"fade\", \"none\", \"look\""
 live = "yes, from the next switch"
-note = "How switching workspace looks: the two workspaces' windows slide as one sheet in the direction of the switch, cross-fade, or change at once. They move with the spring above; the bar, panels, the wallpaper and windows on all workspaces stay still. At once with `enabled = false` or reduced motion. A look may set it (`[style.motion] workspace`). Settings: Appearance, Motion, \"Switching workspace\"."
+note = "How switching workspace looks: the two workspaces' windows slide as one sheet in the direction of the switch, cross-fade, or change at once. They move with the spring above; the bar, panels, the wallpaper and windows on all workspaces stay still. `\"look\"`: drawn by the `workspace` effect of the look in use, the slide when it has none; applying a look with such an effect sets it where the look's `[style.motion]` says nothing. At once with `enabled = false` or reduced motion. A look may set it (`[style.motion] workspace`). Settings: Appearance, Motion, \"Switching workspace\"."
+
+[[key]]
+file = "limen.toml"
+path = "motion.effects"
+type = "table: one key per hook"
+default = "every hook `\"look\"`"
+allowed = "keys `open`, `close`, `resize`, `minimize`, `restore`, `to_workspace`, `focus`, `lock`, `unlock`, `move`, `post`; each `\"look\"` or `\"builtin\"`"
+live = "yes, from the next effect"
+note = "`[motion.effects]`: per hook, whether the effect of the look in use (or of an enabled plugin allowed window effects) draws it, `\"look\"`, or limen's own, `\"builtin\"`: nothing for most hooks, the stretched new picture for `resize`, the fade for `unlock`. `\"look\"` draws limen's own too when the look has no effect for the hook. The workspace switch is chosen by `workspace` above. Your own `[motion.shaders]` come before the look's for open, close and resize. Settings: Appearance, \"Look effects\"."
+
+[[key]]
+file = "limen.toml"
+path = "motion.look_effects"
+type = "string"
+default = "unset: no look effects"
+allowed = "the path of a plan file"
+live = "yes"
+note = "Written by the shell when it applies a look: the file, `$XDG_STATE_HOME/victi/effects/HASH.toml`, that says what the effects of the look (and of enabled plugins allowed window effects) resolve to, which limen and metator read. Not for editing by hand. A plan that cannot be read is said in limen's log, and the look's effects are not used."
 
 [[key]]
 file = "limen.toml"
