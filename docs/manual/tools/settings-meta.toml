@@ -1900,6 +1900,22 @@ allowed = "0 to 3600, seconds"
 live = "at start of victi-lock (restart it)"
 note = "After an unlock, keep the lock screen ready on the graphics card this long, so a lock soon after shows sooner; 0 lets go of it at once. The lock program's `--keep-warm` option wins over it."
 
+
+[[key]]
+file = "shell.toml"
+path = "lock.follow_look"
+type = "boolean"
+allowed = "`true`, `false`"
+live = "at start of victi-lock (restart it)"
+note = "The applied look may give the lock screen its face: everything around the password field. The field, the password check and the keyboard stay the lock's own. Off: the lock's own face always."
+
+[[key]]
+file = "shell.toml"
+path = "lock.media_title"
+type = "boolean"
+allowed = "`true`, `false`"
+live = "at start of victi-lock (restart it)"
+note = "A look's face on the lock screen may show the title of what plays. Off, it is told only whether something plays."
 [[key]]
 file = "shell.toml"
 path = "wallpaper.enabled"
