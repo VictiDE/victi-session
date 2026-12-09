@@ -507,7 +507,7 @@ A **look** is a whole setup of the desktop: the shell's colours, glass, radii, s
 
 How to make one: [Writing a look](../writing-a-look.md). The format: [looks.md](../looks.md).
 
-Plugins add to the desktop under every look: an indicator and its popup in the bar, a desktop widget, results in the launcher, an automation or a window layout. Settings → Plugins lists them; turning one on shows what it may do and asks first. Six come with VictiDE, all off (Weather, System monitor, Calculator, Clipboard history, Centred master, Monitor rules). `victi-plugin install FILE` installs one from a file; nothing is fetched by itself. The format: [plugins.md](../plugins.md); how to make one: [Writing a plugin](../writing-a-plugin.md).
+Plugins add to the desktop under every look: an indicator and its popup in the bar, a desktop widget, results in the launcher, an automation or a window layout. Settings → Plugins lists them; turning one on shows what it may do and asks first. Six come with VictiDE, all off (Weather, System monitor, Calculator, Clipboard history, Centred master, Monitor rules). A plugin's popup is reached from the keyboard as the bar's own sheets are (the bar's ring on its indicator, Enter; then Tab, the arrows, Enter and Escape). `victi-plugin install FILE` installs one from a file; nothing is fetched by itself. The format: [plugins.md](../plugins.md); how to make one: [Writing a plugin](../writing-a-plugin.md).
 
 ## The session menu
 
