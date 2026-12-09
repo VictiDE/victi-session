@@ -612,6 +612,7 @@ scale = 1.0
 | `enabled` | boolean | `true` | true or false | yes, for motion that starts afterwards | `false` makes every change instant. `reduced_motion` in `victi.toml` turns motion off whatever this says. |
 | `spring_stiffness` | number | `800.0` | 10 to 10000 | yes, for motion that starts afterwards | Stiffness of the springs that move windows. Higher is quicker. |
 | `damping_ratio` | number | `1.0` | 0.1 to 5 | yes, for motion that starts afterwards | 1.0 settles without overshoot; less bounces. |
+| `workspace` | string | `"slide"` | "slide", "fade", "none" | yes, from the next switch | How switching workspace looks: the two workspaces' windows slide as one sheet in the direction of the switch, cross-fade, or change at once. They move with the spring above; the bar, panels, the wallpaper and windows on all workspaces stay still. At once with `enabled = false` or reduced motion. A look may set it (`[style.motion] workspace`). Settings: Appearance, Motion, "Switching workspace". |
 
 #### `[motion.shaders]`
 
