@@ -41,31 +41,24 @@ fn outputs(s: &Value) -> Vec<&Value> {
 }
 
 /// The workspaces Hyprland would say exist (as `model::workspaces` lists
-/// them), by metator id: (output, index, name).
-fn existing(s: &Value) -> BTreeMap<i64, (String, i64, String)> {
-    let mut m = BTreeMap::new();
-    for o in outputs(s) {
-        let out = o["name"].as_str().unwrap_or("").to_owned();
-        for w in o["workspaces"].as_array().into_iter().flatten() {
-            if w["windows"].as_i64().unwrap_or(0) == 0
-                && w["active"] != true
-                && !w["name"].is_string()
-            {
-                continue;
-            }
-            let index = w["index"].as_i64().unwrap_or(0);
-            let name = w["name"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| index.to_string());
-            m.insert(w["id"].as_i64().unwrap_or(-1), (out.clone(), index, name));
-        }
-    }
-    m
+/// them), by their Hyprland id: (output, name).
+fn existing(s: &Value) -> BTreeMap<i64, (String, String)> {
+    crate::model::listed_workspaces(s)
+        .into_iter()
+        .map(|(_, o, w)| {
+            (
+                crate::model::hypr_id(s, w),
+                (
+                    o["name"].as_str().unwrap_or("").to_owned(),
+                    crate::model::workspace_name(w),
+                ),
+            )
+        })
+        .collect()
 }
 
-/// The focused output's name and its shown workspace (metator id, index, name).
-fn focused(s: &Value) -> Option<(String, i64, i64, String)> {
+/// The focused output's name and its shown workspace (Hyprland id, name).
+fn focused(s: &Value) -> Option<(String, i64, String)> {
     let o = outputs(s)
         .into_iter()
         .find(|o| crate::model::is_focused(s, o))?;
@@ -73,15 +66,10 @@ fn focused(s: &Value) -> Option<(String, i64, i64, String)> {
         .as_array()?
         .iter()
         .find(|w| w["active"] == true)?;
-    let index = w["index"].as_i64().unwrap_or(0);
     Some((
         o["name"].as_str().unwrap_or("").to_owned(),
-        w["id"].as_i64().unwrap_or(-1),
-        index,
-        w["name"]
-            .as_str()
-            .map(str::to_owned)
-            .unwrap_or_else(|| index.to_string()),
+        crate::model::hypr_id(s, w),
+        crate::model::workspace_name(w),
     ))
 }
 
@@ -145,31 +133,46 @@ pub fn between(prev: &Value, next: &Value) -> Vec<String> {
             ev.push(format!("monitorremovedv2>>{i},{n},{n}"));
         }
     }
+    // Workspaces by their Hyprland id: made, gone, moved to another
+    // monitor (its own went), renamed (dynamic: its place on its output
+    // changed as one before it came or went). An id that changes (fixed
+    // workspaces turned dynamic, or back) is one workspace gone and another
+    // made, as Hyprland would say it.
     let (wb, wa) = (existing(prev), existing(next));
-    for (id, (out, index, name)) in &wa {
-        if !wb.contains_key(id) {
-            ev.push(format!("createworkspace>>{name}"));
-            ev.push(format!("createworkspacev2>>{index},{name}"));
-            let _ = out;
-        }
-    }
-    for (id, (_, index, name)) in &wb {
+    for (id, (_, name)) in &wb {
         if !wa.contains_key(id) {
             ev.push(format!("destroyworkspace>>{name}"));
-            ev.push(format!("destroyworkspacev2>>{index},{name}"));
+            ev.push(format!("destroyworkspacev2>>{id},{name}"));
+        }
+    }
+    for (id, (out, name)) in &wa {
+        match wb.get(id) {
+            None => {
+                ev.push(format!("createworkspace>>{name}"));
+                ev.push(format!("createworkspacev2>>{id},{name}"));
+            }
+            Some((old_out, old_name)) => {
+                if old_name != name {
+                    ev.push(format!("renameworkspace>>{id},{name}"));
+                }
+                if old_out != out {
+                    ev.push(format!("moveworkspace>>{name},{out}"));
+                    ev.push(format!("moveworkspacev2>>{id},{name},{out}"));
+                }
+            }
         }
     }
     let (fb, fa) = (focused(prev), focused(next));
-    if let Some((out, id, index, name)) = &fa {
+    if let Some((out, id, name)) = &fa {
         let moved_monitor = fb.as_ref().is_none_or(|b| &b.0 != out);
-        let moved_workspace = fb.as_ref().is_none_or(|b| b.1 != *id || b.2 != *index);
+        let moved_workspace = fb.as_ref().is_none_or(|b| b.1 != *id || b.2 != *name);
         if moved_workspace {
             ev.push(format!("workspace>>{name}"));
-            ev.push(format!("workspacev2>>{index},{name}"));
+            ev.push(format!("workspacev2>>{id},{name}"));
         }
         if moved_monitor {
             ev.push(format!("focusedmon>>{out},{name}"));
-            ev.push(format!("focusedmonv2>>{out},{index}"));
+            ev.push(format!("focusedmonv2>>{out},{id}"));
         }
     }
     let (b, a) = (by_id(prev), by_id(next));
@@ -208,10 +211,13 @@ pub fn between(prev: &Value, next: &Value) -> Vec<String> {
                 ws_name(next, w)
             )),
             Some(old) => {
-                if old["workspace"] != w["workspace"] || old["output"] != w["output"] {
+                let ws_id = crate::model::window_workspace_id(next, w);
+                if ws_id != crate::model::window_workspace_id(prev, old)
+                    || old["output"] != w["output"]
+                {
                     let name = ws_name(next, w);
                     ev.push(format!("movewindow>>{addr},{name}"));
-                    ev.push(format!("movewindowv2>>{addr},{},{name}", w["workspace"]));
+                    ev.push(format!("movewindowv2>>{addr},{ws_id},{name}"));
                 }
                 if old["title"] != w["title"] {
                     ev.push(format!("windowtitle>>{addr}"));

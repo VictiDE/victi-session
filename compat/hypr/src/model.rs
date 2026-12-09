@@ -1,11 +1,28 @@
 //! metator's state in Hyprland's words: monitors, workspaces, clients, the
 //! active window, devices, as `hyprctl -j` prints them (and as its text).
 //!
-//! Hyprland's numbers are global; metator's workspaces are per output and
-//! dynamic. A workspace's Hyprland `id` here is its `index` on its output
-//! (what a bar's "workspace 3" means, and what niri's stand-in does too), so
-//! two outputs each have a workspace 1. A window's address is its metator id's
-//! number in hex (`limen-window-42` → `0x2a`).
+//! Hyprland's workspace ids are global and stay while a workspace lives;
+//! each workspace is on one monitor. metator has two models
+//! (`fixed_workspaces` in its state), and each is said truthfully:
+//!
+//! - **Fixed** (`[fixed_workspaces] count = N`, Hyprland's own model): a
+//!   workspace's id is its number, 1 to N across every output (metator's
+//!   `index` is that number); Hyprland lists only the workspaces that exist,
+//!   and an empty one exists only while it is shown, so empty ones not shown
+//!   are left out.
+//! - **Dynamic** (per output, as needed, one empty workspace at the end of
+//!   each): a workspace's id is metator's workspace `id` + 1 (metator's ids
+//!   start at 0, are never reused and stay while the workspace lives, so
+//!   two outputs never share one); its name is its place on its output
+//!   (`"1"`, `"2"`…; a named one keeps its name), which changes as
+//!   workspaces before it come and go (Hyprland's `renameworkspace`). Every
+//!   workspace of an output is listed, the empty one at its end too, as a
+//!   normal empty workspace of that monitor: a bar shows it as the place to
+//!   start something new (Hyprland has no such thing; it is what a new
+//!   workspace on that monitor is here).
+//!
+//! A window's address is its metator id's number in hex (`limen-window-42`
+//! → `0x2a`).
 
 use serde_json::{Map, Value, json};
 
@@ -72,12 +89,90 @@ fn workspace_of<'a>(state: &'a Value, output: &str, index: i64) -> Option<&'a Va
         .find(|w| w["index"].as_i64() == Some(index))
 }
 
-/// A workspace's Hyprland name: its own name if it has one, else its number.
-fn workspace_name(w: &Value) -> String {
+/// Whether metator has fixed workspaces (numbered 1 to N across every
+/// output, Hyprland's model) rather than dynamic ones per output.
+pub fn fixed(state: &Value) -> bool {
+    state["fixed_workspaces"].as_u64().unwrap_or(0) > 0
+}
+
+/// A workspace's Hyprland id (module head): its number with fixed
+/// workspaces, else metator's id + 1.
+pub fn hypr_id(state: &Value, w: &Value) -> i64 {
+    let index = w["index"].as_i64().unwrap_or(0);
+    if fixed(state) {
+        return index;
+    }
+    w["id"].as_i64().map_or(index, |id| id + 1)
+}
+
+/// A workspace's Hyprland name: its own name if it has one, else its number
+/// (fixed) or its place on its output (dynamic): metator's `index` either way.
+pub fn workspace_name(w: &Value) -> String {
     w["name"]
         .as_str()
         .map(str::to_owned)
         .unwrap_or_else(|| w["index"].as_i64().unwrap_or(0).to_string())
+}
+
+/// Whether Hyprland would list this workspace: with fixed workspaces one
+/// with windows, shown or named (an empty one exists only while shown);
+/// with dynamic ones every workspace metator keeps, the empty one at the
+/// end of each output too.
+fn listed(state: &Value, w: &Value) -> bool {
+    !fixed(state)
+        || w["windows"].as_i64().unwrap_or(0) > 0
+        || w["active"] == true
+        || w["name"].is_string()
+}
+
+/// The workspaces Hyprland would list, output by output, each with its
+/// monitor id and output: what `workspaces -j` and the events say.
+pub fn listed_workspaces(state: &Value) -> Vec<(usize, &Value, &Value)> {
+    let mut out = Vec::new();
+    for (mid, o) in outputs(state).iter().enumerate() {
+        for w in o["workspaces"].as_array().into_iter().flatten() {
+            if listed(state, w) {
+                out.push((mid, o, w));
+            }
+        }
+    }
+    out
+}
+
+/// A workspace by its Hyprland id: its output and itself.
+pub fn workspace_by_id(state: &Value, id: i64) -> Option<(&Value, &Value)> {
+    outputs(state).iter().find_map(|o| {
+        o["workspaces"]
+            .as_array()?
+            .iter()
+            .find(|w| hypr_id(state, w) == id)
+            .map(|w| (o, w))
+    })
+}
+
+/// The Hyprland id of a window's workspace: its number (fixed), else its
+/// workspace's metator id + 1 (`workspace_id`; an older metator without it:
+/// found by output and index).
+pub fn window_workspace_id(state: &Value, w: &Value) -> i64 {
+    let index = w["workspace"].as_i64().unwrap_or(0);
+    if fixed(state) {
+        return index;
+    }
+    if let Some(id) = w["workspace_id"].as_i64() {
+        return id + 1;
+    }
+    workspace_of(state, w["output"].as_str().unwrap_or(""), index)
+        .map_or(index, |ws| hypr_id(state, ws))
+}
+
+/// An output's workspaces as Hyprland would list them, in their order.
+pub fn output_workspaces<'a>(state: &'a Value, o: &'a Value) -> Vec<&'a Value> {
+    o["workspaces"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|w| listed(state, w))
+        .collect()
 }
 
 /// The shown workspace of an output.
@@ -169,7 +264,7 @@ pub fn monitors(state: &Value) -> Value {
                 let (scale, refresh, transform, modes) = output_extras(o);
                 let (pw, ph) = if transform % 2 == 1 { (h, w) } else { (w, h) };
                 let ws = active_workspace(o);
-                let ws_id = ws.and_then(|w| w["index"].as_i64()).unwrap_or(0);
+                let ws_id = ws.map_or(0, |w| hypr_id(state, w));
                 // Left, top, right, bottom: what the bar and other layers keep.
                 let reserved = if uw > 0 && uh > 0 {
                     [ux - x, uy - y, (x + w) - (ux + uw), (y + h) - (uy + uh)]
@@ -260,7 +355,7 @@ fn workspace_json(state: &Value, mid: usize, o: &Value, w: &Value) -> Value {
         x["output"] == name && x["workspace"].as_i64() == Some(index) && x["fullscreen"] == true
     });
     json!({
-        "id": index,
+        "id": hypr_id(state, w),
         "name": workspace_name(w),
         "monitor": name,
         "monitorID": mid,
@@ -275,23 +370,17 @@ fn workspace_json(state: &Value, mid: usize, o: &Value, w: &Value) -> Value {
     })
 }
 
-/// `hyprctl workspaces -j`: every workspace of every output, but the empty
-/// one metator keeps at the end of each (Hyprland lists only workspaces that
-/// exist, and an empty one exists only while it is shown).
+/// `hyprctl workspaces -j`: the workspaces Hyprland would list (module
+/// head): with fixed workspaces those that exist in its sense (windows,
+/// shown or named); with dynamic ones every workspace of every output, the
+/// empty one at the end of each too.
 pub fn workspaces(state: &Value) -> Value {
-    let mut list = Vec::new();
-    for (mid, o) in outputs(state).iter().enumerate() {
-        for w in o["workspaces"].as_array().into_iter().flatten() {
-            if w["windows"].as_i64().unwrap_or(0) == 0
-                && w["active"] != true
-                && !w["name"].is_string()
-            {
-                continue;
-            }
-            list.push(workspace_json(state, mid, o, w));
-        }
-    }
-    Value::Array(list)
+    Value::Array(
+        listed_workspaces(state)
+            .into_iter()
+            .map(|(mid, o, w)| workspace_json(state, mid, o, w))
+            .collect(),
+    )
 }
 
 pub fn workspaces_text(list: &Value) -> String {
@@ -353,6 +442,7 @@ fn client_json(state: &Value, w: &Value, history: &[String]) -> Value {
     let output = w["output"].as_str().unwrap_or("");
     let index = w["workspace"].as_i64().unwrap_or(0);
     let ws_name = workspace_of(state, output, index).map_or(index.to_string(), workspace_name);
+    let ws_id = window_workspace_id(state, w);
     let r = if w["rect"].is_array() {
         rect(&w["rect"])
     } else {
@@ -371,7 +461,7 @@ fn client_json(state: &Value, w: &Value, history: &[String]) -> Value {
         "hidden": w["visible"] == false,
         "at": [r[0], r[1]],
         "size": [r[2], r[3]],
-        "workspace": {"id": index, "name": ws_name},
+        "workspace": {"id": ws_id, "name": ws_name},
         "floating": w["floating"] == true,
         "pseudo": false,
         "monitor": monitor_id(state, output),
