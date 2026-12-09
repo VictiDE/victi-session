@@ -611,3 +611,48 @@ fn a_part_is_checked_beside_the_shell_s_lib() {
         "the look's folder is left as it was"
     );
 }
+
+#[test]
+fn a_looks_places_are_checked_and_may_not_weaken_what_victide_protects() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("src");
+    let d = parts_look(&src, "1.0.0", "");
+    let table = "format = 1\n\
+        [[place]]\nid = \"panel_end\"\npart = \"bar\"\nlabel = \"End\"\ntakes = [\"indicator\"]\ndefault = [\"capture\", \"clock\"]\n\
+        [[item]]\nid = \"capture\"\npart = \"bar\"\nlabel = \"Screen sharing\"\nkind = \"indicator\"\n\
+        [[item]]\nid = \"clock\"\npart = \"bar\"\nlabel = \"Clock\"\nkind = \"indicator\"\n";
+    write(&d, "places.toml", table.as_bytes());
+    check_folder(&d).expect("a parts look's places");
+    let pkg = t.path().join("bar.victilook");
+    packed(&d, &pkg);
+    verify(&pkg, None).expect("its package verifies");
+    // The recording indicator made hideable: refused.
+    write(
+        &d,
+        "places.toml",
+        table
+            .replace(
+                "kind = \"indicator\"\n[[item]]\nid = \"clock\"",
+                "kind = \"indicator\"\nhideable = true\n[[item]]\nid = \"clock\"",
+            )
+            .as_bytes(),
+    );
+    let e = check_folder(&d).unwrap_err();
+    assert!(e.contains("capture"), "{e}");
+    // A place of a part the look does not replace: refused.
+    write(
+        &d,
+        "places.toml",
+        table
+            .replace(
+                "part = \"bar\"\nlabel = \"End\"",
+                "part = \"dock\"\nlabel = \"End\"",
+            )
+            .as_bytes(),
+    );
+    assert!(check_folder(&d).is_err());
+    // A style look carries none.
+    let s = style_look(&src, "aurora", "1.0.0");
+    write(&s, "places.toml", table.as_bytes());
+    assert!(check_folder(&s).unwrap_err().contains("places.toml"));
+}

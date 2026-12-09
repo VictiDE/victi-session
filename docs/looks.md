@@ -164,6 +164,115 @@ opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
 list (the list as JSON). A style look has no options: nothing of its own
 would read them.
 
+#### Places and items
+
+Every part of a look that VictiDE arranges declares, in a small table,
+its **places** (where things go: a panel's start, middle and end, a menu's
+foot, the tray, the session menu's row, the desktop's menu) and its
+**items** (what goes there: the launcher's button, the pager, the task
+list, an indicator, the clock, a session action, a menu's row). The
+person, per look, hides items, moves them along a place and between
+places that take them, and adds what the look has and does not show:
+another of its items, a plugin's indicator, a tray item, a space or a
+separator. VictiDE's own parts declare theirs in victi-shell's
+`lib/places.toml`; a `parts` look ships `places.toml` at its root for
+the parts it replaces (a style look has none of its own: VictiDE's apply
+to it, as to `victi` and `victi-classic`).
+
+```toml
+format = 1
+
+[[place]]
+id = "panel_end"                 # [a-z][a-z0-9_]*, at most 32 bytes
+part = "bar"                     # a part the look replaces
+group = "Panel"                  # Settings shows a group's places side by side
+label = "End"
+takes = ["block"]                # the kinds of item it takes
+default = ["tray", "status", "clock", "peek"]
+max = 6                          # at most 24; 16 by default
+facts = true                     # its scene reads each item's place as a fact
+
+[[item]]
+id = "clock"
+part = "bar"
+label = "Clock"
+kind = "block"                   # block, module, indicator, action, tray, tasks, desk, …
+help = "The time and the date"
+# hideable = false, movable = false: the person cannot (a look's choice)
+```
+
+At most 32 places, 96 items. A place's `default` may name `plugin:*`
+(the plugins' indicators, as they come) and `tray:*` (the tray's items
+no place names); `takes` may include `spacer` and `separator`
+(`spacer:1` to `spacer:8`). Names are checked (`victi-look check`, the
+shell when it applies the look): an item in no place's `takes`, a
+default naming what the table does not declare, an item of a part the
+look does not replace, all refuse the table.
+
+**What the scenes are told.** For each part with places the shell
+feeds the part's scenes, at no cost at rest (only when the arrangement
+changes), `text arrange.PLACE` (the place's items in order, as JSON;
+`"*"` until it is said) for every place, `fact arr.ITEM` (100 × the
+place's index in its part + the position, -1 not shown) for the items
+of the kinds a place with `facts = true` takes, and `text
+arrange.hidden` (the plugins' indicators and tray items not shown). A
+scene gets them only if it declares every one of the part's names:
+a scene that declares some and not all is told nothing, and the log
+says so. VictiDE's bar works out each module's side and rank from
+`arr.*`; Planum's panel places its pieces from them and builds its
+indicators, its tray, its menu's foot and its desktop's menu from the
+lists, in models of a fixed size (`model foot max 6`).
+
+**The person's arrangement** is kept in victi.toml, per look:
+
+```toml
+[look.arrangement.victi-planum]
+panel_end = ["pager", "tray", "status", "clock", "peek"]
+menu_footer = ["menu_lock", "menu_sleep", "plugin:weather"]
+hidden = ["menu_shutdown"]
+```
+
+A place it names lists what it shows, in order; what it leaves out
+keeps its place from the look. A name the look does not have (after an
+update, or written by hand) is left out with a note (the shell's log,
+Settings' Arrange), and kept in the file: it comes back if the look
+does. **Reset** with one action: Settings' "Arrange as it comes",
+`victi-shell msg arrange reset`, or `msg settings reset arrange`. In
+Settings (Appearance, Arrange) the places of a group are a board of
+columns, one per place and one for what is not shown, the items as
+chips dragged or moved with Shift and the arrows, each place with "Add
+to PLACE…"; the bar's own module columns (Bar, Modules) are this same
+board, and give way to Arrange while the shell says the look's places.
+Through the shell: `msg arrange` (the places, what each shows, who put
+it there), `msg settings get arrange:PLACE`, `add arrange:PLACE ITEM
+[AT]`, `add arrange:hidden ITEM`, `remove arrange:PLACE N`, `move
+arrange:PLACE FROM TO`, `reset arrange:PLACE`.
+
+**Who wins.** The layers, lowest first: the table's defaults, the look's
+own default arrangement (a derived look's, §11), the plugins granted
+"arrange the shell" (plugins.md, §6), in the order they were enabled,
+and the person's, which always wins. A plugin's change is recorded with
+its id and shown in Settings ("moved by NAME"); it goes when the plugin
+is turned off, stops, or loses its approval.
+
+**Protected items.** VictiDE keeps these where the person can see them:
+
+| Item | The person may | A plugin may | A look may |
+|---|---|---|---|
+| `capture` (the screen being shared or recorded) | reorder it within its place | nothing | not declare it hideable or movable; must place it by default |
+| `screen_sampling` (a plugin sampling the screen) | the same | nothing | the same |
+| `privacy` | the same | nothing | the same |
+| `lock`, `menu_lock` (the session menu's Lock, a menu's) | hide or move it | nothing | not declare it unhideable for the person |
+
+The polkit and secret dialogs, the lock, the login screen, the network
+dialog, the portal's pickers have no places at all.
+
+**Not for a shell look.** A `shell` look (Vitreus, in compatibility
+mode) runs its own shell: VictiDE cannot see inside it, so it has no
+places, Settings shows no Arrange, and `msg arrange` says so. A derived
+look of a shell look is limited to options, a wallpaper and a face
+(§11).
+
 #### `shell`
 
 ```toml
@@ -357,6 +466,7 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
 - Faces: victi-config `look::face` (every forbidden construct refused, nothing that takes input or focus, nothing that passes for the field, undeclared motion, ownership for the login screen, the zone's place at each anchor) and `look::tests` (the manifest's `[lock]`/`[greeter]`); victi-look `verify_refuses_every_forbidden_construct_in_a_face`, `a_look_with_a_face_says_so`; victi-lock's unit tests (`facewire`: the wire refuses what is malformed; `facebox`: the box refuses sockets, programs, files outside it; `facerelay`: only sealed memory is taken) and e2e `faces::` (shown around the zone and hearing no key, the zone the lock's at each anchor, unlock while the face moves; four hostile faces dropped while typing goes on; a compiler that panics or hangs; faces that imitate the field or take input refused; "follows the look" off; the look deleted while locked; a face changed after it was checked; 30 locks with a face, objects and registries unchanged); victi-greeter `choice::tests` (system looks only, root's and not writable by others), `face::tests` (the face hears the contract and nothing of the login) and e2e `faces::`; victi-settings `the_dialog_says_when_a_look_gives_the_lock_screen_a_face`.
 - victi-shell e2e `--look-planum` (also in `--looks`): Planum on two outputs of different sizes and scales: its panel, the menu, tasks, the pager, the tray, every popup, notifications, Alt+Tab, the desktop's menu, its options (the floating panel settling under a maximized window), the panel at rest, the light scheme, pictures with real programs in both schemes, revert (look-planum.md, "Tests").
 - victi-settings e2e: install from a file with the consent dialog, apply (the bar changes), revert, remove, export.
+- Places: victi-config `arrange::tests` (a table's checks, defaults, the person's edits, unknown names, plugin layers and the person's precedence, protected items, the effective table of a look, the bar's modules, what scenes are told, `max`) and `tests/arrangement.rs` (the rows of Appearance, hide, move, add and reset as Settings and `msg settings` do them, refusals, a plugin's changes named, the context the shell tells Settings); the supervisor's `places::tests` (VictiDE's own table, what a scene is told, a plugin's layer gone); victi-settings `the_looks_places_are_arranged_on_boards`; victi-shell e2e (default, `--looks`, `--look-planum`, `--plugins`): the clock hidden, the pager moved, the session menu's Settings moved, a plugin's indicator on Planum's menu foot, a plugin arranging and undone, a protected item refused, reset; pictures `place-*.png`.
 
 ## 9. Not done yet, and what Vitreus as a shell look needs
 
