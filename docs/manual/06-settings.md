@@ -753,6 +753,8 @@ terminal = ["foot"]
 | `pam_service` | string | `"victi-lock"` | a file name in `/etc/pam.d`: letters, digits, `-`, `_`, `.`, not starting with a dot, at most 255 bytes | at start of victi-lock (restart it) | The PAM service that checks your password. victi-lock takes only `victi-lock`, `login`, `system-auth`, `system-local-login` or `common-auth` (and only if PAM has a file for it); any other name is ignored with a line in the log and `victi-lock` is used. If that file is missing, victi-lock uses `login`. |
 | `lock_before_sleep` | boolean | `true` | true or false | at start of victi-lock (restart it) | Lock before the system suspends or hibernates. |
 | `keep_warm` | integer | `60` | 0 to 3600, seconds | at start of victi-lock (restart it) | After an unlock, keep the lock screen ready on the graphics card this long, so a lock soon after shows sooner; 0 lets go of it at once. The lock program's `--keep-warm` option wins over it. |
+| `follow_look` | boolean | `true` | true or false | yes, a moment after the change | **Lock screen follows the look.** A look that gives the lock screen a face (chapter 4, "Looks") shows it when the look is applied; false keeps VictiDE's own lock screen whatever the look. |
+| `media_title` | boolean | `false` | true or false | yes, at the next lock | Let a look's lock screen face show the title of what is playing. Off: a face may only know whether something plays. (No player is read by the lock yet: a face is told nothing plays.) |
 
 #### `[wallpaper]`
 
