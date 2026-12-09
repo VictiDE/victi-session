@@ -21,7 +21,10 @@ use victi_config::look;
 const USAGE: &str = "usage:
   victi-look pack DIR [-o FILE] [--sign SECRET_KEY]   pack a look's folder into ID-VERSION.victilook
   victi-look verify FILE [--json]                     check a package: every rule, its signature
-  victi-look check DIR|ID [--scaena PROG] [--json]    the checks made before a look is applied
+  victi-look check DIR|ID [--scaena PROG [--scenes DIR]] [--json]
+                                                      the checks made before a look is applied
+                                                      (a part's scenes beside VictiDE's lib/ of DIR,
+                                                      or of the installed scenes)
   victi-look install FILE [--system [--root DIR]] [--yes]
                                                       install (or update) a look
   victi-look list [--json]                            the looks installed
@@ -208,7 +211,10 @@ fn run(args: &[String]) -> Result<(), String> {
             };
             let c = ops::check_folder(&dir)?;
             if let Some(s) = value(rest, "--scaena") {
-                ops::check_scenes(&dir, &c.manifest, Path::new(&s))?;
+                let scenes = value(rest, "--scenes")
+                    .map(PathBuf::from)
+                    .or_else(ops::installed_scenes);
+                ops::check_scenes(&dir, &c.manifest, Path::new(&s), scenes.as_deref())?;
             }
             if json {
                 println!(
