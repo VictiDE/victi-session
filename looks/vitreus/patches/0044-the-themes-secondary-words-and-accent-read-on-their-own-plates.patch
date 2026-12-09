@@ -1,0 +1,138 @@
+Subject: The themes' secondary words and accent read on their own plates
+
+Measured on the screen, the light themes' secondary words (faint: a
+tile's state, "Off", a row's note, the calendar's other days) read at
+2.1:1 to 3.6:1 on their own panels and on the fill of a control that is
+off, and their accent, which labels the chosen page, a breadcrumb and a
+value, at 2.6:1 to 3.6:1 on their glass colour, with the text that sits
+on the accent at 3.1:1 to 3.9:1.
+
+Each palette now holds WCAG's 4.5:1 for those pairs, with the hue of
+each colour kept and its lightness moved as little as that takes:
+
+- Retro: faint #6a665a to #413e36, accent #e63a3a to #b01616, the off
+  fill #a39e8e to #b0ab9b.
+- UwU: faint #7a6ad0 to #5641c3, accent #ff3d9a to #c90060, the off
+  fill #cfc6f2 to #d1c8f2.
+- Paper: faint #857b6c to #6d6559, accent #6a90c9 to #3d67a7, the off
+  fill #d9cbae to #ebe4d4.
+- Doodle: accent #e0457b to #d62462, the off fill #ebe3d2 to #ede6d7.
+- Cyber: the off fill #26384a to #1c2936 (its faint read at 3.7:1 on it).
+
+The cards that preview each theme in Settings show the new accent.
+Glass, Milkbox (patch 0040) and Proxy already did.
+
+Files: themes/cyber.toml, themes/doodle.toml, themes/paper.toml,
+themes/retro.toml, themes/uwu.toml
+
+diff --git a/themes/cyber.toml b/themes/cyber.toml
+index 0820e14..6bae7fc 100644
+--- a/themes/cyber.toml
++++ b/themes/cyber.toml
+@@ -16,7 +16,7 @@ onmint = "#001018"
+ tint   = "#04070d"
+ panel  = "#0a1220"
+ deep   = "#ff2bd6"
+-off    = "#26384a"
++off    = "#1c2936"
+ alert  = "#ff3b5c"
+ 
+ [card]
+diff --git a/themes/doodle.toml b/themes/doodle.toml
+index 1357574..510cc99 100644
+--- a/themes/doodle.toml
++++ b/themes/doodle.toml
+@@ -10,15 +10,15 @@ corner_rounding = 3
+ [palette]
+ ink    = "#22202e"
+ faint  = "#6b6577"
+-mint   = "#e0457b"
++mint   = "#d62462"
+ mintlo = "#c22f63"
+ minthi = "#f7a8c4"
+ onmint = "#fffdf6"
+ tint   = "#fbf5e8"
+ panel  = "#fffdf6"
+ deep   = "#fcd34d"
+-off    = "#ebe3d2"
++off    = "#ede6d7"
+ alert  = "#e5484d"
+ 
+ [card]
+-colors = ["#fbf5e8", "#fcd34d", "#22202e", "#e0457b", "#8fd16a"]
++colors = ["#fbf5e8", "#fcd34d", "#22202e", "#d62462", "#8fd16a"]
+diff --git a/themes/paper.toml b/themes/paper.toml
+index 69a1246..83ae78c 100644
+--- a/themes/paper.toml
++++ b/themes/paper.toml
+@@ -8,16 +8,16 @@ corner_rounding = 6
+ 
+ [palette]
+ ink    = "#3b3631"
+-faint  = "#857b6c"
+-mint   = "#6a90c9"
++faint  = "#6d6559"
++mint   = "#3d67a7"
+ mintlo = "#4f76b0"
+ minthi = "#a9c1e6"
+ onmint = "#fffaf0"
+ tint   = "#efe4cd"
+ panel  = "#f6eedd"
+ deep   = "#5a4d3d"
+-off    = "#d9cbae"
++off    = "#ebe4d4"
+ alert  = "#d9594f"
+ 
+ [card]
+-colors = ["#efe4cd", "#f6eedd", "#3b3631", "#6a90c9", "#d9594f"]
++colors = ["#efe4cd", "#f6eedd", "#3b3631", "#3d67a7", "#d9594f"]
+diff --git a/themes/retro.toml b/themes/retro.toml
+index 72ba418..4502b89 100644
+--- a/themes/retro.toml
++++ b/themes/retro.toml
+@@ -8,16 +8,16 @@ corner_rounding = 3
+ 
+ [palette]
+ ink    = "#2b2833"
+-faint  = "#6a665a"
+-mint   = "#e63a3a"
++faint  = "#413e36"
++mint   = "#b01616"
+ mintlo = "#a8242b"
+ minthi = "#ff7b5c"
+ onmint = "#fff3dc"
+ tint   = "#d6d0bd"
+ panel  = "#bfb9a5"
+ deep   = "#2b2833"
+-off    = "#a39e8e"
++off    = "#b0ab9b"
+ alert  = "#d81b60"
+ 
+ [card]
+-colors = ["#d6d0bd", "#bfb9a5", "#2b2833", "#e63a3a", "#d81b60"]
++colors = ["#d6d0bd", "#bfb9a5", "#2b2833", "#b01616", "#d81b60"]
+diff --git a/themes/uwu.toml b/themes/uwu.toml
+index 1159a95..d78ca80 100644
+--- a/themes/uwu.toml
++++ b/themes/uwu.toml
+@@ -8,16 +8,16 @@ corner_rounding = 22
+ 
+ [palette]
+ ink    = "#3a2a8c"
+-faint  = "#7a6ad0"
+-mint   = "#ff3d9a"
++faint  = "#5641c3"
++mint   = "#c90060"
+ mintlo = "#d61f7c"
+ minthi = "#ff7cc0"
+ onmint = "#ffffff"
+ tint   = "#e9e2ff"
+ panel  = "#d4c8ff"
+ deep   = "#271a5e"
+-off    = "#cfc6f2"
++off    = "#d1c8f2"
+ alert  = "#ff3d6e"
+ 
+ [card]
+-colors = ["#f1ecff", "#d9ceff", "#271a5e", "#ff3d9a", "#ffd23f"]
++colors = ["#f1ecff", "#d9ceff", "#271a5e", "#c90060", "#ffd23f"]
