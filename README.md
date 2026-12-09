@@ -8,33 +8,43 @@
 
 VictiDE is a desktop environment for Linux on Wayland, written in Rust and made of nine repositories. This one is the front door: it holds `victi-session`, the launcher that starts the other parts and keeps them running, the recipes that build and install all nine together, the packaging, the end-to-end tests and the user manual. If you want to try or install VictiDE, start here.
 
-```
-                      victi-session   launcher: starts the parts, keeps them running
-                            |
-                            v
- applications --Wayland--> +------------------------+     limen-protocols
- (X11 programs through     | limen    compositor    | <-- the limen_* protocol XML that
-  xwayland-satellite)      +------------------------+     limen and its clients share
-                             ^           ^         ^
-          window management  |  layer    |  screen |
-          (one client only)  |  shell,   | capture |
-                             |  glass    |         |
-                       +---------+ +-------------+ +--------------+
-                       | metator | | victi-shell | | victi-portal | <--D-Bus--> xdg-desktop-portal
-                       | window  | | bar, dock,  | | screenshots, |
-                       | manager | | lock, ...   | | screen casts |
-                       +---------+ +-------------+ +--------------+
-                             \           |           /
-                        +----------------------------------+
-                        | scaena   scene runtime: draws    |
-                        | their frames, panels and dialogs |
-                        +----------------------------------+
+```mermaid
+flowchart TD
+    victi_session["victi-session<br/>launcher: starts the parts, keeps them running"]
+    apps["applications<br/>X11 programs through xwayland-satellite"]
+    limen["limen<br/>compositor"]
+    limen_protocols["limen-protocols<br/>the limen_* protocol XML that limen and its clients share"]
+    metator["metator<br/>window manager"]
+    victi_shell["victi-shell<br/>bar, dock, lock, ..."]
+    victi_portal["victi-portal<br/>screenshots, screen casts"]
+    xdp["xdg-desktop-portal"]
+    scaena["scaena<br/>scene runtime: draws their frames, panels and dialogs"]
+    victi_settings["victi-settings<br/>the Settings window"]
+    victi_config["victi-config<br/>settings schema and defaults"]
+    files[("~/.config/victi/*.toml")]
 
- victi-config    settings schema and defaults: every part reads ~/.config/victi/*.toml through it
- victi-settings  the Settings window: writes those files (drawn with scaena)
+    victi_session -->|"starts"| limen
+    victi_session -.->|"starts"| metator
+    victi_session -.->|"starts"| victi_shell
+    victi_session -.->|"starts"| victi_portal
+    apps -->|"Wayland"| limen
+    metator -->|"window management, one client only"| limen
+    victi_shell -->|"layer shell, glass"| limen
+    victi_portal -->|"screen capture"| limen
+    victi_portal <-->|"D-Bus"| xdp
+    limen --- limen_protocols
+    metator -->|"drawn with"| scaena
+    victi_shell -->|"drawn with"| scaena
+    victi_portal -->|"drawn with"| scaena
+    victi_settings -->|"drawn with"| scaena
+    victi_settings -->|"writes"| files
+    files -->|"read by every part through"| victi_config
 
- >>> you are here: victi-session <<<
+    classDef here stroke:#888,stroke-width:4px
+    class victi_session here
 ```
+
+You are here: **victi-session** (the node with the thick border). Solid arrows point from a client to what it uses; the launcher starts every part.
 
 ![The VictiDE desktop: the bar, two desktop widgets and the dock over the default wallpaper](docs/pictures/desktop.jpg)
 
@@ -93,7 +103,7 @@ sudo pacman -S --needed base-devel git cargo clang just python fontconfig libdrm
 git clone https://github.com/VictiDE/victi-session.git
 cd victi-session
 sh dev/setup.sh                   # clones the other eight repositories next to this one
-just build                        # cargo build --release in every part
+just build                        # cargo build --release in every part but victi-settings
 sudo just install /usr            # or: DESTDIR=/tmp/stage just install /usr
 cd ../victi-settings && cargo build --release && sudo ./install.sh --prefix /usr
 ```
@@ -161,7 +171,7 @@ Vitreus is third-party work: a shell written by its own authors for pleamar, und
 | [packaging/README.md](packaging/README.md) | packaging: Arch, notes for other distributions, where files install |
 | [packaging/aur/README.md](packaging/aur/README.md) | the three AUR recipes, their sources, checks and dependencies |
 | [packaging/CHANGELOG.md](packaging/CHANGELOG.md) | what changed in each release |
-| [packaging/release.md](packaging/release.md) | versions and the release checklist |
+| [packaging/release.md](packaging/release.md) | versions and the release procedure |
 | [tests/scenarios/README.md](tests/scenarios/README.md) | the end-to-end scenarios |
 | [dev/README.md](dev/README.md) | the one version of all nine repositories, and `dev/set-version` |
 
