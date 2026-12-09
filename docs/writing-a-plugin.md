@@ -1,0 +1,319 @@
+# Writing a plugin
+
+A plugin is a folder with a `plugin.toml` in it (the format, its permissions and its limits: [plugins.md](plugins.md)). This guide makes one plugin of each kind: a shell addition (an indicator with a popup, a widget and a search provider), an automation and a window layout. Each is complete: copy the files and it works.
+
+## 1. Where to work
+
+```sh
+mkdir -p ~/.local/share/victi/plugins/hello
+cd ~/.local/share/victi/plugins/hello
+```
+
+The folder's name is the plugin's id. While you work on it, `victi-plugin check hello` says what the shell would refuse, and `victi-plugin enable hello` asks you to approve what it asks for and turns it on. Every change of its files makes it ask again (the approval is of these exact files): `victi-plugin approve hello` after an edit. `victi-shell msg plugin status hello` says how it is doing, with its last error.
+
+## 2. A shell addition: an indicator, its popup, a widget and a search provider
+
+A counter of cups of tea: the panel shows how many today, the popup has buttons, the desktop widget a graph of the week, and the launcher answers "tea".
+
+`plugin.toml`:
+
+```toml
+[plugin]
+id = "hello"
+name = "Tea counter"
+version = "1.0.0"
+author = "Your Name"
+licence = "MIT"
+description = "Cups of tea today, and the week as a graph."
+kind = "shell"
+icon = "coffee"
+
+[requires]
+api = 1
+victide = ">=0.3.0"
+
+[shell]
+main = "main.luau"
+provides = ["indicator", "applet", "widget", "search"]
+timer = 3600
+search = { prefix = "tea" }
+
+[options.goal]
+kind = "number"
+label = "Cups a day"
+help = "The indicator is lit once you reach it"
+min = 1
+max = 20
+step = 1
+default = 4
+```
+
+It asks for no permission: it keeps its numbers in its own store, which every plugin has.
+
+`main.luau`:
+
+```lua
+local kit = victi.kit
+
+-- The week: seven numbers, today last.
+local week = victi.store.get("week") or { 0, 0, 0, 0, 0, 0, 0 }
+local day = victi.store.get("day") or victi.date("%Y-%m-%d")
+
+local function today() return week[7] end
+
+local function save()
+    victi.store.set("week", week)
+    victi.store.set("day", day)
+end
+
+-- A new day moves the week along.
+local function roll()
+    local now = victi.date("%Y-%m-%d")
+    if now ~= day then
+        table.remove(week, 1)
+        table.insert(week, 0)
+        day = now
+        save()
+    end
+end
+
+local function graph()
+    local top = 1
+    for _, n in ipairs(week) do top = math.max(top, n) end
+    local points = {}
+    for i, n in ipairs(week) do
+        points[#points + 1] = (i - 1) / 6           -- x, from 0 to 1
+        points[#points + 1] = 1 - n / top * 0.9     -- y, from the top
+    end
+    return kit.canvas({ height = 64, items = {
+        { kind = "area", points = points, tone = "accent" },
+        { kind = "line", points = points, tone = "accent", width = 1.5 },
+    }})
+end
+
+local function show()
+    local goal = victi.options.goal
+    victi.indicator({
+        icon = "coffee",
+        text = tostring(today()),
+        tooltip = string.format("%d of %d cups today", today(), goal),
+        state = if today() >= goal then "active" else "normal",
+        menu = { { id = "reset", label = "Start today again" } },
+    })
+    victi.popup({
+        kit.stat({ icon = "coffee", value = tostring(today()), label = "cups today" }),
+        kit.progress({ value = math.min(today() / goal, 1), label = string.format("goal: %d", goal) }),
+        kit.buttons({
+            kit.button({ id = "add", label = "One more", icon = "plus", style = "primary" }),
+            kit.button({ id = "undo", label = "Undo", icon = "minus" }),
+        }),
+        kit.heading({ text = "This week" }),
+        graph(),
+    })
+    victi.widget({
+        kit.stat({ icon = "coffee", value = tostring(today()), label = "cups today" }),
+        graph(),
+    })
+end
+
+victi.on("action", function(id)
+    roll()
+    if id == "add" then
+        week[7] += 1
+    elseif id == "undo" then
+        week[7] = math.max(0, week[7] - 1)
+    end
+    save()
+    show()
+end)
+
+victi.on("menu", function(id)
+    if id == "reset" then
+        week[7] = 0
+        save()
+        show()
+    end
+end)
+
+victi.on("options", show)
+
+-- Once an hour is enough to notice a new day (the manifest's floor).
+victi.every(3600, function()
+    roll()
+    show()
+end)
+
+victi.search(function(query)
+    if not string.find(string.lower(query), "tea", 1, true) then
+        return {}
+    end
+    return { { id = "add", title = "One more cup of tea", subtitle = string.format("%d so far today", today()), icon = "coffee" } }
+end)
+
+victi.on("result", function(id)
+    if id == "add" then
+        roll()
+        week[7] += 1
+        save()
+        show()
+    end
+end)
+
+roll()
+show()
+```
+
+What to notice:
+
+- **No colour, font or size anywhere.** The look draws the indicator, the stat, the progress bar, the buttons and the graph with its own components; `tone = "accent"` is the look's accent, whatever it is. Writing `color = "#c0ffee"` makes `victi-plugin verify` refuse the plugin.
+- **The top level runs once**, when the host starts; afterwards only the handlers run, each within 100 ms.
+- **It sleeps.** Between presses and its hourly timer the host waits with no timeout: no wake-ups.
+- To put the widget on the desktop: the widgets' edit mode (`victi-shell msg widgets edit`, or a right click on the desktop), the gallery, "Tea counter".
+
+## 3. Reaching the network
+
+A plugin that asks a web service lists its hosts, and asks through `victi.http`:
+
+```toml
+[permissions]
+network = ["api.example.org"]
+
+[permissions.why]
+network = "asks example.org for the figures it shows"
+```
+
+```lua
+victi.http.request({ url = "https://api.example.org/v1/now", timeout = 10 }, function(res)
+    if not res.ok then
+        victi.log("no answer:", res.error)
+        return
+    end
+    local data = victi.json.decode(res.body)
+    -- …
+end)
+```
+
+The request is made by the shell (HTTPS only, the hosts listed, redirects only to them, 1 MiB of answer at most), and its answer comes back as a call of the function, within the usual budget. A request to a host not listed fails at once ("hello has no permission to reach example.com"). The shipped `weather` plugin is a complete example (victi-shell's `plugins/weather/`).
+
+## 4. An automation: windows to the monitor that appears
+
+Automation of windows, workspaces and outputs runs in metator. When a monitor whose name matches appears, this moves the windows of some programs to it.
+
+`plugin.toml`:
+
+```toml
+[plugin]
+id = "follow-monitor"
+name = "Programs follow a monitor"
+version = "1.0.0"
+kind = "automation"
+icon = "monitor"
+
+[requires]
+api = 1
+
+[metator]
+scripts = ["follow.luau"]
+
+[permissions]
+wm = ["control"]
+
+[permissions.why]
+wm = "moves the windows of the programs you list"
+
+[options.output]
+kind = "text"
+label = "Monitor"
+help = "Its connector (HDMI-A-1) or a pattern (DP-*)"
+default = "HDMI-*"
+
+[options.programs]
+kind = "list"
+label = "Programs"
+help = "Application ids, one per line"
+default = []
+```
+
+`follow.luau`:
+
+```lua
+local function wanted(app_id)
+    for _, p in ipairs(metator.options.programs) do
+        if p == app_id then return true end
+    end
+    return false
+end
+
+metator.on("output-added", function(ev)
+    if not metator.matches(metator.options.output, ev.output.name) then
+        return
+    end
+    for _, win in ipairs(metator.windows()) do
+        if wanted(win.app_id) then
+            metator.move_to_workspace(win, 1, ev.output.name)
+        end
+    end
+end)
+```
+
+It is metator's scripting as `docs/scripting.md` of metator describes it; a plugin's script additionally has `metator.options`, and only the commands its `wm` permission names (`move_to_workspace` is `control`'s). metator lists it as `plugin:follow-monitor` (`metator msg script list`). The shipped `monitor-rules` does this for several monitors at once, workspaces included.
+
+## 5. A window layout
+
+`plugin.toml`:
+
+```toml
+[plugin]
+id = "two-columns"
+name = "Two columns"
+version = "1.0.0"
+kind = "layout"
+icon = "columns"
+
+[requires]
+api = 1
+
+[metator]
+scripts = ["two-columns.luau"]
+```
+
+`two-columns.luau`:
+
+```lua
+metator.layout("two-columns", {
+    fallback = "grid",
+    arrange = function(ctx)
+        local a = ctx.area
+        local rects = {}
+        local left = math.ceil(ctx.count / 2)
+        for i, _ in ipairs(ctx.windows) do
+            local col = if i <= left then 0 else 1
+            local n = if col == 0 then left else ctx.count - left
+            local k = if col == 0 then i - 1 else i - left - 1
+            local w = if ctx.count == 1 then a.w else a.w / 2
+            local h = a.h / n
+            rects[i] = { x = a.x + col * w, y = a.y + k * h, w = w, h = h }
+        end
+        return rects
+    end,
+})
+```
+
+After enabling it, `metator msg action set-layout two-columns` (or a key bound to it) arranges the focused workspace, and `next-layout` includes it in tiling mode. A broken layout falls back to `grid`; three failures in a row disable it, and `victi-shell msg plugin status two-columns` says why.
+
+## 6. Packing and sharing it
+
+```sh
+victi-plugin pack ~/.local/share/victi/plugins/hello      # hello-1.0.0.victiplugin
+victi-plugin verify hello-1.0.0.victiplugin
+```
+
+Someone else installs it with `victi-plugin install hello-1.0.0.victiplugin` (or a double click, or Settings → Plugins → Install from file or address…), sees what it asks for, and enables it. Sign it with `--sign KEY` (minisign) if you want its signature shown. There is no store: share the file, or a link to it.
+
+## 7. Checklist
+
+- `victi-plugin check ID` passes; `verify` of the package passes.
+- Nothing names a colour, a font or a size; icons are names from the kit's set (`victi-plugin verify` lists them when one is unknown); tones are roles.
+- Every permission has its `why`, and asks for no more than the plugin uses.
+- Timers no faster than needed, and work stopped while nothing of it is shown (`open`/`close`).
+- It looks right in dark, light and high contrast, and at a large font: switch them in Settings while its popup is open.

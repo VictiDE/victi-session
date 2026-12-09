@@ -1,0 +1,355 @@
+# Plugins: small additions that work under any look
+
+Written for release 0.3.0. A **plugin** adds one thing to the desktop: an indicator in the panel with its popup, a widget on the desktop, results in the launcher, an automation that runs without an interface, or a window layout. Many plugins are enabled at once, and each works under every look; a look stays one. This document is the specification: the model, the manifest, the permissions, the life of a plugin, its limits, and what a look does to show plugins. The guide with a complete example of each kind is [writing-a-plugin.md](writing-a-plugin.md).
+
+Background: [looks.md](looks.md) (the package format, the content hash, approvals and signatures plugins share with looks), metator's `docs/scripting.md` (the Luau engine, its sandbox and its budgets, which plugins use as they are), victi-shell's `docs/architecture.md` (the supervisor), victi-config's settings interface (`settings::iface`).
+
+## 1. The model
+
+| | A look | A plugin |
+|---|---|---|
+| How many | one at a time | any number at once |
+| What it changes | how the whole desktop looks, or which shell runs | adds one thing; never changes how anything looks |
+| Logic | none (style), or scenes with their Luau (parts, shell) | Luau only, in a sandbox, through a narrow API |
+| Drawing | its own (scenes, a whole shell) | **none**: it says what to show as data, the look draws it |
+
+Three kinds in this version:
+
+- **Shell additions** (`kind = "shell"`): a panel indicator (icon, text, tooltip, state, menu), an applet popup, a desktop widget, search providers for the launcher. The plugin's Luau runs in a **host process of its own** (§5) and hands the shell data: what the indicator says, a tree of **kit** elements for the popup and the widget (§4), results for a query. The look draws all of it with its own components, so a plugin is always in the look's one style, and changes with it.
+- **Automation** (`kind = "automation"`): logic without an interface: hooks on what happens (an output appears, a window opens), timers, rules. Either in metator (the window manager's script engine: windows, workspaces, outputs) or in a host process (anything else the plugin's permissions allow), or both.
+- **Window layouts** (`kind = "layout"`): a layout metator arranges tiled windows with, written as metator's scripted layouts are.
+
+Not in this version: compositor effects, plugins that draw, replace a part of the shell or change the look.
+
+**Luau only.** A plugin's metator part is loaded by metator's existing script engine (`src/script/`: a VM per script, the sandbox, the step budget, the 100 ms deadline, the memory cap) exactly as a loose script of `~/.config/victi/metator/` is; a plugin is the packaged form of such scripts. Loose scripts keep working unchanged. A plugin's shell part runs in a host built on the same Luau with the same budgets.
+
+## 2. Where plugins live, and which are on
+
+- System: `victi/plugins/ID/` in each of `$XDG_DATA_DIRS` (`/usr/share/victi/plugins/ID/`), shipped by packages. User: `$XDG_DATA_HOME/victi/plugins/ID/` (`~/.local/share/victi/plugins/ID/`). The user's folder wins for the same id, except for VictiDE's reserved ids (`victi`, `victi-*`, `org.victide.*`), which only the system folder may hold. `VICTI_PLUGINS_SYSTEM` names the system folders outright (tests, a build tree), as `VICTI_LOOKS_SYSTEM` does for looks.
+- **Which are enabled** is the person's, in `victi.toml`:
+
+  ```toml
+  [plugins]
+  enabled = ["weather", "system-monitor"]
+
+  [plugins.options.weather]
+  location = "Lisbon"
+  units = "metric"
+  ```
+
+  A plugin is never enabled by installing it, by a package, or by a look. A plugin that is enabled but not installed, not approved or needing a newer VictiDE is listed with why, and nothing of it runs.
+- A plugin's own data: `$XDG_DATA_HOME/victi/plugin-data/ID/` (files it writes, and `store.json`, its key-value store). Removing a plugin leaves its data; `victi-plugin remove ID --data` takes it too.
+
+## 3. The manifest: `plugin.toml`
+
+```toml
+[plugin]
+id = "weather"                  # a slug, or reverse-DNS: org.example.weather
+name = "Weather"
+version = "1.0.0"               # X.Y.Z
+author = "VictiDE"
+licence = "GPL-3.0-only"        # an SPDX expression
+description = "The temperature in the panel, the forecast in its popup."
+kind = "shell"                  # shell | automation | layout
+icon = "cloud-sun"              # a kit icon (§4.4): Settings' list, the indicator's default
+
+[requires]
+api = 1                         # the plugin API level it is written against (§7)
+victide = ">=0.3.0"             # as a look's: comparisons joined by commas
+
+[shell]                         # logic run in a host process of its own
+main = "main.luau"
+provides = ["indicator", "applet"]   # indicator | applet | widget | search
+timer = 900                     # seconds: the fastest timer it sets (at least 1)
+search = { prefix = "", why = "" }   # with "search": the words that make the launcher ask it first
+
+[metator]                       # scripts metator loads (layouts, rules, hooks, timers)
+scripts = ["layout.luau"]
+
+[permissions]                   # nothing but what is here (§6)
+network = ["api.open-meteo.com", "geocoding-api.open-meteo.com"]
+run = []
+read = []
+control = []
+clipboard_history = false
+clipboard_write = false
+notify = false
+wm = []                         # what its metator scripts may do beyond layouts and hooks
+
+[permissions.why]               # one line each, shown with the permission
+network = "asks Open-Meteo for the forecast of the place you choose"
+
+[options.location]              # its own settings, shown as rows (§8)
+kind = "text"
+label = "Place"
+help = "A town's name, or latitude and longitude"
+default = ""
+
+[options.units]
+kind = "choice"
+label = "Units"
+choices = [{ value = "metric", label = "Celsius, km/h" }, { value = "imperial", label = "Fahrenheit, mph" }]
+default = "metric"
+```
+
+- **id**, **version**, **requires.victide**: as a look's ([looks.md](looks.md), §1). **requires.api**: a whole number, required. Unknown keys anywhere are an error.
+- **kind** says what Settings calls it; it must fit what the plugin has: `shell` has `[shell]` providing at least one of `indicator`, `applet`, `widget`, `search`; `layout` has `[metator]`; `automation` has `[metator]` or a `[shell]` that provides nothing.
+- **[shell]**: `main` is the Luau file the host runs (other `.luau` files of the plugin are reached with `require("name")`, inside the plugin's folder only). `provides` declares what it shows; showing something it does not declare is an error at run time. `applet` needs `indicator` (the popup opens from it). `timer` is the floor for its timers (§5.4): a timer asked for faster runs at the floor, and the floor is never under 1 second.
+- **[metator]**: `scripts`, the Luau files metator loads, each named `plugin:ID` (one file) or `plugin:ID/NAME` (several) in its logs and `metator msg script list`.
+- **[options.KEY]**: §8.
+- **No colours, fonts or sizes.** There is no key for them, and `verify` refuses a plugin whose Luau writes a literal colour (`"#3584e4"`, `rgb(…)`, `hsl(…)`), or sets `color`, `colour`, `background`, `font`, `family`, `radius`, `corner` or `size_px` in a table (§4.5).
+
+What a plugin folder may hold, checked by extension and content: `plugin.toml`, Luau (`.luau`), pictures (PNG, JPEG, WebP, SVG) for canvas images, plain text (`README`, `LICENSE`, `.md`, `.txt`) and data (`.json`, `.toml`) read with `victi.files.own`. No scenes, no shaders, no fonts, no executables, no links, nothing else. At most 512 files, 1 MiB each Luau file, 16 MiB a file and 32 MiB in all.
+
+## 4. The kit: what a plugin shows
+
+A plugin never draws. It hands the shell **data**, and the look draws it with its own components.
+
+### 4.1. The indicator
+
+```lua
+victi.indicator({
+    icon = "cloud-sun",          -- a kit icon
+    text = "14°",                -- short: at most 24 characters are shown
+    tooltip = "Lisbon: clear, 14 °C",
+    state = "normal",            -- normal | active | attention | warning | busy
+    menu = {                     -- its right-click menu (optional)
+        { id = "refresh", label = "Refresh now" },
+        "-",                     -- a separator
+        { id = "metric", label = "Celsius", checked = true },
+    },
+})
+victi.indicator(nil)             -- hidden
+```
+
+A press on it opens the applet's popup when the plugin provides one (the plugin hears `open`), else the plugin hears `press`. The middle button is `press` with `"middle"`; the wheel is `scroll` with `1` or `-1`.
+
+### 4.2. The popup and the widget
+
+`victi.popup(tree)` and `victi.widget(tree)` give the whole content of the applet's popup and of the desktop widget: a list of **blocks**, top to bottom. Each call replaces the last; the host sends only what changed.
+
+```lua
+local kit = victi.kit
+victi.popup({
+    kit.stat({ icon = "cloud-sun", value = "14°", label = "Clear · Lisbon" }),
+    kit.card({
+        kit.row({ label = "Feels like", value = "12°" }),
+        kit.row({ label = "Wind", value = "9 km/h" }),
+    }),
+    kit.buttons({ kit.button({ id = "refresh", label = "Refresh", icon = "arrows-clockwise" }) }),
+})
+```
+
+| Block | Fields | What the look draws |
+|---|---|---|
+| `heading{text}` | | a section's title |
+| `text{text, style, tone}` | `style`: `body`, `secondary`, `caption`, `large`, `display`; at most 512 characters, wrapped | words |
+| `stat{value, label, icon, tone}` | | a large figure with its label and icon |
+| `row{label, sub, icon, value, tone}` | | a line of a list of facts: label, its value on the right |
+| `toggle{id, label, sub, on}` | | a switch row |
+| `slider{id, label, value, min, max, step}` | | a slider row |
+| `button{id, label, icon, style}` | `style`: `normal`, `primary`, `danger` | a button on a line of its own |
+| `buttons{button, …}` | at most 4 | buttons side by side |
+| `list{id, items, max}` | `items`: `{id, title, subtitle, icon, value}`; `max` rows shown (at most 50) | rows that can be chosen |
+| `field{id, text, placeholder}` | | a text field: Enter sends it |
+| `progress{value, label, tone}` | `value` 0 to 1 | a bar |
+| `icon{name, label, tone}` | | an icon on a line of its own, large, with an optional caption |
+| `separator{}` | | a hairline |
+| `card{block, …}` | not inside another card | its blocks on one card of the look's |
+| `canvas{height, items}` | `height` 24 to 240 px; width is the popup's or widget's | §4.3 |
+
+A popup holds at most 64 blocks (cards' blocks counted), a widget 24. Its width is the look's (a popup's, a widget's size step); its height follows its blocks, and the look scrolls a popup taller than the screen. Every `id` is the plugin's own word (at most 64 characters).
+
+What a person does with them comes back as `action`: `victi.on("action", function(id, value) … end)`: a button (`value` nil), a toggle (`true`/`false`), a slider (the number, once let go), a list row (its item's `id`), a field (its text, on Enter). The popup's opening and closing are `open` and `close` (with `"popup"`), a widget shown or hidden on a desktop `open`/`close` with `"widget"`: a plugin can stop its work while nothing of it is seen.
+
+### 4.3. The canvas
+
+For graphs and pictures, in a box `height` tall and as wide as the block, with coordinates from `0, 0` (top left) to `1, 1` (bottom right) so a graph fits any width:
+
+```lua
+kit.canvas({ height = 72, items = {
+    { kind = "area", points = cpu, tone = "accent" },      -- {x1, y1, x2, y2, …}, filled to the bottom, light
+    { kind = "line", points = cpu, tone = "accent", width = 1.5 },
+    { kind = "line", points = mem, tone = "accent2", width = 1.5 },
+    { kind = "rect", x = 0, y = 0.5, w = 1, h = 0.002, tone = "muted" },
+    { kind = "circle", x = 0.98, y = 0.2, r = 0.02, tone = "warning" },
+    { kind = "text", x = 0.01, y = 0.05, text = "CPU", tone = "secondary" },
+    { kind = "image", x = 0, y = 0, w = 0.2, h = 1, src = "moon.png" },   -- a picture of the plugin's
+}})
+```
+
+At most 4 lines or areas of 128 points each, 32 other items. Colours are **tones**, never values (§4.5); a line's `width` is 1 to 4 px.
+
+### 4.4. Icons and tones
+
+- **Icons** are names of the kit's icon set: the shell's glyphs (Phosphor's names: `cloud-sun`, `cpu`, `calculator`, `clipboard-text`, `squares-four`, `monitor`, `bell`, `wifi-high`, `battery-full`, `thermometer`, `wind`, `drop`, `arrows-clockwise`, `gear`, `play`, `pause`, `warning`, `check`, `x`…; `victi-plugin verify` refuses a name not in the set and lists the set). A look's icon font replaces their drawing, never their names.
+- **Tones** are the look's colour roles: `normal` (the text colour), `secondary`, `muted`, `accent`, `accent2`, `success`, `warning`, `danger`. The look says what each is, in each scheme and in high contrast.
+
+### 4.5. Why no colours
+
+So that every plugin is in the look's one style, and stays legible when the person switches between dark, light and high contrast, a plugin carries no colour, font, radius or size. The kit refuses them at run time (an unknown field of a block is an error of the call), and `victi-plugin verify` refuses them before install: a string that is a colour (`"#rgb"`, `"#rrggbb"`, `"#rrggbbaa"`, `rgb(`, `rgba(`, `hsl(`), or a table field named `color`, `colour`, `background`, `font`, `family`, `radius`, `corner` or `size_px`, anywhere in its Luau.
+
+### 4.6. Search providers
+
+```lua
+victi.search(function(query)
+    return { { id = "r1", title = "42", subtitle = "6 × 7", icon = "calculator" } }
+end)
+victi.on("result", function(id) … end)      -- the person chose one
+```
+
+The launcher asks every enabled provider for each query (after 120 ms without typing, as it asks for files), shows at most 8 results of each under the applications, in the order the providers were enabled; a provider whose `prefix` the query starts with is asked first and its results come first. The function runs within the call budget (§5.3) and returns at most 8 results; a provider that has not answered within 300 ms is left out of that query.
+
+## 5. How a plugin runs
+
+### 5.1. Processes
+
+- **Nothing runs for a plugin that is not enabled**: no process, no VM, no thread, no timer, no file watched beyond what VictiDE watches anyway. With no plugin enabled, the shell and metator do exactly what they did before plugins existed (§10).
+- **A shell part runs in its own host process**: `victi-shell plugin-host`, started by the shell's supervisor, one process per enabled plugin, talking to the supervisor over a pipe (JSON lines). The process has: `PR_SET_NO_NEW_PRIVS`; the supervisor's death as its own (`PR_SET_PDEATHSIG`); an address-space limit (`RLIMIT_AS`, 1 GiB) and no core files; at most 64 open files; `nice` 10; its working folder is its data folder; a clean environment (`HOME`, `LANG`, `PATH`, `XDG_*`, nothing else). It has no Wayland connection, no D-Bus connection and no socket of the shell: the plugin's Luau reaches only the API of §6; the host's own code (VictiDE's) makes the requests and runs the programs that API allows, and asks the supervisor for system state and the clipboard history.
+- **A metator part runs in metator**, as the loose scripts do (metator's `docs/scripting.md`, "Safety"): a VM of its own per file, the sandbox, the memory cap, the step budget and the deadline, the fallback layout, three failures in a row disabling it.
+
+### 5.2. The sandbox
+
+The host's Luau has what metator's has: the base library, `string`, `table`, `math`, `coroutine`, `utf8`, `bit32`, `buffer`, `vector`; no `io`, `os`, `debug`, `loadstring`, `load`, `dofile`, `getfenv`, `setfenv`, no native modules; Luau's sandbox on (the libraries and `victi` are read-only). `require("name")` loads `name.luau` of the plugin's own folder and nothing else. `victi.json.encode`/`decode`, `os.time()`-like `victi.now()` and `victi.date(fmt)` are given.
+
+### 5.3. Budgets
+
+| | |
+|---|---|
+| Each call (an event, a timer, a search, a callback) | 2,000,000 steps and 100 ms, checked by Luau's interrupt as metator does; past either the call fails and keeps failing until it returns, so `pcall` does not escape it |
+| The main file's top level | 10 times that: 20,000,000 steps and 1 s |
+| Memory | 64 MiB of Luau heap: an allocation past it fails inside the call; the process's address space 1 GiB |
+| Failures | 3 failed calls in a row (errors, cut-offs, a tree the kit refuses) and the plugin stops, marked **failed** with the last reason; it is started again when its files change, its options change, or it is enabled again |
+| Answers | the host answers each message of the supervisor within 3 s; a host that does not is **stopped** (SIGKILL) and counted as a crash |
+| Crashes | a host that exits or is stopped is started again after 1, 2, 4, 8 and 16 s; the sixth crash within 10 minutes marks it **failed** ("stopped 6 times in 10 minutes; the last time: …") until it is enabled again or its files change |
+| Requests | at most 4 network requests and 2 programs at once; each 10 s at most (`timeout`, up to 30 s), 1 MiB of answer, 64 KiB of request body |
+| What it shows | popup 64 blocks, widget 24, indicator text 24 characters, each text 512, a canvas 4 × 128 points and 32 items; a tree of more than 64 KiB is refused |
+
+The watchdog is driven by what is asked, never by a clock: the supervisor only waits for an answer when it has asked something (an event, a query), so an idle plugin wakes nothing (§5.4). The panel never waits for a plugin: what the bar draws is the last data the supervisor has, a press is queued to the host, and a host that hangs is stopped without the bar noticing.
+
+### 5.4. Timers and idle cost
+
+`victi.after(seconds, f)`, `victi.every(seconds, f)` and `victi.cancel(id)`: at most 16 per plugin. A timer runs no faster than `[shell] timer` and never under 1 s; **timers are coalesced**: they run at whole seconds of the clock, and every timer due within the same second runs in one wake-up. A host with no timer due and nothing asked sleeps in `poll` with no timeout: **an idle plugin costs no wake-ups**. The floor: a plugin with `timer = T` wakes at most once every `T` seconds by itself (and at most once a second whatever it declares); the shipped ones say theirs (§11).
+
+A metator part's timers are metator's (`metator.after`, `metator.every`, at least 10 ms; at most 64): as a loose script's.
+
+### 5.5. States
+
+`victi-shell msg plugin list` and Settings say, for each installed plugin, one of: `disabled`, `needs-approval` (enabled, but its files are not the approved ones), `unsupported` (enabled, needs a newer VictiDE or API: "needs plugin API 2; this VictiDE has 1"), `starting`, `running`, `restarting` (a crash, waiting its back-off), `failed` (with the reason). A metator part's state is metator's (`running`, `failed`, `disabled`).
+
+## 6. Permissions
+
+A plugin can do only what its manifest declares under `[permissions]` and the person approved. Everything is checked where it happens (the API function refuses: "weather has no permission to reach example.com"), not only at install.
+
+| Permission | What it gives | How it is narrowed |
+|---|---|---|
+| (always) | its own data folder and a key-value store (`victi.files`, `victi.store`), its own folder read-only (`victi.files.own`), the time | names inside the folder only: relative, no `..`, no links followed; 16 MiB in all, store 1 MiB |
+| `network = ["host", "*.host"]` | `victi.http.request` to those hosts | HTTPS only (TLS checked); a host exactly as listed, `*.example.org` for its subdomains; redirects followed (at most 3) only to listed hosts; the limits of §5.3; done by VictiDE's request function in the host (`curl` run with `--proto =https`, no `.netrc`, no cookies, no configuration file, its argument list built by VictiDE), never a socket the plugin's Luau opens |
+| `run = ["name"]` | `victi.run({"name", "arg", …})` | a program by its exact name, found on the system's `PATH` (never a path, never the plugin's own file); the arguments as a list, no shell; stdin empty; 10 s; 1 MiB of output |
+| `read = [...]` | `victi.system.get(what)`, `victi.system.watch(what, f)` | each one separately: `windows`, `outputs`, `workspaces`, `battery`, `volume`, `network`, `media`, `notifications`, `load` (CPU, memory, disks, temperatures, throughput), `layout` (keyboard) |
+| `control = [...]` | `victi.system.set(what, …)` | each one separately: `windows` (focus, close, move to a workspace), `workspaces` (switch), `volume`, `media` (play, pause, next, previous), `notifications` (do not disturb), `night-light` |
+| `clipboard_history = true` | `victi.clipboard.history()`, `victi.clipboard.restore(id)` | **said loudly**: "can read everything you copy while VictiDE keeps it (the clipboard history)". Only through VictiDE's clipboard history service (the supervisor's, `[clipboard]` of shell.toml): never the live clipboard, never what a password manager marks secret, nothing while the session is locked or the history is off |
+| `clipboard_write = true` | `victi.clipboard.copy(text)` | text only, through the history service, which offers it as its own |
+| `notify = true` | `victi.notify{title, body}` | the plugin's name shown as the sender; at most one a minute |
+| `wm = [...]` (metator part) | beyond layouts, rules and hooks, which every metator part has: `control` (focus, close, float, move, size windows; switch layouts), `bindings` (`metator.bind`, `metator.action`), `spawn` (`metator.spawn`: only the programs of `run`) | the commands not granted are not in its `metator` table |
+
+**Never, for any plugin** (no permission names them, and the API has no way to them): passwords and the secret and polkit dialogs, the lock, the login screen, the portal's pickers, keyboard input outside its own popup's field, the screen's contents, the live clipboard, the session's processes, another plugin's data, VictiDE's settings files (a plugin's own options are given to it; it cannot write them).
+
+**Shown at install and approved by the person.** `victi-plugin install` and Settings' install dialog list each permission in words with its `why`; nothing is installed without a yes. **Approval is bound to the content hash** (SHA-256 over every file's path, executable bit and SHA-256, the manifest included: looks' `scan::content_hash`), kept in `$XDG_STATE_HOME/victi/plugin-approvals.toml` with what was approved. Changed files ask again. An update that asks for no more than what was approved is carried over (said); one that asks for more must be approved, its new asks marked. **An upgrade of VictiDE never withdraws an approval of unchanged files**: the approval is of the files, whatever a newer VictiDE reads in them (`Approvals::standing`, the same function as looks'). The shipped plugins are approved the same way when the person enables them.
+
+## 7. The API level
+
+`victi.api` is the level this VictiDE has: **1** in 0.3.0 (`victi_config::plugin::API`). A plugin says the level it needs in `requires.api`; one that needs a newer level is listed with why ("needs plugin API 2; this VictiDE has 1"), never run. A later VictiDE keeps every earlier level working or raises the major version of VictiDE.
+
+## 8. A plugin's options
+
+A plugin's own settings are a schema in its manifest, shown as rows through VictiDE's settings interface: `victi-shell msg settings rows plugin:ID`, Settings' Plugins page, and any look that shows VictiDE's settings. **One mechanism for plugins and looks**: victi-config's `options` module reads the schema (`[options.KEY]`), gives the rows (`settings::iface::Row`, the same kinds and fields as VictiDE's own settings) and checks and writes a value. A look's options use it with their own place in victi.toml (§12).
+
+| `kind` | Fields | Value |
+|---|---|---|
+| `toggle` | | `true`/`false` |
+| `number` | `min`, `max`, `step`, `unit` | a number |
+| `slider` | `min`, `max`, `step`, `unit` | a number |
+| `choice` | `choices = [{ value, label }]` | one of the values |
+| `text` | `placeholder`, `max_len` (at most 1024) | a line of text |
+| `list` | `placeholder` | a list of lines (at most 64) |
+
+Every option has `label`, an optional `help` and a `default` of its kind. Values are in `victi.toml`, `[plugins.options.ID]`, written by the settings interface as every setting is (checked against the schema, comments kept, the key taken out when set back to its default); a value that does not fit the schema is reported and the default used. Row ids are `plugin:ID:KEY`. The plugin reads them in `victi.options` (read-only) and hears `options` when they change; a metator part reads them in `metator.options`.
+
+## 9. The tool, the shell's orders and Settings
+
+`victi-plugin` (victi-session's `look/` crate, the same archive, signature and approval code as `victi-look`):
+
+| Command | Does |
+|---|---|
+| `victi-plugin pack DIR [-o FILE] [--sign KEY]` | checks DIR as `verify` would, writes `files.sha256`, packs `ID-VERSION.victiplugin` |
+| `victi-plugin verify FILE\|DIR [--json]` | every rule of the format (looks.md §5: tar + zstd, regular files only, names, caps, `files.sha256`, the optional signature) and of plugins (§3, §4.5); status 0 only if it would install |
+| `victi-plugin check DIR\|ID` | what the shell checks before it runs a plugin: the manifest, the files, each Luau file compiled |
+| `victi-plugin install FILE\|URL [--yes]` | from a file, or a URL to a file (`https://` only, 32 MiB at most, through `curl`); verify, show the permissions, ask, unpack into `ID.new` and rename into place; records the approval. Does not enable it |
+| `victi-plugin list [--json]` | installed plugins, enabled or not, with their state |
+| `victi-plugin info ID\|FILE [--json]` | the manifest, its permissions in words, its signature, whether it can run here |
+| `victi-plugin enable ID [--yes]` / `disable ID` | writes `[plugins] enabled`; enabling asks for approval first if the files are not approved |
+| `victi-plugin approve ID` | records the approval of the installed files |
+| `victi-plugin remove ID [--data]` | the user's folder of it (never a system one), disabling it first |
+
+**No catalogue, no store, no update check.** Nothing contacts the network but `install URL`, which fetches that one file. A double click on a `.victiplugin` (`application/x-victi-plugin`) opens Settings' install dialog.
+
+`victi-shell msg plugin …`:
+
+| Order | Answer |
+|---|---|
+| `plugin list` | every installed plugin as JSON: `id`, `name`, `version`, `kind`, `origin`, `enabled`, `state`, `why`, `provides`, `permissions` |
+| `plugin status ID` | one of them, with its process id, restarts, the last error, calls, time spent and memory |
+| `plugin enable ID` / `disable ID` | as `victi-plugin`, but enabling refuses an unapproved plugin ("needs approval: Settings, or victi-plugin enable ID") |
+| `plugin restart ID` | a failed or running plugin started again |
+| `plugin press ID [middle]`, `plugin menu ID ITEM`, `plugin action ID ELEMENT [VALUE]`, `plugin open ID`, `plugin close ID` | what the panel sends: for looks and tests |
+| `plugin search WORDS…` | every provider's results as JSON |
+| `plugin show ID` | the indicator, popup and widget it shows now, as JSON |
+| `plugin watch` | the connection stays open: a line of JSON for each change of a plugin's state, indicator, popup or widget (what a look of its own renders from) |
+
+Settings → **Plugins**: a row per installed plugin (icon, name, kind, version, author, its state; a failed one says why), its switch (enabling an unapproved one opens the consent dialog first), **Details** (description, permissions with their why, signature, origin), its options' rows, **Remove** (the user's), and **Install from file or address…** (a file through the portal's chooser, or a typed `https://` address), each opening the consent dialog: name, author, kind, signature, every permission in words, the clipboard history said in bold words, Install / Cancel. Every control is a row: Tab, arrows, Enter and Escape reach all of it.
+
+## 10. Rendering: what the shell does and what a look must do
+
+The supervisor keeps the **registry**: each running plugin's indicator, popup tree, widget tree and search provider, as data. VictiDE's own shell renders it, and so does every look that runs VictiDE's own parts (the built-in looks, every `style` look):
+
+- **The bar** (`bar/modules/plugins.scn`): one island module with each enabled plugin's indicator (icon, text, its state as a tone: `attention` and `warning` lit, `busy` a moving mark, `active` lit glass), its tooltip, its menu as the tray's menus are drawn, a press opening its popup as a sheet hung from the island (as the bar's own sheets). On every bar of every output.
+- **The kit** (`lib/kit.scn`): one component per block kind, built from the design system (`lib/tokens.scn`, `theme.scn`, `glass.scn`, `controls.scn`), so a look's style restyles the kit as it restyles everything else. The popup is drawn with `PopupGlass`, cards with the look's card surface, text with its type scale, tones with its roles.
+- **The desktop**: a plugin's widget is a desktop widget of type `plugin:ID` (`[[widgets.item]]` of shell.toml, added from the widgets' gallery like the built-in ones), drawn on a plate of the look's glass with the kit.
+- **The launcher**: providers' results under the applications, as the files' rows are drawn (icon, title, subtitle), Enter chooses.
+
+The contract, for a `parts` look that replaces one of these parts and wants plugins in it (texts the supervisor sets on the scene, lines the scene writes into `shell.req`):
+
+| Part | The supervisor sets | The scene sends |
+|---|---|---|
+| bar | `text plugins.bar`: `[{key, icon, text, tip, state, menu, applet}]`; `text plugins.popup`: `{key, open, blocks}` (the popup's blocks flattened, §4.2, each with `kind`, `id`, `text`, `sub`, `icon`, `value`, `on`, `min`, `max`, `step`, `tone`, `style`, `card` (`none`, `first`, `middle`, `last`, `only`), `items`); `text plugins.menu`: `{key, rows}` | `plugin press KEY [middle]`, `plugin scroll KEY ±1`, `plugin menu KEY` (asks for its menu), `plugin choose KEY ITEM`, `plugin open KEY`, `plugin close KEY`, `plugin action KEY ID [VALUE]` |
+| widgets | `text plugins.widgets`: `{ITEM_ID: {key, blocks}}` | `plugin action KEY ID [VALUE]` |
+| launcher | `text plugins.hits`: `{seq, hits: [{key, id, title, subtitle, icon}]}` after `text plugins.q` `SEQ WORDS…` | `plugin result KEY ID` |
+
+A `parts` look whose bar does not show plugins says nothing extra: the indicators are then exported to the status-notifier tray (below) so they are not lost.
+
+**Compatibility looks** (a `shell` look such as Vitreus, a shell of its own run in scaena's pleamar mode): every plugin indicator is exported as a **StatusNotifierItem** by the supervisor (`org.kde.StatusNotifierItem-PID-N`, registered with the session's watcher, its menu as `com.canonical.dbusmenu`): icon (the glyph drawn to a pixmap in the look's text colour), title, tooltip, status (`attention` and `warning` as `NeedsAttention`), Activate as a press, the menu's items as `choose`. No patch per plugin: any tray shows them. The applet's popup and the widgets in such a look are drawn by VictiDE's kit in a surface of its own (VictiDE's style until the look hands its palette over). **The patch points for a shell look** (later work, not in this version): (1) its palette and glass as the kit's tokens (the kit reads `kit_*` lets of `lib/tokens.scn` and the roles of `lib/theme.scn`, which a look's `[style]` sets), (2) `[shell] kit = "kit/"`, a folder of scenes with the kit's components by name that replace VictiDE's, (3) `plugin watch` on the shell's socket, for a shell that draws plugin indicators in its own bar rather than in its tray.
+
+When the look changes, nothing of a plugin restarts: the registry stays, and the new look's parts draw it.
+
+## 11. The shipped plugins
+
+Six plugins ship in the `victide` package (`/usr/share/victi/plugins/`), **disabled**, as examples and as the proof of each extension point. Their sources: victi-shell's `plugins/`.
+
+| id | Kind | Shows | Asks | Timer floor |
+|---|---|---|---|---|
+| `weather` | shell | indicator, applet | `network` (Open-Meteo's two hosts) | 900 s (the forecast every 30 min by default) |
+| `system-monitor` | shell | widget (canvas graphs), indicator (optional) | `read = ["load"]` | 2 s while its widget or popup is shown; none while hidden |
+| `calculator` | shell | search | `clipboard_write` | none |
+| `clipboard-search` | shell | search | `clipboard_history`, `clipboard_write` | none |
+| `centred-master` | layout | a layout | — | none |
+| `monitor-rules` | automation | — | `wm = ["control"]` | none |
+
+## 12. Looks and plugins
+
+- A look may **recommend** plugins: `[[recommend]] plugin = "weather"`, `why = "…"` in `look.toml`. Settings shows them with the look's details ("recommends Weather: …") with a link to the plugin when it is installed; a look never installs, enables or approves a plugin, and applying a look changes no plugin.
+- **One options mechanism.** A look's own options (looks.md) are `[options.KEY]` in `look.toml` with the same schema (§8), read by the same `victi_config::options` functions, stored in victi.toml `[look.options.ID]`, shown as rows `look:ID:KEY` on the Appearance page. What the look side adopts is listed in victi-config's `options` module documentation.
+
+## 13. Tests
+
+victi-config: manifests (each kind, every refusal, literal colours and fonts), the scan, the hash, approvals (carried over, asked again, an upgrade of VictiDE keeping them), options (schema, values, rows, set and reset), `[plugins]` in victi.toml. victi-plugin: archives (looks' rules for a plugin), install from a file and a URL (a local HTTPS server is not needed: `file://` is refused, the URL path is tested with a fake fetcher), enable asking first, remove. victi-shell supervisor: the host (each grant enforced, an endless loop cut, the memory cap, a slow callback, a crash and its back-off, a hung host stopped, disabled meaning no process, idle wake-ups counted), the registry and `msg plugin`, the kit's checks. metator: plugins loaded as `plugin:ID` with their options and their `wm` grants. End to end (victi-shell `tests/e2e/run.py OUT --plugins`): install, consent, enable, the indicator on both outputs, the popup styled by the look and restyled when the look changes, a search provider, a widget, a layout, a monitor rule, disable, a hung plugin stopped with the bar responsive.
