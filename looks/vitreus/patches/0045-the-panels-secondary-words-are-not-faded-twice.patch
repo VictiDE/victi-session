@@ -1,0 +1,257 @@
+Subject: The panels' secondary words are not faded twice
+
+A secondary line (a hint under a setting, "Write one below", "HISTORY",
+"PAUSED", a page's empty state, the launcher's footer) is drawn in the
+theme's faint colour, which is already the lighter of the two text
+colours, and was then drawn at 60% to 90% on top. On the light themes
+that put it at 1.8:1 to 2.7:1 on its own card. Such words are now drawn
+in faint at full strength (each theme's faint holds 4.5:1 on its plates,
+patch 0044); a fade that animates them in or out is kept.
+
+The month grid in the dashboard's calendar drew the days of the last
+and the next month in the text colour at 38%, under 2:1 on a light
+card. They are now told apart by the faint colour instead, at full
+strength.
+
+Files: pages/addons.plm, pages/battery_card.plm,
+pages/controls_drawer.plm, pages/desk.plm, pages/desk_decl.plm,
+pages/display.plm, pages/keybinds.plm, pages/lockscreen.plm,
+pages/media_float.plm, pages/panel_frame.plm, pages/vpn.plm
+
+diff --git a/pages/addons.plm b/pages/addons.plm
+index cc4d57a..a616e6c 100644
+--- a/pages/addons.plm
++++ b/pages/addons.plm
+@@ -54,7 +54,7 @@ part Addons {
+                 }
+                 }
+                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 5) * pu + 0.5); text ad_note { at: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 5) * pu + 0.5); anchor: left center; size: 13; width: (410 * pw) / rs; lines: 1; color: if(ad_err, alert, faint); opacity: if(ad_err, 100%, 70%); family: "Space Grotesk" } }
+-                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 25) * pu + 0.5); text ad_tpl { at: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 25) * pu + 0.5); anchor: left center; size: 13; width: (410 * pw) / rs; lines: 1; color: faint; opacity: 70%; family: "Space Grotesk" } }
++                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 25) * pu + 0.5); text ad_tpl { at: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 25) * pu + 0.5); anchor: left center; size: 13; width: (410 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+                 //  Add-ons that shipped with the shell and were removed from here (the bin): one line brings them all back.
+                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 45) * pu + 0.5); text ad_hid { at: floor(spx + 14 * pw + 0.5), floor(sby + (36 + max(1, addons.count) * 80 + 45) * pu + 0.5); anchor: left center; size: 13; width: (410 * pw) / rs; lines: 1; color: mix(faint, mint, ad_unh.hover); opacity: 70% + 30% * ad_unh.hover; family: "Space Grotesk" } }
+                 zone box ad_unh { from: spx + 6 * pw, sby + (36 + max(1, addons.count) * 80 + 35) * pu; size: 300 * pw, 20 * pu; cursor: pointer; active: ad_hidn > 0.5 and set_pgo > 0.5 and (sby + (36 + max(1, addons.count) * 80 + 45) * pu) - ad.off > sby and (sby + (36 + max(1, addons.count) * 80 + 45) * pu) - ad.off < sby + set.h * pu; label: "Bring the removed add-ons back" }
+diff --git a/pages/battery_card.plm b/pages/battery_card.plm
+index ea1b687..f4ff06c 100644
+--- a/pages/battery_card.plm
++++ b/pages/battery_card.plm
+@@ -86,8 +86,8 @@ part BatteryCard {
+                 }
+             }
+         }
+-        text "Changes ask for your password" { at: floor(b.x0 + 138 * cu + 0.5), floor(b.t + (bc.ty + 6) * cu + 0.5); anchor: center; align: center; size: 10.5; color: faint; opacity: 80%; family: "Space Grotesk"; show: bc.opt and bc.ask and not bc.bios and not bc.busy and not bc.err and not bc.pwask }
+-        text "Changes need your BIOS password" { at: floor(b.x0 + 138 * cu + 0.5), floor(b.t + (bc.ty + 6) * cu + 0.5); anchor: center; align: center; size: 10.5; color: faint; opacity: 80%; family: "Space Grotesk"; show: bc.opt and bc.bios and not bc.busy and not bc.err and not bc.pwask }
++        text "Changes ask for your password" { at: floor(b.x0 + 138 * cu + 0.5), floor(b.t + (bc.ty + 6) * cu + 0.5); anchor: center; align: center; size: 10.5; color: faint; family: "Space Grotesk"; show: bc.opt and bc.ask and not bc.bios and not bc.busy and not bc.err and not bc.pwask }
++        text "Changes need your BIOS password" { at: floor(b.x0 + 138 * cu + 0.5), floor(b.t + (bc.ty + 6) * cu + 0.5); anchor: center; align: center; size: 10.5; color: faint; family: "Space Grotesk"; show: bc.opt and bc.bios and not bc.busy and not bc.err and not bc.pwask }
+         text bc_err { at: floor(b.x0 + 138 * cu + 0.5), floor(b.t + (bc.ty + 6) * cu + 0.5); anchor: center; align: center; size: 10.5; width: 272 * cu; lines: 1; color: alert; family: "Space Grotesk"; show: bc.opt and not bc.busy and bc.err and not bc.pwask }
+         //  The BIOS password, when a change waits for it: a field, Apply and Cancel, in place of the line above.
+         group {
+diff --git a/pages/controls_drawer.plm b/pages/controls_drawer.plm
+index 83bbe1c..9260329 100644
+--- a/pages/controls_drawer.plm
++++ b/pages/controls_drawer.plm
+@@ -811,7 +811,7 @@ part ControlsDrawer {
+             }
+ 
+             //  The history.
+-            text "HISTORY" { at: floor(pcx - 134 * cu + 0.5), floor(nx_top + 102 * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; opacity: 80%; family: "Space Grotesk" }
++            text "HISTORY" { at: floor(pcx - 134 * cu + 0.5), floor(nx_top + 102 * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; family: "Space Grotesk" }
+             column nt_hist_col {
+                 at: floor(pcx - 138 * cu + 0.5), floor(nx_top + 114 * cu + 0.5)
+                 view: 276 * cu, list_view_h * cu
+diff --git a/pages/desk.plm b/pages/desk.plm
+index 40291ed..175b1bf 100644
+--- a/pages/desk.plm
++++ b/pages/desk.plm
+@@ -55,7 +55,7 @@ part Desk {
+                 group {
+                     opacity: fd1
+                     move: 0, (1 - fd1) * 12 * du
+-                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(dsk_y0 + 86 * du + 0.5); text "Drag files, links or text into the panel to keep them here" { at: floor(dsk_xc + 0.5), floor(dsk_y0 + 86 * du + 0.5); anchor: center; align: center; size: 11; color: faint; opacity: 90%; family: "Space Grotesk" } }
++                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(dsk_y0 + 86 * du + 0.5); text "Drag files, links or text into the panel to keep them here" { at: floor(dsk_xc + 0.5), floor(dsk_y0 + 86 * du + 0.5); anchor: center; align: center; size: 11; color: faint; family: "Space Grotesk" } }
+                 }
+                 group {
+                     opacity: fd2
+@@ -404,7 +404,7 @@ part Desk {
+                 let fp_str = clamp(abs(ft_idx - ft_sel), 0, 3)
+                 //  The stopwatch's laps, in the chips' place.
+                 group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(fp_y + 0.5); text sw_laps { at: floor(dsk_xc + 0.5), floor(fp_y + 0.5); anchor: center; align: center; size: 12.5; weight: 600; color: ink; opacity: 80%; width: 300 * du; lines: 2; family: "Space Grotesk"; show: ft_mode == 2 } }
+-                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(fp_y + 0.5); text "Laps show here" { at: floor(dsk_xc + 0.5), floor(fp_y + 0.5); anchor: center; align: center; size: 11; color: faint; opacity: 70%; family: "Space Grotesk"; show: ft_mode == 2 and sw_nlaps == 0 } }
++                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(fp_y + 0.5); text "Laps show here" { at: floor(dsk_xc + 0.5), floor(fp_y + 0.5); anchor: center; align: center; size: 11; color: faint; family: "Space Grotesk"; show: ft_mode == 2 and sw_nlaps == 0 } }
+                 group {
+                     show: ft_mode != 2
+                     opacity: 1 - 0.45 * fbusy
+@@ -443,7 +443,7 @@ part Desk {
+                         on press ft_chip.$i { ft_len = pick(i + 4 * ft_mode, 15, 30, 45, 60, 1, 3, 5, 10); emit ft_set(pick(i + 4 * ft_mode, 15, 30, 45, 60, 1, 3, 5, 10)) }
+                     }
+                 }
+-                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(fp_y + 24 * du + 0.5); text "minutes" { at: floor(dsk_xc + 0.5), floor(fp_y + 24 * du + 0.5); anchor: center; align: center; size: 10; color: faint; opacity: 80%; family: "Space Grotesk"; show: ft_mode != 2 } }
++                group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(fp_y + 24 * du + 0.5); text "minutes" { at: floor(dsk_xc + 0.5), floor(fp_y + 24 * du + 0.5); anchor: center; align: center; size: 10; color: faint; family: "Space Grotesk"; show: ft_mode != 2 } }
+ 
+                 }
+                 group {
+@@ -652,7 +652,7 @@ part Desk {
+                         group { scale: rs; pivot: floor(us_rx + 0.5), floor(us_cy + 0.5); text "{us_p}" { at: floor(us_rx + 0.5), floor(us_cy + 0.5); anchor: center; align: center; size: 9.5; weight: 700; color: ink; opacity: 90%; family: "Space Grotesk" } }
+                         //  Its name, and when it resets.
+                         group { scale: rs; pivot: floor(us_x0 + 44 * du + 0.5), floor(us_cy - 6.5 * du + 0.5); text pick(k, "5-hour window", "Weekly window") { at: floor(us_x0 + 44 * du + 0.5), floor(us_cy - 6.5 * du + 0.5); anchor: left center; size: 11.5; weight: 600; color: ink; opacity: 88%; family: "Space Grotesk" } }
+-                        group { scale: rs; pivot: floor(us_x0 + 44 * du + 0.5), floor(us_cy + 7.5 * du + 0.5); text if(k == 0, ask_r5, ask_r7) { at: floor(us_x0 + 44 * du + 0.5), floor(us_cy + 7.5 * du + 0.5); anchor: left center; size: 10; width: (100 * du) / rs; lines: 1; color: faint; opacity: 90%; family: "Space Grotesk" } }
++                        group { scale: rs; pivot: floor(us_x0 + 44 * du + 0.5), floor(us_cy + 7.5 * du + 0.5); text if(k == 0, ask_r5, ask_r7) { at: floor(us_x0 + 44 * du + 0.5), floor(us_cy + 7.5 * du + 0.5); anchor: left center; size: 10; width: (100 * du) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+                     }
+                 }
+                 //  The conversation.
+@@ -705,7 +705,7 @@ part Desk {
+                 show: desk_tab == 2
+                 opacity: fd1
+                 move: 0, (1 - fd1) * 12 * du
+-                group { scale: rs; pivot: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); text "CLICK TO COPY  ·  DOT PINS  ·  ASK SENDS IT TO THE CHAT" { at: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); anchor: left center; size: 9.5; weight: 700; color: faint; opacity: 80%; family: "Space Grotesk"; show: not clip_flash } }
++                group { scale: rs; pivot: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); text "CLICK TO COPY  ·  DOT PINS  ·  ASK SENDS IT TO THE CHAT" { at: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); anchor: left center; size: 9.5; weight: 700; color: faint; family: "Space Grotesk"; show: not clip_flash } }
+                 group { scale: rs; pivot: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); text clip_msg { at: floor(dsk_x0 + 20 * du + 0.5), floor(dsk_y0 + 84 * du + 0.5); anchor: left center; size: 11; weight: 600; color: mint; family: "Space Grotesk"; show: clip_flash } }
+                 //  Clear: empties the history (what is pinned stays). A button, not a caption: the first press asks again (it turns red and wider), and it goes back by itself
+                 //  after a few seconds. Dimmed while there is nothing to clear.
+diff --git a/pages/desk_decl.plm b/pages/desk_decl.plm
+index 14027c3..71651b5 100644
+--- a/pages/desk_decl.plm
++++ b/pages/desk_decl.plm
+@@ -237,7 +237,7 @@ part DeskDecl {
+         DPlate(0, 0, 308 * du, 42 * du, 13 * du, 1, touch.hover)
+         DTL(n.title, 14 * du, 14 * du, 14, 600, ink, 1, 220 * du)
+         DTL(n.sub, 14 * du, 29 * du, 11.5, 400, faint, 0.85, 220 * du)
+-        group { scale: rs; pivot: floor(264 * du + 0.5), floor(14 * du + 0.5); text n.when { at: floor(264 * du + 0.5), floor(14 * du + 0.5); anchor: right center; align: right; size: 10.5; color: faint; opacity: 75%; family: "Space Grotesk" } }
++        group { scale: rs; pivot: floor(264 * du + 0.5), floor(14 * du + 0.5); text n.when { at: floor(264 * du + 0.5), floor(14 * du + 0.5); anchor: right center; align: right; size: 10.5; color: faint; family: "Space Grotesk" } }
+         ellipse { at: 286 * du, 21 * du; radius: 10 * du; color: alert; opacity: 6% + 22% * del_z.hover }
+         line { from: 282 * du, 17 * du; to: 290 * du, 25 * du; width: 1.6 * du; color: mix(ink, alert, del_z.hover); opacity: 55% + 45% * del_z.hover }
+         line { from: 290 * du, 17 * du; to: 282 * du, 25 * du; width: 1.6 * du; color: mix(ink, alert, del_z.hover); opacity: 55% + 45% * del_z.hover }
+diff --git a/pages/display.plm b/pages/display.plm
+index 457e683..8cbe1b0 100644
+--- a/pages/display.plm
++++ b/pages/display.plm
+@@ -180,7 +180,7 @@ part Display {
+             //  The bottom row: what it says while nothing is on trial (and Reset, Apply), and while something is
+             //  (and Keep, Revert): the question is here, where the eyes are after pressing Apply.
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + 0.5); text disp_msg { at: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + 0.5); anchor: left center; size: 15; width: (250 * pw) / rs; lines: 1; color: mint; show: disp_trial <= 0; family: "Space Grotesk" } }
+-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); text "HDR is experimental: some apps may look washed out." { at: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); anchor: left center; size: 13.5; width: (300 * pw) / rs; lines: 1; color: faint; opacity: 80%; show: disp_trial <= 0; family: "Space Grotesk" } }
++            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); text "HDR is experimental: some apps may look washed out." { at: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); anchor: left center; size: 13.5; width: (300 * pw) / rs; lines: 1; color: faint; show: disp_trial <= 0; family: "Space Grotesk" } }
+             box { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu; size: 56 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%) }
+             PPillOutline(spx + 392 * pw - 70 * pu, dtop + 304 * pu, 56 * pu, 24 * pu, 12 * pu, disp_reset_hit.hover, clamp(3 * (if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%)), 0, 1), pu)
+             group { scale: rs; pivot: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); text "Reset" { at: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; opacity: 85%; show: disp_trial <= 0; family: "Space Grotesk" } }
+diff --git a/pages/keybinds.plm b/pages/keybinds.plm
+index 518ce3c..ba3e44f 100644
+--- a/pages/keybinds.plm
++++ b/pages/keybinds.plm
+@@ -185,7 +185,7 @@ part Keybinds {
+             }
+             //  How the last save went (or why it did not).
+             group { scale: rs; pivot: floor(kb.xr + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); text kb_msg { at: floor(kb.xr + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); anchor: right center; align: right; size: 14.5; width: (420 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); text "A shortcut the window manager already uses does its own thing and is not heard here" { at: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); anchor: left center; size: 13; width: (420 * pw) / rs; lines: 1; color: faint; opacity: 80%; family: "Space Grotesk"; show: kb_cap } }
++            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); text "A shortcut the window manager already uses does its own thing and is not heard here" { at: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); anchor: left center; size: 13; width: (420 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: kb_cap } }
+ 
+             include "keybinds_keys.plm"
+         }
+diff --git a/pages/lockscreen.plm b/pages/lockscreen.plm
+index a3c25d1..0fc6138 100644
+--- a/pages/lockscreen.plm
++++ b/pages/lockscreen.plm
+@@ -54,7 +54,7 @@ part LockScreen {
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); text "Type to see your glyphs. Enter pretends to unlock." { at: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); anchor: left center; size: 15; width: (260 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+             box { at: spx + 219 * pw, sby + 75 * pu; size: 410 * pw, 38 * pu; corner: 19 * pu; color: ink; opacity: 8% }
+             box { at: spx + 219 * pw, sby + 75 * pu; size: 410 * pw, 38 * pu; corner: 19 * pu; stroke: 1.2 * pu; color: mix(mint, #10b981, lb_okt); opacity: 40% }
+-            group { scale: rs; pivot: floor(spx + 36 * pw + 0.5), floor(sby + 75 * pu + 0.5); text "Type to try the bar…" { at: floor(spx + 36 * pw + 0.5), floor(sby + 75 * pu + 0.5); anchor: left center; size: 18; color: faint; opacity: 70%; family: "Space Grotesk"; show: lb.count < 1 } }
++            group { scale: rs; pivot: floor(spx + 36 * pw + 0.5), floor(sby + 75 * pu + 0.5); text "Type to try the bar…" { at: floor(spx + 36 * pw + 0.5), floor(sby + 75 * pu + 0.5); anchor: left center; size: 18; color: faint; family: "Space Grotesk"; show: lb.count < 1 } }
+             //  Only while the bar is in the window: a field above the window would be over the bar.
+             group {
+                 show: lk.off < 104 * pu
+diff --git a/pages/media_float.plm b/pages/media_float.plm
+index 7d30942..2ed5385 100644
+--- a/pages/media_float.plm
++++ b/pages/media_float.plm
+@@ -311,8 +311,8 @@ part MediaFloat {
+             text "{upper(wk_src)}" { at: floor(mf.cx + 101.5 * cu + 0.5), floor(mf.cy - 41 * cu + 0.5); anchor: left center; size: 10.5; weight: 700; width: 33 * cu; lines: 1; color: ink; opacity: 85% * media_open; family: "Space Grotesk" }
+             text "NO TAPE" { at: floor(mf.cx + 101.5 * cu + 0.5), floor(mf.cy - 41 * cu + 0.5); anchor: left center; size: 10.5; weight: 700; width: 33 * cu; lines: 1; color: ink; opacity: 85% * wk_e; family: "Space Grotesk"; show: wk_e > 0.01 }
+             text "PLAYING" { at: floor(mf.cx + 95.5 * cu + 0.5), floor(mf.cy - 30 * cu + 0.5); anchor: left center; size: 8.5; weight: 600; color: mint; opacity: 90%; family: "SpaceMono Nerd Font"; show: media.playing and media_open > 0.5 }
+-            text "PAUSED" { at: floor(mf.cx + 95.5 * cu + 0.5), floor(mf.cy - 30 * cu + 0.5); anchor: left center; size: 8.5; weight: 600; color: faint; opacity: 80%; family: "SpaceMono Nerd Font"; show: not media.playing and media_open > 0.5 }
+-            text "STOPPED" { at: floor(mf.cx + 95.5 * cu + 0.5), floor(mf.cy - 30 * cu + 0.5); anchor: left center; size: 8.5; weight: 600; color: faint; opacity: 80%; family: "SpaceMono Nerd Font"; show: media_open <= 0.5 }
++            text "PAUSED" { at: floor(mf.cx + 95.5 * cu + 0.5), floor(mf.cy - 30 * cu + 0.5); anchor: left center; size: 8.5; weight: 600; color: faint; family: "SpaceMono Nerd Font"; show: not media.playing and media_open > 0.5 }
++            text "STOPPED" { at: floor(mf.cx + 95.5 * cu + 0.5), floor(mf.cy - 30 * cu + 0.5); anchor: left center; size: 8.5; weight: 600; color: faint; family: "SpaceMono Nerd Font"; show: media_open <= 0.5 }
+ 
+             //  The keys: previous, play, next. Each sits in a well and goes down under the finger; play stays down and lit while it plays (and shows the pause it would do).
+             zone box mp.prev { at: mf.cx + 67.5 * cu, wk_ky; size: 21.5 * cu, 25 * cu; cursor: pointer; label: "Previous" }
+@@ -411,7 +411,7 @@ part MediaFloat {
+                 text mp_el { at: floor(mf.cx - 117 * cu + 0.5), mfk_y; anchor: center; align: center; size: 12; weight: 700; width: 36 * cu; lines: 1; color: mint; family: "SpaceMono Nerd Font"; show: media_open > 0.5 }
+                 text mp_tot { at: floor(mf.cx + 117 * cu + 0.5), mfk_y; anchor: center; align: center; size: 12; weight: 700; width: 36 * cu; lines: 1; color: faint; family: "SpaceMono Nerd Font"; show: mp_len > 0 and media_open > 0.5 }
+                 text "LIVE" { at: floor(mf.cx + 117 * cu + 0.5), mfk_y; anchor: center; align: center; size: 12; weight: 700; color: wk_hot; family: "SpaceMono Nerd Font"; show: mp_len <= 0 and media_open > 0.5 }
+-                repeat w in 0..2 { text "--:--" { at: floor(mf.cx + (w * 2 - 1) * 117 * cu + 0.5), mfk_y; anchor: center; align: center; size: 12; weight: 700; color: faint; opacity: 70%; family: "SpaceMono Nerd Font"; show: media_open <= 0.5 } }
++                repeat w in 0..2 { text "--:--" { at: floor(mf.cx + (w * 2 - 1) * 117 * cu + 0.5), mfk_y; anchor: center; align: center; size: 12; weight: 700; color: faint; family: "SpaceMono Nerd Font"; show: media_open <= 0.5 } }
+                 //  the scale under the slot, the slot, what of it the song has filled, the knob with its ridges
+                 repeat t in 0..11 { box { at: s0 + t * sw_ / 10, mfk_y + 7.2 * cu; size: 1, if(t == 0 or t == 5 or t == 10, 3.4 * cu, 2 * cu); color: ink; opacity: 30% } }
+                 box { at: s0 + sw_ / 2, mfk_y; size: sw_ + 6 * cu, 5.6 * cu; corner: 2.8 * cu * wk_r; color: deep; opacity: 70% }
+diff --git a/pages/panel_frame.plm b/pages/panel_frame.plm
+index ca6ef08..73dd96b 100644
+--- a/pages/panel_frame.plm
++++ b/pages/panel_frame.plm
+@@ -47,11 +47,11 @@ part PanelFrame {
+                 column {
+                     gap: 0
+                     text cal.sel_wday { size: 13.5; weight: 700; width: 96 * cu; lines: 1; color: if(cal.sel_today, mint, ink); family: "Space Grotesk"; opacity: clamp(wx_in * 3 - 0.4, 0, 1) }
+-                    text cal.sel_mon { size: 11.5; weight: 500; width: 96 * cu; lines: 1; color: faint; opacity: 85% * clamp(wx_in * 3 - 0.7, 0, 1); family: "Space Grotesk" }
++                    text cal.sel_mon { size: 11.5; weight: 500; width: 96 * cu; lines: 1; color: faint; opacity: clamp(wx_in * 3 - 0.7, 0, 1); family: "Space Grotesk" }
+                 }
+             }
+             //  How many reminders, and on the right the day's forecast when it is one of the coming week's.
+-            text cal.sel_sub { at: floor(cl.l + 12 * cu + 0.5), floor(cy - 62 * cu + 0.5); anchor: left center; size: 11.5; weight: 600; width: 80 * cu; lines: 1; color: faint; opacity: 80%; family: "Space Grotesk" }
++            text cal.sel_sub { at: floor(cl.l + 12 * cu + 0.5), floor(cy - 62 * cu + 0.5); anchor: left center; size: 11.5; weight: 600; width: 80 * cu; lines: 1; color: faint; family: "Space Grotesk" }
+             group {
+                 show: wx_ok and cal.sel_wx >= 0 and cal.sel_wx < wx_days.count
+                 opacity: clamp(wx_in * 3 - 1, 0, 1)
+@@ -72,7 +72,7 @@ part PanelFrame {
+             box { from: dln.x0, dln.y - 1.5 * cu; size: dln.w * dln.k, 3 * cu; corner: 1.5 * cu; color: ink; opacity: 13% }
+             repeat q in 1..4 {
+                 box { at: dln.x0 + dln.w * q / 4, dln.y + 5.5 * cu; size: 1 * cu, 3 * cu; color: ink; opacity: 22% * dln.k }
+-                text pick(q - 1, "6a", "12p", "6p") { at: floor(dln.x0 + dln.w * q / 4 + 0.5), floor(dln.y + 14 * cu + 0.5); anchor: center; size: 9.5; weight: 600; color: faint; opacity: 60% * dln.k; family: "Space Grotesk" }
++                text pick(q - 1, "6a", "12p", "6p") { at: floor(dln.x0 + dln.w * q / 4 + 0.5), floor(dln.y + 14 * cu + 0.5); anchor: center; size: 9.5; weight: 600; color: faint; opacity: dln.k; family: "Space Grotesk" }
+             }
+             group {
+                 show: cal.sel_today
+@@ -108,7 +108,7 @@ part PanelFrame {
+                 ellipse { at: cl.c, cy + 14 * cu + calfl; radius: 14 * cu; stroke: 1.5 * cu; color: mint; opacity: 85% }
+                 path { at: cl.c, cy + 14 * cu + calfl; stroke: 1.8 * cu; color: mint; move -5 * cu, 0; line -1.5 * cu, 3.6 * cu; line 5.5 * cu, -3.8 * cu }
+                 text "Nothing planned" { at: floor(cl.c + 0.5), floor(cy + 45 * cu + 0.5); anchor: center; size: 13; weight: 600; color: ink; opacity: 85%; family: "Space Grotesk" }
+-                text "Write one below" { at: floor(cl.c + 0.5), floor(cy + 61 * cu + 0.5); anchor: center; size: 11.5; color: faint; opacity: 70%; family: "Space Grotesk" }
++                text "Write one below" { at: floor(cl.c + 0.5), floor(cy + 61 * cu + 0.5); anchor: center; size: 11.5; color: faint; family: "Space Grotesk" }
+             }
+             //  Writing one: the field and its button, on a soft pill at the card's foot. Enter saves it as well.
+             box { at: cl.c, cy + 101 * cu; size: (cl.wu - 14) * cu, 28 * cu; corner: 14 * cu * (1 - 0.85 * sq); color: ink; opacity: 8% }
+@@ -225,8 +225,9 @@ part PanelFrame {
+                 }
+                 //  The day's number is not inside the group that grows when it is picked: a scaled text is resampled and comes out soft, so it
+                 //  stays its size (a text's `size` takes plain numbers only: a prop or a `let` in it counts as 1), and is drawn on whole pixels.
++                //  A day of the next or the last month is told apart by its colour (`faint`), not by fading it: at 38% it read at under 2:1.
+                 text number(cal.day.$k, 0) { at: floor(dx + 0.5), floor(dy - 0.5 * cu - 1.5 * cu * cal_cell.$k.hover + 0.5); anchor: center; size: 13; weight: 500 + 200 * if(cal.today.$k, 1, 0)
+-                                             color: mix(ink, onmint, cal.pick.$k); opacity: (38% + 62% * if(cal.in.$k, 1, 0)) * dop; family: "Space Grotesk" }
++                                             color: mix(if(cal.in.$k, ink, faint), onmint, cal.pick.$k); opacity: dop; family: "Space Grotesk" }
+                 zone box cal_cell.$k { at: dx0, dy; size: 30 * cu, 26 * cu; corner: 13 * cu; cursor: pointer }
+                 on press cal_cell.$k { emit cal_pick(k); cal_rip: 0 ~0ms; cal_rip: 1 after 16ms }
+             }
+@@ -530,7 +531,7 @@ part PanelFrame {
+             let mty = ck + 52 * cu                                      // the tab's top
+             DmPlate(pcx, mty + md_ch / 2 * cu, ni_wd * cu, md_ch * cu, 915.5, clamp(mfl, 0, 1))      // only while the card floats: with nothing playing the empty player is here
+             text "The player is floating" { at: floor(pcx + 0.5), floor(mty + (md_ch / 2 - 8) * cu + 0.5); anchor: center; align: center; size: 15; color: faint; opacity: 100% - 100% * mdk; family: "Space Grotesk"; show: media_open > 0.5 and mdk < 0.5 }
+-            text "Drop it here to put it back" { at: floor(pcx + 0.5), floor(mty + (md_ch / 2 + 13) * cu + 0.5); anchor: center; align: center; size: 12.5; color: faint; opacity: 70% - 70% * mdk; family: "Space Grotesk"; show: media_open > 0.5 and mdk < 0.5 }
++            text "Drop it here to put it back" { at: floor(pcx + 0.5), floor(mty + (md_ch / 2 + 13) * cu + 0.5); anchor: center; align: center; size: 12.5; color: faint; opacity: 100% - 100% * mdk; family: "Space Grotesk"; show: media_open > 0.5 and mdk < 0.5 }
+         }
+         //  The Apps tab: the running windows as a map of the workspaces, a row for each one that has windows, with its number in a pill and an icon for each window (the one
+         //  under the pointer opens out to show its title); then the apps that only live in the tray as a row of icons the wheel moves.
+diff --git a/pages/vpn.plm b/pages/vpn.plm
+index ce462bd..9b8ad30 100644
+--- a/pages/vpn.plm
++++ b/pages/vpn.plm
+@@ -88,8 +88,8 @@ part Vpn {
+                 show: nw_manual and (((284) * pu - vpn.off) > 14 * pu and ((284) * pu - vpn.off) < 440 * pu)
+                 input nwf_gw { at: floor(spx + 237.0 * pw + 0.5), floor(sby + 284 * pu - 6.5 * pu + 0.5); width: 175 * pw; size: 14; color: ink; family: "Space Grotesk"; placeholder: "Router: 192.168.1.1"; label: "Router: 192.168.1.1" }
+             }
+-            group { scale: rs; pivot: floor(spx + 26 * pw + 0.5), floor(sby + 284 * pu + 0.5); text "Handed out by the network" { at: floor(spx + 26 * pw + 0.5), floor(sby + 284 * pu + 0.5); anchor: left center; size: 14; color: faint; opacity: 70%; show: not nw_manual; family: "Space Grotesk" } }
+-            group { scale: rs; pivot: floor(spx + 237 * pw + 0.5), floor(sby + 284 * pu + 0.5); text "Handed out by the network" { at: floor(spx + 237 * pw + 0.5), floor(sby + 284 * pu + 0.5); anchor: left center; size: 14; color: faint; opacity: 70%; show: not nw_manual; family: "Space Grotesk" } }
++            group { scale: rs; pivot: floor(spx + 26 * pw + 0.5), floor(sby + 284 * pu + 0.5); text "Handed out by the network" { at: floor(spx + 26 * pw + 0.5), floor(sby + 284 * pu + 0.5); anchor: left center; size: 14; color: faint; show: not nw_manual; family: "Space Grotesk" } }
++            group { scale: rs; pivot: floor(spx + 237 * pw + 0.5), floor(sby + 284 * pu + 0.5); text "Handed out by the network" { at: floor(spx + 237 * pw + 0.5), floor(sby + 284 * pu + 0.5); anchor: left center; size: 14; color: faint; show: not nw_manual; family: "Space Grotesk" } }
+             box { at: spx + 219 * pw, sby + 320 * pu; size: 410 * pw, 28 * pu; corner: 14 * pu; color: ink; opacity: if(nw_on, 8%, 4%) }
+             group {
+                 show: nw_on and (((320) * pu - vpn.off) > 14 * pu and ((320) * pu - vpn.off) < 440 * pu)
