@@ -163,7 +163,7 @@ victi.popup({
 | `card{block, …}` | not inside another card | its blocks on one card of the look's |
 | `canvas{height, items}` | `height` 24 to 240 px; width is the popup's or widget's | §4.3 |
 
-A popup holds at most 64 blocks (cards' blocks counted), a widget 24. Its width is the look's (a popup's, a widget's size step); its height follows its blocks, and the look scrolls a popup taller than the screen. Every `id` is the plugin's own word (at most 64 characters).
+A popup holds at most 32 blocks (cards' blocks counted, and each item of a list), a widget 24. Its width is the look's (a popup's, a widget's size step); its height follows its blocks, and the look scrolls a popup taller than the screen. Every `id` is the plugin's own word (at most 64 characters).
 
 What a person does with them comes back as `action`: `victi.on("action", function(id, value) … end)`: a button (`value` nil), a toggle (`true`/`false`), a slider (the number, once let go), a list row (its item's `id`), a field (its text, on Enter, exactly as written). The popup's opening and closing are `open` and `close` (with `"popup"`), a widget shown or hidden on a desktop `open`/`close` with `"widget"`: a plugin can stop its work while nothing of it is seen.
 
@@ -248,7 +248,7 @@ The host's Luau has what metator's has: the base library, `string`, `table`, `ma
 | Answers | the host answers each message of the supervisor within 3 s; a host that does not is **stopped** (SIGKILL) and counted as a crash |
 | Crashes | a host that exits or is stopped is started again after 1, 2, 4, 8 and 16 s; the sixth crash within 10 minutes marks it **failed** ("stopped 6 times in 10 minutes; the last time: …") until it is enabled again or its files change |
 | Requests | at most 4 network requests and 2 programs at once; each 10 s at most (`timeout`, up to 30 s), 1 MiB of answer, 64 KiB of request body |
-| What it shows | popup 64 blocks, widget 24, indicator text 24 characters, each text 512, a canvas 4 × 128 points and 32 items; a tree of more than 64 KiB is refused |
+| What it shows | popup 32 blocks, widget 24, indicator text 24 characters, each text 512, a canvas 4 × 128 points and 32 items; a tree of more than 64 KiB is refused |
 
 The watchdog is driven by what is asked, never by a clock: the supervisor only waits for an answer when it has asked something (an event, a query), so an idle plugin wakes nothing (§5.4). The panel never waits for a plugin: what the bar draws is the last data the supervisor has, a press is queued to the host, and a host that hangs is stopped without the bar noticing.
 
