@@ -157,6 +157,19 @@ else
 fi
 # No approval file of anyone's in a package (approvals are each person's: ~/.local/state/victi).
 [ -z "$(cd "$root" && find . -name 'look-approvals*')" ] || bad "a package carries look approvals"
+echo "== plugins (share/victi/plugins, victi-shell's; each checked by victi-plugin)"
+# The plugins VictiDE ships (all off), where victi-config reads them ($XDG_DATA_DIRS/victi/plugins).
+for l in weather system-monitor calculator clipboard-history centred-master monitor-rules; do
+    f=usr/share/victi/plugins/$l/plugin.toml
+    has=
+    for p in "${pkgs[@]}"; do
+        bsdtar -tf "$p" | grep -qx "$f" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
+    done
+    [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
+    v=$(timeout 20 "$root/usr/bin/victi-plugin" verify "$root/usr/share/victi/plugins/$l" 2>&1 | tail -1)
+    echo "  plugins/$l: $v"
+    [ "$v" = "  ok: it would install" ] || bad "plugins/$l does not verify: $v"
+done
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).
@@ -270,7 +283,7 @@ for spec in limen:limen:usr/bin metator:metator:usr/bin scaena:scaena:usr/bin vi
             victi-lock:victi-shell:usr/bin victi-greeter:victi-greeter:usr/bin victi-greeter-session:victi-greeter:usr/bin \
             victi-portal:victi-portal:usr/lib victi-config:victi-config:usr/bin victi-session:victi-session:usr/bin \
             victi-settings:victi-settings:usr/bin victi-hypr:victi-session:usr/lib/victi/compat/bin \
-            victi-look:victi-session:usr/bin; do
+            victi-look:victi-session:usr/bin victi-plugin:victi-session:usr/bin; do
     prog=${spec%%:*}; rest=${spec#*:}; pkg=${rest%%:*}; dir=${rest#*:}
     bin=$root/$dir/$prog
     [ -x "$bin" ] || { bad "$dir/$prog: missing"; continue; }

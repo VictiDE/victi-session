@@ -388,6 +388,8 @@ package_victi-shell-git() {
     for d in "$srcdir"/victi-shell/looks/*/; do
         _take "usr/share/victi/looks/$(basename "$d")"
     done
+    # The plugins it ships, all off until turned on (docs/plugins.md in victi-session).
+    _take usr/share/victi/plugins
     _legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
     install -Dm644 "$srcdir/victi-shell/wallpapers/LICENSE.md" \
         "$pkgdir/usr/share/licenses/$pkgname/WALLPAPERS.md"
@@ -490,6 +492,8 @@ package_victi-session-git() {
     # The look `vitreus`: Vitreus (third-party, MIT) as build() made it. Listed in Settings,
     # never applied by the package: the default look stays VictiDE's.
     _take usr/share/victi/looks/vitreus
+    # victi-plugin and what opens a .victiplugin (its MIME type; the install dialog is Settings').
+    _take usr/bin/victi-plugin usr/share/mime/packages/victi-plugin.xml usr/share/applications/victi-plugin-install.desktop
     _legal victi-session victi-session victi-session-launcher victi-session-compat-hypr victi-session-look
     # Vitreus's licence and notice (the MIT text with upstream's copyright line; what
     # VictiDE changed and the third-party material inside), and the typeface's.

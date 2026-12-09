@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A VictiDE plugin packed by victi-plugin (docs/plugins.md, section 9; the
+     archive of docs/looks.md, section 5): a tar archive compressed with zstd. Installed as
+     PREFIX/share/mime/packages/victi-plugin.xml. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-victi-plugin">
+    <comment>VictiDE plugin</comment>
+    <sub-class-of type="application/zstd"/>
+    <generic-icon name="application-x-addon"/>
+    <glob pattern="*.victiplugin"/>
+  </mime-type>
+</mime-info>

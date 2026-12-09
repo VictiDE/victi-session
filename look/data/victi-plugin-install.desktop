@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install a Plugin
+Comment=Install a VictiDE plugin: Settings shows what it shows and asks first
+Exec=victi-settings --install-plugin %f
+Icon=application-x-addon
+MimeType=application/x-victi-plugin;
+NoDisplay=true
+Terminal=false

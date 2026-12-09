@@ -384,6 +384,10 @@ install prefix:
         else
             put 755 "$src" "$dest/bin/$bin"
         fi
+        # The look crate's second program: plugins (docs/plugins.md).
+        if [ "$p" = look ]; then
+            put 755 "$(dirname "$src")/victi-plugin" "$dest/bin/victi-plugin"
+        fi
     done
     # The compat folder's two names: `hyprctl` (victi-hypr) and `pleamar`
     # (scaena, which turns on its pleamar compatibility mode by that name).
@@ -418,6 +422,13 @@ install prefix:
     done
     put 644 "$here/look/data/victi-look.xml" "$dest/share/mime/packages/victi-look.xml"
     put 644 "$here/look/data/victi-look-install.desktop" "$dest/share/applications/victi-look-install.desktop"
+    # The plugins VictiDE ships (victi-shell's plugins/: off until turned on;
+    # docs/plugins.md), and what opens a .victiplugin.
+    for f in $(cd "$root/victi-shell/plugins" && find . -type f ! -name '*.md' | sed 's|^\./||' | sort); do
+        put 644 "$root/victi-shell/plugins/$f" "$dest/share/victi/plugins/$f"
+    done
+    put 644 "$here/look/data/victi-plugin.xml" "$dest/share/mime/packages/victi-plugin.xml"
+    put 644 "$here/look/data/victi-plugin-install.desktop" "$dest/share/applications/victi-plugin-install.desktop"
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
     for f in $(default_files); do
         put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
