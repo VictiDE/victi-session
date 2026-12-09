@@ -54,9 +54,6 @@ files/files.plm	"awww"	a program, path or variable name in a command or a permis
 logic/bar_position.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
 logic/capture_power.luau	'o=$(hyprctl -j monitors 2> /dev/null | jq -r ".[] | select(.focused) | .name" 2> /dev/null | head -n 1); if [ -z "$o" ]; then i=$(pleamar --say wm "get mon" 2>/dev/null); o=$(grep "^monitor " "${PLEAMAR_SOCKETS:-/nonexistent}/desktop" 2>/dev/null | sed -n "$((${i:-0} + 1))p" | cut -d" " -f2); fi; '	a shell command it runs, never shown
 logic/capture_power.luau	' $c -o "$(hyprctl monitors | awk "/^Monitor /{n=\\$2} /focused: yes/{print n; exit}")"'	a shell command it runs, never shown
-logic/capture_power.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
-logic/capture_power.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
-logic/capture_power.luau	"dispatch"	a program, path or variable name in a command or a permission, never shown
 logic/clock.luau	"hyprctl"	a program, path or variable name in a command or a permission, never shown
 logic/gamemode.luau	"HYPRLAND_INSTANCE_SIGNATURE"	a program, path or variable name in a command or a permission, never shown
 logic/gamemode.luau	"hypr"	a program, path or variable name in a command or a permission, never shown

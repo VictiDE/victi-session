@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-6.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-8.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
   (`compat/hypr`).
