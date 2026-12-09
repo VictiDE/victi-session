@@ -24,6 +24,8 @@
 //! The daemon killed while locked and the launcher's take-over through the
 //! channel are `full.rs`'s `lock_take_over` and `full_session`.
 
+#[path = "skip/mod.rs"]
+mod skip;
 use std::{path::PathBuf, time::Duration};
 
 use serde_json::Value;
@@ -32,7 +34,7 @@ use victi_scenarios::{
 };
 
 fn skip(what: &str, why: &str) {
-    println!("skipped: {what}: {why}");
+    crate::skip::skipped(format_args!("skipped: {what}: {why}"));
 }
 
 /// The trusted clients limen says it was handed, by role.

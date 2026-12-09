@@ -17,6 +17,8 @@
 //! (`skipped: ...` on stderr), so the scenario runs today and checks more
 //! as the parts grow.
 
+#[path = "skip/mod.rs"]
+mod skip;
 use serde_json::Value;
 use victi_scenarios::{
     Image, Options, Session, TEST_PASSWORD, close_button, decoration, focused, framed, key,
@@ -64,7 +66,7 @@ fn tile(column: i32) -> [i32; 4] {
 }
 
 fn skip(what: &str, why: &str) {
-    eprintln!("skipped: {what}: {why}");
+    crate::skip::skipped(format_args!("skipped: {what}: {why}"));
 }
 
 /// The bar: its namespace is `victi-bar-OUTPUT`.

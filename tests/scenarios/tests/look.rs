@@ -8,13 +8,15 @@
 //! the look is left running. Skipped without the package, `VICTI_LOOK` or
 //! `VICTI_HYPR` (victi-hypr, the look's `hyprctl`).
 
+#[path = "skip/mod.rs"]
+mod skip;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use victi_scenarios::{BTN_LEFT, Options, Session, key, output_dir};
 
 fn skip(what: &str, why: &str) {
-    eprintln!("skipped: {what}: {why}");
+    crate::skip::skipped(format_args!("skipped: {what}: {why}"));
 }
 
 /// Waits for `ready`, polling every half second.
@@ -84,7 +86,7 @@ fn vitreus_log_out_ends_the_session() {
     else {
         skip(
             "a shell look's log out",
-            "VICTI_LOOK_VITREUS names no look package",
+            "VICTI_LOOK_VITREUS is not set to a look package",
         );
         return;
     };
@@ -98,7 +100,7 @@ fn vitreus_log_out_ends_the_session() {
     ) else {
         skip(
             "a shell look's log out",
-            "VICTI_LOOK (victi-look) and VICTI_HYPR (victi-hypr) are needed",
+            "VICTI_LOOK (victi-look) or VICTI_HYPR (victi-hypr) is not set to a file",
         );
         return;
     };
