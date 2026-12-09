@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-8.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-23.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - From the AUR: the packages carry this look (`victi-session`, in
   `/usr/share/victi/looks/vitreus/`); it is listed, never applied by the
   installation, and asks each person before its first start
@@ -232,6 +232,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0021 | The Power window from the keyboard: it takes the keyboard when it opens (a keyboard catcher, as the wallpaper picker's), Left/Right/Tab put a ring round a button, Return held 0.7 s acts as the pointer's hold (the same countdown), Escape closes it; opened from outside by one event, `pw_open` (`[shell.msg]` "session"), in place of two facts the control centre's own rule could undo (the second Super+Escape opened the control centre without its Power window) | vitreus.plm, pages/controls_drawer.plm |
 | 0030 | The tray as on VictiDE's own bar (where plugins' indicators show): the middle button is an item's second action (`SecondaryActivate`) and the wheel scrolls it, on the bar and in the panel; an idle item (`Passive`) is left off the bar and stays listed; one asking for attention carries a dot in the alert colour; what it says on hover (its tooltip, else its title) is shown on a plate beside its icon, away from the bar's edge; the icon's zone carries the item's title | vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau |
 | 0031 | Vitreus's style told to VictiDE as its tokens (`victi-shell msg look style set`): its palette in VictiDE's colour roles, its glass, corners, typeface, springs and the bar's room, whenever one changes (a theme, Iris's colours, the Glass page, Game Mode, the layout); VictiDE's dialogs, lock and plugins' popups take them ("Plugins under Vitreus") | vitreus.luau, logic/victi_style.luau (new) |
+| 0040 | The desktop widgets' words read over any wallpaper ("Legibility of the desktop widgets", below): the calendar's, the reminders', the system monitor's and the sun clock's glass `dim: 55%`, the cards' words a soft shadow, the other months' days at 65 %, a ticked reminder at 85 %, the small labels at 90 % on the other themes' plates; the clock's glass digits `dim: 30%` and `lift: 50%`, their shadow half as dark; Milkbox's ink, faint and accent darker | desktopcards/desktopcards.plm, desktopclock/clockface_styled.plm, desktopsun/desktopsun.plm, desktopsysmon/desktopsysmon.plm, themes/milk.toml |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -698,6 +699,100 @@ pinned commit): English only, so there is nothing else to treat.
 Before and after: `vitreus-shots/uset/before/` (rc2's Settings, every
 page) and `vitreus-shots/uset/after/` (`uset-after-pg_glass.png`,
 `uset-after-pg_disp.png` for the renamed texts).
+
+## Legibility of the desktop widgets and the panels
+
+Reported on a real machine (0.3.0-rc.2's package, a wallpaper of one's
+own): the widgets' words, the calendar's most, and the Control Center's
+were hard to read. Measured headless (two 1920×1080 outputs, lavapipe,
+limen's material budget raised as a graphics card keeps it) over six test
+wallpapers made by `tests/e2e/run.py --legibility` (victi-shell): light
+and busy, light and flat, dark, half light and half dark, saturated, and
+VictiDE's stock light one; in the Glass theme (Iris's colours from the
+wallpaper) and in Milkbox (a light theme with plates). Each word's
+contrast is WCAG's, read off the screen (the glyphs' cores against what is
+right round them); a panel's is the palette's ink and faint against the
+worst plate under its worded controls (tiles, rows, the sliders' row),
+read off the screen.
+
+What was behind the words, and why so little:
+
+- **The glass without a lens** (the four desktop cards', the
+  dashboard's, the overview's: `lens: false`). Upstream, on
+  Hyprland, it is its colour at 36 % over Hyprland's blur, which also
+  takes some contrast out of what it shows (white comes to about 0.77).
+  scaena mapped it as its own glass: 22 % of the colour in linear light at
+  the shell's opacity (the cards' 85 % let 15 % of the sharp wallpaper
+  through), about half the backing. Fixed in scaena (compatibility mode
+  only, `materials::as_upstream_fill`): limen now draws upstream's
+  backing.
+- **The bar's glass** (the bar, and the Control Center, the launcher,
+  the notifications and the other drawers that grow out of it: patch
+  0006's `waveglass`). The same 22 % in linear light.
+  `files/waveglass.wgsl` now lays upstream's 36 % fill over Hyprland's
+  levels.
+- **Upstream itself** is not legible over a light wallpaper: its light
+  words on that backing read at about 2.6:1 there, the other months' days
+  (30 %) at under 2:1. So the cards' glass takes limen's adaptive dim
+  (patch 0040: a light wallpaper brought down to a grey, a dark one left),
+  and so does the bar's glass (in `waveglass.wgsl`, the same curve, to
+  40 % grey): the glass still shows the wallpaper, blurred and darker
+  where it is light. The launcher's chosen row, the one light plate on
+  that glass, takes a lighter wash and its description in ink (0040).
+- **Milkbox's palette**: its ink was 3.0:1 to 3.7:1 on its own plates
+  and panels, its faint 1.7:1 to 2:1, white on its accent 3:1 (patch
+  0040 darkens the three).
+
+Lowest contrast of each kind of words over the six wallpapers, before
+(the package 2026.12.5-6 with scaena as in 0.3.0-rc.2; the package of
+0.3.0-rc.2, 2026.12.5, has the same worst cases: its glass is the same)
+and after (2026.12.5-23 with this scaena):
+
+| Surface | Words | Before | After |
+|---|---|---|---|
+| Calendar | days | 1.00 (half and half) | 6.38 (saturated) |
+| Calendar | other months' days (3:1) | 1.00 | 4.49 |
+| Calendar | weekdays, week | 1.00 | 4.50 (at the light and dark halves' edge) |
+| Reminders | items, title | 1.24 | 6.65 |
+| Reminders | "clear done" | 1.22 | 4.56 |
+| System monitor | labels | 1.15 | 5.12 |
+| Sun clock | labels | 1.22 | 5.07 |
+| Control Center | ink (titles, values) | 2.24 | 6.62 |
+| Control Center | faint (a tile's state, "Off") | 1.42 | 4.19 (saturated; 5.00 or more elsewhere) |
+| Launcher | ink on the chosen row | 2.14 | 5.11 |
+| Launcher | faint on the chosen row (its right-hand note) | 1.35 | 3.23 |
+| Bar | ink on the clock's pill | 1.22 | 3.23 |
+| Milkbox, every card | days, labels; today | 1.40 to 3.70; 2.96 | 3.16 (other months) to 7.15; 5.72 |
+| Milkbox, panels and bar | ink; faint | 3.01; 1.66 | 6.7; 4.8 |
+
+The panels' rows are Vitreus's Glass palette (ink #f5f7f5, faint
+#c2c7cc) against the plates measured; with Iris's colours from these
+wallpapers faint is lighter, and the run's own table has the Control
+Center at 6.7:1 or more and the launcher at 4.5:1 or more for both.
+Milkbox's panels are opaque plates: the after figures are its new ink and
+faint against the plates measured. What stays under: the bar's clock
+pill, which takes Vitreus's highlight (a light band at the top of its
+glass) over the dimmed glass; the time on it is large (3:1), its weekday
+and the window title are not. The note at the right of the launcher's
+chosen row, in faint on a mint wash.
+
+The clock's glass digits (large, 3:1) are the wallpaper seen through
+them, darker where it is light (`dim: 30%`) and lighter where it is dark
+(`lift: 50%`), told from it by their rim and shadow: one grey cannot
+stand out from both black and white, and a busy wallpaper stays busy
+inside them. Over a light and flat wallpaper they went from 1.02:1 to
+3.33:1, over the half and half one to 4.07:1, over the dark one from
+1.03:1 to 3.26:1; over the light and busy one, the saturated one and the
+stock light one they stay at 1.4:1 to 2.3:1. Milkbox's digits, pale
+plates, read over a dark wallpaper (9.3:1) and not over a light one.
+
+What a software renderer cannot show: limen's blur on a graphics card is
+the same filter, but its radius and the levels of Hyprland's blur that
+scaena copies are Hyprland's defaults as documented, not measured against a
+Hyprland on the same wallpaper; and a card that switches scaena's body
+glass off for time (limen's material budget) draws the glass digits as
+blur strips, without their dim and lift (the default e2e run, at
+lavapipe's speed, says so instead of checking them).
 
 ## Defects found in daily use (2026-12-07)
 
