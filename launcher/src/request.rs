@@ -172,15 +172,57 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
 
-    fn dir() -> PathBuf {
-        let d = std::env::temp_dir().join(format!(
-            "victi-request-test-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    /// A folder of the test's own, named by the test, removed when the
+    /// test ends, passed or failed.
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(test: &str) -> TestDir {
+            let d = std::env::temp_dir()
+                .join(format!("victi-request-test-{}-{test}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            TestDir(d)
+        }
+    }
+
+    impl std::ops::Deref for TestDir {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A socket file nobody listens on, as a launcher that died leaves it:
+    /// bound, never listening. (A listener bound and closed would do only
+    /// while no other thread of the tests starts a program: a child holds
+    /// every descriptor between its fork and its exec, the listening one
+    /// too, and a connection to it is accepted meanwhile.)
+    fn dead_socket(path: &Path) {
+        use std::os::unix::ffi::OsStrExt;
+        // SAFETY: a socket made, bound to a path that fits sun_path, closed.
+        unsafe {
+            let fd = libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0);
+            assert!(fd >= 0, "socket: {}", io::Error::last_os_error());
+            let mut addr: libc::sockaddr_un = std::mem::zeroed();
+            addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+            let bytes = path.as_os_str().as_bytes();
+            assert!(bytes.len() < addr.sun_path.len());
+            for (d, s) in addr.sun_path.iter_mut().zip(bytes) {
+                *d = *s as libc::c_char;
+            }
+            let len = std::mem::size_of::<libc::sa_family_t>() + bytes.len() + 1;
+            let r = libc::bind(fd, (&raw const addr).cast(), len as libc::socklen_t);
+            let e = io::Error::last_os_error();
+            libc::close(fd);
+            assert_eq!(r, 0, "bind: {e}");
+        }
     }
 
     /// Polls until `want` requests came, or (expecting none) the patience
@@ -202,7 +244,7 @@ mod tests {
 
     #[test]
     fn a_lock_request_is_taken_and_others_are_answered() {
-        let d = dir();
+        let d = TestDir::new("lock-request");
         let path = d.join("s.sock");
         let mut r = Requests::bind(&path).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
@@ -238,7 +280,6 @@ mod tests {
         assert_eq!(BufReader::new(&c).read_line(&mut line).unwrap(), 0);
         drop(r);
         assert!(!path.exists(), "the socket goes with the launcher");
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// The socket in a runtime directory of 200 characters, past the 107
@@ -246,8 +287,8 @@ mod tests {
     /// a second launcher finds it in use (`sockpath`).
     #[test]
     fn the_socket_in_a_long_runtime_directory_takes_requests() {
-        let d = dir();
-        let mut long = d.clone();
+        let d = TestDir::new("long-runtime-directory");
+        let mut long = d.to_path_buf();
         while long.as_os_str().len() < 200 {
             long.push("a-rather-long-runtime-directory");
         }
@@ -265,23 +306,22 @@ mod tests {
         BufReader::new(&c).read_line(&mut line).unwrap();
         assert_eq!(line, "locked\n");
         drop(r);
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn a_live_socket_or_a_file_is_not_replaced() {
-        let d = dir();
+        let d = TestDir::new("live-socket-or-file");
         let path = d.join("s.sock");
         let first = Requests::bind(&path).unwrap();
         assert!(Requests::bind(&path).is_err());
         drop(first);
         // Left behind by a launcher that died: replaced.
-        drop(UnixListener::bind(&path).unwrap());
+        dead_socket(&path);
+        assert!(path.exists());
         assert!(Requests::bind(&path).is_ok());
         let file = d.join("file");
         std::fs::write(&file, "").unwrap();
         assert!(Requests::bind(&file).is_err());
         assert!(file.exists());
-        let _ = std::fs::remove_dir_all(&d);
     }
 }
