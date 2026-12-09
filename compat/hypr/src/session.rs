@@ -263,7 +263,8 @@ mod tests {
             if want.is_empty() {
                 assert_eq!(got, None, "{cmd}");
             } else {
-                assert_eq!(got.as_deref(), Some(*want), "{cmd}");
+                let want: Vec<String> = want.iter().map(|w| w.to_string()).collect();
+                assert_eq!(got, Some(want), "{cmd}");
             }
         }
     }

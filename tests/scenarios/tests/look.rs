@@ -160,6 +160,7 @@ fn vitreus_log_out_ends_the_session() {
                 .is_ok_and(|v| v["id"] == "vitreus" && v["state"] == "applied")
         },
     );
+    let rt = format!("XDG_RUNTIME_DIR={}", s.runtime_dir().display());
     let token_procs = || -> usize {
         // The look's processes: they carry its token.
         std::fs::read_dir("/proc")
@@ -168,7 +169,6 @@ fn vitreus_log_out_ends_the_session() {
             .flatten()
             .filter(|e| {
                 std::fs::read(e.path().join("environ")).is_ok_and(|env| {
-                    let rt = format!("XDG_RUNTIME_DIR={}", s.runtime_dir().display());
                     let mut ours = false;
                     let mut look = false;
                     for v in env.split(|b| *b == 0) {
