@@ -162,6 +162,8 @@ fn rogue_clients_get_nothing() {
             files: &[],
             args: &[],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     let log = s.log();
@@ -315,6 +317,8 @@ fn metator_restarts_through_fresh_connections() {
             // Five quick deaths in a row are not five failures to give up on.
             args: &["--max-quick-failures", "20"],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     s.open_window("a", "d04a4a");
@@ -373,6 +377,8 @@ fn super_l_with_the_daemon_stopped_locks_through_the_launcher() {
             files: &[],
             args: &[],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     s.open_window("a", "d04a4a");
@@ -454,6 +460,8 @@ fn locked_session(name: &str, out: &std::path::Path) -> (Session, i32) {
             // headless is not a console of its own: asked for outright.
             args: &["--on-locked-exit", "end-login-session"],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     s.open_window("a", "d04a4a");

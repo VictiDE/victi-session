@@ -146,6 +146,24 @@ allowed = "a look's id: lower-case letters, digits and `-` in dot-separated part
 live = "yes, checked first; turned back if a part does not come up"
 note = "The look the desktop wears (chapter 4, \"Looks\"): `victi` is VictiDE's own, `victi-classic` the other shipped one; others are installed with `victi-look install` or Settings. Your own settings in these files lie over the look's. Settings (Appearance, Look) writes it."
 
+[[key]]
+file = "victi.toml"
+path = "plugins.enabled"
+type = "list of strings"
+allowed = "plugin ids (lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes), each once, at most 256"
+live = "yes"
+default = "empty (none on)"
+note = "The plugins turned on, in the order they were (search results come in this order). A plugin runs only with its files approved (`victi-plugin approve`, or Settings when it is turned on). Settings (Plugins) writes it."
+
+[[key]]
+file = "victi.toml"
+path = "plugins.options"
+type = "tables, one per plugin id"
+allowed = "each plugin's options as its `plugin.toml` declares them; a value that does not fit is not used and said"
+live = "yes"
+default = "unset (every option its default)"
+note = "`[plugins.options.ID]`: the options set for plugin ID (Settings, Plugins, under each plugin). An option left out has its default."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]
@@ -1481,6 +1499,14 @@ note = "1.0 settles without overshoot; less bounces."
 
 [[key]]
 file = "limen.toml"
+path = "motion.workspace"
+type = "string"
+allowed = "\"slide\", \"fade\", \"none\""
+live = "yes, from the next switch"
+note = "How switching workspace looks: the two workspaces' windows slide as one sheet in the direction of the switch, cross-fade, or change at once. They move with the spring above; the bar, panels, the wallpaper and windows on all workspaces stay still. At once with `enabled = false` or reduced motion. A look may set it (`[style.motion] workspace`). Settings: Appearance, Motion, \"Switching workspace\"."
+
+[[key]]
+file = "limen.toml"
 path = "motion.shaders.open"
 type = "string"
 default = "unset: no shader"
@@ -1874,6 +1900,22 @@ allowed = "0 to 3600, seconds"
 live = "at start of victi-lock (restart it)"
 note = "After an unlock, keep the lock screen ready on the graphics card this long, so a lock soon after shows sooner; 0 lets go of it at once. The lock program's `--keep-warm` option wins over it."
 
+
+[[key]]
+file = "shell.toml"
+path = "lock.follow_look"
+type = "boolean"
+allowed = "`true`, `false`"
+live = "at start of victi-lock (restart it)"
+note = "The applied look may give the lock screen its face: everything around the password field. The field, the password check and the keyboard stay the lock's own. Off: the lock's own face always."
+
+[[key]]
+file = "shell.toml"
+path = "lock.media_title"
+type = "boolean"
+allowed = "`true`, `false`"
+live = "at start of victi-lock (restart it)"
+note = "A look's face on the lock screen may show the title of what plays. Off, it is told only whether something plays."
 [[key]]
 file = "shell.toml"
 path = "wallpaper.enabled"

@@ -340,6 +340,8 @@ fn full_session() {
             // render`, which a host takes only with PLEAMAR_HOST_FAULTS) so
             // that the host starts the bar again alone.
             env: &[("PLEAMAR_HOST_FAULTS", "1")],
+            path_first: &[],
+            own_home: false,
         },
     );
 
@@ -1009,6 +1011,8 @@ fn lock_take_over() {
             files: &[],
             args: &[],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     if !s.state()["lock"].is_object() {
@@ -1180,6 +1184,8 @@ fn two_outputs() {
             files: &[],
             args: &[],
             env: &[],
+            path_first: &[],
+            own_home: false,
         },
     );
     let two_bars = |st: &Value| {

@@ -302,20 +302,32 @@ pub fn install(
             ));
         }
         let lines = v.checked.findings.asks.lines();
-        let mut approve: Option<(Option<String>,)> = None;
+        // (None: nothing to record; Some(None): approved now; Some(Some(from,
+        // from_hash)): carried over, asking no more: crate docs/looks.md §4)
+        let mut approve: Option<Option<(String, String)>> = None;
         if m.look.kind != Kind::Style
             && let Some(ap) = approvals_path
         {
             let a = Approvals::load(ap);
-            match a.standing(&id, &m.look.version, &v.checked.findings.hash, &lines) {
+            let standing = a.standing(&id, &m.look.version, &v.checked.findings.hash, &lines);
+            match &standing {
                 Standing::Approved => {}
-                Standing::CarriedOver { from } => approve = Some((Some(from),)),
-                Standing::Ask { new } => match ask(&v, &new) {
-                    Consent::Yes => approve = Some((None,)),
-                    Consent::No => {
-                        return Err("not installed: the permissions were not approved".into());
+                Standing::CarriedOver { from, from_hash } => {
+                    approve = Some(Some((from.clone(), from_hash.clone())))
+                }
+                Standing::Ask { .. } | Standing::More { .. } | Standing::Unknown { .. } => {
+                    if let Some(why) =
+                        look::approvals::refusal(&m.look.name, &m.look.version, &standing)
+                    {
+                        eprintln!("victi-look: {why}");
                     }
-                },
+                    match ask(&v, standing.to_ask(&lines)) {
+                        Consent::Yes => approve = Some(None),
+                        Consent::No => {
+                            return Err("not installed: the permissions were not approved".into());
+                        }
+                    }
+                }
             }
         }
         let final_dir = target.join(&id);
@@ -327,9 +339,19 @@ pub fn install(
         let renamed = staging.join(&id);
         fs::rename(&new_dir, &renamed).map_err(|e| e.to_string())?;
         swap_into(&renamed, &final_dir)?;
-        if let (Some((from,)), Some(ap)) = (approve, approvals_path) {
+        if let (Some(carried), Some(ap)) = (approve, approvals_path) {
             let mut a = Approvals::load(ap);
-            a.record(&id, &m.look.version, &v.checked.findings.hash, lines, from);
+            match carried {
+                Some((from, from_hash)) => a.carry(
+                    &id,
+                    &m.look.version,
+                    &v.checked.findings.hash,
+                    lines,
+                    &from,
+                    &from_hash,
+                ),
+                None => a.record(&id, &m.look.version, &v.checked.findings.hash, lines, None),
+            }
             a.save(ap)?;
         }
         Ok((
@@ -418,14 +440,38 @@ pub fn approve(id: &str, approvals_path: &Path) -> Result<Vec<String>, String> {
 /// is the one used (docs/looks.md, §2), so an update that came with a
 /// package stays unseen until they remove theirs: `list` says so.
 pub fn system_copy(l: &Look) -> Option<(String, PathBuf)> {
-    if l.origin != Origin::User {
+    look::system_copy(l)
+}
+
+/// How an installed look that runs logic stands with the person's
+/// approvals, by the rule the supervisor and Settings apply
+/// ([`Approvals::standing`]): a word (`approved`, `carried`, `asks-more`,
+/// `not-approved`) and what it means. None for a style, or a look that
+/// cannot be read.
+pub fn approval_state(l: &Look, approvals: &Approvals) -> Option<(&'static str, String)> {
+    if l.manifest.look.kind == Kind::Style {
         return None;
     }
-    look::system_dirs().into_iter().find_map(|d| {
-        let dir = d.join(l.id());
-        let s = Look::load(&dir, Origin::System).ok()?;
-        (s.manifest.look.version != l.manifest.look.version)
-            .then(|| (s.manifest.look.version.clone(), dir))
+    let dir = l.dir.as_ref()?;
+    let f = look::scan::check_dir(dir, &l.manifest).ok()?;
+    let m = &l.manifest.look;
+    let s = approvals.standing(l.id(), &m.version, &f.hash, &f.asks.lines());
+    Some(match &s {
+        Standing::Approved => ("approved", "approved as it is".to_owned()),
+        Standing::CarriedOver { from, .. } => (
+            "carried",
+            format!(
+                "asks no more than {from}, which you allowed: carried over when it is next applied"
+            ),
+        ),
+        Standing::Ask { .. } => (
+            "not-approved",
+            "runs logic and is not approved yet".to_owned(),
+        ),
+        Standing::More { .. } | Standing::Unknown { .. } => (
+            "asks-more",
+            look::approvals::refusal(&m.name, &m.version, &s).unwrap_or_default(),
+        ),
     })
 }
 

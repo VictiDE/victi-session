@@ -257,6 +257,10 @@ scenario *args: build-test-lock
     if [ -x "$portal" ]; then export VICTI_PORTAL="$portal"; fi
     # victi.portal and victi-portals.conf, for xdg-desktop-portal on the scenario's bus.
     export VICTI_PORTAL_DATA="$r/victi-portal/data"
+    # A shell look's log out (tests/look.rs): victi-look and victi-hypr when
+    # built, the look package from VICTI_LOOK_VITREUS (else it is skipped).
+    if [ -x "{{here}}/look/target/release/victi-look" ]; then export VICTI_LOOK="{{here}}/look/target/release/victi-look"; fi
+    if [ -x "{{here}}/compat/hypr/target/release/victi-hypr" ]; then export VICTI_HYPR="{{here}}/compat/hypr/target/release/victi-hypr"; fi
     cd "{{here}}/tests/scenarios"
     cargo test --release --no-fail-fast -- --nocapture {{args}}
 

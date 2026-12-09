@@ -35,6 +35,7 @@
 //   m.params[1].x  dispersion (`dispersion:`)
 //   m.params[2].x  dome (`dome:`)
 //   m.params[3]    the tint: the body's colour, its alpha the tint's amount
+//                  (22 %, more with smoke: see `wg_backing`)
 //   m.params[4].x  the rim light's intensity (0..0.3) + 2 × the frame's
 //                  thickness (wave.wgsl's s.b.w: plus 1000 on the Island)
 //   m.params[5].x  how far the wave bends, px (s.b.x, below 8) + 8 × how far
@@ -127,6 +128,56 @@ fn material_outline(p: vec2<f32>) -> f32 {
     return pleamar_body_outline(wg_bend(p));
 }
 
+// What the bar's words lie on. Upstream, on Hyprland, this glass is its
+// colour at 36 % (pleamar's fill over a blur, glass 100 %), mixed in sRGB
+// values over Hyprland's blur, which takes some contrast out of what it
+// shows (its defaults: contrast 0.8916, brightness 0.8172; white comes to
+// about 0.77); the `tint:` it is given here (22 %, more with smoke) is for
+// pleamar's own lens, and as a linear mix it backed the words with about
+// half of that. Then, as the desktop widgets' glass (patch 0040), limen's
+// adaptive dim: lightness above WG_CEILING is brought down to it, so a
+// light wallpaper under the bar, the Control Center and the drawers is a
+// grey the light words read on at 4.5:1 or better, and a dark one is left
+// as it is.
+const WG_FILL: f32 = 0.36;
+const WG_BLUR_CONTRAST: f32 = 0.8916;
+const WG_BLUR_BRIGHTNESS: f32 = 0.8172;
+const WG_CEILING: f32 = 0.40;
+const WG_LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
+
+fn wg_encode(c: vec3<f32>) -> vec3<f32> {
+    let x = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+    return select(1.055 * pow(x, vec3<f32>(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3<f32>(0.0031308));
+}
+
+fn wg_decode(c: vec3<f32>) -> vec3<f32> {
+    let x = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+    return select(pow((x + 0.055) / 1.055, vec3<f32>(2.4)), x / 12.92, x <= vec3<f32>(0.04045));
+}
+
+fn wg_backing(behind: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
+    // Hyprland's blur, on the encoded values.
+    var e = ((wg_encode(behind) - 0.5) * WG_BLUR_CONTRAST + 0.5) * WG_BLUR_BRIGHTNESS;
+    var c = wg_decode(e);
+    // The dim: limen's curve (a soft minimum of the lightness and the
+    // ceiling), the colour kept.
+    let y = dot(c, WG_LUMA);
+    if y > 0.0 {
+        let l = wg_encode(vec3<f32>(y)).x;
+        let k = 1.0 / (WG_CEILING * WG_CEILING * WG_CEILING) - 1.0;
+        let l2 = l * pow(1.0 + k * l * l * l, -1.0 / 3.0);
+        c = c * (wg_decode(vec3<f32>(l2)).x / y);
+    }
+    // The fill: the body's colour (premultiplied by its tint here) at
+    // upstream's 36 %, and what the tint has above 22 % is the smoke's
+    // black veil (35 % at full smoke), as pleamar lays it.
+    let a = max(tint.a, 1e-4);
+    let smoke = clamp((tint.a - 0.22) / 0.45, 0.0, 1.0);
+    e = mix(wg_encode(c), wg_encode(tint.rgb / a), WG_FILL);
+    e = e * (1.0 - 0.35 * smoke);
+    return wg_decode(e);
+}
+
 fn material(m: MaterialIn) -> vec4<f32> {
     let refr = m.params[0].x;
     let disp = m.params[1].x;
@@ -174,7 +225,7 @@ fn material(m: MaterialIn) -> vec4<f32> {
     } else {
         colour = backdrop_blur(at, sigma).rgb;
     }
-    colour = colour * (1.0 - tint.a) + tint.rgb;
+    colour = wg_backing(colour, tint);
     // The rim light, from the pointer when it is over the output, else from
     // the top left.
     if rim > 0.0 {

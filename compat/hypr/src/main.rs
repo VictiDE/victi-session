@@ -12,6 +12,7 @@ mod events;
 mod metator;
 mod model;
 mod serve;
+mod session;
 mod sockpath;
 mod system;
 #[cfg(test)]
@@ -32,7 +33,9 @@ const HELP: &str = "victi-hypr: Hyprland's hyprctl and sockets, answered from me
   victi-hypr --version                             VictiDE's version and this build's revision
 Queries: monitors, workspaces, clients, activewindow, activeworkspace, devices, cursorpos,
 getoption, layers, version. Commands: dispatch, switchxkblayout, keyword, eval, reload,
-hyprsunset, plugin list, submap. What metator cannot do yet says «not yet: …» and fails.";
+hyprsunset, plugin list, submap. `dispatch exit`, and an `exec` of the ways a shell locks,
+leaves or powers off (hyprlock, loginctl, systemctl poweroff…), are VictiDE's session's own
+(`victi-shell msg session …`). What metator cannot do yet says «not yet: …» and fails.";
 
 /// The live desktop, for `hyprctl`.
 struct Live;

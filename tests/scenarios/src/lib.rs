@@ -295,6 +295,8 @@ pub struct Session {
     stubs: Vec<Stub>,
     services: Option<Services>,
     logind: Option<FakeLogind>,
+    /// The variables of [`Options::own_home`], for [`Session::run`] too.
+    home_env: Vec<(&'static str, PathBuf)>,
 }
 
 /// A private bus standing in for the system bus, with `fake_logind.py` on
@@ -431,6 +433,12 @@ pub struct Options<'a> {
     pub args: &'a [&'a str],
     /// More variables for the launcher (and so for every part).
     pub env: &'a [(&'a str, &'a str)],
+    /// Folders put first on the launcher's PATH (after the fake `loginctl`).
+    pub path_first: &'a [&'a Path],
+    /// A home of the session's own in its runtime directory (`HOME`,
+    /// `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`), also for
+    /// [`Session::run`]: for parts that write there (a look's run copy).
+    pub own_home: bool,
 }
 
 /// The services a session's portal needs, started by the scenario: a
@@ -549,6 +557,8 @@ impl Session {
                 files: &[],
                 args: &[],
                 env: &[],
+                path_first: &[],
+                own_home: false,
             },
         )
     }
@@ -574,6 +584,8 @@ impl Session {
                 files,
                 args: &[],
                 env: &[],
+                path_first: &[],
+                own_home: false,
             },
         )
     }
@@ -625,9 +637,26 @@ impl Session {
         fs::set_permissions(&loginctl, fs::Permissions::from_mode(0o755)).unwrap();
         let path = std::env::var_os("PATH").unwrap_or_default();
         let path = std::env::join_paths(
-            std::iter::once(fakes.clone()).chain(std::env::split_paths(&path)),
+            std::iter::once(fakes.clone())
+                .chain(options.path_first.iter().map(|p| p.to_path_buf()))
+                .chain(std::env::split_paths(&path)),
         )
         .unwrap();
+        let home_env: Vec<(&'static str, PathBuf)> = if options.own_home {
+            let home = runtime.path().join("home");
+            let all = [
+                ("HOME", home.clone()),
+                ("XDG_CONFIG_HOME", home.join(".config")),
+                ("XDG_STATE_HOME", home.join(".local/state")),
+                ("XDG_CACHE_HOME", home.join(".cache")),
+            ];
+            for (_, d) in &all {
+                fs::create_dir_all(d).unwrap();
+            }
+            all.to_vec()
+        } else {
+            Vec::new()
+        };
 
         let services = if options.bus {
             let s = Services::start(runtime.path(), out);
@@ -655,6 +684,7 @@ impl Session {
             services.private_env(&mut command, runtime.path());
             command.env("VICTI_PORTAL_SCREENSHOT_DIR", runtime.path().join("shots"));
         }
+        command.envs(home_env.iter().map(|(k, v)| (k, v)));
         // The launcher looks up what it is not told on PATH: tell it
         // everything, and name what is missing so it is skipped.
         let missing = runtime.path().join("not-installed");
@@ -712,6 +742,7 @@ impl Session {
             stubs: Vec::new(),
             services,
             logind,
+            home_env,
         };
         let socket = session.runtime.path().join(DEBUG_SOCKET);
         let deadline = Instant::now() + TIMEOUT;
@@ -816,6 +847,7 @@ impl Session {
             services.private_env(&mut command, self.runtime.path());
         }
         command
+            .envs(self.home_env.iter().map(|(k, v)| (k, v)))
             .env("WAYLAND_DISPLAY", SOCKET)
             .args(args)
             .stdin(Stdio::null())
