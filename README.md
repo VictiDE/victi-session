@@ -1,60 +1,205 @@
-# victi-session
+<p align="center">
+  <img src="docs/pictures/victide-logo.svg" alt="VictiDE logo" height="112">
+</p>
 
-What turns the parts of VictiDE into one desktop: the session launcher, the build of everything together, packaging, and the record of which revisions of the other repositories work with each other.
+<h1 align="center">victi-session</h1>
 
-- License: GPL-3.0-only (as every Cargo.toml says)
-- Whole-DE design: [docs/architecture.md](docs/architecture.md)
-- This repository: [docs/session.md](docs/session.md)
-- Seeing the desktop: [docs/trying.md](docs/trying.md)
-- User manual (installing, using and configuring VictiDE): [docs/manual/index.md](docs/manual/index.md)
-- The recorded set of revisions: [docs/working-set.md](docs/working-set.md)
-- Packages (Arch, notes for Fedora, Debian, NixOS), releases: [packaging/README.md](packaging/README.md)
+<p align="center">The VictiDE session launcher, the build of all nine parts, the packaging and the user manual.</p>
 
-## Try it
-
-From a terminal inside the Wayland desktop you use (niri, KWin, ...), with everything built:
+VictiDE is a desktop environment for Linux on Wayland, written in Rust and made of nine repositories. This one is the front door: it holds `victi-session`, the launcher that starts the other parts and keeps them running, the recipes that build and install all nine together, the packaging, the end-to-end tests and the user manual. If you want to try or install VictiDE, start here.
 
 ```
-just try                 # or, from a tree staged by `just stage-try`: $XDG_RUNTIME_DIR/victi-try/try.sh
+                      victi-session   launcher: starts the parts, keeps them running
+                            |
+                            v
+ applications --Wayland--> +------------------------+     limen-protocols
+ (X11 programs through     | limen    compositor    | <-- the limen_* protocol XML that
+  xwayland-satellite)      +------------------------+     limen and its clients share
+                             ^           ^         ^
+          window management  |  layer    |  screen |
+          (one client only)  |  shell,   | capture |
+                             |  glass    |         |
+                       +---------+ +-------------+ +--------------+
+                       | metator | | victi-shell | | victi-portal | <--D-Bus--> xdg-desktop-portal
+                       | window  | | bar, dock,  | | screenshots, |
+                       | manager | | lock, ...   | | screen casts |
+                       +---------+ +-------------+ +--------------+
+                             \           |           /
+                        +----------------------------------+
+                        | scaena   scene runtime: draws    |
+                        | their frames, panels and dialogs |
+                        +----------------------------------+
+
+ victi-config    settings schema and defaults: every part reads ~/.config/victi/*.toml through it
+ victi-settings  the Settings window: writes those files (drawn with scaena)
+
+ >>> you are here: victi-session <<<
 ```
 
-The whole session opens as one window: limen nested, metator with window frames, the switcher (Alt+Tab) and the overview (Super+Tab), the glass bar, notifications, the launcher (Super+D), the lock (Super+L and on idle), the Settings portal (GTK and Qt programs come up dark), X11, a terminal and a GTK program. It runs on a private runtime directory, settings, D-Bus bus and PipeWire of its own and leaves nothing behind; `--software` renders with lavapipe, `--size WxH` asks for a size, `--outputs N` opens N windows, one output each. Close the window or press Ctrl+C to leave. Details, keys and the console session: [docs/trying.md](docs/trying.md).
+![The VictiDE desktop: the bar, two desktop widgets and the dock over the default wallpaper](docs/pictures/desktop.jpg)
 
-## Status of the parts
+![The Settings window on its Appearance page, beside a test window](docs/pictures/settings.jpg)
 
-The revisions are the `main` of each repository on 2026-11-29 (`victi-settings` too, which has no remote yet). "What works" and "Not yet" are what each part's own README and docs say at that revision. "Checked here" is what the end-to-end scenarios checked when they last ran, at the revisions recorded in [docs/working-set.md](docs/working-set.md), which are older than these; the scenarios have not been run again on the revisions in the table, and a part that changed since may do more or less than the column says.
+*Rendered by the end-to-end tests on software Vulkan; the dock entries and the window on the left are placeholders.*
 
-| Part | Revision | What works | Checked here | Not yet |
-|---|---|---|---|---|
-| `limen` (compositor) | 0948d5d | headless (several outputs: `--outputs`, plugged in and out at run time), nested (`--nested-outputs N`: a host window per output) and DRM backends (every connected monitor); wgpu renderer in linear light; glass (`limen_materials_v1`, `ext-background-effect-v1`); `limen_window_management_v1` with motion, decorations, shell surfaces, popups, views, tags, gesture bindings, keyboard layouts, the primary output; the WM socket served to one process; layer surfaces arranged per output in passes (by layer and zone, not by age); input regions in hit testing; `wlr-output-management`; session lock and idle; capture (`ext-image-copy-capture-v1`); the client protocols of foot, GTK 4, Qt 6, Firefox; X11 through `--xwayland`; `limen.toml`; kiosk mode (`--kiosk -- COMMAND`). DRM has run on a real monitor (2026-11-29, RTX 4060, one monitor: 8-bit, the 10-bit default at 60 and 240 Hz, the full session with one VT switch away and back; limen/docs/drm.md, "What the real runs proved") | every scenario; two headless outputs with a bar each, one unplugged and plugged in again; the notification's place after the bar restarted; nested inside a headless limen by `try.sh`, also with two outputs (GPU and lavapipe) | on DRM: several monitors, several VT switches in a row, the new input code after a VT switch, direct scan-out and the cursor plane (written, on the work branch, behind flags), VRR scheduling; HDR |
-| `limen-protocols` | 12a442d | window management (decorations, shell surfaces, popups, views, tags, gesture bindings, keyboard layouts, window pids, the primary output) and materials | through limen and metator | `limen_capture_v1` (capture uses the standard protocols instead) |
-| `metator` (window manager) | 4d8539d | scrolling columns, workspaces per output, three modes (scrolling, tiling, stacking), rules, bindings, pointer moves, maximize and fullscreen; touchpad gestures (three fingers scroll the strip and switch workspaces, four open the overview); keyboard layouts (`switch-layout`, no default chord); frames, the window menu, the switcher (live miniatures, icons), the overview (hides the bar); new windows shown with their frame; stopped scenes started again; several outputs with monitor identity, each strip confined to its own output, the primary output; finds the scenes itself (`VICTI_SCENES`, `PREFIX/share/victi/scenes`); restart that keeps workspaces and columns (framed tiled windows no longer 2 px off since 51995a8) | frames, a close button, Alt+Tab, the overview with both its surfaces, workspaces through `metator msg`, a window moved to another output and back with its output, a restart | focus follows the mouse only when something else starts an update (pointer tracking is not switched on); window swallowing; pinch and hold gestures; gestures are not configurable |
-| `scaena` (scene runtime) | 8f6c7bf | scenes on limen with compositor glass; `pleamar::embed` (metator, victi-lock), its icon lookup; closed layer surfaces leave at once; a refused configure no longer stops a render; control sockets per display; AT-SPI for standalone scenes | the bar, the launcher, the notifications, the lock screen, metator's frames; the closed launcher's and notifications' surfaces gone (asserted) | AT-SPI for embedded scenes; GPU reset recovery (not re-checked against scaena's own docs for this table) |
-| `victi-shell` | a3fb1bd | supervisor; bar per output; notifications; the launcher; wallpaper, on-screen display, session menu (with Settings), screenshot tool, clipboard history; the `wm/` scenes (miniatures, icons, attention); `victi-lock`: `[lock]` of shell.toml, lock on request through the daemon's socket, lock before sleep; the supervisor's and the lock's sockets per display; `victi-greeter` for greetd | the bar on each output, the launcher by its key, a notification and its place after the bar restarted, a shell restart, Super+L through the daemon and the take-over of a daemon killed while locked, the take-over on idle | the login screen on a real greetd (tested only against a fake one); a button for Settings in the bar and the clock's deep link; Caps Lock and Num Lock from metator |
-| `victi-portal` | eae8c7a | ScreenCast and Screenshot through PipeWire, with the dialogs (picker, Access) as scaena scenes; Inhibit; Wallpaper; the Settings portal from `victi.toml`/`limen.toml` (`--config-dir`); starts without PipeWire and connects to it and to limen when needed | a Screenshot and `color-scheme` through xdg-desktop-portal on a private bus; zenity (GTK 4) coming up dark | RemoteDesktop and GlobalShortcuts; the dialogs for assistive technology; Wallpaper does not work end to end yet (the portal passes `PATH background\|lockscreen\|both`, the shell's `msg wallpaper set` reads `PATH [FIT] [OUTPUT]`; victi-portal docs/architecture.md) |
-| `victi-config` | 6d7ff30 | `victi.toml`, `metator.toml`, `limen.toml`, `shell.toml`; defaults that make a usable session (the whole bar, frames, Super+D/L/N/B); the primary output, the wallpaper, `switch-layout` (no default chord); watcher; CLI (`check`, `defaults`) | the full session runs with no settings file at all | migration steps; `victi-config migrate` and `schema` |
-| `victi-settings` | ff5fc18 | the settings window: pages for the four files, edits that keep comments and order, displays, keyboard, shortcuts (see its README) | nothing here: the scenarios do not start it | built and installed by `just build` / `just install`; started by the session |
-| `victi-session` | this | the launcher (start order, readiness, restarts, the lock rule, environment, the session's programs on the parts' `PATH`, metator's client display, the configuration directory for every part, the lock's settings left to the lock, the session named `victi:X-victi`), build/check (fmt and clippy gates for every part but scaena)/try/install, the scenarios; Arch packages of the working set (`packaging/`, victi-settings from a source tarball) | its own tests (fake programs) and every scenario; the packages extracted into a scratch root run the session headless (`packaging/arch/smoke-test.sh`) | packages for other distributions (recipes only); parts as systemd units (open) |
+## Status
 
-## In this repository
+Version 0.3.0 (all nine VictiDE repositories carry the same version and are released together). Linux on Wayland, x86_64. Tested by the project's own suites on software Vulkan (lavapipe) and on one desktop computer: an NVIDIA GeForce RTX 4060 with NVIDIA's proprietary driver, one monitor, an Arch-based system. **Not tested:** AMD and Intel graphics (Mesa's drivers), laptops, more than one real monitor, sleep and resume, and a real screen reader.
 
-- `launcher/`: the `victi-session` binary. Starts limen (with X11), metator, the shell, the lock daemon and the portal in order, waits for each to be ready, keeps them running, takes the lock over when its program dies, imports the environment and starts `victi-session.target`. `victi-session --help` lists the options.
-- `data/`: `victi.desktop` (the entry for display managers) and `systemd/victi-session.target`. The session has no settings of its own: victi-config's defaults are a usable session.
-- `dev/`: `setup.sh` clones the other eight repositories side by side; `remote` builds on a Linux host; `try.sh` runs the session as a window.
-- `packaging/`: the `PKGBUILD` (split packages, `-git`, tarball flavours), its scripts, notes for other distributions, the source tarball script and the release checklist; see [packaging/README.md](packaging/README.md).
-- `justfile` (imports `build/justfile`): `build`, `test`, `clippy`, `fmt-check`, `check`, `scenario`, `try`, `stage-try`, `install PREFIX`, `uninstall PREFIX`, `package-arch`, `run-headless`.
-- `tests/scenarios/`: the real parts end to end, headless, checked by geometry and by picture: the first-milestone slice, the full session with the built-in settings (frames, launcher, notifications, the lock through the daemon and its take-over, switcher, overview, restarts, the portal's Screenshot and Settings, a dark GTK program, X11), the lock take-over on idle, two outputs (see its README).
-- the notes: what running the parts together showed about them, one note per problem, for their maintainers.
+| Tried on the test machine | Not tried |
+|---|---|
+| A whole session on the console: one monitor, 8 and 10 bits, 60 and 240 Hz | Several real monitors, hot-plug |
+| A login through SDDM | Other display managers; VictiDE's own login screen with a real greetd |
+| Nested inside niri, KWin and limen itself | Nested inside GNOME |
+| Software rendering (lavapipe) and one NVIDIA card | AMD, Intel; Mesa on NVIDIA |
+| One switch to another console and back | Sleep and resume; variable refresh rate, HDR |
+
+The whole list is in the manual: [docs/manual/01-what-is-victide.md](docs/manual/01-what-is-victide.md).
+
+## What VictiDE does
+
+- A compositor with a renderer of its own: glass (blur, refraction, tint) under any surface, fractional scale, several monitors, X11 programs through `xwayland-satellite`.
+- A window manager with three modes (scrolling columns, tiling, stacking), workspaces per monitor, frames, a switcher, an overview, rules and Luau scripts.
+- A shell: bar, dock, launcher, notifications, on-screen display, session menu, screenshots, clipboard history, player, desktop widgets, night light, screen lock.
+- Screen sharing and screenshots for applications through xdg-desktop-portal, each asking you first.
+- Four TOML files that reload live, and a Settings window that writes them; with no file at all the defaults are a usable session.
+- Looks: whole setups of the desktop's appearance, chosen in Settings or with `victi-shell msg look`, and packaged as `.victilook` files with `victi-look`.
+
+In this repository: `launcher/` (the `victi-session` program), `look/` (`victi-look`), `compat/hypr/` (`victi-hypr`, see "Looks" below), `build/justfile`, `dev/`, `packaging/`, `tests/` and `docs/`.
+
+## Install
+
+On Arch Linux, from the AUR. Three recipes build the same packages: `victi` (from the release tags), `victi-git` (the tips of `main`) and `victi-bin` (the release's prebuilt packages).
 
 ```
-sh dev/setup.sh --dry-run     # what would be cloned
-just build                    # needs the repositories side by side
-just check                    # fmt and clippy in every part but scaena, tests in every part, the scenes
-just scenario                 # end-to-end; pictures in tests/scenarios/target/scenarios/
-just try                      # the session as a window (from a terminal in your desktop)
-DESTDIR=/tmp/pkg just install /usr
-just package-arch             # Arch packages (the AUR recipe, from local tarballs), see packaging/
-cd launcher && cargo test
+yay -S victi          # the meta package: builds and installs every part
 ```
 
-A session started by a display manager needs only `victi-session`: it finds the parts next to itself or on `PATH` (the portal in `PREFIX/lib`), the scenes in `PREFIX/share/victi/scenes`, and runs limen on DRM. Without settings files the parts use victi-config's defaults (the whole bar and the keys); `PREFIX/share/victi/defaults/*.toml` are those as files, to copy to `~/.config/victi/` and edit.
+Without an AUR helper:
+
+```
+git clone https://aur.archlinux.org/victi.git
+cd victi
+makepkg -s
+sudo pacman -U *.pkg.tar.zst      # every package in one transaction
+```
+
+The parts must all be the same version, so install and upgrade them together. `victi-greeter` (the login screen for greetd) is optional and needs setting up by hand; leave its package out of the last command if you do not want it. Then choose "VictiDE" in your display manager, or run `exec victi-session` on a text console.
+
+From source:
+
+```
+sudo pacman -S --needed base-devel git cargo clang just python fontconfig libdrm libglvnd libinput libxkbcommon mesa pam pipewire seatd systemd-libs wayland
+git clone https://github.com/VictiDE/victi-session.git
+cd victi-session
+sh dev/setup.sh                   # clones the other eight repositories next to this one
+just build                        # cargo build --release in every part
+sudo just install /usr            # or: DESTDIR=/tmp/stage just install /usr
+cd ../victi-settings && cargo build --release && sudo ./install.sh --prefix /usr
+```
+
+The build needs Rust 1.91 or newer and a C++ compiler; `just uninstall /usr` removes what `just install /usr` put there. To run a session you also need a Vulkan driver, PipeWire and WirePlumber, polkit, `xdg-desktop-portal` and `xdg-desktop-portal-gtk`, `xwayland-satellite`, `foot` and the Inter font; the meta package depends on all of them. Other distributions: [packaging/README.md](packaging/README.md) has what VictiDE needs in no distribution's terms, and skeletons for Fedora and Nix that have not been built.
+
+## Use
+
+Before installing, you can see the whole desktop as a window of the Wayland desktop you already use, from a built source tree. It touches nothing of your own session:
+
+```
+just try                          # add --software to render without the GPU
+```
+
+The keys you meet first:
+
+| Key | |
+|---|---|
+| Super+D | the launcher |
+| Super+Return | a terminal |
+| Super+Q | close the window |
+| Alt+Tab, Super+Tab | the switcher, the overview |
+| Super+Space | next window mode: scrolling, tiling, stacking |
+| Super+L | lock |
+
+The commands you meet first:
+
+```
+victi-session --version --all       # every part's version, installed and running
+victi-settings                      # the Settings window
+victi-config check                  # validate the files in ~/.config/victi
+victi-shell msg session             # the session menu
+```
+
+Settings are per user, in `~/.config/victi/`: `victi.toml`, `metator.toml`, `limen.toml` and `shell.toml`. None is needed; the defaults are installed as files to copy in `/usr/share/victi/defaults/`. For example, in `victi.toml`:
+
+```toml
+[appearance]
+scheme = "light"
+```
+
+## Looks
+
+A look is a whole setup of how the desktop looks. Two come with VictiDE: VictiDE (`victi`) and Victi Classic (`victi-classic`). Others are installed from `.victilook` files:
+
+```
+victi-look install FILE.victilook   # lists what the look asks for, then installs it
+victi-shell msg look apply ID       # or Settings, Appearance, Look
+```
+
+Vitreus is third-party work: a shell written by its own authors for pleamar, under the MIT licence (<https://github.com/natepayn3/Vitreus>). VictiDE does not contain or ship Vitreus. What is here, in `looks/vitreus/`, is a pin of upstream's commit, a set of patches, a few added files and a build recipe (`build.sh`) that fetches upstream and makes an optional look package from it; the package keeps Vitreus's licence and authorship apart from VictiDE's. It runs under scaena's pleamar compatibility mode, with `victi-hypr` answering the `hyprctl` calls it makes. See [docs/look-vitreus.md](docs/look-vitreus.md).
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/manual/index.md](docs/manual/index.md) | the user manual: what VictiDE is, trying, installing, the desktop, shortcuts, settings, recipes, scripting, troubleshooting |
+| [docs/trying.md](docs/trying.md) | seeing the desktop: as a window, and on a console |
+| [docs/architecture.md](docs/architecture.md) | the design of the whole desktop, as a decision record |
+| [docs/session.md](docs/session.md) | this repository: the launcher, start order, restarts, the lock rule |
+| [docs/looks.md](docs/looks.md) | looks and the `.victilook` format |
+| [docs/writing-a-look.md](docs/writing-a-look.md) | making a look |
+| [docs/look-vitreus.md](docs/look-vitreus.md) | Vitreus as a look: what is packaged and how it compares with the original |
+| [docs/working-set.md](docs/working-set.md) | the submodules in `repos/` and what they record |
+| [packaging/README.md](packaging/README.md) | packaging: Arch, notes for other distributions, where files install |
+| [packaging/aur/README.md](packaging/aur/README.md) | the three AUR recipes, their sources, checks and dependencies |
+| [packaging/CHANGELOG.md](packaging/CHANGELOG.md) | what changed in each release |
+| [packaging/release.md](packaging/release.md) | versions and the release checklist |
+| [tests/scenarios/README.md](tests/scenarios/README.md) | the end-to-end scenarios |
+| [dev/README.md](dev/README.md) | the one version of all nine repositories, and `dev/set-version` |
+
+## Tests
+
+```
+just check        # fmt and clippy in every part but scaena, the tests of every part, every scene, one version everywhere
+just scenario     # the real parts end to end, headless, checked by geometry and by picture
+just soak 10      # a seeded random walk of the whole session for ten minutes
+```
+
+All of them need the nine repositories side by side and `just build` first. Rendering uses software Vulkan unless told otherwise.
+
+## Known limits
+
+- One test machine: see "Status". Expect problems on hardware nobody has tried.
+- Packages exist for Arch Linux only; the Fedora spec and the Nix flake are skeletons that were never built, and the Debian and Ubuntu releases that were checked ship a Rust too old to build VictiDE.
+- No tablet support beyond a pointer; touchpad gestures are fixed; no automatic suspend when idle.
+- Not tried with a real screen reader.
+- limen and metator of different versions do not work together.
+- More: the manual's [chapter 1](docs/manual/01-what-is-victide.md) and [chapter 9](docs/manual/09-troubleshooting.md).
+
+## Contributing and security
+
+Report a problem in the issue tracker of the repository it belongs to; when it is not clear which part is at fault, use [victi-session's](https://github.com/VictiDE/victi-session/issues) and attach the output of `victi-session --version --all`. Changes come as pull requests against `main`. `just check` should pass.
+
+Do not open a public issue for a vulnerability. Use GitHub's private vulnerability reporting on this repository: the Security tab, "Report a vulnerability".
+
+## Licence
+
+GPL-3.0-only: [LICENSE](LICENSE) is the text of the GNU General Public License, version 3. The nine repositories do not all share it:
+
+| Repository | Licence |
+|---|---|
+| limen, metator, victi-shell, victi-portal, victi-config, victi-settings, victi-session | GPL-3.0-only |
+| limen-protocols | MIT |
+| scaena | BSD-3-Clause, as pleamar, which it is a fork of |
+
+Third-party notices and the provenance of fonts, icons and pictures: [packaging/licences/README.md](packaging/licences/README.md).
+
+Logo: the VictiDE logo (`docs/pictures/victide-logo.svg`) is VictiDE's own artwork, Copyright (C) 2026 The VictiDE authors, under the GNU General Public License, version 3, as victi-settings (where it ships) records it.
