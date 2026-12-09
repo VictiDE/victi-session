@@ -1481,6 +1481,14 @@ note = "1.0 settles without overshoot; less bounces."
 
 [[key]]
 file = "limen.toml"
+path = "motion.workspace"
+type = "string"
+allowed = "\"slide\", \"fade\", \"none\""
+live = "yes, from the next switch"
+note = "How switching workspace looks: the two workspaces' windows slide as one sheet in the direction of the switch, cross-fade, or change at once. They move with the spring above; the bar, panels, the wallpaper and windows on all workspaces stay still. At once with `enabled = false` or reduced motion. A look may set it (`[style.motion] workspace`). Settings: Appearance, Motion, \"Switching workspace\"."
+
+[[key]]
+file = "limen.toml"
 path = "motion.shaders.open"
 type = "string"
 default = "unset: no shader"
