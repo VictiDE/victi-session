@@ -24,6 +24,19 @@
 #
 #   dev/remote --all victi-session-try2:victi-session just build
 #
+# A name given twice is copied once, from the spec given last: REPO beats a
+# --with, and a --with beats the two shared repositories. So
+#
+#   dev/remote --with victi-config-try2:victi-config victi-shell-try2:victi-shell CMD
+#
+# builds against the worktree's victi-config, never main's copied over it.
+#
+# Files are compared by content (rsync --checksum) and a copied file gets the
+# time it is written, not the time it had here: Cargo sees every file that
+# changed as newer than its last build, also when the copy switches between
+# checkouts whose files are older than that build. Unchanged files keep their
+# time, so nothing is rebuilt for nothing.
+#
 # All copies and the command share one ssh connection, so hosts that drop
 # connections opened in quick succession are not bothered.
 set -eu
@@ -59,11 +72,23 @@ trap 'exit 130' INT TERM
 
 # shellcheck disable=SC2086,SC2029
 ssh $ssh_opts "$VICTI_BUILD_HOST" "mkdir -p '$dir'"
-for spec in limen-protocols victi-config $extra "$main"; do
+specs="limen-protocols victi-config $extra $main"
+i=0
+for spec in $specs; do
+    i=$((i + 1))
     src=${spec%%:*}
     name=${spec#*:}
+    # A later spec for the same name wins.
+    j=0; later=0
+    for other in $specs; do
+        j=$((j + 1))
+        if [ $j -gt $i ] && [ "${other#*:}" = "$name" ]; then later=1; fi
+    done
+    if [ $later -eq 1 ]; then continue; fi
     [ -d "$root/$src" ] || continue
-    rsync -az --delete --exclude target --exclude .git --exclude repos \
+    # -rlpz is -a without -t, -g, -o, -D: content decides, the copy gets the
+    # time it is written (see the header).
+    rsync -rlpz --checksum --delete --exclude target --exclude .git --exclude repos \
         -e "ssh $ssh_opts" "$root/$src/" "$VICTI_BUILD_HOST:$dir/$name/"
 done
 # shellcheck disable=SC2086,SC2029

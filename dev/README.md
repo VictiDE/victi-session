@@ -1,7 +1,7 @@
 # dev/: tools for the people who write VictiDE
 
 - `setup.sh`: clones the repositories side by side.
-- `remote`: builds and tests on a Linux machine from one that cannot build Wayland code.
+- `remote`: builds and tests on a Linux machine from one that cannot build Wayland code. A name given twice is copied once, from the last spec (so `--with victi-config-x:victi-config` replaces main's copy), and files are compared by content and written with a fresh time, so Cargo rebuilds what changed (`test_remote.py`).
 - `try.sh`: the session as a window of the desktop you are in.
 - `set-version`, `test_set_version.py`: VictiDE's one version (below).
 
