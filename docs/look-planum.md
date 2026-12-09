@@ -193,6 +193,16 @@ a card of that output's panel, so it shows above the windows. The
 wallpaper scene tells the panel where the click was, and the supervisor
 tells the wallpaper which output it is on (`text wall.output`).
 
+**Its faces** (`face/lock.scn`, `face/greeter.scn`; docs/looks.md,
+"Faces"). The lock: the wallpaper blurred and dimmed, the time large and
+light and the date under it, centred, then the person's picture in a
+plain circle (the initials where there is none) and their name, over the
+lock's own zone (`[lock] anchor = "center"`, `size = "medium"`). The
+login screen: the time and the date at the top, centred, the machine's
+name in the bottom left corner, the login card centred. Neither moves by
+itself. The picture is a plain circle because the lock library's glass
+avatar is not available to a face.
+
 ## What stays VictiDE's
 
 These parts are VictiDE's own, restyled by the look's tokens and palette:
@@ -208,8 +218,10 @@ These parts are VictiDE's own, restyled by the look's tokens and palette:
   switcher and the overview, which metator draws from its own copy of
   them in the look's style (live when the look changes);
 - Settings, in the look's style the same way (its own copy, live);
-- the lock, the login screen, the polkit and network dialogs, and the
-  portal's pickers, which no look replaces.
+- the lock's and the login screen's zones (the field, the card), the
+  polkit and network dialogs, and the portal's pickers, which no look
+  replaces (the lock and the login screen wear Planum's faces around
+  their zones).
 
 The panel's own popups are not separate scenes but parts of the panel,
 built from a small set of components (`bar/planum.scn`): `PanelPlate`,

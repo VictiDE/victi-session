@@ -336,6 +336,9 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
   - Options of its own (§1, Options): the panel's position (bottom or
     top), titles on task buttons, the pager, a floating panel, a
     see-through panel, seconds on the clock, the date under the time.
+  - Faces for the lock and the login screen: the time and the date
+    centred and light, the picture in a plain circle and the name over
+    the lock's zone; the login card centred.
   - Suggestions: the highlight as the accent, the system's interface
     font, stacking windows, notifications at the bottom right, no dock.
 
