@@ -147,7 +147,7 @@ scheme = "light"
 
 ## Looks
 
-A look is a whole setup of how the desktop looks. Two come with VictiDE: VictiDE (`victi`) and Victi Classic (`victi-classic`). Others are installed from `.victilook` files:
+A look is a whole setup of how the desktop looks. Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and Planum (`victi-planum`), a desktop in the classic manner. Others are installed from `.victilook` files:
 
 ```
 victi-look install FILE.victilook   # lists what the look asks for, then installs it

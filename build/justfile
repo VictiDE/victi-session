@@ -415,7 +415,7 @@ install prefix:
     for f in $(wallpaper_files); do
         put 644 "$f" "$dest/share/victi/wallpapers/$(basename "$f")"
     done
-    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic; docs/looks.md),
+    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic, victi-planum; docs/looks.md),
     # and what opens a .victilook: its MIME type and Settings' install dialog.
     for f in $(cd "$root/victi-shell/looks" && find . -type f | sed 's|^\./||' | sort); do
         put 644 "$root/victi-shell/looks/$f" "$dest/share/victi/looks/$f"

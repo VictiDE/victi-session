@@ -505,3 +505,31 @@ fn a_persons_copy_says_when_the_system_has_another_version() {
         },
     );
 }
+
+/// A part's scenes are checked where they run: beside the shell's `lib/`,
+/// so that `../lib/…` is found; without the shell's scenes, as they are.
+#[test]
+fn a_part_is_checked_beside_the_shell_s_lib() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = parts_look(root.path(), "1.0.0", "");
+    let m = check_folder(&dir).unwrap().manifest;
+    let scenes = root.path().join("scenes");
+    write(&scenes, "lib/tokens.scn", b"library T { }\n");
+    // A scaena that accepts a scene only where its ../lib/tokens.scn is.
+    let fake = root.path().join("scaena");
+    fs::write(&fake, "#!/bin/sh\n[ -f \"$(dirname \"$2\")/../lib/tokens.scn\" ] || { echo \"no lib for $2\" >&2; exit 1; }\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    check_scenes(&dir, &m, &fake, Some(&scenes)).unwrap();
+    // Named from elsewhere (a relative path): the same lib.
+    let here = std::env::current_dir().unwrap();
+    let rel = std::iter::repeat_n("..", here.components().count())
+        .collect::<std::path::PathBuf>()
+        .join(scenes.strip_prefix("/").unwrap());
+    check_scenes(&dir, &m, &fake, Some(&rel)).unwrap();
+    let e = check_scenes(&dir, &m, &fake, None).unwrap_err();
+    assert!(e.contains("no lib for"), "{e}");
+    assert!(
+        !dir.join("lib").exists(),
+        "the look's folder is left as it was"
+    );
+}
