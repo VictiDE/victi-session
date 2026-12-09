@@ -65,6 +65,9 @@ impl Desktop for Live {
     fn exec_env(&self, cmd: &str) -> Vec<(String, String)> {
         system::exec_env(cmd)
     }
+    fn launched_from(&self) -> Option<(String, String)> {
+        system::launched_from(std::time::SystemTime::now())
+    }
     fn reloaded(&mut self) {
         // The daemon says `configreloaded>>` to the shell's listeners.
         if let Ok(dir) = serve::instance_dir()

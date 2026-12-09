@@ -133,6 +133,15 @@ below.
   `pleamar`, `hyprctl` or its folder). Applications get the desktop's
   environment: no `bin/`, no stand-in `hyprctl`, no token (they outlive the
   look).
+- **Which monitor.** What its launcher, dock, shelf or app grid starts
+  opens on the monitor where it was pressed or typed into: scaena runs
+  `hyprctl` with that output and the time of the press
+  (`VICTI_LAUNCH_OUTPUT`, `VICTI_LAUNCH_TIME`), `victi-hypr` focuses that
+  output and passes both to the program, and metator opens its windows
+  there even if the focus moves before they come (metator's `docs/ipc.md`,
+  "Where a started program's windows open"). No Vitreus patch is needed.
+  Without them (a command run by other means), the monitor Hyprland would
+  call focused, the pointer's.
 - **VictiDE's bindings.** `[shell.msg]` answers VictiDE's own orders with
   Vitreus's surfaces: Super+D (launcher), Super+N (notifications),
   Super+V (the launcher: its clipboard search is a mode of it), Super+Escape
