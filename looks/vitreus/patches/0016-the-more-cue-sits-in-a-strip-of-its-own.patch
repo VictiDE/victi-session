@@ -1,0 +1,748 @@
+Subject: The More cue sits in a strip of its own, never over a control
+
+The cue that there is more below a settings page (the fade and the
+bobbing More pill) was drawn over the last row in view, on VictiDE's
+pages (pages/victi.plm: a slider, a shortcut's keys, a stepper) and on
+Vitreus's own (the Theme page's last card, for one). While there is more
+below, a page now ends above a strip at the foot of its view (34 units,
+`X.strip`): the page is clipped above it, the fade ends at its top, the
+pill sits in it, and a zone over it keeps a press off a control hidden
+there (a scroll there still scrolls). At the end of the page the strip
+goes with the cue, so the last row is reached as before.
+
+Files: pages/victi.plm, pages/bar.plm, pages/clock.plm, pages/display.plm,
+pages/glass.plm, pages/hyprland.plm, pages/lockscreen.plm,
+pages/notifications.plm, pages/pleamar_wm.plm, pages/sysmon.plm,
+pages/theme.plm, pages/vpn.plm, pages/wallpaper.plm, pages/workspaces.plm
+
+diff --git a/pages/bar.plm b/pages/bar.plm
+index 7230b1b..41b32dd 100644
+--- a/pages/bar.plm
++++ b/pages/bar.plm
+@@ -8,11 +8,17 @@ part Bar {
+             opacity: set_pgb
+             let br.sc = clamp(br_scroll, 0, max(0, br.h - set.h))
+             let br.off = floor(br.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let br.cue = clamp((br.h - set.h - br.sc) / 24, 0, 1)
++            let br.strip = 34 * br.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             //  A scroll goes to the zone declared last under the pointer, and the cards' zones cover most of the page: each one scrolls it too.
+             zone box br_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll br_wheel { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - br.strip) / 2 * pu; size: 456 * pw, (set.h - br.strip) * pu }
++            group {
+             move: 0, -br.off
+             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
+             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 81 * pu; size: 438 * pw, 110 * pu; corner: 14 * pu } }
+@@ -355,22 +361,24 @@ part Bar {
+                 on press bar_c24_hit { emit bar_c24_toggle }
+             }
+             }
++            }
+             let br.thh = set.h * set.h / max(set.h, br.h)
+             let br.thy = br.thh / 2 + br.sc / max(1, br.h - set.h) * (set.h - br.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(br.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + br.thy * pu; size: 3 * pu, br.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(br.h > set.h, 55%, 0%) }
+-            let br.cue = clamp((br.h - set.h - br.sc) / 24, 0, 1)
+-            let br.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let br.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let bfk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * bfk * bfk * br.cue }
++                box { from: spx - 4 * pw, sby + (set.h - br.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * bfk * bfk * br.cue }
+             }
+             box { at: spx + 224 * pw, br.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * br.cue }
+             box { at: spx + 224 * pw, br.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * br_cue_hit.hover) * br.cue }
+             path { at: spx + 204 * pw, br.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: br.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, br.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: br.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(br.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(br.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: br.cue; family: "Space Grotesk" } }
+-            zone box br_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: br.cue > 0.5; label: "More" }
++            zone box br_strip_hit { at: spx + 219 * pw, sby + (set.h - br.strip / 2) * pu; size: 446 * pw, br.strip * pu; active: br.cue > 0.5 }
++            on scroll br_strip_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
++            zone box br_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: br.cue > 0.5; label: "More" }
+             on press br_cue_hit { br_scroll_to = clamp(br_scroll_to + 342, 0, max(0, br.h - set.h)) }
+             zone box br_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: br.h > set.h; label: "Scroll the Bar page" }
+             on press br_bar_hit { br_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - br.thh / 2) / max(1, set.h - br.thh) * (br.h - set.h), 0, max(0, br.h - set.h)) }
+diff --git a/pages/clock.plm b/pages/clock.plm
+index d61f1f8..44894c7 100644
+--- a/pages/clock.plm
++++ b/pages/clock.plm
+@@ -8,6 +8,10 @@ part Clock {
+             opacity: set_pgk
+             let ck.sc = clamp(ck_scroll, 0, max(0, ck.h - set.h))
+             let ck.off = floor(ck.sc * pu + 0.5)         // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let ck.cue = clamp((ck.h - set.h - ck.sc) / 24, 0, 1)
++            let ck.strip = 34 * ck.cue
+             let fws.x0 = spx + 122 * pw            // the visualiser's sliders: where their tracks start, how long, how thick
+             let fws.w = 250 * pw              // beside its name, in the middle column, the value after it (as every slider in Settings)
+             let fws.h = 12 * pu
+@@ -15,6 +19,8 @@ part Clock {
+             zone box ck_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll ck_wheel { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - ck.strip) / 2 * pu; size: 456 * pw, (set.h - ck.strip) * pu }
++            group {
+             move: 0, -ck.off
+             let cks0 = if(ck_px < 85, 1, 0)
+             let cks1 = if(ck_px >= 85 and ck_px < 120, 1, 0)
+@@ -399,23 +405,25 @@ part Clock {
+                 on press wdu_mn.$k { emit su_mon_set(k + 1) }
+             }
+             }
++            }
+ 
+             let ck.thh = set.h * set.h / max(set.h, ck.h)
+             let ck.thy = ck.thh / 2 + ck.sc / max(1, ck.h - set.h) * (set.h - ck.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(ck.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + ck.thy * pu; size: 3 * pu, ck.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(ck.h > set.h, 55%, 0%) }
+-            let ck.cue = clamp((ck.h - set.h - ck.sc) / 24, 0, 1)
+-            let ck.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let ck.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * ck.cue }
++                box { from: spx - 4 * pw, sby + (set.h - ck.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * ck.cue }
+             }
+             box { at: spx + 224 * pw, ck.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * ck.cue }
+             box { at: spx + 224 * pw, ck.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * ck_cue_hit.hover) * ck.cue }
+             path { at: spx + 204 * pw, ck.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: ck.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, ck.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: ck.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(ck.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(ck.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: ck.cue; family: "Space Grotesk" } }
+-            zone box ck_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: ck.cue > 0.5 }
++            zone box ck_strip_hit { at: spx + 219 * pw, sby + (set.h - ck.strip / 2) * pu; size: 446 * pw, ck.strip * pu; active: ck.cue > 0.5 }
++            on scroll ck_strip_hit { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
++            zone box ck_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: ck.cue > 0.5 }
+             on press ck_cue_hit { ck_scroll_to = clamp(ck_scroll_to + 342, 0, max(0, ck.h - set.h)) }
+             zone box ck_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: ck.h > set.h }
+             on press ck_bar_hit { ck_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - ck.thh / 2) / max(1, set.h - ck.thh) * (ck.h - set.h), 0, max(0, ck.h - set.h)) }
+diff --git a/pages/display.plm b/pages/display.plm
+index f0662d1..457e683 100644
+--- a/pages/display.plm
++++ b/pages/display.plm
+@@ -8,6 +8,10 @@ part Display {
+             opacity: set_pgd
+             let disp.sc = clamp(disp_scroll, 0, max(0, disp.h - set.h))     // how far the page is scrolled, unscaled
+             let disp.off = disp.sc * pu
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let cue = clamp((disp.h - set.h - disp.sc) / 24, 0, 1)
++            let cue_strip = 34 * cue
+             let cvx = spx + 219 * pw - 200 * pu            // the arrangement canvas (400 x 190, in `pu`: logic/display lays the monitors out on it), centred in the card
+             let cvy = sby + 68 * pu
+             let dtop = sby + 302 * pu                      // the inspector card's top
+@@ -19,6 +23,8 @@ part Display {
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box disp_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll disp_wheel { disp_scroll_to = clamp(disp_scroll_to - wheel * 40, 0, max(0, disp.h - set.h)) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - cue_strip) / 2 * pu; size: 456 * pw, (set.h - cue_strip) * pu }
+             group {
+                 move: 0, -disp.off
+ 
+@@ -305,6 +311,7 @@ part Display {
+                 }
+             }
+             }
++            }
+ 
+             //  The scrollbar: a thumb as tall as the viewport is of the page, shown when there is something to scroll to.
+             let thh = set.h * set.h / max(set.h, disp.h)
+@@ -313,18 +320,19 @@ part Display {
+             box { at: spx + 442 * pw, sby + thy * pu; size: 3 * pu, thh * pu; corner: 1.5 * pu; color: mint; opacity: if(disp.h > set.h, 55%, 0%) }
+             //  The cue that there is more below: the page fades into the panel and a small "More" pill bobs at the
+             //  foot of the view. It goes away at the end of the page, and pressing it scrolls a screenful down.
+-            let cue = clamp((disp.h - set.h - disp.sc) / 24, 0, 1)
+-            let cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * cue }
++                box { from: spx - 4 * pw, sby + (set.h - cue_strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * cue }
+             }
+             box { at: spx + 224 * pw, cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * cue }
+             box { at: spx + 224 * pw, cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * disp_cue_hit.hover) * cue }
+             path { at: spx + 204 * pw, cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: cue; family: "Space Grotesk" } }
+-            zone box disp_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: cue > 0.5 }
++            zone box disp_strip_hit { at: spx + 219 * pw, sby + (set.h - cue_strip / 2) * pu; size: 446 * pw, cue_strip * pu; active: cue > 0.5 }
++            on scroll disp_strip_hit { disp_scroll_to = clamp(disp_scroll_to - wheel * 40, 0, max(0, disp.h - set.h)) }
++            zone box disp_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: cue > 0.5 }
+             on press disp_cue_hit { disp_scroll_to = clamp(disp_scroll_to + 342, 0, max(0, disp.h - set.h)) }
+             zone box disp_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: disp.h > set.h }
+             on press disp_bar_hit { disp_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - thh / 2) / max(1, set.h - thh) * (disp.h - set.h), 0, max(0, disp.h - set.h)) }
+diff --git a/pages/glass.plm b/pages/glass.plm
+index 4974ddd..cfec2a3 100644
+--- a/pages/glass.plm
++++ b/pages/glass.plm
+@@ -9,11 +9,17 @@ part Glass {
+             let gls_gh = 10 * pu
+             let gl.sc = clamp(gl_scroll, 0, max(0, gl.h - set.h))
+             let gl.off = floor((gl.sc + 40) * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let gl.cue = clamp((gl.h - set.h - gl.sc) / 24, 0, 1)
++            let gl.strip = 34 * gl.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             //  A scroll goes to the zone declared last under the pointer, and the rows' zones cover most of the page: each one scrolls it too.
+             zone box gl_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll gl_wheel { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - gl.strip) / 2 * pu; size: 456 * pw, (set.h - gl.strip) * pu }
++            group {
+             move: 0, -gl.off
+ 
+ 
+@@ -369,6 +375,7 @@ part Glass {
+ 
+ 
+ 
++            }
+             }
+             }
+ 
+@@ -376,18 +383,19 @@ part Glass {
+             let gl.thy = gl.thh / 2 + gl.sc / max(1, gl.h - set.h) * (set.h - gl.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(gl.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + gl.thy * pu; size: 3 * pu, gl.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(gl.h > set.h, 55%, 0%) }
+-            let gl.cue = clamp((gl.h - set.h - gl.sc) / 24, 0, 1)
+-            let gl.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let gl.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let gfk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * gfk * gfk * gl.cue }
++                box { from: spx - 4 * pw, sby + (set.h - gl.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * gfk * gfk * gl.cue }
+             }
+             box { at: spx + 224 * pw, gl.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * gl.cue }
+             box { at: spx + 224 * pw, gl.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * gl_cue_hit.hover) * gl.cue }
+             path { at: spx + 204 * pw, gl.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: gl.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, gl.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: gl.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(gl.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(gl.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: gl.cue; family: "Space Grotesk" } }
+-            zone box gl_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: gl.cue > 0.5 }
++            zone box gl_strip_hit { at: spx + 219 * pw, sby + (set.h - gl.strip / 2) * pu; size: 446 * pw, gl.strip * pu; active: gl.cue > 0.5 }
++            on scroll gl_strip_hit { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
++            zone box gl_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: gl.cue > 0.5 }
+             on press gl_cue_hit { gl_scroll_to = clamp(gl_scroll_to + 342, 0, max(0, gl.h - set.h)) }
+             zone box gl_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: gl.h > set.h }
+             on press gl_bar_hit { gl_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - gl.thh / 2) / max(1, set.h - gl.thh) * (gl.h - set.h), 0, max(0, gl.h - set.h)) }
+diff --git a/pages/hyprland.plm b/pages/hyprland.plm
+index 84cd39d..c15f206 100644
+--- a/pages/hyprland.plm
++++ b/pages/hyprland.plm
+@@ -10,11 +10,17 @@ part Hyprland {
+             let hyp_hh = 12 * pu
+             let hy.sc = clamp(hy_scroll, 0, max(0, hy.h - set.h))
+             let hy.off = floor(hy.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let hy.cue = clamp((hy.h - set.h - hy.sc) / 24, 0, 1)
++            let hy.strip = 34 * hy.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             //  A scroll goes to the zone declared last under the pointer, and the rows' zones cover most of the page: each one scrolls it too.
+             zone box hy_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll hy_wheel { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - hy.strip) / 2 * pu; size: 456 * pw, (set.h - hy.strip) * pu }
++            group {
+             move: 0, -hy.off
+ 
+             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
+@@ -143,22 +149,24 @@ part Hyprland {
+             }
+             }
+             }
++            }
+             let hy.thh = set.h * set.h / max(set.h, hy.h)
+             let hy.thy = hy.thh / 2 + hy.sc / max(1, hy.h - set.h) * (set.h - hy.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(hy.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + hy.thy * pu; size: 3 * pu, hy.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(hy.h > set.h, 55%, 0%) }
+-            let hy.cue = clamp((hy.h - set.h - hy.sc) / 24, 0, 1)
+-            let hy.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let hy.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let hfk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * hfk * hfk * hy.cue }
++                box { from: spx - 4 * pw, sby + (set.h - hy.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * hfk * hfk * hy.cue }
+             }
+             box { at: spx + 224 * pw, hy.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * hy.cue }
+             box { at: spx + 224 * pw, hy.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * hy_cue_hit.hover) * hy.cue }
+             path { at: spx + 204 * pw, hy.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: hy.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, hy.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: hy.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(hy.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(hy.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: hy.cue; family: "Space Grotesk" } }
+-            zone box hy_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: hy.cue > 0.5 }
++            zone box hy_strip_hit { at: spx + 219 * pw, sby + (set.h - hy.strip / 2) * pu; size: 446 * pw, hy.strip * pu; active: hy.cue > 0.5 }
++            on scroll hy_strip_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
++            zone box hy_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: hy.cue > 0.5 }
+             on press hy_cue_hit { hy_scroll_to = clamp(hy_scroll_to + 342, 0, max(0, hy.h - set.h)) }
+             zone box hy_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: hy.h > set.h }
+             on press hy_bar_hit { hy_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - hy.thh / 2) / max(1, set.h - hy.thh) * (hy.h - set.h), 0, max(0, hy.h - set.h)) }
+diff --git a/pages/lockscreen.plm b/pages/lockscreen.plm
+index a2f0540..a3c25d1 100644
+--- a/pages/lockscreen.plm
++++ b/pages/lockscreen.plm
+@@ -4,10 +4,16 @@ part LockScreen {
+             opacity: set_pgl
+             let lk.sc = clamp(lk_scroll, 0, max(0, lk.h - set.h))
+             let lk.off = floor(lk.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let lk.cue = clamp((lk.h - set.h - lk.sc) / 24, 0, 1)
++            let lk.strip = 34 * lk.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box lk_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll lk_wheel { lk_scroll_to = clamp(lk_scroll_to - wheel * 44, 0, max(0, lk.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - lk.strip) / 2 * pu; size: 456 * pw, (set.h - lk.strip) * pu }
++            group {
+             move: 0, -lk.off
+             let lkb0 = if(lk_blur < 27, 1, 0)
+             let lkb1 = if(lk_blur >= 27 and lk_blur < 48, 1, 0)
+@@ -339,23 +345,25 @@ part LockScreen {
+             }
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 865 * pu + 0.5); text "The lock screen is not running: start it to change these" { at: floor(spx + 14 * pw + 0.5), floor(sby + 865 * pu + 0.5); anchor: left center; size: 15; width: (400 * pw) / rs; lines: 1; color: #ef4444; family: "Space Grotesk"; show: not lk_ok } }
+             }
++            }
+ 
+             let lk.thh = set.h * set.h / max(set.h, lk.h)
+             let lk.thy = lk.thh / 2 + lk.sc / max(1, lk.h - set.h) * (set.h - lk.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(lk.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + lk.thy * pu; size: 3 * pu, lk.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(lk.h > set.h, 55%, 0%) }
+-            let lk.cue = clamp((lk.h - set.h - lk.sc) / 24, 0, 1)
+-            let lk.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let lk.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * lk.cue }
++                box { from: spx - 4 * pw, sby + (set.h - lk.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * lk.cue }
+             }
+             box { at: spx + 224 * pw, lk.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * lk.cue }
+             box { at: spx + 224 * pw, lk.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * lk_cue_hit.hover) * lk.cue }
+             path { at: spx + 204 * pw, lk.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: lk.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, lk.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: lk.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(lk.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(lk.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: lk.cue; family: "Space Grotesk" } }
+-            zone box lk_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: lk.cue > 0.5 }
++            zone box lk_strip_hit { at: spx + 219 * pw, sby + (set.h - lk.strip / 2) * pu; size: 446 * pw, lk.strip * pu; active: lk.cue > 0.5 }
++            on scroll lk_strip_hit { lk_scroll_to = clamp(lk_scroll_to - wheel * 44, 0, max(0, lk.h - set.h)) }
++            zone box lk_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: lk.cue > 0.5 }
+             on press lk_cue_hit { lk_scroll_to = clamp(lk_scroll_to + 342, 0, max(0, lk.h - set.h)) }
+             zone box lk_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: lk.h > set.h }
+             on press lk_bar_hit { lk_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - lk.thh / 2) / max(1, set.h - lk.thh) * (lk.h - set.h), 0, max(0, lk.h - set.h)) }
+diff --git a/pages/notifications.plm b/pages/notifications.plm
+index 00907dc..6d06880 100644
+--- a/pages/notifications.plm
++++ b/pages/notifications.plm
+@@ -6,9 +6,15 @@ part Notifications {
+             opacity: set_pgt
+             let nt.sc = clamp(nt_scroll, 0, max(0, nt.h - set.h))
+             let nt.off = floor(nt.sc * pu + 0.5)
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let nt.cue = clamp((nt.h - set.h - nt.sc) / 24, 0, 1)
++            let nt.strip = 34 * nt.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box nt_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll nt_wheel { nt_scroll_to = clamp(nt_scroll_to - wheel * 44, 0, max(0, nt.h - set.h)) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - nt.strip) / 2 * pu; size: 456 * pw, (set.h - nt.strip) * pu }
+             group {
+                 move: 0, -nt.off
+             //  Quiet hours: Do Not Disturb that turns itself on, by the clock, and while a window is fullscreen.
+@@ -345,22 +351,24 @@ part Notifications {
+             }
+             }
+             }
++            }
+             let nt.thh = set.h * set.h / nt.h
+             let nt.thy = nt.thh / 2 + nt.sc / max(1, nt.h - set.h) * (set.h - nt.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
+             box { at: spx + 442 * pw, sby + nt.thy * pu; size: 3 * pu, nt.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+-            let nt.cue = clamp((nt.h - set.h - nt.sc) / 24, 0, 1)
+-            let nt.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let nt.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * nt.cue }
++                box { from: spx - 4 * pw, sby + (set.h - nt.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * nt.cue }
+             }
+             box { at: spx + 224 * pw, nt.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * nt.cue }
+             box { at: spx + 224 * pw, nt.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * nt_cue_hit.hover) * nt.cue }
+             path { at: spx + 204 * pw, nt.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: nt.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, nt.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: nt.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(nt.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(nt.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: nt.cue; family: "Space Grotesk" } }
+-            zone box nt_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: nt.cue > 0.5 }
++            zone box nt_strip_hit { at: spx + 219 * pw, sby + (set.h - nt.strip / 2) * pu; size: 446 * pw, nt.strip * pu; active: nt.cue > 0.5 }
++            on scroll nt_strip_hit { nt_scroll_to = clamp(nt_scroll_to - wheel * 44, 0, max(0, nt.h - set.h)) }
++            zone box nt_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: nt.cue > 0.5 }
+             on press nt_cue_hit { nt_scroll_to = clamp(nt_scroll_to + 342, 0, max(0, nt.h - set.h)) }
+             zone box nt_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: nt.h > set.h }
+             on press nt_bar_hit { nt_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - nt.thh / 2) / max(1, set.h - nt.thh) * (nt.h - set.h), 0, max(0, nt.h - set.h)) }
+diff --git a/pages/pleamar_wm.plm b/pages/pleamar_wm.plm
+index df3191e..6562462 100644
+--- a/pages/pleamar_wm.plm
++++ b/pages/pleamar_wm.plm
+@@ -5,10 +5,16 @@ part PleamarWm {
+             opacity: set_pgw
+             let wm.sc = clamp(wm_scroll, 0, max(0, wm.h - set.h))
+             let wm.off = floor(wm.sc * pu + 0.5)        // whole pixels: text shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let wm.cue = clamp((wm.h - set.h - wm.sc) / 24, 0, 1)
++            let wm.strip = 34 * wm.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box wm_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll wm_wheel { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - wm.strip) / 2 * pu; size: 456 * pw, (set.h - wm.strip) * pu }
++            group {
+             move: 0, -wm.off
+             let wsl.x0 = spx + 122 * pw
+             let wsl.w = 250 * pw
+@@ -182,6 +188,7 @@ part PleamarWm {
+                 on drag wm_st_hit.$i { emit wm_style_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+             }
+             }
++            }
+ 
+             //  The scrollbar and the "More" cue, as on the Display page: a thumb as tall as the viewport is of the page, and a pill
+             //  at the foot of the view while there is more below (pressing it scrolls a screenful down).
+@@ -189,18 +196,19 @@ part PleamarWm {
+             let wm.thy = wm.thh / 2 + wm.sc / max(1, wm.h - set.h) * (set.h - wm.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(wm.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + wm.thy * pu; size: 3 * pu, wm.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(wm.h > set.h, 55%, 0%) }
+-            let wm.cue = clamp((wm.h - set.h - wm.sc) / 24, 0, 1)
+-            let wm.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let wm.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * wm.cue }
++                box { from: spx - 4 * pw, sby + (set.h - wm.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * wm.cue }
+             }
+             box { at: spx + 224 * pw, wm.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * wm.cue }
+             box { at: spx + 224 * pw, wm.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * wm_cue_hit.hover) * wm.cue }
+             path { at: spx + 204 * pw, wm.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: wm.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, wm.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: wm.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(wm.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(wm.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: wm.cue; family: "Space Grotesk" } }
+-            zone box wm_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wm.cue > 0.5 }
++            zone box wm_strip_hit { at: spx + 219 * pw, sby + (set.h - wm.strip / 2) * pu; size: 446 * pw, wm.strip * pu; active: wm.cue > 0.5 }
++            on scroll wm_strip_hit { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
++            zone box wm_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wm.cue > 0.5 }
+             on press wm_cue_hit { wm_scroll_to = clamp(wm_scroll_to + 342, 0, max(0, wm.h - set.h)) }
+             zone box wm_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: wm.h > set.h }
+             on press wm_bar_hit { wm_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - wm.thh / 2) / max(1, set.h - wm.thh) * (wm.h - set.h), 0, max(0, wm.h - set.h)) }
+diff --git a/pages/sysmon.plm b/pages/sysmon.plm
+index 9f17577..515c5ae 100644
+--- a/pages/sysmon.plm
++++ b/pages/sysmon.plm
+@@ -7,9 +7,15 @@ part Sysmon {
+             opacity: set_pgs
+             let sm.sc = clamp(sm_scroll, 0, max(0, sm.h - set.h))
+             let sm.off = floor(sm.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let sm.cue = clamp((sm.h - set.h - sm.sc) / 24, 0, 1)
++            let sm.strip = 34 * sm.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box sm_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll sm_wheel { sm_scroll_to = clamp(sm_scroll_to - wheel * 44, 0, max(0, sm.h - set.h)) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - sm.strip) / 2 * pu; size: 456 * pw, (set.h - sm.strip) * pu }
+             group {
+                 move: 0, -sm.off
+             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
+@@ -221,22 +227,24 @@ part Sysmon {
+                 group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + ry * pu + 0.5); text sm_proc.$r.mem_txt { at: floor(spx + 424 * pw + 0.5), floor(sby + ry * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 500; width: (50 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: r < sm_proc.count } }
+             }
+             }
++            }
+             let sm.thh = set.h * set.h / sm.h
+             let sm.thy = sm.thh / 2 + sm.sc / max(1, sm.h - set.h) * (set.h - sm.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
+             box { at: spx + 442 * pw, sby + sm.thy * pu; size: 3 * pu, sm.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+-            let sm.cue = clamp((sm.h - set.h - sm.sc) / 24, 0, 1)
+-            let sm.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let sm.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * sm.cue }
++                box { from: spx - 4 * pw, sby + (set.h - sm.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * sm.cue }
+             }
+             box { at: spx + 224 * pw, sm.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * sm.cue }
+             box { at: spx + 224 * pw, sm.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * sm_cue_hit.hover) * sm.cue }
+             path { at: spx + 204 * pw, sm.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: sm.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, sm.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: sm.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(sm.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(sm.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: sm.cue; family: "Space Grotesk" } }
+-            zone box sm_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: sm.cue > 0.5 }
++            zone box sm_strip_hit { at: spx + 219 * pw, sby + (set.h - sm.strip / 2) * pu; size: 446 * pw, sm.strip * pu; active: sm.cue > 0.5 }
++            on scroll sm_strip_hit { sm_scroll_to = clamp(sm_scroll_to - wheel * 44, 0, max(0, sm.h - set.h)) }
++            zone box sm_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: sm.cue > 0.5 }
+             on press sm_cue_hit { sm_scroll_to = clamp(sm_scroll_to + 342, 0, max(0, sm.h - set.h)) }
+             zone box sm_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: sm.h > set.h }
+             on press sm_bar_hit { sm_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - sm.thh / 2) / max(1, set.h - sm.thh) * (sm.h - set.h), 0, max(0, sm.h - set.h)) }
+diff --git a/pages/theme.plm b/pages/theme.plm
+index cb3479c..5cda64e 100644
+--- a/pages/theme.plm
++++ b/pages/theme.plm
+@@ -11,12 +11,18 @@ part Theme {
+             let th.h = 445 + 88 * th_ex + if(zn.n > 0, 30 + zn.ch, 0)     // the page: its cards, to the bottom of the last (Panel sound, or Zen Browser when there is a Zen); the 32 above the themes' card is taken off in `th.off`
+             let th.sc = clamp(th_scroll, 0, max(0, th.h - set.h))
+             let th.off = floor((th.sc + 32) * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let th.cue = clamp((th.h - set.h - th.sc) / 24, 0, 1) * (1 - tpw_k) * (1 - font_dd)
++            let th.strip = 34 * th.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box th_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll th_wheel while not tpw_open { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
+             on change set_page { th_scroll_to = 0; th_pg = floor(max(0, theme_sel) / 8) }
+             on change panel { th_scroll_to = 0; th_pg = floor(max(0, theme_sel) / 8) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - th.strip) / 2 * pu; size: 456 * pw, (set.h - th.strip) * pu }
++            group {
+             move: 0, -th.off
+             //  Glass, Retro, UwU, Cyber and whatever is in ~/.config/pleamar/vitreus-themes: a card each (the `themes` model, filled by the logic from the theme files),
+             //  four to a row and two rows to a page; the pages slide sideways (`th_pgs`) inside the clip. The selected card has a ring and a tick.
+@@ -254,22 +260,24 @@ part Theme {
+                 on drag font_bar_hit { emit font_bar(((pointer.y - ty.set + th.off) - (fnt_y - 242 * pu + 40 * pu)) / (190 * pu)) }
+             }
+             }
++            }
+             let th.thh = set.h * set.h / max(set.h, th.h)
+             let th.thy = th.thh / 2 + th.sc / max(1, th.h - set.h) * (set.h - th.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(th.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + th.thy * pu; size: 3 * pu, th.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(th.h > set.h, 55%, 0%) }
+-            let th.cue = clamp((th.h - set.h - th.sc) / 24, 0, 1) * (1 - tpw_k) * (1 - font_dd)
+-            let th.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let th.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * th.cue }
++                box { from: spx - 4 * pw, sby + (set.h - th.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * th.cue }
+             }
+             box { at: spx + 224 * pw, th.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * th.cue }
+             box { at: spx + 224 * pw, th.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * th_cue_hit.hover) * th.cue }
+             path { at: spx + 204 * pw, th.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: th.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, th.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: th.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(th.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(th.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: th.cue; family: "Space Grotesk" } }
+-            zone box th_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: th.cue > 0.5 }
++            zone box th_strip_hit { at: spx + 219 * pw, sby + (set.h - th.strip / 2) * pu; size: 446 * pw, th.strip * pu; active: th.cue > 0.5 }
++            on scroll th_strip_hit { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
++            zone box th_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: th.cue > 0.5 }
+             on press th_cue_hit { th_scroll_to = clamp(th_scroll_to + 342, 0, max(0, th.h - set.h)) }
+             zone box th_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: th.h > set.h and not tpw_open }
+             on press th_bar_hit { th_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - th.thh / 2) / max(1, set.h - th.thh) * (th.h - set.h), 0, max(0, th.h - set.h)) }
+diff --git a/pages/victi.plm b/pages/victi.plm
+index 21a2110..628e0e2 100644
+--- a/pages/victi.plm
++++ b/pages/victi.plm
+@@ -12,9 +12,15 @@ part VictiPage {
+             let vd.sc = clamp(vd_scroll, 0, max(0, vd_h - set.h))
+             let vd.off = floor(vd.sc * pu + 0.5)        // whole pixels, as the other pages' scroll
+             let vd.xr = spx + 424 * pw                  // where a control ends
++            //  While there is more below, the rows end above a strip at the foot of the view, and the More cue sits in that strip: never
++            //  over a row's control (`vd.strip`, gone at the page's end and while a value is typed).
++            let vd.cue = clamp((vd_h - set.h - vd.sc) / 24, 0, 1) * if(vd_ed or vd_msg_on, 0, 1)
++            let vd.strip = 34 * vd.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box vd_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll vd_wheel { vd_scroll_to = clamp(vd_scroll_to - wheel * 44, 0, max(0, vd_h - set.h)); emit vd_scrolled(clamp(vd_scroll_to - wheel * 44, 0, max(0, vd_h - set.h))) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - vd.strip) / 2 * pu; size: 456 * pw, (set.h - vd.strip) * pu }
+             group {
+                 move: 0, -vd.off
+ 
+@@ -42,7 +48,7 @@ part VictiPage {
+                     let vdi.l = vdi.t + if(vd_rows.$i.hl > 0, 16, 25) * pu      // its label's line (level with the control when no help is under it)
+                     let vdi.m = vdi.t + 25 * pu                         // its control's middle
+                     let vdi.k = vd_rows.$i.kind
+-                    let vdi.in = vdi.t - vd.off > sby - 10 * pu and vdi.t + 40 * pu - vd.off < sby + set.h * pu      // in the window: its zones are live
++                    let vdi.in = vdi.t - vd.off > sby - 10 * pu and vdi.t + 40 * pu - vd.off < sby + (set.h - vd.strip) * pu      // in the window: its zones are live
+                     let vdi.x0 = spx + 204 * pw                         // a slider's left end
+                     let vdi.sw = 150 * pw                               // and its length
+                     group {
+@@ -146,25 +152,28 @@ part VictiPage {
+                     on press vd_rm.$i { emit vd_item(vd_rows.$i.idx * 10 + 2) }
+                 }
+             }
++            }
+ 
+-            //  The scrollbar, and the cue that there is more below, as Display's (pages/display.plm): the page fades into the panel and a small More
+-            //  pill bobs at the foot of the view; it goes at the end of the page and while a value is typed, and pressing it scrolls a screenful down.
++            //  The scrollbar, and the cue that there is more below, as Display's (pages/display.plm): the rows fade out above the strip at the foot
++            //  of the view and a small More pill bobs in that strip; it goes at the end of the page and while a value is typed, and pressing it
++            //  scrolls a screenful down.
+             let vd.thh = set.h * set.h / max(set.h, vd_h)
+             let vd.thy = vd.thh / 2 + vd.sc / max(1, vd_h - set.h) * (set.h - vd.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(vd_h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + vd.thy * pu; size: 3 * pu, vd.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(vd_h > set.h, 55%, 0%) }
+-            let vd.cue = clamp((vd_h - set.h - vd.sc) / 24, 0, 1) * if(vd_ed or vd_msg_on, 0, 1)
+-            let vd.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let vd.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vd.cue }
++                box { from: spx - 4 * pw, sby + (set.h - vd.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vd.cue }
+             }
+             box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * vd.cue }
+             box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * vd_cue_hit.hover) * vd.cue }
+             path { at: spx + 204 * pw, vd.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: vd.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, vd.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: vd.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(vd.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(vd.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: vd.cue; family: "Space Grotesk" } }
+-            zone box vd_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "More"; active: vd.cue > 0.5 }
++            zone box vd_strip_hit { at: spx + 219 * pw, sby + (set.h - vd.strip / 2) * pu; size: 446 * pw, vd.strip * pu; active: vd.cue > 0.5 }
++            on scroll vd_strip_hit { vd_scroll_to = clamp(vd_scroll_to - wheel * 44, 0, max(0, vd_h - set.h)); emit vd_scrolled(clamp(vd_scroll_to - wheel * 44, 0, max(0, vd_h - set.h))) }
++            zone box vd_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "More"; active: vd.cue > 0.5 }
+             on press vd_cue_hit { emit vd_nav(2) }
+             zone box vd_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; label: "Scroll the page"; active: vd_h > set.h and not vd_ed }
+             on press vd_bar_hit { vd_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h)); emit vd_scrolled(clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h))) }
+diff --git a/pages/vpn.plm b/pages/vpn.plm
+index e04cffb..ce462bd 100644
+--- a/pages/vpn.plm
++++ b/pages/vpn.plm
+@@ -13,9 +13,15 @@ part Vpn {
+             let wxcf1 = if(wx_c, 1, 0)
+             let vpn.sc = clamp(vpn_scroll, 0, max(0, vpn.h - set.h))
+             let vpn.off = floor(vpn.sc * pu + 0.5)
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let vpn.cue = clamp((vpn.h - set.h - vpn.sc) / 24, 0, 1)
++            let vpn.strip = 34 * vpn.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box vpn_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll vpn_wheel while not (vpn_mode == vpm_imp and vpn_fmore and vpn_fwheel.hover) { vpn_scroll_to = clamp(vpn_scroll_to - wheel * 44, 0, max(0, vpn.h - set.h)) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - vpn.strip) / 2 * pu; size: 456 * pw, (set.h - vpn.strip) * pu }
+             group {
+                 move: 0, -vpn.off
+             //  ── the connection in use, and its address (logic/network.luau) ──
+@@ -522,22 +528,24 @@ part Vpn {
+                 on press cs_x_hit.$i { emit cs_remove(i) }
+             }
+             }
++            }
+             let vpn.thh = set.h * set.h / vpn.h
+             let vpn.thy = vpn.thh / 2 + vpn.sc / max(1, vpn.h - set.h) * (set.h - vpn.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
+             box { at: spx + 442 * pw, sby + vpn.thy * pu; size: 3 * pu, vpn.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+-            let vpn.cue = clamp((vpn.h - set.h - vpn.sc) / 24, 0, 1)
+-            let vpn.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let vpn.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vpn.cue }
++                box { from: spx - 4 * pw, sby + (set.h - vpn.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vpn.cue }
+             }
+             box { at: spx + 224 * pw, vpn.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * vpn.cue }
+             box { at: spx + 224 * pw, vpn.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * vpn_cue_hit.hover) * vpn.cue }
+             path { at: spx + 204 * pw, vpn.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: vpn.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, vpn.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: vpn.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(vpn.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(vpn.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: vpn.cue; family: "Space Grotesk" } }
+-            zone box vpn_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: vpn.cue > 0.5 }
++            zone box vpn_strip_hit { at: spx + 219 * pw, sby + (set.h - vpn.strip / 2) * pu; size: 446 * pw, vpn.strip * pu; active: vpn.cue > 0.5 }
++            on scroll vpn_strip_hit { vpn_scroll_to = clamp(vpn_scroll_to - wheel * 44, 0, max(0, vpn.h - set.h)) }
++            zone box vpn_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: vpn.cue > 0.5 }
+             on press vpn_cue_hit { vpn_scroll_to = clamp(vpn_scroll_to + 342, 0, max(0, vpn.h - set.h)) }
+             zone box vpn_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: vpn.h > set.h }
+             on press vpn_bar_hit { vpn_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - vpn.thh / 2) / max(1, set.h - vpn.thh) * (vpn.h - set.h), 0, max(0, vpn.h - set.h)) }
+diff --git a/pages/wallpaper.plm b/pages/wallpaper.plm
+index 2b0e0e9..2be09f8 100644
+--- a/pages/wallpaper.plm
++++ b/pages/wallpaper.plm
+@@ -4,10 +4,16 @@ part Wallpaper {
+             opacity: 1 - set_pg - set_pgd - set_pgb - set_pgws - set_pgn - set_pgh - set_pga - set_pgs - set_pgt - set_pgl - set_pgw - set_pgv - set_pgk - set_pgp - set_pgy - set_pgo - set_pgi - set_pgg - set_pgx - set_pgvd
+             let wp.sc = clamp(wp_scroll, 0, max(0, wp.h - set.h))      // how far the page is scrolled, unscaled
+             let wp.off = floor(wp.sc * pu + 0.5)
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let wcue = clamp((wp.h - set.h - wp.sc) / 24, 0, 1)
++            let wcue_strip = 34 * wcue
+             //  The page scrolls like Display's: everything moves up by `wp.off` inside a viewport as tall as the panel, and a control scrolled out of sight is not live.
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box wp_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll wp_wheel { wp_scroll_to = clamp(wp_scroll_to - wheel * 44, 0, max(0, wp.h - set.h)) }
++            group {
++            clip box { at: spx + 224 * pw, sby + (set.h - wcue_strip) / 2 * pu; size: 456 * pw, (set.h - wcue_strip) * pu }
+             group {
+                 move: 0, -wp.off
+             //  The wallpaper page. Card one: the wallpaper in use, and Random.
+@@ -365,20 +371,22 @@ part Wallpaper {
+                 on press wh_dd_r5 { emit wh_sort_set(5); wh_dd = false }
+             }
+             }
++            }
+             //  The cue that there is more below: the page fades into the panel and a small "More" pill bobs at the
+             //  foot of the view. It goes away at the end of the page, and pressing it scrolls a screenful down.
+-            let wcue = clamp((wp.h - set.h - wp.sc) / 24, 0, 1)
+-            let wcuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let wcuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let fk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * wcue }
++                box { from: spx - 4 * pw, sby + (set.h - wcue_strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * wcue }
+             }
+             box { at: spx + 224 * pw, wcuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * wcue }
+             box { at: spx + 224 * pw, wcuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * wp_cue_hit.hover) * wcue }
+             path { at: spx + 204 * pw, wcuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: wcue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, wcuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: wcue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(wcuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(wcuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: wcue; family: "Space Grotesk" } }
+-            zone box wp_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wcue > 0.5 }
++            zone box wp_strip_hit { at: spx + 219 * pw, sby + (set.h - wcue_strip / 2) * pu; size: 446 * pw, wcue_strip * pu; active: wcue > 0.5 }
++            on scroll wp_strip_hit { wp_scroll_to = clamp(wp_scroll_to - wheel * 44, 0, max(0, wp.h - set.h)) }
++            zone box wp_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wcue > 0.5 }
+             on press wp_cue_hit { wp_scroll_to = clamp(wp_scroll_to + 342, 0, max(0, wp.h - set.h)) }
+             //  ── The folder browser: the dashboard picture's (its logic lists and walks the folders: `face_*`), shown over this page: the folder's folders and pictures as a grid,
+             //  scrolled with the wheel. A folder goes in when pressed; "Use this folder" keeps the one being looked at, "Default" goes back to ~/Pictures/Wallpapers. ──
+diff --git a/pages/workspaces.plm b/pages/workspaces.plm
+index b809e7f..dbc6fcf 100644
+--- a/pages/workspaces.plm
++++ b/pages/workspaces.plm
+@@ -6,10 +6,16 @@ part Workspaces {
+             opacity: set_pgws
+             let wsg.sc = clamp(wsg_scroll, 0, max(0, wsg.h - set.h))
+             let wsg.off = floor(wsg.sc * pu + 0.5)        // whole pixels: text shifted by a fraction of one is resampled, and looks soft
++            //  (VictiDE) While there is more below, the page ends above a strip at the foot of the view and the More cue sits in it,
++            //  never over a control of the last row in view; the strip goes at the end of the page.
++            let wsg.cue = clamp((wsg.h - set.h - wsg.sc) / 24, 0, 1)
++            let wsg.strip = 34 * wsg.cue
+             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+             zone box wsg_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+             on scroll wsg_wheel { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+             group {
++            clip box { at: spx + 224 * pw, sby + (set.h - wsg.strip) / 2 * pu; size: 456 * pw, (set.h - wsg.strip) * pu }
++            group {
+             move: 0, -wsg.off
+             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); text "LOOK" { at: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 83 * pu; size: 438 * pw, 114 * pu; corner: 14 * pu } }
+@@ -248,22 +254,24 @@ part Workspaces {
+             on scroll ws_gap_hit { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+             on drag ws_gap_hit { emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+             }
++            }
+             let wsg.thh = set.h * set.h / max(set.h, wsg.h)
+             let wsg.thy = wsg.thh / 2 + wsg.sc / max(1, wsg.h - set.h) * (set.h - wsg.thh)
+             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(wsg.h > set.h, 6%, 0%) }
+             box { at: spx + 442 * pw, sby + wsg.thy * pu; size: 3 * pu, wsg.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(wsg.h > set.h, 55%, 0%) }
+-            let wsg.cue = clamp((wsg.h - set.h - wsg.sc) / 24, 0, 1)
+-            let wsg.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            let wsg.cuey = sby + (set.h - 17) * pu + 2.5 * pu * sin(time * 270)
+             repeat i in 0..16 {
+                 let bfk = (i + 1) / 16
+-                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * bfk * bfk * wsg.cue }
++                box { from: spx - 4 * pw, sby + (set.h - wsg.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * bfk * bfk * wsg.cue }
+             }
+             box { at: spx + 224 * pw, wsg.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * wsg.cue }
+             box { at: spx + 224 * pw, wsg.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * wsg_cue_hit.hover) * wsg.cue }
+             path { at: spx + 204 * pw, wsg.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: wsg.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             path { at: spx + 204 * pw, wsg.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: wsg.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+             group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(wsg.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(wsg.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: wsg.cue; family: "Space Grotesk" } }
+-            zone box wsg_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wsg.cue > 0.5; label: "More" }
++            zone box wsg_strip_hit { at: spx + 219 * pw, sby + (set.h - wsg.strip / 2) * pu; size: 446 * pw, wsg.strip * pu; active: wsg.cue > 0.5 }
++            on scroll wsg_strip_hit { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
++            zone box wsg_cue_hit { at: spx + 224 * pw, sby + (set.h - 17) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: wsg.cue > 0.5; label: "More" }
+             on press wsg_cue_hit { wsg_scroll_to = clamp(wsg_scroll_to + 342, 0, max(0, wsg.h - set.h)) }
+             zone box wsg_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: wsg.h > set.h; label: "Scroll the Workspaces page" }
+             on press wsg_bar_hit { wsg_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - wsg.thh / 2) / max(1, set.h - wsg.thh) * (wsg.h - set.h), 0, max(0, wsg.h - set.h)) }

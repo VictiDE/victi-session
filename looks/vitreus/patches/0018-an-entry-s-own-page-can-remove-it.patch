@@ -1,0 +1,44 @@
+Subject: An entry's own page can remove it
+
+A shortcut's or a window rule's own page (`rows bindings:3`) ends with
+Remove, which takes it out of its list (`settings remove bindings 3`) and
+goes back to the list. A shortcut that is one of VictiDE's defaults stays
+listed as Not set afterwards, and its dot binds it again; an added one is
+gone.
+
+Files: logic/victi_settings.luau
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index 28a6578..173fef1 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -319,6 +319,16 @@ return function()
+             if v.kind == "new" then
+                 rows[#rows + 1] = { kind = "open", id = "", section = "", label = v.add_label, help = "Written once it is added", enabled = true, _shown = "Add", _commit = true }
+             end
++            -- An entry's own page: a way to take it out (a shortcut that is a default shows as Not set afterwards, and its dot
++            -- there binds it again).
++            local list_id, n = (v.kind == "record" and v.id or ""):match("^(.-):(%d+)$")
++            if list_id then
++                local what = (list_id == "bindings") and "this shortcut" or "this entry"
++                local help = (list_id == "bindings") and "Its keys do nothing afterwards; a default one stays listed as Not set"
++                    or "Taken out of the list"
++                rows[#rows + 1] = { kind = "open", id = "", section = "", label = "Remove " .. what, help = help, enabled = true,
++                    _shown = "Remove", _remove = { list = list_id, n = n } }
++            end
+             rows = expand(rows)
+             done_editing()
+             lay_out()
+@@ -562,6 +572,12 @@ return function()
+         if not r then return end
+         local v = view()
+         if r._back then return pop_view() end
++        if r._remove then
++            return msg({ "remove", r._remove.list, r._remove.n }, function(ok, out)
++                if not ok then return say_msg(out) end
++                pop_view()
++            end)
++        end
+         if r._commit and v then
+             return msg({ "add", v.rec, toml_table(v.draft) }, function(ok, out)
+                 if not ok then return say_msg(out) end

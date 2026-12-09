@@ -1,0 +1,64 @@
+Subject: The sidebar's foot fades, its rows fit, a note is as tall as its lines
+
+- The settings panel's sidebar, while it goes on below, fades into the
+  plate at its foot as a page does above its More cue: its last row reads
+  as more to come, not as one cut by the edge.
+- A VictiDE page whose title is longer than the sidebar's row has a
+  shorter name there ("Shots & clipboard"); the page keeps its own.
+- A note on a VictiDE page is as tall as its lines with the same room
+  above and below (it was at least 44 units, so a one-line note was half
+  empty).
+
+Files: pages/settings_panel.plm, logic/victi_settings.luau
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index 5ef0e0d..28a6578 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -202,7 +202,8 @@ return function()
+             local hl = lines_of(help, ems(hw))
+             local h
+             if k == 0 then
+-                h = math.max(44, math.ceil(24 + hl * LINE))
++                -- a note: its lines with 12 units above and below (the card's own 6 round them off evenly)
++                h = math.ceil(24 + hl * LINE)
+             else
+                 h = math.max(50, math.ceil(30.8 + hl * LINE + 8))
+             end
+@@ -231,11 +232,13 @@ return function()
+     -- The glyph of each page (pages/settings_panel.plm draws glyph N at row `vd_at_N`), by the name the interface gives it.
+     local GLYPH = { palette = 0, display = 1, wifi = 2, bluetooth = 3, keyboard = 4, mouse = 5, windows = 6, keys = 7, rules = 8,
+         bar = 9, camera = 10, widgets = 11, apps = 12, lock = 13, shield = 14, code = 15, info = 16 }
++    -- The sidebar's row is narrower than a page's title can be: a shorter name there (the page itself keeps its own).
++    local SHORT = { screenshots = "Shots & clipboard" }
+     local function show_pages()
+         local list, at = {}, {}
+         for i, p in ipairs(pages) do
+             if i > MAXP then break end
+-            list[#list + 1] = { title = p.title }
++            list[#list + 1] = { title = SHORT[p.id or ""] or p.title }
+             if p.id == "displays" then fact.vd_disp = i - 1 end
+             local g = GLYPH[p.icon or ""]
+             if g and at[g] == nil then at[g] = i - 1 end
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index cb2f74e..fae6293 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -571,6 +571,17 @@ part SettingsPanel {
+                 on press side_st { set_page = pg_style }
+             }
+         }
++        //  (VictiDE) While the column goes on below, its foot fades into the plate, as a page's does above its More cue: the row there reads
++        //  as more to come, not as one cut off by the edge.
++        let side.more = clamp((side.hh - set.h - side.sc) / 24, 0, 1)
++        group {
++            show: side.more > 0.01
++            clip box { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu; corner: 14 * pu }
++            repeat i in 0..12 {
++                let sfk = (i + 1) / 12
++                box { from: sl, sby + (set.h - 36 + i * 3) * pu; size: 150 * pu, 3 * pu + 0.5; color: deep; opacity: 55% * sfk * sfk * side.more }
++            }
++        }
+ 
+         include "wallpaper.plm"
+ 

@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-4.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-5.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
   (`compat/hypr`), [the notes].
@@ -213,6 +213,9 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0013 | Words: no string a person reads names Hyprland or its tools where the thing is VictiDE's ("Words", below; `check-words.py` fails the build otherwise) | vitreus.luau, pages/controls_drawer.plm, pages/display.plm, pages/glass.plm, files/files.luau, view/view.luau, addons/pleamar-themes/pleamarthemes.luau |
 | 0014 | VictiDE's pages in the Settings panel scroll as Vitreus's do (scrollbar, fade, More cue; Up, Down, Page Up, Page Down, Space, Home, End, Tab), start at their top, and keep the sidebar's row in sight; an empty text shows what empty means; a page Vitreus had and VictiDE has now, or an id VictiDE does not have, opens VictiDE's page (its first one); lists are edited in place (the interface's `list` and `records`: add from the choices or typed, move, take out; a window rule's and a shortcut's own page, a new one kept until Add); a value set or taken out keeps the page where it is; its cards backed more than Vitreus's, so the desktop clock's digits do not read through the rows (limen's plain background blur, which `frost:` does not change) | vitreus.plm, pages/victi.plm, pages/settings_panel.plm, logic/victi_settings.luau |
 | 0015 | The Theme page's font sample is drawn in the font it names (the look's own Space Grotesk, which the system's fontconfig does not know), its columns laid out round the More cue | vitreus.luau |
+| 0016 | The More cue sits in a strip of its own at the foot of a page's view while there is more below (the page clipped above it, a zone over it keeping presses off hidden controls), never over the last row's control: VictiDE's pages and Vitreus's own | pages/victi.plm, pages/bar.plm, pages/clock.plm, pages/display.plm, pages/glass.plm, pages/hyprland.plm, pages/lockscreen.plm, pages/notifications.plm, pages/pleamar_wm.plm, pages/sysmon.plm, pages/theme.plm, pages/vpn.plm, pages/wallpaper.plm, pages/workspaces.plm |
+| 0017 | The sidebar's foot fades while it goes on below; a VictiDE page's title longer than the row has a shorter name there ("Shots & clipboard"); a note is as tall as its lines | pages/settings_panel.plm, logic/victi_settings.luau |
+| 0018 | A shortcut's or a window rule's own page ends with Remove (`settings remove LIST N`); a default shortcut stays listed as Not set | logic/victi_settings.luau |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -415,7 +418,10 @@ shows in the other at once.
   pressed (pages/victi_keys.plm) or takes them typed (`Super+Shift+T`);
   empty takes them off. A clash says which shortcut has the keys, with Use
   it anyway (`settings take`: that one loses them). Chords VictiDE itself
-  binds never reach the panel, so those are typed.
+  binds never reach the panel, so those are typed. A shortcut's own page
+  ends with Remove (`settings remove bindings N`): an added one goes, a
+  default one stays listed as Not set and its dot binds it again; a window
+  rule's page has the same.
 - **Displays, in place.** Displays' Arrange opens Vitreus's own Display
   page (the monitors on a canvas, modes, scale, rotation). Its Apply hands
   the layout to VictiDE's Settings, `victi-settings --try-displays
@@ -434,15 +440,16 @@ shows in the other at once.
 
 Hand-offs: one clearly marked button (Open) that puts the panel away and
 opens VictiDE's Settings on that page, for each part VictiDE's settings
-interface does not express as rows yet:
+interface does not express as rows yet. The list is the settings
+interface's own (`elsewhere` in victi-config's `settings/iface.rs`): what
+is not in it is drawn in place.
 
 | Page | Button | What it would need to be drawn in place |
 |---|---|---|
-| Keyboard | Keyboard layouts | a list of (layout, variant) records with xkb's names to choose from, and the switch key's options |
-| Windows | Column widths, layouts and workspaces | list rows: numbers (the widths), an ordered list of layouts, named records (workspaces), a choice per hot corner |
-| Shortcuts | Add a shortcut, or change what one does | the actions with their arguments (`ACTIONS`) as a choice, and `settings add`/`remove` for bindings |
-| Window rules | Window rules | a list of records (match, then what happens) |
-| Bar & notifications | Bar modules, kept programs and file folders | ordered lists with a picker; while Vitreus is applied its own bar is what shows |
+| Keyboard | A layout's variants and other options | xkb's variants of each layout to choose from, the compose key and the other xkb options (the layouts themselves, their order and the switch key are rows) |
+| Windows | Named workspaces and hot corners | named records (workspaces) and a choice per corner of the screen (the column widths and layouts are rows) |
+| Shortcuts | Layout switches and the lock screen | a shortcut that goes to one keyboard layout, and each shortcut's behaviour on the lock screen (adding, changing and removing a shortcut is in place) |
+| Window rules | Frame rules | which windows get a frame of metator's (the rules themselves are records, added, changed and removed in place) |
 | Widgets | Desktop widgets | VictiDE's widgets' places and options (Vitreus draws its own widgets) |
 | Default apps | Default apps | choices filled from the desktop entries that open each type |
 | Lock & power | Power mode | a live choice from power-profiles-daemon (Vitreus's Controls have it too) |
@@ -451,9 +458,14 @@ interface does not express as rows yet:
 | Advanced | Every key as TOML | a text editor of the files |
 | About | About VictiDE | kept as a hand-off: VictiDE's About (and its logo) is VictiDE's window's only |
 
-Not a hand-off any more: Appearance's "Pictures that come with VictiDE",
+Not hand-offs any more: Appearance's "Pictures that come with VictiDE",
 with the wallpaper's other rows, is a button to Vitreus's own Wallpaper
-page (`[shell.owns]`), which chooses the picture in place.
+page (`[shell.owns]`), which chooses the picture in place; Displays'
+Arrangement is Vitreus's own Display page (Arrange, above); the bar's
+modules, kept programs and file folders are list rows of the Bar page
+(while Vitreus is applied its own bar is what shows); the keyboard
+layouts, the column widths and layouts, adding a shortcut and the window
+rules are rows and records drawn in place (patch 0014).
 
 ## Settings, entry by entry
 
