@@ -19,7 +19,7 @@ window. `pw_open` asks for the window once the panel has settled.
 Files: vitreus.plm, pages/controls_drawer.plm
 
 diff --git a/pages/controls_drawer.plm b/pages/controls_drawer.plm
-index abbf85c..6f15563 100644
+index abbf85c..83bbe1c 100644
 --- a/pages/controls_drawer.plm
 +++ b/pages/controls_drawer.plm
 @@ -1166,6 +1166,10 @@ part ControlsDrawer {
@@ -29,7 +29,7 @@ index abbf85c..6f15563 100644
 +            //  (VictiDE) Its keyboard catcher, focused when the window opens (as the wallpaper picker's `wp_kb`): the keys below reach the window
 +            input pw_kb { at: pcx, px_top + 40 * cu; width: 4; size: 10; color: ink; opacity: 0; passive: true }
 +            //  (VictiDE) The ring of the button the keyboard is on (Left, Right, Tab; Return held)
-+            box { at: pcx + (pw_kf - 2) * 56.5 * cu, px_top + 96 * cu; size: 58 * cu, 64 * cu; corner: 17 * cu; stroke: 1.6 * cu; color: mint; opacity: 85%; show: pw_kf >= 0 }
++            box { at: pcx + (pw_kf - 2) * 56.5 * cu, px_top + 96 * cu; size: 52 * cu, 58 * cu; corner: pr; stroke: 1.6 * cu; color: mint; opacity: 85%; show: pw_kf >= 0 }
              on press pw_t4 { pw_s4 = time; pw_d4 = true }
              on release pw_t4 { pw_d4 = false }
              on hold pw_t4 for 700ms { pw_d4 = false; pw_b4 = time; emit pow_press(4); emit pw_shatter4 }
