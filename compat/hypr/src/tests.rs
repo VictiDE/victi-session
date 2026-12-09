@@ -1204,6 +1204,26 @@ fn events_for_what_changed() {
             vec!["activelayout>>victi-keyboard,English (US)"],
         ),
         (
+            "the layouts are put in another order (the index stays, its layout changes)",
+            Box::new(|s| {
+                s["keyboard"]["layouts"] = json!(["Russian", "English (US)"]);
+                s["keyboard"]["name"] = json!("English (US)");
+            }),
+            vec!["activelayout>>victi-keyboard,English (US)"],
+        ),
+        (
+            "a layout is added after the active one",
+            Box::new(|s| {
+                s["keyboard"]["layouts"] = json!(["English (US)", "Russian", "German"]);
+            }),
+            vec!["activelayout>>victi-keyboard,Russian"],
+        ),
+        (
+            "Caps Lock goes on: not a layout's change",
+            Box::new(|s| s["keyboard"]["caps_lock"] = json!(true)),
+            vec![],
+        ),
+        (
             "a monitor is plugged in",
             Box::new(|s| {
                 let mut o = s["outputs"][0].clone();

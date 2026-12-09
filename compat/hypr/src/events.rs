@@ -252,7 +252,14 @@ pub fn between(prev: &Value, next: &Value) -> Vec<String> {
             next["layout"].as_str().unwrap_or("")
         ));
     }
-    let layout = |s: &Value| s["keyboard"]["layout"].clone();
+    // The active layout, by its index and by its name, and the list it is
+    // one of: a layout added, taken out or moved changes what the index
+    // means (`us` → `de,us` keeps index 0 and types German now), and a
+    // look's indicator reads the keyboard again on this event only.
+    let layout = |s: &Value| {
+        let k = &s["keyboard"];
+        (k["layout"].clone(), k["name"].clone(), k["layouts"].clone())
+    };
     if layout(prev) != layout(next) && !next["keyboard"].is_null() {
         ev.push(format!(
             "activelayout>>victi-keyboard,{}",
