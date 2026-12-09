@@ -81,7 +81,7 @@ Since the packages carry the look `vitreus`, they redistribute part of [Vitreus]
 | What | Where (installed) | Licence |
 |---|---|---|
 | Vitreus's scenes, logic, shaders, helper programs (`bin/`), sounds and pictures: upstream's tree but what `looks/vitreus/build.sh` leaves out (its list, each with why: installers, the lock and login screens, pleamar-wm, the polkit agent, sources that need compiling, the two games, README pictures) and the nine pages patch 0012 replaces | `/usr/share/victi/looks/vitreus/` | MIT, upstream's `LICENSE` unchanged at `/usr/share/victi/looks/vitreus/LICENSE` and `/usr/share/licenses/victi-session/vitreus/LICENSE` |
-| VictiDE's additions to it: `look.toml`, `NOTICE`, `waveglass.wgsl`, `bin/iris`, the previews | the same folder | MIT (NOTICE) |
+| VictiDE's additions to it: `look.toml`, `NOTICE`, `waveglass.wgsl`, the previews (MIT, as NOTICE says) and `bin/iris` (a script of the recipe, `looks/vitreus/bin/`, which NOTICE does not name yet) | the same folder | MIT |
 | The add-ons inside upstream's tree: `addons/homeassistant`, `addons/news-weather`, `addons/pleamar-themes` | the same folder, each with its `LICENSE` | MIT, their authors' (NOTICE) |
 | `emoji.json` | the same folder | Unicode-3.0 (NOTICE) |
 | Space Grotesk (`fonts/SpaceGrotesk.ttf`), added by VictiDE | the same folder, `fonts/OFL.txt` beside it and `/usr/share/licenses/victi-session/vitreus/OFL.txt` | OFL-1.1 |
