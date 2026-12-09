@@ -74,7 +74,7 @@ The shared parts draw three transitions, so a look has them without doing anythi
 
 - **Switching workspace** (metator): the outgoing and incoming workspaces' windows move as one, with the spring of `[style.motion]` (`spring_stiffness`, `damping_ratio`), in the kind `workspace` says. The bar, panels and the wallpaper are not part of it. A parts or shell look that switches workspaces through metator (as Vitreus does, through `victi-hypr`) gets it too; one that draws a switch of its own should set `workspace = "none"`.
 - **The lock coming in** (victi-lock): its scene comes out of black with `motion_smooth` from `lib/tokens.scn`, so `[style.tokens] motion_smooth = [600, 49]` changes its pace; a face shown under the field comes after it.
-- **The lock going** (limen): the lock's last picture fades out over the desktop, for `close_duration` along `close_curve`.
+- **The lock going** (limen): the lock's last picture fades out over the desktop, for `close_duration` (at most 300 ms) along `close_curve`.
 
 What a look cannot change: the screen is black and shows only the lock from the moment a lock is asked for, the lock comes in over that black (no look can make anything of the session show under or through it), going to sleep never waits for an animation, the unlock's fade starts only once the password was accepted, and reduced motion makes all three at once.
 
