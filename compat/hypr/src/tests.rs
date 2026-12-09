@@ -156,7 +156,7 @@ impl Desktop for Fake {
         }
         match file {
             "metator.toml" => Some("[columns]\ngap = 10.0\nouter_gap = 6.0 # room\n".into()),
-            "limen.toml" => Some("[keyboard]\nlayout = \"us,ru\"\n".into()),
+            "limen.toml" => Some("[input.keyboard]\nlayout = \"us,ru\"\n".into()),
             _ => None,
         }
     }
@@ -399,8 +399,92 @@ fn devices_say_the_keyboard_as_lockkeys_reads_it() {
     for list in ["mice", "keyboards", "tablets", "touch", "switches"] {
         assert!(d[list].is_array(), "{list}");
     }
-    // Without limen.toml's codes, metator's names.
-    assert_eq!(model::layout_codes(&state(), None), "English (US),Russian");
+    // Without limen.toml's codes for these two, a code made of each name:
+    // one word a layout, never a name with its spaces.
+    assert_eq!(
+        model::layout_codes(&state(), None),
+        ("en,ru".to_owned(), false)
+    );
+}
+
+/// Hyprland's keyboard in `devices -j`, 0.53: `layout` is `input:kb_layout`
+/// as written (`us`; `us,ru`), `active_keymap` the layout's name
+/// (`English (US)`), `active_layout_index` its place. A shell counts the
+/// layouts by the words of `layout` (Vitreus shows its layout chip for more
+/// than one), so one layout is one word whether limen.toml says it or not.
+#[test]
+fn one_layout_is_one_code_whether_limen_toml_says_it_or_not() {
+    let mut one = state();
+    one["keyboard"] = json!({"layouts": ["English (US)"], "layout": 0, "name": "English (US)",
+                             "caps_lock": false, "num_lock": false});
+    let files = [
+        None,
+        Some(""),
+        Some("[input.keyboard]\nrepeat_rate = 30\n"),
+        Some("[input.keyboard]\nlayout = \"us\"\n"),
+        Some("[input]\nkeyboard = { layout = \"us\" }\n"),
+        // Another table's `layout` is not the keyboard's.
+        Some("[output]\nlayout = \"de,fr\"\n"),
+    ];
+    let mut answers = Vec::new();
+    for file in files {
+        let mut f = Fake {
+            state: one.clone(),
+            ..Default::default()
+        };
+        f.files
+            .insert("limen.toml".into(), file.unwrap_or("").into());
+        let d = json_of(&run(&mut f, &["devices", "-j"]));
+        let k = d["keyboards"][0].clone();
+        assert_eq!(k["layout"], json!("us"), "{file:?}");
+        assert_eq!(k["active_keymap"], json!("English (US)"), "{file:?}");
+        assert_eq!(k["active_layout_index"], json!(0), "{file:?}");
+        let text = run(&mut f, &["devices"]).text;
+        assert!(
+            text.contains("rules: r \"\", m \"\", l \"us\", v \"\", o \"\"\n\t\t\tactive layout index: 0\n\t\t\tactive keymap: English (US)\n"),
+            "{text}"
+        );
+        let o = json_of(&run(&mut f, &["getoption", "input:kb_layout", "-j"]));
+        assert_eq!(o["str"], json!("us"), "{file:?}");
+        answers.push(k);
+    }
+    assert!(answers.windows(2).all(|w| w[0] == w[1]), "{answers:?}");
+    assert_eq!(
+        model::devices(&one, None)["keyboards"][0],
+        answers[0],
+        "no file at all"
+    );
+
+    // Two layouts, with a variant and the switch key: Hyprland's `us,ru`.
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    f.files.insert(
+        "limen.toml".into(),
+        "[input.keyboard]\nlayout = \"us, ru\"\nvariant = \",phonetic\"\noptions = \"grp:alt_shift_toggle\"\n".into(),
+    );
+    let k = json_of(&run(&mut f, &["devices", "-j"]))["keyboards"][0].clone();
+    assert_eq!(k["layout"], json!("us,ru"));
+    assert_eq!(k["variant"], json!(",phonetic"));
+    assert_eq!(k["options"], json!("grp:alt_shift_toggle"));
+    assert_eq!(
+        run(&mut f, &["getoption", "input:kb_layout"]).text,
+        "str: us,ru\nset: false\n"
+    );
+    assert_eq!(
+        run(&mut f, &["getoption", "input:kb_options"]).text,
+        "str: grp:alt_shift_toggle\nset: false\n"
+    );
+    // limen.toml says one layout while metator still has two (a file limen
+    // has not taken yet): two codes, from the names.
+    f.files.insert(
+        "limen.toml".into(),
+        "[input.keyboard]\nlayout = \"de\"\n".into(),
+    );
+    let k = json_of(&run(&mut f, &["devices", "-j"]))["keyboards"][0].clone();
+    assert_eq!(k["layout"], json!("en,ru"));
+    assert_eq!(k["variant"], json!(""));
 }
 
 #[test]

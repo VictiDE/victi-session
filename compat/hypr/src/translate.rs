@@ -500,6 +500,16 @@ fn getoption(name: &str, json: bool, d: &mut dyn Desktop) -> Reply {
             d.see_layout(&mode);
             V::Str(mode)
         }
+        // The keyboard's xkb rules, as a keyboard of `devices` says them.
+        "input:kb_layout" | "input:kb_variant" | "input:kb_options" => {
+            let limen = d.config("limen.toml");
+            let k = match d.state() {
+                Ok(s) => model::devices(&s, limen.as_deref())["keyboards"][0].take(),
+                Err(e) => return Reply::fail(format!("{e}\n")),
+            };
+            let field = name.trim_start_matches("input:kb_");
+            V::Str(k[field].as_str().unwrap_or("").to_owned())
+        }
         "decoration:blur:enabled" | "general:resize_on_border" => V::Bool(true),
         "general:allow_tearing" => V::Bool(false),
         "decoration:blur:size" => V::Int(8),

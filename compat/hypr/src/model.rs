@@ -469,34 +469,76 @@ pub fn active_window_text(state: &Value) -> String {
     client_text(&w)
 }
 
-/// The keyboard's layouts as xkb codes (`us,ru`), when limen.toml says them
-/// (a line `layout = "…"`), else metator's names.
-pub fn layout_codes(state: &Value, limen_toml: Option<&str>) -> String {
+/// The keyboard's xkb rules as limen.toml has them (`[input.keyboard]`):
+/// `layout`, `variant`, `options`. A file without a `layout` (or no file)
+/// means limen's default, `us`: the answer is the same whether the key is
+/// written or not.
+pub fn keyboard_rules(limen_toml: Option<&str>) -> (String, String, String) {
+    let doc = limen_toml.and_then(|t| t.parse::<toml_edit::DocumentMut>().ok());
+    let key = |name: &str| {
+        doc.as_ref()
+            .and_then(|d| d.get("input")?.get("keyboard")?.get(name)?.as_str())
+            .map(|v| v.trim().to_owned())
+    };
+    (
+        key("layout")
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| "us".into()),
+        key("variant").unwrap_or_default(),
+        key("options").unwrap_or_default(),
+    )
+}
+
+/// A code for a layout known only by its name (`English (US)` → `en`): the
+/// first two letters, so the list still has one word a layout.
+fn code_of(name: &str) -> String {
+    let code: String = name
+        .chars()
+        .filter(|c| c.is_alphabetic())
+        .take(2)
+        .flat_map(char::to_lowercase)
+        .collect();
+    if code.is_empty() { "xx".into() } else { code }
+}
+
+/// The keyboard's layouts as Hyprland says them in a keyboard's `layout`:
+/// the xkb codes of `input:kb_layout`, comma-separated, without spaces (`us`
+/// for one layout, `us,ru` for two); a shell counts the layouts by them.
+/// They are limen.toml's ([`keyboard_rules`]) while they are as many as the
+/// layouts metator says (or metator says none); else (a file changed that
+/// limen has not taken yet) a code made of each name, never the names
+/// themselves, which hold spaces and commas of their own.
+/// With them, whether they are limen.toml's.
+pub fn layout_codes(state: &Value, limen_toml: Option<&str>) -> (String, bool) {
     let names: Vec<&str> = state["keyboard"]["layouts"]
         .as_array()
         .map(|l| l.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let from_config = limen_toml.and_then(|t| {
-        t.lines().find_map(|l| {
-            let l = l.trim();
-            let v = l
-                .strip_prefix("layout")?
-                .trim_start()
-                .strip_prefix('=')?
-                .trim();
-            Some(v.trim_matches('"').to_owned())
-        })
-    });
-    match from_config {
-        Some(c) if names.is_empty() || c.split(',').count() == names.len() => c,
-        _ => names.join(","),
+    let (layout, _, _) = keyboard_rules(limen_toml);
+    let codes: Vec<&str> = layout
+        .split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .collect();
+    if names.is_empty() || codes.len() == names.len() {
+        (codes.join(","), true)
+    } else {
+        let made: Vec<String> = names.iter().map(|n| code_of(n)).collect();
+        (made.join(","), false)
     }
 }
 
-/// `hyprctl devices -j`: one keyboard, metator's (layouts, Caps Lock, Num Lock).
+/// `hyprctl devices -j`: one keyboard, metator's (layouts, Caps Lock, Num
+/// Lock), with Hyprland's fields: `layout`, `variant` and `options` are
+/// the xkb rules (codes), `active_keymap` the active layout's name and
+/// `active_layout_index` its place.
 pub fn devices(state: &Value, limen_toml: Option<&str>) -> Value {
     let k = &state["keyboard"];
     let active = k["name"].as_str().unwrap_or("");
+    let (layout, written) = layout_codes(state, limen_toml);
+    let (_, variant, options) = keyboard_rules(limen_toml);
+    // The variants go with limen.toml's layouts, not with made-up codes.
+    let variant = if written { variant } else { String::new() };
     json!({
         "mice": [],
         "keyboards": [{
@@ -504,11 +546,11 @@ pub fn devices(state: &Value, limen_toml: Option<&str>) -> Value {
             "name": "victi-keyboard",
             "rules": "",
             "model": "",
-            "layout": layout_codes(state, limen_toml),
-            "variant": "",
-            "options": "",
-            "active_keymap": active,
+            "layout": layout,
+            "variant": variant,
+            "options": options,
             "active_layout_index": k["layout"].as_i64().unwrap_or(0),
+            "active_keymap": active,
             "capsLock": k["caps_lock"] == true,
             "numLock": k["num_lock"] == true,
             "main": true,
@@ -522,12 +564,16 @@ pub fn devices(state: &Value, limen_toml: Option<&str>) -> Value {
 pub fn devices_text(d: &Value) -> String {
     let mut s = String::from("mice:\n\nKeyboards:\n");
     for k in d["keyboards"].as_array().into_iter().flatten() {
+        let text = |name: &str| k[name].as_str().unwrap_or("");
         s.push_str(&format!(
-            "\tKeyboard at {}:\n\t\t{}\n\t\t\trules: r \"\", m \"\", l \"{}\", v \"\", o \"\"\n\t\t\tactive keymap: {}\n\t\t\tcapsLock: {}\n\t\t\tnumLock: {}\n\t\t\tmain: yes\n\n",
-            k["address"].as_str().unwrap_or(""),
-            k["name"].as_str().unwrap_or(""),
-            k["layout"].as_str().unwrap_or(""),
-            k["active_keymap"].as_str().unwrap_or(""),
+            "\tKeyboard at {}:\n\t\t{}\n\t\t\trules: r \"\", m \"\", l \"{}\", v \"{}\", o \"{}\"\n\t\t\tactive layout index: {}\n\t\t\tactive keymap: {}\n\t\t\tcapsLock: {}\n\t\t\tnumLock: {}\n\t\t\tmain: yes\n\n",
+            text("address").trim_start_matches("0x"),
+            text("name"),
+            text("layout"),
+            text("variant"),
+            text("options"),
+            k["active_layout_index"].as_i64().unwrap_or(0),
+            text("active_keymap"),
             if k["capsLock"] == true { "yes" } else { "no" },
             if k["numLock"] == true { "yes" } else { "no" },
         ));
