@@ -137,7 +137,8 @@ The full list:
 | `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |
 | `osd layout NAME`, `osd caps on\|off`, `osd num on\|off` | Show a keyboard change |
 | `session [toggle\|open\|close]` | The session menu |
-| `session lock`, `session logout`, `session suspend`, `session hibernate`, `session reboot`, `session poweroff` | Lock now; or the menu, asking before it does that |
+| `session lock`, `session logout`, `session suspend`, `session hibernate`, `session reboot`, `session poweroff` | Lock now; or the menu, asking before it does that (with a look that draws its own power menu, that menu) |
+| `session logout now`, `session suspend now`, `session hibernate now`, `session reboot now`, `session poweroff now` | Do it at once, without asking: for a script or a look that has asked already |
 | `screenshot [region\|window\|output]` | Pick a region or a window over a frozen picture, or take the whole focused monitor now |
 | `clipboard [toggle\|open\|close]`, `clipboard clear` | The clipboard history; forget it |
 | `player [toggle\|open\|close]`, `player toggle\|open OUTPUT` | The full-screen player, on the monitor the pointer is on (or that one); it stays there while open |

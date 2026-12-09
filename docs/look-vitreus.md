@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-7.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-8.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - From the AUR: the packages carry this look (`victi-session`, in
   `/usr/share/victi/looks/vitreus/`); it is listed, never applied by the
   installation, and asks each person before its first start
@@ -228,6 +228,8 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0017 | The sidebar's foot fades while it goes on below; a VictiDE page's title longer than the row has a shorter name there ("Shots & clipboard"); a note is as tall as its lines | pages/settings_panel.plm, logic/victi_settings.luau |
 | 0018 | A shortcut's or a window rule's own page ends with Remove (`settings remove LIST N`); a default shortcut stays listed as Not set | logic/victi_settings.luau |
 | 0019 | The sidebar's head fades once it has been scrolled, as its foot does (a heading half out at the top is not cut through its letters); a VictiDE page's view the same at its head | pages/settings_panel.plm, pages/victi.plm |
+| 0020 | Session and power through VictiDE's session: the Power window's and the dashboard's Sleep, Log out, Restart and Power off, and the launcher's Suspend, ask `victi-shell msg session ACTION now` (the tile held 0.7 s is the one confirmation) in place of `systemctl` and `hyprctl dispatch exit`; a refusal or failure is said in a notification ("Session and power", below) | logic/capture_power.luau, vitreus.luau |
+| 0021 | The Power window from the keyboard: it takes the keyboard when it opens (a keyboard catcher, as the wallpaper picker's), Left/Right/Tab put a ring round a button, Return held 0.7 s acts as the pointer's hold (the same countdown), Escape closes it; opened from outside by one event, `pw_open` (`[shell.msg]` "session"), in place of two facts the control centre's own rule could undo (the second Super+Escape opened the control centre without its Power window) | vitreus.plm, pages/controls_drawer.plm |
 | 0030 | The tray as on VictiDE's own bar (where plugins' indicators show): the middle button is an item's second action (`SecondaryActivate`) and the wheel scrolls it, on the bar and in the panel; an idle item (`Passive`) is left off the bar and stays listed; one asking for attention carries a dot in the alert colour; what it says on hover (its tooltip, else its title) is shown on a plate beside its icon, away from the bar's edge; the icon's zone carries the item's title | vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau |
 | 0031 | Vitreus's style told to VictiDE as its tokens (`victi-shell msg look style set`): its palette in VictiDE's colour roles, its glass, corners, typeface, springs and the bar's room, whenever one changes (a theme, Iris's colours, the Glass page, Game Mode, the layout); VictiDE's dialogs, lock and plugins' popups take them ("Plugins under Vitreus") | vitreus.luau, logic/victi_style.luau (new) |
 
@@ -375,10 +377,8 @@ Left out, and what that costs:
 - **Lock**: every lock button and its power menu's Lock run
   `victi-shell msg session lock` (patch 0003): e2e, Super+L and
   `emit pow_press 0` both reach `victi-lock`.
-- **Power menu**: Sleep/Restart/Power off run `systemctl` (logind's
-  polkit rules; VictiDE's polkit dialog if asked); Log out runs `hyprctl
-  dispatch hl.dsp.exit()`, which victi-hypr turns into `victi-shell msg
-  session logout` (VictiDE's own way out).
+- **Power menu**: Sleep, Log out, Restart and Power off ask VictiDE's
+  session (patch 0020; "Session and power", below).
 - **Night light**: needs `hyprsunset` installed (the manifest lists it as
   optional). Vitreus asks `which hyprsunset` (`logic/nightmode.luau`); with
   it, it starts the daemon and sends `hyprctl hyprsunset temperature K` /
@@ -408,6 +408,72 @@ Left out, and what that costs:
   updates through `paru`/`yay` every 30 min if one is installed; the Home
   Assistant add-on (the person's server, iTunes and AniList for artwork);
   the launcher's web shortcuts only open the browser.
+
+## Session and power
+
+Every way Vitreus has to lock, sleep, log out, restart or power off, and
+what each does as a VictiDE look:
+
+| Where | Upstream runs | As a look |
+|---|---|---|
+| Power window of the control centre (Super+Escape, or its Power tile): Lock | `pleamar --say lockscreen` | `victi-shell msg session lock` (0003): victi-lock |
+| … Sleep | `systemctl suspend` | `victi-shell msg session suspend now` (0020) |
+| … Log out | `hyprctl dispatch hl.dsp.exit()` | `victi-shell msg session logout now` (0020) |
+| … Restart | `systemctl reboot` | `victi-shell msg session reboot now` (0020) |
+| … Power off | `systemctl poweroff` | `victi-shell msg session poweroff now` (0020) |
+| The dashboard's power card (Lock, Sleep, Log out, Restart, Shut down) | the same (`pow_press`) | the same as the Power window |
+| The launcher's "Lock session" | `pleamar --say lockscreen` | `victi-shell msg session lock` (0003) |
+| The launcher's "Suspend" | `systemctl suspend` | `victi-shell msg session suspend now` (0020) |
+| Idle (Settings > Idle) | a hypridle file with `systemctl suspend` | not started (0005); VictiDE's `[lock]` times |
+| Its lock screen | `loginctl`, its own session calls | left out of the package; victi-lock locks |
+| Its key bindings | none for the session | VictiDE's Super+L (victi-lock), Super+Escape (this Power window) |
+
+- **One confirmation.** Each tile acts once held for 0.7 s (a countdown
+  ring and "Hold one to confirm"); a click does nothing. That hold is the
+  confirmation, so `session ACTION now` acts at once: VictiDE's session
+  menu, which asks again with its countdown, does not run under a shell
+  look. `victi-shell msg session ACTION` without `now` (a script, a key of
+  VictiDE's) opens this Power window, where the person holds the tile.
+- **Log out** is VictiDE's: the session launcher is told to end
+  (SIGTERM), stops every part and the look, and exits with status 0, which
+  ends the session for a display manager as from a console. Nothing of
+  the look is left (its processes carry its token and go with it).
+- **Sleep, restart, power off** go to logind through the shell, with
+  `[session] actions` (an action left out is refused, and Vitreus's
+  notification says so: "Couldn't power off"). Polkit's question, if
+  logind asks one (another user logged in: `*-multiple-sessions`), comes
+  from VictiDE's agent. An inhibitor (a program holding off sleep or
+  shutdown) is named in the shell's log (`session: poweroff asked past an
+  inhibitor: …; logind decides`); logind's own rules decide, as for
+  `systemctl`.
+- **victi-hypr** answers the same for any shell written for Hyprland:
+  `dispatch exit` is a log out at once, and an `exec` of `hyprlock`,
+  `loginctl lock-session`/`terminate-user`/`terminate-session`,
+  `systemctl suspend`/`hibernate`/`reboot`/`poweroff`, `hyprctl dispatch
+  exit` or `uwsm stop` (alone or in a short `;`/`&&` line) becomes the
+  matching session order in place of the command.
+- **Before** (look 2026.12.5-6 and VictiDE 0.3.0-rc.2): Log out did
+  nothing: `hyprctl dispatch exit` asked VictiDE's session menu, which a
+  shell look does not run, and Vitreus dropped the answer. Sleep, Restart
+  and Power off went straight to `systemctl`, past `[session] actions`
+  and the shell's log. Super+Escape opened the Power window the first
+  time; after that it mostly opened the control centre without it (its
+  `[shell.msg]` set two facts, the second undone by the control centre's
+  own rule), and the window had no keyboard. With the new VictiDE
+  packages and the old look, Log out works (victi-hypr's `dispatch exit`
+  is a log out at once; e2e); the rest needs the new look.
+- **Keyboard** (patch 0021): the Power window opens from Super+Escape
+  with the keyboard; Left and Right (or Tab) put a ring round a button,
+  Return held on it for 0.7 s acts (the same countdown as the pointer's
+  hold; let go early, nothing), Escape closes it. Upstream has no keys
+  for it. The launcher's "Suspend" and "Lock session" are reached by
+  typing and Enter.
+
+The e2e (`--look-vitreus`, `vitreus_session_buttons`, report
+`session_buttons` in vitreus-report.json) holds each tile with the pointer
+against a stand-in logind and checks the request; the scenario
+`tests/scenarios/tests/look.rs` holds Log out in a session of the real
+launcher and checks its status and that nothing is left.
 
 ## Idle
 
@@ -603,7 +669,7 @@ sees are changed by patches (0012 for the settings and the launcher, 0013
 for the rest, chosen over a table of overrides applied to the run copy so
 that each change sits beside the code that shows it and fails loudly when
 upstream moves), and the build fails when a string still names them,
-unless `check-words.allow` names it with why it may stay: the 79 kept are
+unless `check-words.allow` names it with why it may stay: the 76 kept are
 program names in the commands the look runs (`run("hyprctl", …)`, the
 compat folder's hyprctl answers for VictiDE), shell commands, environment
 variables, and the text of files it writes for another window manager;

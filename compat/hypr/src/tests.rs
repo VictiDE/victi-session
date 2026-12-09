@@ -909,8 +909,160 @@ fn exit_and_night_light_go_to_the_shell() {
     assert!(run(&mut f, &["hyprsunset", "identity"]).ok);
     assert_eq!(
         f.shell,
-        ["session logout", "night-light on", "night-light off"]
+        ["session logout now", "night-light on", "night-light off"]
     );
+}
+
+#[test]
+fn exit_in_both_forms_ends_the_session_without_a_second_question() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "exit"]).ok);
+    assert!(run(&mut f, &["dispatch", "hl.dsp.exit()"]).ok);
+    assert!(run(&mut f, &["--batch", "dispatch exit"]).ok);
+    assert_eq!(f.shell, ["session logout now"; 3]);
+    assert!(f.actions.is_empty(), "{:?}", f.actions);
+}
+
+#[test]
+fn the_session_s_words_started_with_exec_are_victide_s_orders() {
+    // (what the shell starts, what VictiDE is told): nothing is spawned.
+    let table: &[(&str, &[&str])] = &[
+        ("hyprlock", &["session lock"]),
+        ("pidof hyprlock || hyprlock", &["session lock"]),
+        ("loginctl lock-session", &["session lock"]),
+        ("loginctl terminate-user \"\"", &["session logout now"]),
+        (
+            "loginctl terminate-session $XDG_SESSION_ID",
+            &["session logout now"],
+        ),
+        ("systemctl poweroff", &["session poweroff now"]),
+        ("systemctl reboot", &["session reboot now"]),
+        ("systemctl suspend", &["session suspend now"]),
+        ("systemctl hibernate", &["session hibernate now"]),
+        ("hyprctl dispatch exit", &["session logout now"]),
+        ("uwsm stop", &["session logout now"]),
+        // Vitreus's way of starting things (`exec_on_desktop`).
+        (
+            "export PATH=\"$HOME/.local/bin:$PATH\"; systemctl poweroff",
+            &["session poweroff now"],
+        ),
+    ];
+    for (cmd, want) in table {
+        for form in [
+            vec!["dispatch".to_owned(), "exec".to_owned(), cmd.to_string()],
+            vec![
+                "dispatch".to_owned(),
+                format!("hl.dsp.exec_cmd({})", lua_quoted(cmd)),
+            ],
+        ] {
+            let mut f = Fake {
+                state: state(),
+                ..Default::default()
+            };
+            let args: Vec<&str> = form.iter().map(String::as_str).collect();
+            let r = run(&mut f, &args);
+            assert!(r.ok, "{cmd}: {}", r.text);
+            assert_eq!(f.shell, *want, "{form:?}");
+            assert!(
+                !f.actions.iter().any(|a| a.starts_with("spawn")),
+                "{cmd} was run as it is: {:?}",
+                f.actions
+            );
+        }
+    }
+    // What is not one of them is started, as before.
+    for cmd in [
+        "systemctl --user restart pipewire",
+        "foot",
+        "systemctl status",
+    ] {
+        let mut f = Fake {
+            state: state(),
+            ..Default::default()
+        };
+        assert!(run(&mut f, &["dispatch", "exec", cmd]).ok);
+        assert!(f.shell.is_empty(), "{cmd}: {:?}", f.shell);
+        assert!(
+            f.actions
+                .iter()
+                .any(|a| a.starts_with("spawn") && a.ends_with(cmd)),
+            "{cmd}: {:?}",
+            f.actions
+        );
+    }
+}
+
+#[test]
+fn a_session_word_the_shell_refuses_fails_the_exec() {
+    struct Refusing(Fake);
+    impl Desktop for Refusing {
+        fn state(&mut self) -> Result<Value, String> {
+            self.0.state()
+        }
+        fn action(&mut self, words: &[String]) -> Result<(), String> {
+            self.0.action(words)
+        }
+        fn shell(&mut self, words: &[String]) -> Result<(), String> {
+            Err(format!(
+                "{} is not among the actions of [session] in shell.toml",
+                words[1]
+            ))
+        }
+        fn config(&mut self, file: &str) -> Option<String> {
+            self.0.config(file)
+        }
+    }
+    let mut d = Refusing(Fake {
+        state: state(),
+        ..Default::default()
+    });
+    let r = answer(
+        &Request {
+            json: false,
+            words: vec![
+                "dispatch".into(),
+                "exec".into(),
+                "systemctl poweroff".into(),
+            ],
+        },
+        &mut d,
+    );
+    assert!(
+        !r.ok && r.text.contains("poweroff is not among"),
+        "{}",
+        r.text
+    );
+    assert!(d.0.actions.is_empty(), "{:?}", d.0.actions);
+    let r = answer(
+        &Request {
+            json: false,
+            words: vec!["dispatch".into(), "exit".into()],
+        },
+        &mut d,
+    );
+    assert!(
+        !r.ok && r.text.contains("the session did not end"),
+        "{}",
+        r.text
+    );
+}
+
+/// A string as Lua's `%q` writes it (Vitreus's `exec_on_desktop`).
+fn lua_quoted(s: &str) -> String {
+    let mut q = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => q.push_str("\\\""),
+            '\\' => q.push_str("\\\\"),
+            '\n' => q.push_str("\\n"),
+            c => q.push(c),
+        }
+    }
+    q.push('"');
+    q
 }
 
 #[test]

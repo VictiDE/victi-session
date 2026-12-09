@@ -1,0 +1,84 @@
+Subject: Session and power through VictiDE's session, confirmed once by the hold
+
+Log out did nothing as a VictiDE look. It ran `hyprctl dispatch
+hl.dsp.exit()`, which victi-hypr handed to VictiDE's session menu, and a
+shell look replaces that menu: "the session menu is not running", an
+error the logic threw away. Sleep, Restart and Power off ran `systemctl`
+past VictiDE's session (its `[session] actions`, its log).
+
+Every button of the power menu (the control centre's Power window and
+the dashboard's power card) and the launcher's Suspend now ask VictiDE's
+session, as VictiDE's own session menu does it:
+`victi-shell msg session ACTION now`. `now`: the button was held for
+0.7 s with its countdown on it, which is the one confirmation the person
+sees; VictiDE's menu does not ask again (and does not run beside the
+look). Log out ends the session through VictiDE's session launcher,
+which stops every part in order and gives the display manager its login
+screen back (or ends a console's session); Sleep, Restart and Power off
+are asked of logind, whose polkit questions VictiDE's password dialog
+asks. A refusal (an action `[session] actions` leaves out, logind's
+answer) is said as before, in a notification with its reason. Lock is
+patch 0003's.
+
+The launcher's Suspend is chosen and Enter pressed: `now` too.
+
+Files: logic/capture_power.luau, vitreus.luau
+
+diff --git a/logic/capture_power.luau b/logic/capture_power.luau
+index 376f75e..713c1c7 100644
+--- a/logic/capture_power.luau
++++ b/logic/capture_power.luau
+@@ -136,30 +136,15 @@ return function(set_panel)
+         -- `run` finds pleamar in ~/.local/bin; a command handed to the desktop's shell did not where the session's PATH lacks it.
+         -- (VictiDE: the session is locked by VictiDE's own lock, victi-lock, which the desktop's shell starts; pleamar's lock screen is never run)
+         if i == 0 then run("victi-shell", { "msg", "session", "lock" }, failed("lock the screen"), { errors = true })
+-        elseif i == 1 then run("systemctl", { "suspend" }, failed("suspend"), { errors = true })
+-        elseif i == 2 then
+-            -- Leave through the compositor, so the session ends by itself and SDDM gets its helper back and shows the login screen again.
+-            -- (`loginctl terminate-user` kills SDDM's own helper along with the session: SDDM calls that a crash and shows nothing.)
+-            -- Asked now, not read from `on_hyprland`: the sandbox keeps a global's value from when the file loaded (false, before `printenv` answered).
+-            run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code)
+-                if code == 0 and (out or "") ~= "" then run("hyprctl", { "dispatch", "hl.dsp.exit()" }, function() end)
+-                else
+-                    -- niri leaves by its own action (the button was held for a second: no need for its "are you sure" box); pleamar-wm by being ended.
+-                    -- pleamar-wm once stopped half-way out (2026-11-15: its programs gone, the screen frozen on the last frame, a reboot from a TTY);
+-                    -- a second TERM while it is leaving ends it at once, so one is sent 5 s later if it is still there. From its own session
+-                    -- (`setsid -f`): pleamar-wm ends this bar on its way out, and with it whatever the bar is still running.
+-                    run("printenv", { "NIRI_SOCKET" }, function(o, c)
+-                        if c == 0 and (o or "") ~= "" then run("niri", { "msg", "action", "quit", "--skip-confirmation" }, function() end)
+-                        else
+-                            run("setsid", { "-f", "sh", "-c",
+-                                'p=$(pgrep -x pleamar-wm); [ -n "$p" ] || exit 0; kill -TERM $p; sleep 5; '
+-                                .. 'for i in $p; do kill -0 $i 2> /dev/null && kill -TERM $i; done' }, function() end)
+-                        end
+-                    end)
+-                end
+-            end)
+-        elseif i == 3 then run("systemctl", { "reboot" }, failed("restart"), { errors = true })
+-        elseif i == 4 then run("systemctl", { "poweroff" }, failed("power off"), { errors = true }) end
++        else
++            -- (VictiDE: the rest is VictiDE's session's too, as its own session menu does it. The held button was the confirmation, so it is
++            -- done `now`, without VictiDE's menu asking a second time: log out ends the session through VictiDE's session launcher, which
++            -- stops every part in order and returns to the display manager's login screen (or the console); sleep, restart and power off
++            -- are asked of logind, whose polkit questions VictiDE's password dialog asks. What VictiDE refuses, or logind, is said as below.)
++            local WORDS = { [1] = "suspend", [2] = "logout", [3] = "reboot", [4] = "poweroff" }
++            local WHAT = { [1] = "suspend", [2] = "log out", [3] = "restart", [4] = "power off" }
++            if WORDS[i] then run("victi-shell", { "msg", "session", WORDS[i], "now" }, failed(WHAT[i]), { errors = true }) end
++        end
+     end
+     on("pow_press", function(i)
+         i = math.floor(i + 0.5)
+diff --git a/vitreus.luau b/vitreus.luau
+index cfb5902..7921401 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -8212,7 +8212,8 @@ end
+                 clip_decode({ id = id }, function(t) ask_attach_from("Clipboard", t or "") end)
+             end)
+         end, "ai assistant claude ollama question explain paste copied text chat" },
+-        { "Suspend", "action", function() run("systemctl", { "suspend" }, function() end) end, "sleep standby" },
++        -- (VictiDE: VictiDE's session suspends, as its session menu does: it is chosen and Enter pressed, so `now`)
++        { "Suspend", "action", function() run("victi-shell", { "msg", "session", "suspend", "now" }, function() end) end, "sleep standby" },
+     }
+     local function search_commands(q)
+         q = q:lower()

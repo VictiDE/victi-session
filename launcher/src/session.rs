@@ -76,7 +76,16 @@ const SESSION_VARS: [&str; 6] = [
 ];
 
 macro_rules! log {
-    ($($arg:tt)*) => { eprintln!("victi-session: {}", format!($($arg)*)) };
+    ($($arg:tt)*) => { say(&format!($($arg)*)) };
+}
+
+/// `victi-session: TEXT` on stderr, the session's log, in one write: the
+/// parts write to the same stderr, and `eprintln!` writes a line in pieces,
+/// between which a line of theirs could land.
+pub fn say(text: &str) {
+    use std::io::Write;
+    let line = format!("victi-session: {text}\n");
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
 }
 
 enum State {

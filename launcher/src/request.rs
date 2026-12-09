@@ -164,7 +164,7 @@ pub fn answer(stream: &UnixStream, line: &str) {
 }
 
 fn log(message: &str) {
-    eprintln!("victi-session: request socket: {message}");
+    crate::session::say(&format!("request socket: {message}"));
 }
 
 #[cfg(test)]

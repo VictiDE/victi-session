@@ -9,7 +9,7 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-7"
+version = "2026.12.5-8"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
@@ -90,7 +90,7 @@ why = "weather and the sun's times (open-meteo), wallpapers from wallhaven.cc, l
 "clipboard" = ["pleamar", "--say", "vitreus", "emit launch_toggle"]
 "notifications centre" = ["sh", "-c", "pleamar --say vitreus 'get panel' | grep -q calendar && exec pleamar --say vitreus 'fact panel none'; pleamar --say vitreus 'fact dash_tab dtab_ntf' && exec pleamar --say vitreus 'fact panel calendar'"]
 "player toggle" = ["sh", "-c", "pleamar --say vitreus 'get panel' | grep -q player && exec pleamar --say vitreus 'fact panel none'; exec pleamar --say vitreus 'fact panel player'"]
-"session" = ["sh", "-c", "pleamar --say vitreus 'fact panel controls' && exec pleamar --say vitreus 'fact panel_sub powview'"]
+"session" = ["pleamar", "--say", "vitreus", "emit pw_open"]
 "screenshot region" = ["pleamar", "--say", "vitreus", "emit shot 0"]
 "screenshot window" = ["pleamar", "--say", "vitreus", "emit shot 0"]
 "screenshot output" = ["pleamar", "--say", "vitreus", "emit shot 1"]
