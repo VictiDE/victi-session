@@ -259,7 +259,10 @@ each of which Vitreus has as of 2026.12.5-7:
   look's style"), live: a theme picked, Iris's colours, the Glass page,
   Game Mode, the layout. The kit that draws a plugin's popup and widgets in
   a surface of VictiDE's own reads it from `look-style.json`, so they are
-  drawn in Vitreus's colours and glass, not VictiDE's.
+  drawn in Vitreus's colours and glass, not VictiDE's. e2e `--look-vitreus`
+  (`vitreus_style`) checks it against Vitreus's `palette.json`, through a
+  theme (Retro), the glass made flat and the Frame layout, and that only
+  the look's own processes may set it.
 - **Its settings.** Settings draws every page of VictiDE's settings
   interface in its VICTIDE section (patch 0012), so a Plugins page there,
   and each plugin's options as rows, appear without a patch of their own.

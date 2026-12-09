@@ -16,7 +16,10 @@ corners, its typeface (the package's Space Grotesk, by its file in the
 run copy), its springs and the room its bar takes on each edge, as one
 `victi-shell msg look style set JSON`, a quarter of a second after it
 came (with whatever came meanwhile). Nothing polls. Outside VictiDE
-nothing is sent.
+nothing is sent. The danger tone is Vitreus's alert colour while that is
+a red: Iris turns it toward the wallpaper's own hues, and on a green or
+teal picture VictiDE's red stands in, so that "danger" never reads as
+"fine".
 
 Files: vitreus.luau, logic/victi_style.luau (new)
 
