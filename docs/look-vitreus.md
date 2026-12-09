@@ -384,11 +384,14 @@ what each does as a VictiDE look:
   matching session order in place of the command.
 - **Before** (look 2026.12.5-6 and VictiDE 0.3.0-rc.2): Log out did
   nothing: `hyprctl dispatch exit` asked VictiDE's session menu, which a
-  shell look does not run, and Vitreus dropped the answer. With the new
-  VictiDE packages alone, the old look's Log out works too (victi-hypr's
-  `dispatch exit` is a log out at once); Sleep, Restart and Power off
-  went straight to `systemctl`, past `[session] actions` and the shell's
-  log.
+  shell look does not run, and Vitreus dropped the answer. Sleep, Restart
+  and Power off went straight to `systemctl`, past `[session] actions`
+  and the shell's log. Super+Escape opened the Power window the first
+  time; after that it mostly opened the control centre without it (its
+  `[shell.msg]` set two facts, the second undone by the control centre's
+  own rule), and the window had no keyboard. With the new VictiDE
+  packages and the old look, Log out works (victi-hypr's `dispatch exit`
+  is a log out at once; e2e); the rest needs the new look.
 - **Keyboard** (patch 0021): the Power window opens from Super+Escape
   with the keyboard; Left and Right (or Tab) put a ring round a button,
   Return held on it for 0.7 s acts (the same countdown as the pointer's
