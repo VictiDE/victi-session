@@ -81,6 +81,31 @@ pub fn exec_env(cmd: &str) -> Vec<(String, String)> {
     .collect()
 }
 
+/// Where this process was started from, if within the last minute (or a
+/// few seconds ahead of this clock): `VICTI_LAUNCH_OUTPUT` and
+/// `VICTI_LAUNCH_TIME` (milliseconds since the Unix epoch) of its
+/// environment, as metator's `launch.rs` takes them.
+pub fn launched_from(now: std::time::SystemTime) -> Option<(String, String)> {
+    let output = std::env::var("VICTI_LAUNCH_OUTPUT").ok()?;
+    let time = std::env::var("VICTI_LAUNCH_TIME").ok()?;
+    launch_fresh(&output, &time, now).then_some((output, time))
+}
+
+/// Whether a start from `output` at `time` (ms since the epoch) still says
+/// where its windows open at `now`: within 60 s after, 5 s before.
+pub fn launch_fresh(output: &str, time: &str, now: std::time::SystemTime) -> bool {
+    use std::time::{Duration, UNIX_EPOCH};
+    let Ok(ms) = time.trim().parse::<u64>() else {
+        return false;
+    };
+    let at = UNIX_EPOCH + Duration::from_millis(ms);
+    !output.trim().is_empty()
+        && match now.duration_since(at) {
+            Ok(age) => age < Duration::from_secs(60),
+            Err(ahead) => ahead.duration() <= Duration::from_secs(5),
+        }
+}
+
 /// The names a look's own commands start: its `bin/` programs, and the
 /// compat folder's `pleamar` and `hyprctl`.
 pub fn look_programs(dir: &std::path::Path) -> Vec<String> {

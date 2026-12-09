@@ -65,6 +65,19 @@ pub trait Desktop {
         let _ = cmd;
         Vec::new()
     }
+    /// Where the asker was started from, if recently (`VICTI_LAUNCH_OUTPUT`
+    /// and `VICTI_LAUNCH_TIME` in its environment, metator's `launch.rs`):
+    /// the output and the time as given. A look's scene starts `hyprctl`
+    /// with them: the output of its surface pressed or typed into.
+    fn launched_from(&self) -> Option<(String, String)> {
+        None
+    }
+    /// Now, in milliseconds since the Unix epoch.
+    fn now_ms(&self) -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis())
+    }
     /// The `gaps_out` asked for before (kept by the daemon, which lives as
     /// long as the look; a `hyprctl` alone knows none).
     fn gaps_kept(&mut self) -> Gaps {
@@ -771,24 +784,42 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         // Started by metator, as Hyprland starts it: in the desktop's
         // environment, not as a child of the asking shell.
         Dispatch::Exec(cmd) => {
-            // A program opens on Hyprland's focused monitor, the pointer's;
-            // metator opens it on the output with the keyboard focus, which
-            // is told first where the two differ.
-            if let Ok(s) = d.state() {
-                let pointer = s["outputs"].as_array().and_then(|a| {
+            // A program opens on the output it was started from: the one
+            // of the look's surface pressed or typed into to start it (its
+            // scene says so in the environment it runs `hyprctl` with), else
+            // Hyprland's focused monitor, the pointer's. metator is told it
+            // with the program (`VICTI_LAUNCH_OUTPUT`: its windows open
+            // there even if the focus moves before they come), and that
+            // output takes the focus first, as Hyprland's does, for a program
+            // that hands its window to a copy of itself already running.
+            let from = d.launched_from();
+            let state = d.state().ok();
+            let target = from.as_ref().map(|(o, _)| o.clone()).or_else(|| {
+                state
+                    .as_ref()
+                    .and_then(model::focused_output)
+                    .and_then(|o| o["name"].as_str().map(str::to_owned))
+            });
+            if let (Some(s), Some(name)) = (&state, &target) {
+                let unfocused = s["outputs"].as_array().is_some_and(|a| {
                     a.iter()
-                        .find(|o| o["pointer"] == true && o["focused"] != true)
-                        .and_then(|o| o["name"].as_str().map(str::to_owned))
+                        .any(|o| o["name"] == name.as_str() && o["focused"] != true)
                 });
-                if let Some(name) = pointer {
-                    let _ = d.action(&["focus-output".to_owned(), name]);
+                if unfocused {
+                    let _ = d.action(&["focus-output".to_owned(), name.clone()]);
                 }
             }
-            let env: Vec<String> = d
+            let mut env: Vec<String> = d
                 .exec_env(&cmd)
                 .into_iter()
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect();
+            if let Some(name) = &target {
+                // The press's time when the scene said it, else now.
+                let time = from.map_or_else(|| d.now_ms().to_string(), |(_, t)| t);
+                env.push(format!("VICTI_LAUNCH_OUTPUT={name}"));
+                env.push(format!("VICTI_LAUNCH_TIME={time}"));
+            }
             let mut words: Vec<&str> = vec!["spawn"];
             if !env.is_empty() {
                 words.push("env");

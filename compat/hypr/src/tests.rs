@@ -107,6 +107,8 @@ struct Fake {
     seen: Option<String>,
     /// Settings files written (and then read in place of the fixed ones).
     files: std::collections::BTreeMap<String, String>,
+    /// Where the asker says it was started from (`launched_from`).
+    launched: Option<(String, String)>,
 }
 
 impl Desktop for Fake {
@@ -167,6 +169,12 @@ impl Desktop for Fake {
         } else {
             Vec::new()
         }
+    }
+    fn launched_from(&self) -> Option<(String, String)> {
+        self.launched.clone()
+    }
+    fn now_ms(&self) -> u128 {
+        1_700_000_000_000
     }
 }
 
@@ -726,7 +734,9 @@ fn dispatchers_become_metators_actions() {
         ),
         (
             vec!["dispatch", "exec", "foot -e htop"],
-            vec!["spawn sh -c foot -e htop"],
+            vec![
+                "spawn env VICTI_LAUNCH_OUTPUT=HDMI-A-1 VICTI_LAUNCH_TIME=1700000000000 sh -c foot -e htop",
+            ],
             true,
             "ok\n",
         ),
@@ -930,7 +940,13 @@ fn the_focused_monitor_is_the_pointer_s() {
     assert!(r.text.contains("\"monitor\":\"DP-1\""), "{}", r.text);
     // What it starts opens there.
     run(&mut f, &["dispatch", "hl.dsp.exec_cmd(\"foot\")"]);
-    assert_eq!(f.actions, ["focus-output DP-1", "spawn sh -c foot"]);
+    assert_eq!(
+        f.actions,
+        [
+            "focus-output DP-1",
+            "spawn env VICTI_LAUNCH_OUTPUT=DP-1 VICTI_LAUNCH_TIME=1700000000000 sh -c foot"
+        ]
+    );
     // Before metator has said where the pointer is: the keyboard's.
     for o in f.state["outputs"].as_array_mut().unwrap() {
         o["pointer"] = json!(false);
@@ -1276,7 +1292,7 @@ fn a_program_started_with_exec_keeps_the_compat_environment() {
     assert_eq!(
         f.actions,
         [
-            "spawn env PATH=/usr/lib/victi/compat/bin:/usr/bin HYPRLAND_INSTANCE_SIGNATURE=victi-compat-w sh -c vitreus-files ~"
+            "spawn env PATH=/usr/lib/victi/compat/bin:/usr/bin HYPRLAND_INSTANCE_SIGNATURE=victi-compat-w VICTI_LAUNCH_OUTPUT=HDMI-A-1 VICTI_LAUNCH_TIME=1700000000000 sh -c vitreus-files ~"
         ]
     );
 }
@@ -1336,7 +1352,9 @@ fn only_a_look_s_own_programs_keep_its_environment_when_exec_starts_them() {
         );
         assert!(r.ok, "{}", r.text);
         assert!(
-            f.actions[0].starts_with("spawn sh -c "),
+            f.actions[0].starts_with(
+                "spawn env VICTI_LAUNCH_OUTPUT=HDMI-A-1 VICTI_LAUNCH_TIME=1700000000000 sh -c "
+            ),
             "{cmd}: {:?}",
             f.actions
         );
@@ -1362,4 +1380,47 @@ fn a_look_s_own_program_is_named_by_a_word_of_the_command() {
     assert!(!crate::system::is_look_own("firefox --new-window", &bin));
     assert!(!crate::system::is_look_own("vitreus-keepx", &bin));
     assert!(!crate::system::is_look_own("echo pleamarish", &bin));
+}
+
+#[test]
+fn exec_opens_where_the_look_s_surface_was_pressed() {
+    // The pointer and the keyboard focus on HDMI-A-1 (as metator last
+    // heard); the look's launcher, typed into on DP-1, runs `hyprctl` with
+    // where it was started from: that output takes the focus, and metator
+    // is told it with the program, the time as given.
+    let mut f = Fake {
+        state: state(),
+        launched: Some(("DP-1".into(), "1700000000123".into())),
+        ..Default::default()
+    };
+    let r = run(&mut f, &["dispatch", "hl.dsp.exec_cmd(\"foot\")"]);
+    assert!(r.ok, "{}", r.text);
+    assert_eq!(
+        f.actions,
+        [
+            "focus-output DP-1",
+            "spawn env VICTI_LAUNCH_OUTPUT=DP-1 VICTI_LAUNCH_TIME=1700000000123 sh -c foot"
+        ]
+    );
+    // Said for the output that has the focus already: no focus change.
+    f.actions.clear();
+    f.launched = Some(("HDMI-A-1".into(), "1700000000123".into()));
+    run(&mut f, &["dispatch", "exec", "foot"]);
+    assert_eq!(
+        f.actions,
+        ["spawn env VICTI_LAUNCH_OUTPUT=HDMI-A-1 VICTI_LAUNCH_TIME=1700000000123 sh -c foot"]
+    );
+}
+
+#[test]
+fn a_launch_says_where_only_for_a_minute() {
+    use crate::system::launch_fresh;
+    use std::time::{Duration, UNIX_EPOCH};
+    let at = |ms: u64| UNIX_EPOCH + Duration::from_millis(ms);
+    assert!(launch_fresh("DP-1", "100000", at(100_000 + 59_000)));
+    assert!(!launch_fresh("DP-1", "100000", at(100_000 + 61_000)));
+    assert!(launch_fresh("DP-1", "100000", at(100_000 - 4_000)));
+    assert!(!launch_fresh("DP-1", "100000", at(100_000 - 6_000)));
+    assert!(!launch_fresh("", "100000", at(100_000)));
+    assert!(!launch_fresh("DP-1", "later", at(100_000)));
 }
