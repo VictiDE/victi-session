@@ -34,7 +34,7 @@ index abbf85c..6f15563 100644
              on release pw_t4 { pw_d4 = false }
              on hold pw_t4 for 700ms { pw_d4 = false; pw_b4 = time; emit pow_press(4); emit pw_shatter4 }
 diff --git a/vitreus.plm b/vitreus.plm
-index 19a6964..5972b91 100644
+index 19a6964..07753da 100644
 --- a/vitreus.plm
 +++ b/vitreus.plm
 @@ -2035,6 +2035,11 @@ scene Vitreus {
@@ -55,8 +55,8 @@ index 19a6964..5972b91 100644
      on key Escape while font_dd_open { font_dd_open = false; blur }
 +    //  (VictiDE) The Power window from the keyboard: Left and Right (or Tab) choose a button, a ring round it; Return held on it for 0.7 s does what
 +    //  the pointer's hold does, with the same countdown on it, and letting go before lets it go. The hold is the one confirmation, as with the pointer.
-+    on change showing_sub == powview { pw_kf = -1; pw_kd = false }
-+    on change showing_sub == powview while showing_sub == powview { focus pw_kb }
++    //  (`panel_sub`, not `showing_sub`: that one stays on the window that was shown last, so it does not change when the same window opens again)
++    on change panel_sub == powview while panel_sub == powview { pw_kf = -1; pw_kd = false; focus pw_kb }
 +    //  Opening the control centre puts its window back to none (`on change panel`), so the Power window is asked for once that has happened: not with two
 +    //  facts one after the other from outside, of which the second could come before the rule and be undone by it.
 +    on pw_open while panel == controls { panel_sub = powview }
