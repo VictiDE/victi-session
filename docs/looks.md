@@ -73,6 +73,7 @@ Every value of a style is a literal, written into the shell's design system:
 - `[style.colors] ROLE = { dark = "#…", light = "#…" }` is shorthand for `ROLE_dark` and `ROLE_light` of `lib/theme.scn` (`fg`, `fg_2`, `fg_3`, `edge_line`, `bg`, `surface_0`/`_1`/`_2`, `tone_danger`, `tone_warning`, `tone_success`, `frame_surface`). High contrast keeps its own colours: a look cannot make it less legible.
 - The **bar layout preset** is tokens: `bar_strip = 1` draws one strip of glass along the edge behind the islands (the bar before the islands), `island_gap`, `radius_island`, `bar_height`. Which modules go where stays the person's (`[bar] modules_*` in shell.toml).
 - `[style.palette]`: metator's frame colours (`surface`, `text`, `border_active`, `border_inactive`, `accent`, `accent2`, `urgent`), a colour or `{ dark, light }`.
+- **The windows' tokens** (`lib/tokens.scn`; each defaults to VictiDE's own value, so a look sets only what it changes). The frames metator draws: `frame_title_height` (the title bar where metator.toml leaves `[frames] title_height` alone; it still grows so the title fits), `frame_radius_top` and `frame_radius_bottom` (the window's clip follows), `frame_border` (the hairline's width), `frame_title_align` (0 centred, 1 at the start), `frame_title_weight` and `frame_title_weight_active`, `frame_app_icon` (the program's icon from the icon theme) with `frame_app_icon_size` and `frame_app_icon_side` (0 the title's start, 1 its end), `frame_button_glyph` (0 a bar, a square and a cross; 1 chevrons and a thin cross), `frame_button_round` (1 a round plate under close, 2 under every button), `frame_solid` (the title bar solid in the palette's `surface`, not glass), `frame_shadow` and `frame_lit_line` (the frame's own shadow and the light line on a glass title bar, in percent). Which buttons and on which side stay metator.toml's `[frames] buttons` (a look may suggest it). The window menu and Alt+Tab: `menu_flat` (a flat highlight, no ring), `sw_list` (Alt+Tab as a list of icons and titles, no miniatures, the icon theme's `application-x-executable` for a window without an icon). A notification's popup: `note_title_weight`, `note_timeout_line` (a line of the time it has left). Settings: `nav_flat` (a flat highlight in the sidebar), `page_rule` (a line under the page's title), `slider_knob`, `slider_track`, and its colours in `lib/theme.scn` (`window_ground`, `window_card`, `window_raised`, `window_well`, each `_dark` and `_light`, through `[style.theme]`); its sidebar is solid with `window_solid`. A switch's shape is `radius_switch`, `radius_knob`, `switch_w`, `switch_h`, `switch_bead`.
 - `[style.motion]`: limen's `spring_stiffness`, `damping_ratio`, and the animation shaders `open`, `close`, `resize` (files of the look), `open_duration`, `close_duration`, `open_curve`, `close_curve`.
 - `[style.fonts] icons`: a TrueType or OpenType file with Phosphor's code points, used for the shell's glyphs.
 - `[style] wallpaper = "wallpapers/x.png"`: a picture the look suggests; offered as a `[[suggest]]` of `wallpaper.path`.
@@ -113,29 +114,44 @@ Planum's panel is built this way (§7).
 
 #### Options
 
+A `parts` or `shell` look may have options of its own, in the schema
+plugins use (plugins.md, §8; victi-config's `options` module: one schema,
+one check, one way to show and keep them):
+
 ```toml
-[options.task_titles]          # a switch of the look's own: lower-case, digits, '_'
+[options.position]             # lower-case letters, digits and '_'
+kind = "choice"                # toggle, number, slider, choice, text, list
+label = "Panel position"
+help = "The edge of the screen the panel runs along"
+choices = [{ value = "bottom", label = "Bottom" }, { value = "top", label = "Top" }]
+default = "bottom"
+
+[options.task_titles]
+kind = "toggle"
 label = "Titles on task buttons"
-help = "Off: the panel shows only the programs' icons"
-default = true
+default = false
 ```
 
-A `parts` or `shell` look may have up to 16 switches. They are shown with
-VictiDE's settings while the look is in use: on Settings' Appearance page,
-and as rows `look_option:NAME` of `victi-shell msg settings rows
-appearance`, which `settings set` and `reset` change. They are kept in
-victi.toml:
+At most 32. They are shown with VictiDE's settings while the look is in
+use: on Settings' Appearance page, each named after the look, and as rows
+`look:ID:KEY` of `victi-shell msg settings rows appearance`, which
+`settings set` and `reset` change. They are kept in victi.toml:
 
 ```toml
 [look.options.victi-planum]
+position = "top"
 task_titles = true
 ```
 
-A switch left out has the look's default. Each look keeps its own values,
-so changing the look leaves them for the next time. The supervisor tells
-them to the look's bar scenes as `fact opt.NAME true|false`, to a scene
-that declares every one of them. A style look has no options: nothing of
-its own would read them. Only switches for now.
+An option left out, or one whose value does not fit its schema, has the
+look's default. Each look keeps its own values, so changing the look
+leaves them for the next time. The supervisor tells them to the look's
+bar scenes, to a scene that declares every one of them: `fact opt.KEY`
+for a toggle (`true`/`false`), a number, a slider and a choice (its
+value; the scene declares the choices as the fact's words, `fact
+opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
+list (the list as JSON). A style look has no options: nothing of its own
+would read them.
 
 #### `shell`
 
@@ -208,7 +224,7 @@ The supervisor (`victi-shell`, `supervisor/src/looks.rs`) applies it live, **all
 4. **Swap**: the shell's groups run from the new tree (the tuned copies — bar height, dock sizes, the session menu's countdown — are made again from it; a group whose scene or arguments changed is started again, the others stay); metator gets the look's frame palette with `set-palette` (only the colours victi.toml does not set; again when the scheme changes; `set-palette reset` for a look without one); limen's `[motion]` keys the look sets are written into limen.toml only where the person has set none (each written value is recorded in `$XDG_STATE_HOME/victi/look-state.toml`; on a change of look, a key still holding what the look wrote is taken out, one the person edited since is theirs and left).
 5. **Watch, and roll back**: for 20 s (`VICTI_LOOK_TRIAL` seconds in tests) every part the look's tree runs must come up; for the first minute, a part that exits 3 times means it is failing. Either way the previous look is applied again (its tree is kept until the trial ends), `[look] id` in victi.toml is written back, the failure is remembered for this id, version and hash (`look-state.toml`: the next session does not try it again by itself; applying it by hand does), and a notification says why: "The look Victi Classic was turned back: the bar did not start within 20 seconds."
 
-`victi-shell msg look status` (one line of JSON: id, name, version, kind, state `applied`/`trial`/`turned-back`/`refused`, `previous`: the look revert goes back to, the last reason), `msg look apply ID` (checks, applies, writes `[look] id`; answers `ok` or the reason), `msg look revert` (back to the look in use before this one was first applied: applying a look over itself, again or a newer version, keeps that; with none remembered, VictiDE's own look; kept between sessions in `$XDG_STATE_HOME/victi/look-state.toml`), `msg look list` (the installed looks as JSON: id, name, version, kind, author, folder, whether it can be applied and why not). The lock (`victi-lock`) follows `[look] id` itself (its daemon watches victi.toml and the looks' folders) and, when the look changes, restyles a private copy of its scene the same way and checks and loads the look's face, before any lock; it falls back to its own scene on any failure, so a broken look never stands between a person and their unlock. The portal's dialogs (victi-portal: the screen cast's and screenshot's source picker, the area and colour picker, the Access dialog) wear the look's style the same way, a copy restyled at the first dialog after the look changed; the file chooser is xdg-desktop-portal-gtk's and is not restyled. metator's frames take the palette live; their tokens (radii, border width) come from metator's own copy of `wm/` restyled at its start (§9).
+`victi-shell msg look status` (one line of JSON: id, name, version, kind, state `applied`/`trial`/`turned-back`/`refused`, `previous`: the look revert goes back to, the last reason), `msg look apply ID` (checks, applies, writes `[look] id`; answers `ok` or the reason), `msg look revert` (back to the look in use before this one was first applied: applying a look over itself, again or a newer version, keeps that; with none remembered, VictiDE's own look; kept between sessions in `$XDG_STATE_HOME/victi/look-state.toml`), `msg look list` (the installed looks as JSON: id, name, version, kind, author, folder, whether it can be applied and why not). The lock (`victi-lock`) follows `[look] id` itself (its daemon watches victi.toml and the looks' folders) and, when the look changes, restyles a private copy of its scene the same way and checks and loads the look's face, before any lock; it falls back to its own scene on any failure, so a broken look never stands between a person and their unlock. The portal's dialogs (victi-portal: the screen cast's and screenshot's source picker, the area and colour picker, the Access dialog) wear the look's style the same way, a copy restyled at the first dialog after the look changed; the file chooser is xdg-desktop-portal-gtk's and is not restyled. Settings (victi-settings) the same: a copy of its scene restyled by the look, made again and the scene started again when victi.toml names another look. metator follows `[look] id` too (it watches victi.toml, and the shell's `set-palette` as a look is applied tells it to look again, for a look updated under the same id): its frames, the window menu, the switcher, the overview and the drop hint are drawn from its own copy of the shell's `wm/` and `lib/` with the look's style written in, made again when the style changes, every part then started again on it (a frame keeps its last picture until its new scene has drawn one) and the frames' sizes read again; VictiDE's own look, a look without a style, or a copy that cannot be made, leaves the installed scenes.
 
 ### Faces
 
@@ -268,7 +284,7 @@ Appearance → **Look** (first on the page; found by "look", "theme", "setup", "
 - **Apply** (a parts or shell look first shows its permissions: Apply asks), **Revert to previous**, **Details** (description, licence, version, what it changes, its permissions and signature, its suggestions with a tick each and **Apply ticked suggestions**), **Remove** (user looks, not the active one);
 - **Install from file…** (the portal's file chooser), **Export my look…** (saved to the Documents folder, the path shown);
 - the install dialog (`victi-settings --install-look FILE`): name, author, kind, signature, and for parts and shell looks every permission (new ones marked on an update), Install / Cancel;
-- the look in use's own switches (its `[options]`, §1), each a row named after the look;
+- the look in use's own options (its `[options]`, §1), each a row named after the look, of any kind the schema has (switches, choices, numbers, sliders, texts, lists);
 - every control is a row of the page: Tab, arrows, Enter and Escape reach all of it; no logo (the logo is About's).
 
 ## 7. The looks VictiDE ships
@@ -286,11 +302,11 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
   - Its style: neutral greys and a sky-blue highlight, nearly square
     corners (one radius per class: window 3, surface 3, control 2), solid
     surfaces, window frames in its colours with neutral hairlines.
-  - Four switches of its own (§1, Options): titles on task buttons, the
-    pager, a floating panel, a see-through panel.
+  - Options of its own (§1, Options): the panel's position (bottom or
+    top), titles on task buttons, the pager, a floating panel, a
+    see-through panel, seconds on the clock, the date under the time.
   - Suggestions: the highlight as the accent, the system's interface
-    font, stacking windows, the panel at the bottom, notifications at the
-    bottom right, no dock.
+    font, stacking windows, notifications at the bottom right, no dock.
 
   It runs logic, so it asks before it is first applied. See
   [look-planum.md](look-planum.md).
@@ -310,7 +326,6 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
 
 Kept up to date here as work lands.
 
-- metator's frames take the look's palette live; their tokens only at metator's next start (metator loads its scenes once).
 - The login screen reads the system's `/etc/victi/victi.toml`; it is restyled by system looks only, at its next start (it runs as the `greeter` user).
 - A face has no media line (see "Faces", §3).
 - **Vitreus as a `shell` look**: a separate package, `victi-look-vitreus`, made by `looks/vitreus/build.sh` from a pinned upstream commit; what runs, what differs and why, the patches and the helpers: [look-vitreus.md](look-vitreus.md).
@@ -321,4 +336,4 @@ Plugins ([plugins.md](plugins.md)) are small additions (an indicator, a popup, a
 
 - A look draws plugins with its own style: VictiDE's shell renders each plugin's tree with its kit (`lib/kit.scn`), built from the design system a look's `[style]` restyles. A `parts` look that replaces the bar, the widgets or the launcher shows plugins there by the contract of plugins.md §10, or leaves its bar's indicators to the status-notifier tray. A `shell` look (Vitreus) gets each indicator as a StatusNotifierItem with its menu.
 - A look may only **recommend** plugins (`[[recommend]] plugin = "ID"`, `why = "…"`): it never installs, enables or approves one, and applying it changes no plugin.
-- **One options mechanism**: a look's own options use the schema and the code of a plugin's (`[options.KEY]`, victi-config's `options` module), stored in victi.toml `[look.options.ID]` and shown as rows `look:ID:KEY`; that module's documentation lists what the look side adopts.
+- **One options mechanism**: a look's own options use the schema and the code of a plugin's (`[options.KEY]`, victi-config's `options` module), stored in victi.toml `[look.options.ID]`, shown as rows `look:ID:KEY` and told to the look's scenes as `opt.KEY` (§1, Options).

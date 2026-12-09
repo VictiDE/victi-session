@@ -57,10 +57,12 @@ close button. The panel is flush with the edge and square by default.
 | Application menu | header 56 (avatar 32, name, search filling the rest); categories 22 icons; list rows 44 with 32 icons; footer 44 with Sleep, Restart, Shut down and an overflow for Lock and Log out | window; lists on view | hover/selection: highlight 18 / 30 % fill |
 | Buttons | 28–30 high, 2 corner, flat | text | hover: highlight 18 % and a 1 px highlight line |
 | Switch | 32 × 16 track, 2 corner, square knob | view, outline; on: highlight | — |
-| Window title bar | title centred; minimise, maximise, close at the right (VictiDE's frames: see below) | the palette: window colour, text | VictiDE's |
+| Window title bar | 30 high, solid; the program's 16 px icon at the left, the title centred in the regular weight; minimise and maximise as chevrons and a thin close cross at the right; 3 px top corners, square bottom ones | the palette: window colour, text | a round red plate under close only |
 | Window outline | 1 px (VictiDE's width), no colour on the focused one | the palette: a dark (light: grey) hairline | — |
 | Notifications, their centre, the on-screen display, the session menu | VictiDE's scenes, solid in the window colour, 380 wide notifications, the corners above | as above | as above |
-| The switcher, the window menu, the overview | metator's (VictiDE's scenes as installed) | the accent (the suggestion makes it the highlight) | VictiDE's |
+| Alt+Tab | a list: the icon (the theme's `application-x-executable` without one) and the title, rows 36, no miniatures; solid, 3 px corners | window | the selected row a flat highlight |
+| The window menu, the overview | VictiDE's scenes in Planum's tokens (solid, 3 px corners) | window | the window menu's row a flat highlight |
+| Settings | VictiDE's window in Planum's tokens: the sidebar solid in the window colour with a flat highlight, a line under the page's title, the page and its groups on the view colour with a hairline, 3 px corners, small switches | window, view | flat highlight |
 
 ## What it has of its own
 
@@ -95,7 +97,8 @@ right it holds:
   - The panel shows only the windows of its own output. It shows those of
     the shown workspaces, so a window on another workspace has no button
     until that workspace is shown.
-- **The pager**, after the menu button: the workspaces of the panel's own screen, as the window
+- **The pager**, after the menu button (each window a small outline in
+  its workspace's cell, the focused one lined with the highlight): the workspaces of the panel's own screen, as the window
   manager has them: made as they are needed, with always one empty
   workspace at the end, so one workspace in use shows as two cells. It
   follows every change at once (a workspace made or gone, a window moved,
@@ -116,7 +119,7 @@ right it holds:
   battery, the power mode. They are drawn with the icon theme's symbolic
   icons (freedesktop names, in the text colour), and with the panel's own
   glyphs only where an entry has no such icon. They are a list of data
-  built by `logic/indicators.luau` (`shell.add_indicator` appends more),
+  built by `logic/indicators.luau` (`shell.add_indicator` appends more, and the plugins' indicators come after them: their text or their name's first letters, a press, a middle press and the wheel told to the plugin; their applets and menus are VictiDE's bar's),
   and each opens a popup:
   - volume: "Sound out" (the output's slider, its devices), "Sound in"
     (the input's slider), then "Applications" with each program's volume;
@@ -128,8 +131,14 @@ right it holds:
   - keyboard: next layout;
   - updates: the list, Update now, Later.
 
-  The bell opens VictiDE's notification centre, where the history and do
-  not disturb are. A middle click on the volume mutes, the wheel changes
+  - notifications (the bell): do not disturb and "Clear all" at its
+    head, then the latest notifications (the program's icon, the title,
+    what it says and when), or "No new notifications"; one pressed opens
+    VictiDE's centre, where the whole history is. The list is what the
+    notifications' scene tells the supervisor (`text notif.list`, the
+    latest eight), which relays it to a panel that declares it.
+
+  A middle click on the volume mutes, the wheel changes
   the volume, and a middle click on the keyboard switches the layout.
 - **The clock**: two lines, the time over the date, centred. A click
   opens the calendar: the month (today lined with the highlight), flat
@@ -189,11 +198,16 @@ tells the wallpaper which output it is on (`text wall.output`).
 These parts are VictiDE's own, restyled by the look's tokens and palette:
 
 - notifications (popups at the corner set in `[notifications] position`,
-  with their actions, the history and do not disturb);
+  with their actions, the history and do not disturb): with Planum's
+  `note_title_weight` their titles in the regular weight, and with
+  `note_timeout_line` a line along each popup's foot of the time it has
+  left;
 - the on-screen display, the session menu, the screenshot tool, the
   clipboard history, the player and the widgets;
 - the window manager's scenes: frames, the window menu, the Alt+Tab
-  switcher and the overview;
+  switcher and the overview, which metator draws from its own copy of
+  them in the look's style (live when the look changes);
+- Settings, in the look's style the same way (its own copy, live);
 - the lock, the login screen, the polkit and network dialogs, and the
   portal's pickers, which no look replaces.
 
@@ -215,17 +229,17 @@ radii from the look's tokens.
 - 380 px notifications;
 - the window frames' palette: the title bar in the window colour, the
   text colour, neutral hairlines (`border_active`, `border_inactive`)
-  in place of the accent on the focused window. metator draws frames,
-  the switcher, the window menu and the overview from the shell's
-  installed scenes, not from a look's copy, so only this palette reaches
-  them. The look also sets the frame tokens it wants (a 30 px title bar,
-  the title in the regular weight, the program's icon at its left, a
-  round plate under the close button only, a solid title bar, 1 px
-  borders: `frame_title_height`, `frame_title_weight`,
-  `frame_title_weight_active`, `frame_app_icon`, `frame_button_round`,
-  `frame_solid`, `frame_border` in `lib/tokens.scn`, VictiDE's own look
-  unchanged by default); they take effect once metator draws a look's
-  frames.
+  in place of the accent on the focused window;
+- the window tokens (looks.md, §1, "The windows' tokens"): the frames'
+  30 px title bar, 3 px top and square bottom corners, the title in the
+  regular weight, the program's 16 px icon, chevrons and a thin cross,
+  a round plate under close only, a solid title bar and 1 px hairlines;
+  Alt+Tab as a list (`sw_list`) and flat highlights (`menu_flat`);
+  Settings' flat, solid sidebar (`nav_flat`, `window_solid`), the line under its page's title
+  (`page_rule`) and its colours on the view colour (`[style.theme]`
+  `window_*`); notifications' regular titles and their time line. The
+  buttons stay metator.toml's `[frames] buttons`, whose default is
+  Planum's (minimise, maximise, close at the right).
 - `glass_opaque = 1` (`lib/glass.scn`): VictiDE's glass pieces in the
   shell (notifications and their centre, the on-screen display, the
   session menu, the clipboard) are solid in the window colour.
@@ -235,15 +249,16 @@ radii from the look's tokens.
 **What it suggests** (offered in Settings, never applied by itself): the
 sky-blue highlight as the accent (so VictiDE's own pieces take it too),
 the system's interface font (`appearance.font = ""`), stacking windows
-(`metator.toml` `mode`), the panel at the bottom (`[bar] position`),
-notifications at the bottom right, and no dock.
+(`metator.toml` `mode`), notifications at the bottom right, and no dock.
 
 ## Its options
 
-Four switches, rows of Settings' Appearance page while Planum is applied,
-also reachable through `victi-shell msg settings rows appearance` (ids
-`look_option:NAME`):
+Rows of Settings' Appearance page while Planum is applied, also reachable
+through `victi-shell msg settings rows appearance` (ids
+`look:victi-planum:KEY`):
 
+- **Panel position** (`position`, a choice: bottom, the default, or
+  top): the edge the panel runs along; its cards open away from it.
 - **Titles on task buttons** (`task_titles`, off): on adds each
   program's title beside its icon.
 - **Workspaces on the panel** (`pager`, on).
@@ -252,12 +267,21 @@ also reachable through `victi-shell msg settings rows appearance` (ids
   against the edge while a window reaches it.
 - **See-through panel** (`translucent`, off): the panel lets the wallpaper
   show through.
+- **Seconds on the clock** (`clock_seconds`, off): the seconds after the
+  minutes, where the bar's clock format has none (the clock then wakes
+  once a second).
+- **Date under the time** (`clock_date`, on): off shows the time alone;
+  the date also follows the bar's clock settings.
 
-They are declared in look.toml (`[options.NAME]`: `label`, `help`,
-`default`, switches only) and kept in victi.toml (`[look.options.ID]`,
-`NAME = true|false`). The supervisor tells them to the look's scenes as
-`fact opt.NAME`, but only to a scene that declares every one of them. See
-[looks.md](looks.md) §6.
+The panel's height is not an option of its own: it is the bar's height
+(Settings, Bar: 30 px islands and Planum's 7 px gap either side make the
+44 px panel), since the room a panel keeps is a plain number of its
+scene that the supervisor writes when it prepares the look.
+
+They are declared in look.toml in the schema plugins use (`[options.KEY]`:
+`kind`, `label`, `help`, `default`, a choice's `choices`) and kept in
+victi.toml (`[look.options.victi-planum]`). The supervisor tells them to
+the panel as `fact opt.KEY`. See [looks.md](looks.md) §1, Options.
 
 ## At rest
 
@@ -286,22 +310,28 @@ panel at rest.
   5. a task button that appears, minimises, comes back, opens its menu,
      and closes its window with a middle click;
   6. a tray item activated, and its menu;
-  7. every indicator's card, and the bell opening the centre;
+  7. every indicator's card, the bell's with the notifications;
   8. the calendar;
   9. a notification at the bottom right, above the panel, with its action;
-  10. do not disturb on the bell, and the history;
-  11. Alt+Tab;
+  10. do not disturb on the bell, the bell's card listing what came, its
+      "Clear all", and "No new notifications";
+  11. the frames in Planum's style (metator's copy of its scenes: the
+      program's icon, a square bottom corner, no highlight round the
+      focused window) and Alt+Tab;
   12. the desktop's menu opening Settings on Displays;
-  13. the options through the settings interface, and the floating
-      panel settling under a maximized window;
-  14. the panel at rest;
-  15. the light scheme;
-  16. the revert.
+  13. the options through the settings interface (the panel moved to the
+      top and back, the clock's seconds and date), and the floating panel
+      settling under a maximized window;
+  14. Settings in Planum's style (its copy with Planum's radius and solid
+      surfaces, its sidebar solid in the window colour);
+  15. the panel at rest;
+  16. the light scheme;
+  17. the revert, the frames back in VictiDE's style at once.
 
   It takes pictures, `planum-*-OUTPUT.png`, and, in the dark and the light
   scheme, `planum-hero-SCHEME-*.png`: the desktop with the machine's own
   programs where it has them (a terminal, a file manager, an editor in a
   terminal), with the menu, the volume popup and the calendar open.
-- victi-config: `[options]` in manifests, `[look.options]` in victi.toml,
-  the `look_option:` rows. victi-settings: the switches on Appearance.
-  The supervisor: the facts told.
+- victi-config: `[options]` in manifests (the plugins' schema),
+  `[look.options]` in victi.toml, the `look:ID:KEY` rows. victi-settings:
+  the options on Appearance. The supervisor: the facts told, of each kind.
