@@ -469,13 +469,17 @@ package_victi-session-git() {
                 'yt-dlp: for the Vitreus look: web links in View'
                 'udisks2: for the Vitreus look: mounting drives from Files (udisksctl)'
                 'hyprsunset: for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)'
-                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)')
+                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)'
+                'python-gobject: for the Vitreus look: its helpers that speak D-Bus (vitreus-portal, vitreus-filemanager)'
+                'python-numpy: for the Vitreus look: the Equalizer add-on (vitreus-eq)'
+                'python-pillow: for the Vitreus look: its system summary picture (vitfetch)')
     provides=("victi-session=$pkgver")
     conflicts=(victi-session)
     # GPL-3.0 (the programs); the look `vitreus` is Vitreus by natepayn3, MIT, with the
     # typeface it is drawn in (Space Grotesk, OFL-1.1) and its emoji list (Unicode-3.0).
     # What the look `vitreus` runs but comes up without (its look.toml, [shell.optional]:
-    # generate.py --check holds this list to it). None is needed by VictiDE itself;
+    # generate.py --check holds this list to it), and the Python modules its helpers
+    # import (namcap). None is needed by VictiDE itself;
     # `victi-look info vitreus` names the ones missing on a machine.
     # usr/lib/victi/compat/bin: victi-hypr, and the `hyprctl` and `pleamar` names that only a
     # compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.

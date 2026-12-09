@@ -181,7 +181,10 @@ package_victi-session-bin() {
                 'yt-dlp: for the Vitreus look: web links in View'
                 'udisks2: for the Vitreus look: mounting drives from Files (udisksctl)'
                 'hyprsunset: for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)'
-                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)')
+                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)'
+                'python-gobject: for the Vitreus look: its helpers that speak D-Bus (vitreus-portal, vitreus-filemanager)'
+                'python-numpy: for the Vitreus look: the Equalizer add-on (vitreus-eq)'
+                'python-pillow: for the Vitreus look: its system summary picture (vitfetch)')
     provides=("victi-session=$pkgver")
     conflicts=(victi-session)
     _unpack_pkg victi-session

@@ -61,6 +61,8 @@ PROGRAM_PACKAGE = {
     "magick": "imagemagick", "cava": "cava", "tesseract": "tesseract", "yt-dlp": "yt-dlp",
     "udisksctl": "udisks2",
 }
+# Python modules the look's helpers in bin/ import (namcap names them on the package).
+HELPER_PACKAGES = {"python-gobject", "python-numpy", "python-pillow"}
 LOOK_NOTE = "for the Vitreus look: "
 
 
@@ -252,7 +254,7 @@ def look_optdepends(source, programs):
     problems = []
     body = next(b for n, b, _, _ in functions(source)[1] if n == "victi-session")
     has = set(re.findall(r"'([^':]+): %s" % re.escape(LOOK_NOTE), "\n".join(body)))
-    want = set()
+    want = set(HELPER_PACKAGES)
     for p in programs:
         if p not in PROGRAM_PACKAGE:
             problems.append("look.toml [shell.optional] names %s: say its package in "
@@ -264,7 +266,8 @@ def look_optdepends(source, programs):
                         "(look.toml [shell.optional])" % (name, LOOK_NOTE))
     for name in sorted(has - want):
         problems.append("victi/PKGBUILD: package_victi-session's optdepends '%s: %s...' is of "
-                        "no program look.toml calls optional" % (name, LOOK_NOTE))
+                        "no program look.toml calls optional (nor in HELPER_PACKAGES)"
+                        % (name, LOOK_NOTE))
     return problems
 
 

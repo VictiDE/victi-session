@@ -42,8 +42,9 @@ leak=0
 # No known leaks since 0.2.3 (the parts keep CARGO_MANIFEST_DIR to debug builds): any host path in an
 # installed file fails. KNOWN_LEAKS (an extended regex) can still name one to list instead of failing.
 known=${KNOWN_LEAKS:-}
-# The placeholder home of the docs' examples (scaena: `/home/you/.local/share/...`) is no leak.
-placeholder='/home/(you|user|USER)/'
+# The placeholder home of the docs' examples (scaena: `/home/you/.local/share/...`) is no leak,
+# nor the one in a test that comes with an add-on of the look vitreus (`/home/u`).
+placeholder='/home/(you|user|USER)/|/home/u[/"]'
 # A developer's machine: a home on Linux or macOS, macOS's temporary folders, a build directory.
 devpaths='/home/[a-z]|/Users/|/private/(tmp|var)/|victi-pkg'
 while IFS= read -r f; do
