@@ -16,9 +16,9 @@ Each directory is what its AUR repository holds: `PKGBUILD`, `.SRCINFO` and `vic
 |---|---|
 | `victi/PKGBUILD` | **the recipe; edit this one** |
 | `victi-git/PKGBUILD`, `victi-bin/PKGBUILD` | a header of their own (sources, sums, `pkgver()`, how a package is unpacked) and, below the line `---- generated from ../victi/PKGBUILD`, what `generate.py` makes from `victi/PKGBUILD` |
-| `generate.py` | writes the generated parts (`--check`: are they current) |
+| `generate.py` | writes the generated parts and, where makepkg is installed, each `.SRCINFO` (`--check`: are they current; without makepkg a `.SRCINFO` is compared with what can be read from its PKGBUILD: pkgver, the header's arrays and sources, every package's description, licences and dependencies) |
 | `update-sums.sh` | the sums: of the nine tag tarballs, made locally and compared with GitHub's (`--remote`); of the `-bin` packages from the release's `SHA256SUMS` (`--bin`); regenerates `.SRCINFO` |
-| `check.sh` | before a push: generated parts and `.SRCINFO` current, pkgver = VERSION, sums filled (`--release`, `--bin`), namcap |
+| `check.sh` | before a push: generated parts and `.SRCINFO` current, pkgver = VERSION, sums filled (`--release`, `--bin`), namcap on the recipes (it fails on anything but the two verdicts accepted for a recipe under "namcap" below) |
 | `*/.SRCINFO` | `makepkg --printsrcinfo` of the PKGBUILD beside it |
 
 ## Names
@@ -95,7 +95,9 @@ Built on an Arch-based x86_64 system with `makepkg` from local tarballs of the n
 
 **victi-git, built once for real** on the same host: its nine sources from local bare mirrors standing in for GitHub (the repositories are private; same URLs, `makepkg --holdver` so nothing is fetched), at the `aur` heads before the lock fixes. `prepare()` warned for the eight stale locks and fetched what they lacked, as victi-git should; build and package offline with `--nocheck` (its `check()` is the same code as above), 24 minutes; eleven `-git` packages, `pkgver` `0.3.0dev.r3227.g3fce46a`. `verify.sh` passes on them after two fixes it found (licences now go to `/usr/share/licenses/$pkgname`, i.e. `NAME-git`, as namcap requires; verify's Phosphor check knows `-git` names). namcap on them adds one error, a false positive: `victi-session-git`'s link `compat/bin/pleamar` to `/usr/bin/scaena`, a file of its dependency `scaena-git`, not installed where namcap ran.
 
-**victi-bin cannot be built here**: its sources are the packages a release's workflow attaches, which do not exist before a tag. Checked with `makepkg --printsrcinfo` and namcap only; its licences are moved to `NAME-bin` like victi-git's.
+**victi-bin** has no sources before a tag: they are the packages a release's workflow attaches. Checked with `makepkg --printsrcinfo` and namcap, and built once from stand-ins (below); its licences are moved to `NAME-bin` like victi-git's.
+
+**All three built again on 2026-12-09**, after the look `vitreus` moved into `just install` (the recipe now runs `just look-vitreus` and then `just install`, and stops if the look is not in the staging tree): `victi` with `../arch/build-local.sh --nocheck` from the nine checkouts as they stood (three build jobs, `nice -n 15`; 27 minutes); `victi-bin` with `makepkg` from those eleven packages, put beside its PKGBUILD under the names its `source_x86_64` gives them (so nothing is downloaded; one minute); `victi-git` with `makepkg --holdver --nocheck` from local bare mirrors, as above (22 minutes on the first build's dependencies). Nothing was installed. The file lists of the eleven packages are the same in all three, the licence folder's name aside (667 files; `victi-session` 383, of which the look's 345). `../arch/verify.sh` passes on `victi` and on `victi-git`.
 
 ## The look vitreus
 

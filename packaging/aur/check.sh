@@ -5,7 +5,8 @@
 #
 # Checks: victi-git and victi-bin are what generate.py makes from victi; every .SRCINFO is
 # what `makepkg --printsrcinfo` prints for its PKGBUILD; each PKGBUILD's pkgver is
-# VERSION's (dev/set-version); namcap on the three PKGBUILDs. --release: also VERSION is a
+# VERSION's (dev/set-version); namcap on the three PKGBUILDs says nothing but the two
+# verdicts README.md ("namcap") accepts for a recipe. --release: also VERSION is a
 # release and victi's sha256sums are filled (update-sums.sh); --bin: victi-bin's are
 # (update-sums.sh --bin, after the release workflow).
 set -u
@@ -37,7 +38,18 @@ for r in victi victi-git victi-bin; do
     esac
     if command -v namcap >/dev/null; then
         out=$(namcap "$d/PKGBUILD" 2>&1)
-        [ -z "$out" ] && echo "$r: namcap: nothing" || echo "$out" | sed "s|^|$r: |"
+        # Accepted (README.md, "namcap"): the split packages' run-time dependencies are
+        # not build dependencies; victi-bin's _pkgs names each package's architecture.
+        known='Split PKGBUILD needs additional makedepends'
+        [ "$r" = victi-bin ] && known="$known|Reference to x86_64 should be changed to "
+        new=$(printf '%s\n' "$out" | grep -Ev "$known" | grep . || true)
+        n=$(printf '%s\n' "$out" | grep -Ec "$known" || true)
+        if [ -n "$new" ]; then
+            printf '%s\n' "$new" | sed "s|^|$r: |"
+            bad "$r: namcap says something README.md (\"namcap\") has no verdict on"
+        else
+            echo "$r: namcap: nothing new ($n accepted: README.md, \"namcap\")"
+        fi
     fi
 done
 if [ $release = 1 ]; then

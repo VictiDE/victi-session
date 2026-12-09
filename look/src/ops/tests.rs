@@ -261,6 +261,41 @@ fn a_bad_shader_is_refused_before_anything_is_written() {
 }
 
 #[test]
+fn effect_shaders_are_checked_as_limen_checks_them() {
+    let t = tempfile::tempdir().unwrap();
+    let d = style_look(t.path(), "aurora", "1.0.0");
+    let look = fs::read_to_string(d.join("look.toml")).unwrap();
+    let with = format!(
+        "{look}[effects.close]\nshader = \"fx/close.wgsl\"\n[effects.workspace]\nshader = \"builtin:glide\"\n"
+    );
+    write(&d, "look.toml", with.as_bytes());
+    write(
+        &d,
+        "fx/close.wgsl",
+        b"fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> {\n    return window_picture(coords) * (1.0 - anim.progress) * anim.palette.accent.a;\n}\n",
+    );
+    check_folder(&d).unwrap();
+    for (bad, why) in [
+        (
+            "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return oops; }\n",
+            "effects.close",
+        ),
+        (
+            "fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return vec4<f32>(0.0); }\n",
+            "close_color",
+        ),
+        (
+            "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { loop { } }\n",
+            "effects.close",
+        ),
+    ] {
+        write(&d, "fx/close.wgsl", bad.as_bytes());
+        let e = check_folder(&d).unwrap_err();
+        assert!(e.contains(why), "{bad}: {e}");
+    }
+}
+
+#[test]
 fn remove_takes_only_the_persons_looks_and_never_the_active_one() {
     let t = tempfile::tempdir().unwrap();
     let data = t.path().join("data");
@@ -546,5 +581,33 @@ fn a_persons_copy_says_when_the_system_has_another_version() {
             assert_eq!(system_copy(&look::find("dawn").unwrap()), None);
             assert_eq!(system_copy(&look::find("dusk").unwrap()), None);
         },
+    );
+}
+
+/// A part's scenes are checked where they run: beside the shell's `lib/`,
+/// so that `../lib/…` is found; without the shell's scenes, as they are.
+#[test]
+fn a_part_is_checked_beside_the_shell_s_lib() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = parts_look(root.path(), "1.0.0", "");
+    let m = check_folder(&dir).unwrap().manifest;
+    let scenes = root.path().join("scenes");
+    write(&scenes, "lib/tokens.scn", b"library T { }\n");
+    // A scaena that accepts a scene only where its ../lib/tokens.scn is.
+    let fake = root.path().join("scaena");
+    fs::write(&fake, "#!/bin/sh\n[ -f \"$(dirname \"$2\")/../lib/tokens.scn\" ] || { echo \"no lib for $2\" >&2; exit 1; }\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    check_scenes(&dir, &m, &fake, Some(&scenes)).unwrap();
+    // Named from elsewhere (a relative path): the same lib.
+    let here = std::env::current_dir().unwrap();
+    let rel = std::iter::repeat_n("..", here.components().count())
+        .collect::<std::path::PathBuf>()
+        .join(scenes.strip_prefix("/").unwrap());
+    check_scenes(&dir, &m, &fake, Some(&rel)).unwrap();
+    let e = check_scenes(&dir, &m, &fake, None).unwrap_err();
+    assert!(e.contains("no lib for"), "{e}");
+    assert!(
+        !dir.join("lib").exists(),
+        "the look's folder is left as it was"
     );
 }

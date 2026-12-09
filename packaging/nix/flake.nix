@@ -1,4 +1,6 @@
-# VictiDE for Nix: a SKELETON, NOT TESTED (no Nix on the machines where this was written).
+# VictiDE for Nix: a SKELETON, NOT TESTED (no Nix on the machines where this was written),
+# and behind the Arch recipe: no plugins, victi-look/victi-plugin, compat folder, greeter,
+# victi-settings or the look `vitreus` (packaging/README.md, "NixOS").
 #
 # The eight repositories depend on each other by relative path, so the build source is
 # one tree with them side by side; the flake takes each repository as a (non-flake)
@@ -102,7 +104,7 @@
           done
           # The wallpapers victi-shell ships, beside the scenes where it looks for them.
           install -Dm644 -t $out/share/victi/wallpapers victi-shell/wallpapers/*.png
-          # The looks it ships (victi, victi-classic), where victi-config reads looks.
+          # The looks it ships (victi, victi-classic, victi-planum), where victi-config reads looks.
           mkdir -p $out/share/victi && cp -r victi-shell/looks $out/share/victi/looks
           install -Dm644 -t $out/share/victi/defaults victi-config/defaults/*.toml
 

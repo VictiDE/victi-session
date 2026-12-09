@@ -258,7 +258,7 @@ run systemd-run --unit="${TRIAL_UNIT%.service}" --description="VictiDE greetd tr
 run chvt "$vt"
 
 say ""
-say "The login screen should be on VT $vt now. The person at the machine looks and types; leave any time with Ctrl+Alt+F$orig."
+say "The login screen should be on VT $vt now. Look and type there; leave any time with Ctrl+Alt+F$orig."
 say "Stop early from another shell: $here/trial.sh --stop"
 if [ "$DRY" = 1 ]; then
     say "would wait up to $secs s, printing greetd's state and the active VT every 5 s"

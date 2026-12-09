@@ -168,13 +168,15 @@ build() {
     # victi-settings/target/release.
     (cd "$srcdir/victi-settings" && cargo build --release --frozen)
     install -Dm755 "$CARGO_TARGET_DIR/release/victi-settings" "$srcdir/victi-settings/target/release/victi-settings"
-    # The staging tree: what `just install /usr` puts where; the packages take their files from it.
+    # The staging tree: what `just install /usr` puts where (the look `vitreus` too, once
+    # its package is made); the packages take their files from it.
+    _vitreus_look
     rm -rf "$srcdir/stage"
-    DESTDIR=$srcdir/stage just layout=side install /usr
+    TMPDIR=$srcdir/look-tmp DESTDIR=$srcdir/stage just layout=side install /usr
     # The manifest lists the installed system's paths (for `just uninstall`); pacman keeps its own.
     rm "$srcdir/stage/usr/share/victi/install-manifest"
     sh "$srcdir/victi-settings/install.sh" --prefix /usr --destdir "$srcdir/stage"
-    _vitreus_look
+    [[ -f $srcdir/stage/usr/share/victi/looks/vitreus/look.toml ]] || { echo "the look vitreus was not staged" >&2; return 1; }
     # Third-party notices, per program: every crate it compiles in, with the licence texts
     # found in their sources (and the parts of VictiDE under another licence: scaena's BSD,
     # limen-protocols' MIT).
@@ -186,20 +188,17 @@ build() {
     done
 }
 
-# The look `vitreus`, into the staging tree: made by victi-session's looks/vitreus/build.sh
-# from the fetched source (--source: it clones only without one, so nothing here uses the
-# network; it refuses a tree whose sha256 is not upstream.toml's, runs no script of
-# upstream's, and packs with the victi-look just built), then verified and unpacked as any
-# system look is (`victi-look install --system`: files 0644, bin/ 0755, and no approval
-# recorded for anyone: each person is asked when they first apply it).
+# The look `vitreus`, as a package beside the victi-look just built (`just look-vitreus`):
+# made by victi-session's looks/vitreus/build.sh from the fetched source (a source is
+# named: it clones only without one, so nothing here uses the network; it refuses a tree
+# whose sha256 is not upstream.toml's, runs no script of upstream's, and packs with that
+# victi-look), then verified. `just install` unpacks it into the staging tree as any system
+# look is (`victi-look install --system`: files 0644, bin/ 0755, and no approval recorded
+# for anyone: each person is asked when they first apply it).
 _vitreus_look() {
-    local look=$CARGO_TARGET_DIR/release/victi-look pack=$srcdir/vitreus.victilook
-    rm -rf "$srcdir/look-tmp" "$pack"
+    rm -rf "$srcdir/look-tmp" "$CARGO_TARGET_DIR/release/vitreus.victilook"
     mkdir -p "$srcdir/look-tmp"
-    TMPDIR=$srcdir/look-tmp sh "$srcdir/victi-session/looks/vitreus/build.sh" \
-        --source "$srcdir/Vitreus" --victi-look "$look" -o "$pack"
-    "$look" verify "$pack"
-    "$look" install "$pack" --system --root "$srcdir/stage"
+    TMPDIR=$srcdir/look-tmp just layout=side look-vitreus "$srcdir/Vitreus"
 }
 
 # What check() runs: the tests that need no GPU, no compositor, no session bus and no
@@ -351,7 +350,7 @@ package_limen-protocols() {
 }
 
 package_metator() {
-    pkgdesc='VictiDE window manager: scrolling columns, workspaces, frames'
+    pkgdesc='VictiDE window manager: scrolling, tiling and stacking; frames, switcher and overview'
     license=(GPL-3.0-only BSD-3-Clause MIT)
     # Its frames, switcher and overview are scenes of victi-shell (share/victi/scenes/wm).
     depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland vulkan-driver vulkan-icd-loader
@@ -402,8 +401,8 @@ package_victi-shell() {
     done
     # The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
-    # The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic:
-    # docs/looks.md in victi-session). A new one beside them needs no line here.
+    # The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
+    # victi-planum: docs/looks.md in victi-session). A new one beside them needs no line here.
     for d in "$srcdir"/victi-shell/looks/*/; do
         _take "usr/share/victi/looks/$(basename "$d")"
     done

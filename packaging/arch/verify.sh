@@ -75,7 +75,7 @@ echo "== looks (share/victi/looks: VictiDE's own in victi-shell, vitreus in vict
 # looks/ holds) in victi-shell, the third-party look vitreus in victi-session. Any other
 # folder there is a look verify.sh does not know.
 look_owner() { case "$1" in victi | victi-*) echo victi-shell ;; vitreus) echo victi-session ;; esac; }
-for l in victi victi-classic vitreus; do
+for l in victi victi-classic victi-planum vitreus; do
     [ -f "$root/usr/share/victi/looks/$l/look.toml" ] || bad "no usr/share/victi/looks/$l/look.toml"
 done
 for d in "$root"/usr/share/victi/looks/*/; do

@@ -276,6 +276,7 @@ A plugin can do only what its manifest declares under `[permissions]` and the pe
 | `clipboard_history = true` | `victi.clipboard.history(f)` (`f` gets `[{id, text, when}]`), `victi.clipboard.restore(id)` | **said loudly**: "can read everything you copy while VictiDE keeps it (the clipboard history)". Only through VictiDE's clipboard history service (the supervisor's, `[clipboard]` of shell.toml): never the live clipboard, never what a password manager marks secret, nothing while the session is locked or the history is off |
 | `clipboard_write = true` | `victi.clipboard.copy(text)` | text only, through the history service, which offers it as its own |
 | `notify = true` | `victi.notify{title, body}` | the plugin's name shown as the sender; at most one a minute |
+| `window_effects = true` | `[effects.HOOK]` in the manifest: shaders limen draws windows with at its hooks (as a look's, docs/looks.md) | said: "changes how windows open, close and move"; checked as a look's effects are; the person's choice of VictiDE's own per hook (Settings, Appearance, Look effects) wins |
 | `wm = [...]` (metator part) | beyond layouts, rules and hooks, which every metator part has: `control` (focus, close, float, move, size windows; switch layouts), `bindings` (`metator.bind`, `metator.action`), `spawn` (`metator.spawn`: only the programs of `run`) | the commands not granted are not in its `metator` table |
 
 What each `read` gives (`get` and each change of a `watch`):
