@@ -107,6 +107,10 @@ On `main` since 0.2.4-1, checked together on 2026-12-02: limen d6e93b4, limen-pr
 - Settings, Window rules: a new rule's fields show examples in their units (Blur behind 16, Corner radius 12 pixels; opacity 0.9) (victi-config, victi-settings).
 - victi-hypr: the keyboard's layouts put in another order, or one added, with the active one keeping its place in the list, now tell a look's bar the layout name it shows (`activelayout`).
 - Vitreus look (2026.12.5-5): the More cue sits in a strip of its own, never over a control; the settings sidebar fades at its foot and its rows fit; a one-line note is as tall as its line; a shortcut's and a window rule's own page can remove it.
+- Vitreus look (2026.12.5-6): the settings sidebar and VictiDE's pages fade at their head once scrolled, as at their foot (a heading half out at the top was cut through its letters).
+- victi-hypr: `devices` says the keyboard's layouts as Hyprland does, xkb codes without spaces (`us`; `us,ru`), whether limen.toml writes `layout` or not: with one layout and no `layout` key the names were given (`English (US)`), which a look read as two layouts (Vitreus showed its layout chip, "ENG"). `getoption input:kb_layout`, `kb_variant` and `kb_options` answer too.
+- metator: a window of a process started without the launch variables (a sandbox, a child given another environment) opens where its parent was started: up to four processes above it are asked, of the same user, below metator (docs/ipc.md).
+- Settings: a list that says what the defaults say again leaves the file (a shortcut added and removed no longer leaves the whole default list in metator.toml; so for the other lists, and the default keyboard layout alone) (victi-config).
 
 ## 0.2.4 (2026-12-01)
 
