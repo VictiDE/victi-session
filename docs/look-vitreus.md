@@ -7,7 +7,7 @@ The lock, the login screen, the polkit dialog, the network and Bluetooth
 secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: what it holds, how to make the
-  look). The look: `vitreus-2026.12.5-8.victilook`, from upstream commit
+  look). The look: `vitreus-2026.12.5-9.victilook`, from upstream commit
   `cd0eeef` (2026-12-05).
 - Where it ships: inside the `victi-session` package (Vitreus by its
   author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
@@ -120,7 +120,7 @@ below.
   asks for more is not run until allowed again, and the person is told
   once (docs/looks.md, §4). An approval of a build before 2026.12.5-8,
   recorded by a VictiDE that did not keep settings access and optional
-  programs, cannot say whether those were allowed: 2026.12.5-8 asks for
+  programs, cannot say whether those were allowed: Vitreus asks for
   both, so it is allowed again once. Applied, the supervisor copies it to
   `$XDG_STATE_HOME/victi/look-run/vitreus/` (kept while the hash is the same)
   and runs it from there, `VICTI_LOOK_DIR` naming the copy: Vitreus writes
@@ -243,6 +243,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0030 | The tray as on VictiDE's own bar (where plugins' indicators show): the middle button is an item's second action (`SecondaryActivate`) and the wheel scrolls it, on the bar and in the panel; an idle item (`Passive`) is left off the bar and stays listed; one asking for attention carries a dot in the alert colour; what it says on hover (its tooltip, else its title) is shown on a plate beside its icon, away from the bar's edge; the icon's zone carries the item's title | vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau |
 | 0031 | Vitreus's style told to VictiDE as its tokens (`victi-shell msg look style set`): its palette in VictiDE's colour roles, its glass, corners, typeface, springs and the bar's room, whenever one changes (a theme, Iris's colours, the Glass page, Game Mode, the layout); VictiDE's dialogs, lock and plugins' popups take them ("Plugins under Vitreus") | vitreus.luau, logic/victi_style.luau (new) |
 | 0050 | Workspaces as VictiDE has them: with dynamic workspaces (the default) each copy of the bar shows its own output's workspaces in order, the empty one at the end as the last mark (the + left out), the shown one and urgent ones marked, a click and the wheel acting on that output; the overview, the wallpaper per workspace, the window marks and moving a window by place on the focused output; the Workspaces page's choice of ten fixed or as needed (`fixed_workspaces`, read and watched through `victi-shell msg settings`); fixed workspaces as before | vitreus.plm, vitreus.luau, pages/bar_glass.plm, pages/bar_icons.plm, pages/workspaces.plm, logic/victi_settings.luau, logic/victi_workspaces.luau (new), logic/ws_marks.luau, logic/ws_wallpaper.luau |
+| 0051 | Every page of VictiDE's in the settings sidebar has a glyph: the Plugins page (icon "plugin") a plug of its own, and a page whose icon has none here a generic one (a square with a dot), never none; the logic says how many rows have a glyph and how many the generic one (`vd_glyphs`, `vd_generic`), which e2e `--look-vitreus` checks against the pages the settings interface lists | vitreus.plm, pages/settings_panel.plm, logic/victi_settings.luau |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
