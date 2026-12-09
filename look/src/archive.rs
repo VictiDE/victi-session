@@ -1,4 +1,5 @@
-//! `.victilook`: a tar archive compressed with zstd (docs/looks.md, §5).
+//! `.victilook` and `.victiplugin`: a tar archive compressed with zstd
+//! (docs/looks.md, §5; docs/plugins.md, §9). One format, two manifests.
 //!
 //! Reading never trusts the archive: entries are regular files and
 //! folders only, names are plain relative paths, sizes are capped while the
@@ -13,7 +14,30 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 use victi_config::look::manifest::{Kind, Manifest, valid_inner_path};
-use victi_config::look::scan::{self, MAX_ENTRIES, MAX_FILE, MAX_TOTAL, hex};
+use victi_config::look::scan::{self, hex};
+use victi_config::package::Caps;
+
+/// What kind of package: its manifest's name and its caps.
+#[derive(Debug, Clone, Copy)]
+pub struct Format {
+    pub manifest: &'static str,
+    pub caps: Caps,
+    pub extension: &'static str,
+}
+
+/// `.victilook`.
+pub const LOOK: Format = Format {
+    manifest: "look.toml",
+    caps: scan::CAPS,
+    extension: "victilook",
+};
+
+/// `.victiplugin`.
+pub const PLUGIN: Format = Format {
+    manifest: "plugin.toml",
+    caps: victi_config::plugin::scan::CAPS,
+    extension: "victiplugin",
+};
 
 /// The file of hashes, and its signature, at the root.
 pub const SUMS: &str = "files.sha256";
@@ -42,7 +66,17 @@ pub fn plain_name(name: &str) -> bool {
     valid_inner_path(name) && name.split('/').count() <= 17 && !name.chars().any(char::is_control)
 }
 
-/// What unpacking found.
+/// What unpacking found, before its manifest is read.
+#[derive(Debug)]
+pub struct Raw {
+    /// The files with the executable bit.
+    pub executables: BTreeSet<String>,
+    /// `files.sha256` as it was (for the signature).
+    pub sums: Vec<u8>,
+    pub signature: Option<String>,
+}
+
+/// What unpacking a look found.
 #[derive(Debug)]
 pub struct Unpacked {
     pub manifest: Manifest,
@@ -53,14 +87,37 @@ pub struct Unpacked {
     pub signature: Option<String>,
 }
 
-/// Unpacks `file` into `dest` (a new, empty folder of the caller's), with
-/// every rule of the format checked as it goes and after.
+/// Unpacks a look's `file` into `dest` (a new, empty folder of the
+/// caller's), with every rule of the format checked as it goes and after.
 pub fn unpack(file: &Path, dest: &Path) -> Result<Unpacked, String> {
+    let raw = unpack_with(file, dest, &LOOK)?;
+    let manifest_text = fs::read_to_string(dest.join("look.toml"))
+        .map_err(|_| "no look.toml at the archive's root".to_owned())?;
+    let manifest = Manifest::parse(&manifest_text)?;
+    for x in &raw.executables {
+        if !(manifest.look.kind == Kind::Shell && x.starts_with("bin/")) {
+            return Err(format!(
+                "\"{x}\": an executable file (only a shell look may carry programs, in its bin/)"
+            ));
+        }
+    }
+    Ok(Unpacked {
+        manifest,
+        executables: raw.executables,
+        sums: raw.sums,
+        signature: raw.signature,
+    })
+}
+
+/// Unpacks a package of `fmt` into `dest`: the archive's rules, its caps,
+/// `files.sha256`; its manifest is the caller's to read.
+pub fn unpack_with(file: &Path, dest: &Path, fmt: &Format) -> Result<Raw, String> {
+    let (max_file, max_total, max_entries) = (fmt.caps.file, fmt.caps.total, fmt.caps.entries);
     let f = fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let z = zstd::stream::read::Decoder::new(f)
         .map_err(|e| format!("{}: not a zstd stream: {e}", file.display()))?;
     // The tar framing adds 512 bytes a header and pads each file to 512.
-    let cap = MAX_TOTAL + (MAX_ENTRIES as u64 + 2) * 1024 + 1024 * 1024;
+    let cap = max_total + (max_entries as u64 + 2) * 1024 + 1024 * 1024;
     let mut ar = tar::Archive::new(Capped {
         inner: z,
         left: cap,
@@ -77,8 +134,8 @@ pub fn unpack(file: &Path, dest: &Path) -> Result<Unpacked, String> {
     for entry in entries {
         let mut entry = entry.map_err(|e| format!("a broken archive: {e}"))?;
         count += 1;
-        if count > MAX_ENTRIES {
-            return Err("more than 4096 entries".into());
+        if count > max_entries {
+            return Err(format!("more than {max_entries} entries"));
         }
         let raw = entry.path_bytes().into_owned();
         let name = String::from_utf8(raw).map_err(|_| "a name that is not UTF-8".to_owned())?;
@@ -110,12 +167,16 @@ pub fn unpack(file: &Path, dest: &Path) -> Result<Unpacked, String> {
             }
             tar::EntryType::Regular | tar::EntryType::Continuous => {
                 let size = entry.header().size().map_err(|e| e.to_string())?;
-                if size > MAX_FILE {
-                    return Err(format!("\"{name}\": larger than 16 MiB"));
+                if size > max_file {
+                    return Err(format!("\"{name}\": larger than {} MiB", max_file >> 20));
                 }
                 total += size;
-                if total > MAX_TOTAL {
-                    return Err("the look is larger than 64 MiB".into());
+                if total > max_total {
+                    return Err(format!(
+                        "the {} is larger than {} MiB",
+                        fmt.caps.what,
+                        max_total >> 20
+                    ));
                 }
                 let exec = mode & 0o111 != 0;
                 if let Some(parent) = target.parent() {
@@ -164,26 +225,19 @@ pub fn unpack(file: &Path, dest: &Path) -> Result<Unpacked, String> {
                     _ => "an entry of another kind",
                 };
                 return Err(format!(
-                    "\"{name}\": {what} (a look holds only files and folders)"
+                    "\"{name}\": {what} (a {} holds only files and folders)",
+                    fmt.caps.what
                 ));
             }
         }
     }
-    let manifest_text = fs::read_to_string(dest.join("look.toml"))
-        .map_err(|_| "no look.toml at the archive's root".to_owned())?;
-    let manifest = Manifest::parse(&manifest_text)?;
-    for x in &executables {
-        if !(manifest.look.kind == Kind::Shell && x.starts_with("bin/")) {
-            return Err(format!(
-                "\"{x}\": an executable file (only a shell look may carry programs, in its bin/)"
-            ));
-        }
+    if !dest.join(fmt.manifest).is_file() {
+        return Err(format!("no {} at the archive's root", fmt.manifest));
     }
     let sums = fs::read(dest.join(SUMS)).map_err(|_| format!("no {SUMS} at the archive's root"))?;
     check_sums(&sums, &hashes)?;
     let signature = fs::read_to_string(dest.join(SIG)).ok();
-    Ok(Unpacked {
-        manifest,
+    Ok(Raw {
         executables,
         sums,
         signature,
@@ -249,11 +303,16 @@ pub fn sums_of(dir: &Path, entries: &[scan::Entry]) -> Result<String, String> {
 /// every file in path order, owner and times left out, modes 0644 (0755
 /// for an executable: only a shell's `bin/` gets here).
 pub fn pack(dir: &Path, out: &Path) -> Result<(), String> {
-    let entries = scan::walk(dir)?;
+    pack_with(dir, out, &LOOK)
+}
+
+/// Packs a checked folder of a package of `fmt`.
+pub fn pack_with(dir: &Path, out: &Path, fmt: &Format) -> Result<(), String> {
+    let entries = victi_config::package::walk(dir, &fmt.caps)?;
     let sums = sums_of(dir, &entries)?;
     fs::write(dir.join(SUMS), &sums).map_err(|e| e.to_string())?;
-    let entries = scan::walk(dir)?;
-    let tmp = out.with_extension("victilook.part");
+    let entries = victi_config::package::walk(dir, &fmt.caps)?;
+    let tmp = out.with_extension(format!("{}.part", fmt.extension));
     let f = fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let z = zstd::stream::write::Encoder::new(f, 19).map_err(|e| e.to_string())?;
     let mut b = tar::Builder::new(z);
@@ -521,7 +580,7 @@ mod tests {
 
     #[test]
     fn oversized_files_and_bombs_are_refused() {
-        let big = vec![0u8; (MAX_FILE + 1) as usize];
+        let big = vec![0u8; (super::LOOK.caps.file + 1) as usize];
         let e = try_unpack(good(&[("big.txt", tar::EntryType::Regular, 0o644, &big)])).unwrap_err();
         assert!(e.contains("16 MiB"), "{e}");
         // Five files of 15 MiB of zeros: tiny compressed, 75 MiB unpacked.

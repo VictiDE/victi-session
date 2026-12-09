@@ -3,7 +3,7 @@ name = "victi-look"
 version = "0.3.0-dev"
 edition = "2024"
 license = "GPL-3.0-only"
-description = "Looks for VictiDE: pack, verify, install, list, remove and export .victilook packages"
+description = "Looks and plugins for VictiDE: victi-look (.victilook packages) and victi-plugin (.victiplugin packages)"
 publish = false
 
 # A program of its own (docs/looks.md, section 5).

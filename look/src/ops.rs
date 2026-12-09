@@ -283,7 +283,7 @@ pub fn install(
 
 /// Puts `new` where `dest` is, atomically when there is one already
 /// (`renameat2` exchange), the old one removed after.
-fn swap_into(new: &Path, dest: &Path) -> Result<(), String> {
+pub(crate) fn swap_into(new: &Path, dest: &Path) -> Result<(), String> {
     if !dest.exists() {
         return fs::rename(new, dest).map_err(|e| format!("{}: {e}", dest.display()));
     }
@@ -379,4 +379,4 @@ pub fn approvals_path() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -9,7 +9,7 @@ use super::*;
 
 static ENV: Mutex<()> = Mutex::new(());
 
-fn with_env<T>(vars: &[(&str, &Path)], f: impl FnOnce() -> T) -> T {
+pub(crate) fn with_env<T>(vars: &[(&str, &Path)], f: impl FnOnce() -> T) -> T {
     let _g = ENV.lock().unwrap_or_else(|e| e.into_inner());
     let old: Vec<_> = vars
         .iter()

@@ -3,14 +3,7 @@
 //! Nothing here contacts the network, and nothing a package holds runs
 //! when it is installed.
 
-mod archive;
-mod export;
-mod ops;
-mod shader;
-mod sign;
-// The same file in every VictiDE program: never reformatted here (see its head).
-#[rustfmt::skip]
-mod victi_version;
+use victi_look::{archive, export, ops, victi_version};
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};

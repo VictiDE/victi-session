@@ -30,3 +30,11 @@ fn version_says_victide_and_the_revision() {
         ""
     );
 }
+
+#[test]
+fn victi_plugin_says_its_version_too() {
+    assert_eq!(
+        says_its_version("victi-plugin", env!("CARGO_BIN_EXE_victi-plugin")),
+        ""
+    );
+}
