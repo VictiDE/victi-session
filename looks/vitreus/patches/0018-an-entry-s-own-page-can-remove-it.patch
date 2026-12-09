@@ -1,15 +1,16 @@
 Subject: An entry's own page can remove it
 
 A shortcut's or a window rule's own page (`rows bindings:3`) ends with
-Remove, which takes it out of its list (`settings remove bindings 3`) and
-goes back to the list. A shortcut that is one of VictiDE's defaults stays
-listed as Not set afterwards, and its dot binds it again; an added one is
-gone.
+Remove, which goes back to the list and takes the entry out of it
+(`settings remove bindings 3`; back first, so that the page of an entry
+that is gone is not asked for again). A shortcut that is one of
+VictiDE's defaults stays listed as Not set afterwards, and its dot binds
+it again; an added one is gone.
 
 Files: logic/victi_settings.luau
 
 diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
-index 28a6578..173fef1 100644
+index 28a6578..b51b27b 100644
 --- a/logic/victi_settings.luau
 +++ b/logic/victi_settings.luau
 @@ -319,6 +319,16 @@ return function()
@@ -29,14 +30,16 @@ index 28a6578..173fef1 100644
              rows = expand(rows)
              done_editing()
              lay_out()
-@@ -562,6 +572,12 @@ return function()
+@@ -562,6 +572,14 @@ return function()
          if not r then return end
          local v = view()
          if r._back then return pop_view() end
 +        if r._remove then
-+            return msg({ "remove", r._remove.list, r._remove.n }, function(ok, out)
++            -- back to the list first: the entry's own page is asked for again once its file changes, and it is gone then
++            local what = r._remove
++            pop_view()
++            return msg({ "remove", what.list, what.n }, function(ok, out)
 +                if not ok then return say_msg(out) end
-+                pop_view()
 +            end)
 +        end
          if r._commit and v then
