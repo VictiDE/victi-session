@@ -1,6 +1,6 @@
 # Vitreus as a VictiDE look (`victi-look-vitreus`)
 
-The recipe of the look package `vitreus-2026.12.5-8.victilook`: Vitreus
+The recipe of the look package `vitreus-2026.12.5-23.victilook`: Vitreus
 (natepayn3, MIT, <https://github.com/natepayn3/Vitreus>) run whole as a
 `shell` look in scaena's pleamar compatibility mode.
 
@@ -34,8 +34,8 @@ previews, the words check (`check-words.py` and the strings it allows,
 ```sh
 looks/vitreus/build.sh                       # clones the pinned commit (the one network use)
 looks/vitreus/build.sh --source ~/src/Vitreus -o vitreus.victilook
-victi-look verify vitreus-2026.12.5-8.victilook
-victi-look install vitreus-2026.12.5-8.victilook   # lists what it asks, then installs
+victi-look verify vitreus-2026.12.5-23.victilook
+victi-look install vitreus-2026.12.5-23.victilook   # lists what it asks, then installs
 victi-shell msg look apply vitreus           # or Settings > Appearance > Look
 ```
 
