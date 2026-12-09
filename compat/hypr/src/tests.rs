@@ -109,6 +109,9 @@ struct Fake {
     files: std::collections::BTreeMap<String, String>,
     /// Where the asker says it was started from (`launched_from`).
     launched: Option<(String, String)>,
+    /// The next `focus-workspace N OUTPUT` changes nothing (metator keeps
+    /// the workspace an N showed while it is shown).
+    stuck: bool,
 }
 
 impl Desktop for Fake {
@@ -121,6 +124,25 @@ impl Desktop for Fake {
             && line.contains(r)
         {
             return Err(format!("unknown arguments: {line}"));
+        }
+        // metator showing a workspace by its place on an output (`stuck`:
+        // once not, as its `focus-workspace N` keeps what an N showed).
+        let w: Vec<&str> = line.split(' ').collect();
+        if let ["focus-workspace", n, output] = w[..]
+            && let Ok(n) = n.parse::<i64>()
+        {
+            if self.stuck {
+                self.stuck = false;
+            } else if let Some(list) = self.state["outputs"]
+                .as_array_mut()
+                .and_then(|o| o.iter_mut().find(|o| o["name"].as_str() == Some(output)))
+                .and_then(|o| o["workspaces"].as_array_mut())
+            {
+                let to = n.clamp(1, list.len() as i64);
+                for ws in list.iter_mut() {
+                    ws["active"] = json!(ws["index"].as_i64() == Some(to));
+                }
+            }
         }
         self.actions.push(line);
         Ok(())
@@ -447,6 +469,44 @@ fn dynamic_workspaces_by_id_and_by_place() {
         assert!(r.ok, "{args:?}: {}", r.text);
         assert_eq!(f.actions, actions, "{args:?}");
     }
+}
+
+/// A workspace named by its id is shown even where metator's
+/// `focus-workspace N OUTPUT` keeps what an N showed before places moved
+/// up: one step towards it, and N again.
+#[test]
+fn a_workspace_by_id_is_shown_even_where_a_number_was_kept() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "workspace", "5"]).ok);
+    assert_eq!(f.actions, ["focus-workspace 2 DP-1"]);
+    assert_eq!(
+        f.state["outputs"][0]["workspaces"][1]["active"],
+        json!(true)
+    );
+    let mut f = Fake {
+        state: state(),
+        stuck: true,
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "hl.dsp.focus({ workspace = 5 })"]).ok);
+    assert_eq!(
+        f.actions,
+        [
+            "focus-workspace 2 DP-1",
+            "switch-workspace-down",
+            "focus-workspace 2 DP-1"
+        ]
+    );
+    // Past the last: the last, which is shown: nothing more.
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "workspace", "r~7"]).ok);
+    assert_eq!(f.actions, ["focus-workspace 3 HDMI-A-1"]);
 }
 
 #[test]

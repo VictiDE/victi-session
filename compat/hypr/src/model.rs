@@ -55,7 +55,7 @@ pub fn bare(address: &str) -> &str {
     address.strip_prefix("0x").unwrap_or(address)
 }
 
-fn outputs(state: &Value) -> &[Value] {
+pub fn outputs(state: &Value) -> &[Value] {
     state["outputs"].as_array().map_or(&[], Vec::as_slice)
 }
 

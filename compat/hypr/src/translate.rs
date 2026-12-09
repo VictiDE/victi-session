@@ -842,6 +842,46 @@ fn workspace_target(d: &mut dyn Desktop, w: &str) -> Option<Target> {
     }
 }
 
+/// Shows the workspace at `index` on `output` (and focuses that output).
+/// metator's `focus-workspace N OUTPUT` keeps the workspace an N showed
+/// while it is shown, also when places moved up since (the same key twice
+/// lands where it landed once); a workspace named by its id or its place now
+/// is that one: when it did not come, one step towards it and N again.
+fn focus_place(d: &mut dyn Desktop, output: &str, index: i64) -> Reply {
+    let reply = act(d, &["focus-workspace", &index.to_string(), output]);
+    if !reply.ok {
+        return reply;
+    }
+    // The place shown there now, and the last (a number past it is the last).
+    let shown = |d: &mut dyn Desktop| {
+        let s = d.state().ok()?;
+        let o = model::outputs(&s)
+            .iter()
+            .find(|o| o["name"].as_str() == Some(output))?;
+        let list = model::output_workspaces(&s, o);
+        let now = list
+            .iter()
+            .find(|w| w["active"].as_bool() == Some(true))
+            .and_then(|w| w["index"].as_i64())?;
+        Some((now, list.len() as i64))
+    };
+    match shown(d) {
+        Some((now, last)) if now != index.min(last) => {
+            let step = if index > now {
+                "switch-workspace-down"
+            } else {
+                "switch-workspace-up"
+            };
+            let r = act(d, &[step]);
+            if !r.ok {
+                return r;
+            }
+            act(d, &["focus-workspace", &index.to_string(), output])
+        }
+        _ => reply,
+    }
+}
+
 /// `m~N`/`r~N` for a window's move: the place's number on the focused output.
 fn place_word(s: &Value, w: &str) -> Option<String> {
     let n = w.strip_prefix("m~").or_else(|| w.strip_prefix("r~"))?;
@@ -912,9 +952,7 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
                 "previous" | "previous_per_monitor" => act(d, &["focus-workspace-previous"]),
                 _ if w.starts_with("name:") => act(d, &["focus-workspace", &w[5..]]),
                 _ => match workspace_target(d, w) {
-                    Some(Target::Place { output, index }) => {
-                        act(d, &["focus-workspace", &index.to_string(), &output])
-                    }
+                    Some(Target::Place { output, index }) => focus_place(d, &output, index),
                     Some(Target::Number(n)) => act(d, &["focus-workspace", &n.to_string()]),
                     None => Reply::not_yet(&format!(
                         "workspace «{w}»: a workspace's id, its place on the monitor (m~N, r~N) or its name"
