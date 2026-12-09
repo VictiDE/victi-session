@@ -267,7 +267,8 @@ each of which Vitreus has as of 2026.12.5-7:
   interface in its VICTIDE section (patch 0012), so a Plugins page there,
   and each plugin's options as rows, appear without a patch of their own.
 
-Where things go:
+Where things go (the placement VictiDE's popup and widget surfaces for a
+shell look are to follow; those surfaces are not drawn yet, below):
 
 - **Popups** open against their tray icon on the side away from the bar's
   edge (the icon's place is the item's `Activate` x and y, or the pointer's
@@ -290,7 +291,15 @@ Where things go:
   that come late (the open windows); plugin search providers fit the same
   way: each query also asks `victi-shell msg plugin search`, and its hits
   are appended under their own heading when they come, a press running
-  `plugin result KEY ID`. Not done: the interface is not in VictiDE yet.
+  `plugin result KEY ID`. Not done: it waits for `plugin search` in
+  VictiDE (and a patch here: the launcher's `search()` asking it, as it
+  asks for the open windows).
+
+Still to come from VictiDE for the rest: a surface of its own that draws
+a plugin's popup with the kit for a shell look, opened by the item's
+press and placed as above; the kit reading `look-style.json` (colours,
+glass, corners, type) instead of `lib/tokens.scn` when a shell look gave
+one; and the widgets' layer for a shell look, inside the `room`.
 
 ## The helpers (`bin/`)
 
