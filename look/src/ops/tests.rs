@@ -352,7 +352,7 @@ fn face_look(root: &Path, scene: &str) -> std::path::PathBuf {
     write(
         &d,
         "look.toml",
-        b"[look]\nid = \"night\"\nname = \"Night\"\nversion = \"1.0.0\"\nkind = \"style\"\n[face]\nlock = \"face/lock.scn\"\ngreeter = \"face/greeter.scn\"\n",
+        b"[look]\nid = \"night\"\nname = \"Night\"\nversion = \"1.0.0\"\nkind = \"style\"\n[lock]\nface = \"face/lock.scn\"\nanchor = \"left-third\"\n[greeter]\nface = \"face/greeter.scn\"\n",
     );
     write(&d, "face/lock.scn", scene.as_bytes());
     write(
@@ -383,7 +383,7 @@ fn verify_refuses_every_forbidden_construct_in_a_face() {
         ),
         ("scene F { service clock as c { time: text } }", "service"),
         (
-            "scene F { on idle 5 { launch \"foot\" } }",
+            "scene F { on change x { launch \"foot\" } }",
             "launching a program",
         ),
         ("scene F { let x = run }", "a program"),
@@ -423,6 +423,28 @@ fn verify_refuses_every_forbidden_construct_in_a_face() {
         ("scene F { figure f = file \"f.svg\" }", "figure"),
         ("scene F { material m = file \"m.wgsl\" { } }", "material"),
         ("scene F { repeat i in 0..50000 { box { } } }", "turns"),
+        // Nothing that takes input or can be focused, nothing that
+        // pretends to be the lock's field.
+        (
+            "scene F { zone box z { from: 0, 0; size: 9, 9 } }",
+            "a zone",
+        ),
+        ("scene F { on press z { x: 1 } }", "no pointer"),
+        (
+            "scene F { box { from: 0, 0; size: 9, 9; active: true } }",
+            "active:",
+        ),
+        (
+            "scene F { text \"\u{2022}\u{2022}\u{2022}\u{2022}\" { at: 0, 0 } }",
+            "password field",
+        ),
+        ("scene F { text \"Password\" { at: 0, 0 } }", "password"),
+        ("scene F { text \"Unlocked\" { at: 0, 0 } }", "unlock"),
+        // Moving without saying so.
+        (
+            "scene F { box { from: sin(time) * 9, 0; size: 9, 9 } }",
+            "continuous",
+        ),
     ];
     for (scene, why) in cases {
         let d = face_look(&src, scene);
@@ -460,6 +482,27 @@ fn verify_refuses_every_forbidden_construct_in_a_face() {
     big.resize(17 * 1024 * 1024, 0);
     write(&d, "face/big.png", &big);
     assert!(check_folder(&d).is_err());
+}
+
+/// A look with a face says so in `info` and in the install dialog, and
+/// says that it never sees what is typed.
+#[test]
+fn a_look_with_a_face_says_so() {
+    let base = "[look]\nid = \"v\"\nname = \"V\"\nversion = \"1.0.0\"\nkind = \"style\"\n";
+    let plain = Manifest::parse(base).unwrap();
+    assert!(!changes(&plain).iter().any(|l| l.contains("a face")));
+    let lock = Manifest::parse(&format!("{base}[lock]\nface = \"face/lock.scn\"\n")).unwrap();
+    let said: Vec<String> = changes(&lock)
+        .into_iter()
+        .filter(|l| l.contains("a face"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("gives the lock screen a face"),
+        "{}",
+        said[0]
+    );
+    assert!(said[0].contains("never sees what you type"), "{}", said[0]);
 }
 
 /// A shell look that shows VictiDE's settings says so in `info` and in the
