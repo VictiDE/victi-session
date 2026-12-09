@@ -1,0 +1,818 @@
+Subject: VictiDE's pages scroll as Vitreus's do, and their lists are edited in place
+
+The pages under VICTIDE in the settings panel (pages/victi.plm, drawn by
+logic/victi_settings.luau from VictiDE's settings interface):
+
+- Scrolling: the scrollbar, the fade and the More cue of Display's page;
+  the keys Up, Down, Page Up, Page Down, Space, Home, End and Tab /
+  Shift+Tab (the next card, the one before) move through the page while
+  no value is typed; a page opened starts at its top.
+- The sidebar keeps the open page's row in sight (a page opened from a
+  command, a link, or a VictiDE page under the fold).
+- A text left empty shows what empty means ("Automatic", "Not set"…, as the
+  interface says it), faint.
+- A page Vitreus had and VictiDE has now (Hyprland, Shortcuts, Lock and
+  Idle, the login screen, Night light), asked for by its old name, opens
+  VictiDE's page that has it; an id VictiDE does not have opens its first
+  page.
+- Lists (the interface's `list` and `records` rows): the row adds to the
+  list (from its choices, on a page of them, or typed), and each value or
+  entry is a line under it, moved up and down where the order counts and
+  taken out with its cross. A window rule or a shortcut opens a page of
+  its own fields (`rows rules:2`), set as any row; a new one keeps what is
+  typed until Add sends it whole (`add rules { … }`). A choice of more
+  than twelve opens a page of them.
+- VictiDE's cards are backed more than Vitreus's (`vd_card_fill`): they are
+  rows of values from top to bottom, and with Bend off limen frosts what is
+  behind the panel with its plain background blur, which `frost:` does not
+  change, so the desktop clock's glass digits read through the rows.
+- A value set, reset or taken out of a list keeps the page where it is
+  scrolled to; another page, or another entry's page, starts at its top.
+
+Files: vitreus.plm, pages/victi.plm, pages/settings_panel.plm,
+logic/victi_settings.luau
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index 45265fb..5ef0e0d 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -8,6 +8,12 @@
+ -- A part of a page that only VictiDE's Settings draws (an `open` row) opens it on that page, but the displays'
+ -- arrangement, which is this panel's own Display page (Apply asks VictiDE's Settings to try it: its own dialog
+ -- keeps it or puts the old one back).
++--
++-- A list is drawn as the interface gives it (`list`: values; `records`: tables, each with a page of its own): a row
++-- that adds to it, then an entry for each value (moved with `move ID FROM TO`, taken out with `remove ID N`). What
++-- is added comes from the list's choices (a page of them, `pick`) or is typed. An entry's page (`rows rules:2`) is
++-- a view over the page it came from, with a row back to it; a new entry's (`rows rules:new { … }`) keeps what is
++-- typed here until Add sends it whole (`add rules { … }`).
+ return function()
+     local MAXP, SLOTS = 18, 16
+     local scroll = 0          -- where the page is scrolled to (`vd_scroll_to`, unscaled)
+@@ -18,6 +24,11 @@ return function()
+     local editing = nil       -- the row being typed into (its place in `rows`)
+     local asked = 0           -- a newer page asked for wins over an older answer
+     local laid = {}           -- every row of the page, laid out (the scene has the ones round the window: `fill`)
++    local views = {}          -- over the page: an entry's page, a new entry's, a list of choices (the last one shown)
++    local page_h = 480        -- how tall the page is (`vd_h`)
++    local tops = {}           -- where each card starts, for Tab
++    local edit_mode = "set"   -- what Save does with the field: "set" the row, "add" to its list
++    local function view() return views[#views] end
+ 
+     -- What the scene knows of each kind: 0 words only, 1 switch, 2 a few choices side by side,
+     -- 3 a choice stepped through, 4 a slider, 5 a value typed (text, a command, a colour, a shortcut), 6 a button.
+@@ -28,6 +39,7 @@ return function()
+             local n, long = #(r.choices or {}), false
+             for _, c in ipairs(r.choices or {}) do if #c.label > 9 then long = true end end
+             if n >= 2 and n <= 3 and not long then return 2 end
++            if n > 12 then return 5 end          -- too many to step through: a page of them (`pick`)
+             return 3
+         end
+         if k == "slider" or k == "number" then
+@@ -35,7 +47,8 @@ return function()
+             return 5
+         end
+         if k == "text" or k == "words" or k == "colour" or k == "binding" then return 5 end
+-        if k == "open" then return 6 end
++        if k == "open" or k == "list" or k == "records" then return 6 end
++        if k == "item" then return 7 end
+         return 0
+     end
+ 
+@@ -79,11 +92,13 @@ return function()
+     end
+     -- How wide a row's help is (pages/victi.plm), in the page's units (`pw`): all of the card where the control is on the label's
+     -- line (a slider) or there is none, else what the control leaves; and that in ems of the 13.5 px help (`pw / rs` = 2.109375).
+-    local function help_width(k, nc)
++    local function help_width(k, nc, ed)
+         if k == 0 or k == 4 then return 410 end
+         if k == 1 then return 330 end
+         if k == 2 then return 396 - nc * 80 end
+         if k == 3 then return 196 end
++        if k == 7 then return ed and 260 or 300 end
++        if k == 5 and ed then return 208 end
+         return 226
+     end
+     local function ems(w) return w * 2.109375 / 13.5 end
+@@ -118,7 +133,8 @@ return function()
+     -- The scene has 16 slots for rows (`vd_rows`): row r (from 0) goes in slot r mod 16, for the rows from the first one
+     -- that reaches the window (less a margin) on; a slot past the last row is not used.
+     local EMPTY = { idx = 0, use = false, sep = false, kind = 0, y = 0, h = 0, label = "", help = "", shown = "", en = true, mod = false,
+-        on = 0, lv = 0, nc = 0, sel = 0, c0 = "", c1 = "", c2 = "", sw = 0, cr = 0, cg = 0, cb = 0, hl = 0, hw = 410 }
++        on = 0, lv = 0, nc = 0, sel = 0, c0 = "", c1 = "", c2 = "", sw = 0, cr = 0, cg = 0, cb = 0, hl = 0, hw = 410,
++        mv = false, rm = false, ed = false, ph = false }
+     local function fill()
+         local first = 0
+         for r, row in ipairs(laid) do
+@@ -138,7 +154,10 @@ return function()
+         local list, cards = {}, {}
+         local y = 0
+         -- the first card: the page's name and what it is for
+-        cards[#cards + 1] = { y = y, h = 62, cap = "", cy = 0, title = (pages[sel] or {}).title or "", sub = (pages[sel] or {}).subtitle or "" }
++        local v = view()
++        cards[#cards + 1] = { y = y, h = 62, cap = "", cy = 0, title = v and v.title or (pages[sel] or {}).title or "",
++            sub = v and v.sub or (pages[sel] or {}).subtitle or "" }
++        tops = { 0 }
+         y = 62 + 16
+         local section, card = nil, nil
+         for i, r in ipairs(rows) do
+@@ -154,6 +173,7 @@ return function()
+                 if cap ~= "" then cy = y + 8; y = y + 21 end
+                 card = { y = y, h = 0, cap = cap:upper(), cy = cy, title = "", sub = "" }
+                 cards[#cards + 1] = card
++                tops[#tops + 1] = (cy > 0) and (cy - 8) or y
+                 y = y + 6
+             end
+             local on = (r.value == true) and 1 or 0
+@@ -170,13 +190,15 @@ return function()
+             local help = r.help or ""
+             if r.enabled == false and (r.why or "") ~= "" then help = r.why end
+             local shown = r.shown or ""
+-            if k == 6 then shown = (r.id == "open:displays:arrangement") and "Arrange" or "Open" end
++            if k == 6 then shown = r._shown or ((r.id == "open:displays:arrangement") and "Arrange" or "Open") end
++            local ph = r._ph == true
++            if (r.kind == "text" or r.kind == "words" or r.kind == "colour") and (r.value == nil or r.value == "") then ph = true end
+             if owner then
+                 help = "Set on Vitreus's " .. owner .. " page while Vitreus is applied"
+                 shown = owner .. "  ›"
+             end
+             -- as tall as its help: a note from 12 units down, a row's help from 30.8 under its label
+-            local hw = help_width(k, (k == 2) and #(r.choices or {}) or 0)
++            local hw = help_width(k, (k == 2) and #(r.choices or {}) or 0, r._ed == true)
+             local hl = lines_of(help, ems(hw))
+             local h
+             if k == 0 then
+@@ -191,14 +213,19 @@ return function()
+                 kind = k, y = y, h = h, label = r.label or "", help = help, shown = shown,
+                 en = r.enabled ~= false, mod = r.modified == true, on = on, lv = lv, nc = nc, sel = sl,
+                 c0 = c[1], c1 = c[2], c2 = c[3], sw = (r.kind == "colour" and not owner) and 1 or 0, cr = cr, cg = cg, cb = cb, hl = hl, hw = hw,
++                mv = r._mv == true, rm = r._rm == true, ed = r._ed == true, ph = ph,
+             }
+             y = y + h
+         end
+         if card then card.h = y - card.y + 6; y = card.y + card.h + 14 end
+         laid = list
++        page_h = y + 8
++        -- (a page that got shorter: the scroll stays inside it)
++        local most = math.max(0, page_h - 480)
++        if scroll > most then scroll = most; fact.vd_scroll_to = scroll end
+         fill()
+         model.vd_cards = cards
+-        fact.vd_h = y + 8
++        fact.vd_h = page_h
+     end
+ 
+     -- The glyph of each page (pages/settings_panel.plm draws glyph N at row `vd_at_N`), by the name the interface gives it.
+@@ -218,10 +245,127 @@ return function()
+         for g = 0, 16 do fact["vd_at_" .. g] = at[g] or -1 end
+     end
+ 
+-    local function load_page(i)
++    local said = 0
++    local function say_msg(m)
++        said = said + 1
++        local mine = said
++        text.vd_msg = m
++        fact.vd_msg_on = true
++        after(4000, function() if said == mine then fact.vd_msg_on = false end end)
++    end
++
++    -- The rows as drawn: a list as its row (which adds to it) and an entry under it for each value.
++    local function expand(src)
++        local out = {}
++        for _, r in ipairs(src) do
++            if r.kind == "list" or r.kind == "records" then
++                local h = {}
++                for k, v in pairs(r) do h[k] = v end
++                h._shown = "Add"
++                out[#out + 1] = h
++                local items = r.items or {}
++                for j, it in ipairs(items) do
++                    out[#out + 1] = {
++                        kind = "item", id = r.id, section = r.section, label = it.label or "", help = it.help or "",
++                        enabled = r.enabled, why = r.why, _list = r, _n = j - 1,
++                        _mv = r.ordered == true and #items > 1, _rm = not (r.id == "kb_layouts" and #items < 2),
++                        _ed = r.kind == "records" and (r.record or "") ~= "",
++                    }
++                end
++            else
++                if (r.record or "") ~= "" and r.kind == "binding" then r._ed = true end
++                out[#out + 1] = r
++            end
++        end
++        return out
++    end
++
++    -- A view's first row: the way back to what it was opened from.
++    local function back_row(to)
++        return { kind = "open", id = "", section = "", label = "‹  " .. to, help = "", enabled = true, _shown = "Back", _back = true }
++    end
++
++    local function done_editing()
++        editing = nil
++        edit_mode = "set"
++        fact.vd_ed = false
++        fact.vd_rec = false
++    end
++
++    local function toml_table(d)
++        local parts, keys = {}, {}
++        for k in pairs(d) do keys[#keys + 1] = k end
++        table.sort(keys)
++        for _, k in ipairs(keys) do
++            local v = tostring(d[k]):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", " ")
++            parts[#parts + 1] = k .. ' = "' .. v .. '"'
++        end
++        return "{ " .. table.concat(parts, ", ") .. " }"
++    end
++
++    -- An entry's page, a new entry's, or a list of choices: asked for again, as it is now.
++    local function show_view()
++        local v = view()
++        if not v then return end
++        asked = asked + 1
++        local mine = asked
++        local function got(list)
++            if mine ~= asked then return end
++            rows = { back_row(v.from) }
++            for _, r in ipairs(list) do rows[#rows + 1] = r end
++            if v.kind == "new" then
++                rows[#rows + 1] = { kind = "open", id = "", section = "", label = v.add_label, help = "Written once it is added", enabled = true, _shown = "Add", _commit = true }
++            end
++            rows = expand(rows)
++            done_editing()
++            lay_out()
++        end
++        if v.kind == "pick" then
++            local list = {}
++            local t = v.target
++            if v.purpose == "add" and t.id ~= "layout_cycle" and not (t.id or ""):match("^bar_") then
++                list[#list + 1] = { kind = "text", id = "", section = "", label = "Type it", help = (t.placeholder or "") ~= "" and ("Such as " .. t.placeholder) or "",
++                    enabled = true, value = "", shown = "Type…", _typed = true }
++            end
++            for _, c in ipairs(v.choices) do
++                list[#list + 1] = { kind = "open", id = "", section = "", label = c.label, help = (c.value ~= c.label and c.value ~= "") and c.value or "",
++                    enabled = true, _shown = (v.purpose == "add") and "Add" or ((t.value == c.value) and "In use" or "Use"), _choice = c.value }
++            end
++            return got(list)
++        end
++        local args = { "rows", v.id }
++        if v.kind == "new" then args[#args + 1] = toml_table(v.draft) end
++        msg(args, function(ok, out)
++            if not ok then
++                say_msg(out)
++                return got({})
++            end
++            got(json.decode(out) or {})
++        end)
++    end
++
++    local function push_view(v)
++        v.scroll = scroll
++        views[#views + 1] = v
++        scroll = 0
++        fact.vd_scroll_to = 0
++        show_view()
++    end
++
++    local load_page
++    local function pop_view()
++        local v = table.remove(views)
++        scroll = v and v.scroll or 0
++        fact.vd_scroll_to = scroll
++        if #views > 0 then show_view() else load_page(sel, true) end
++    end
++
++    -- (`keep`: the same page asked for again, where it is scrolled to; else it starts at its top, as the scene does)
++    load_page = function(i, keep)
+         local p = pages[i]
+         if not p then return end
+-        if cur ~= p.id then scroll = 0 end
++        if not keep or cur ~= p.id then scroll = 0; fact.vd_scroll_to = 0 end
++        views = {}
+         sel, cur = i, p.id
+         fact.vd_sel = i - 1
+         text.vd_title = p.title or ""
+@@ -232,14 +376,18 @@ return function()
+             if not ok then
+                 rows = { { kind = "note", label = "", help = "VictiDE's settings could not be read: " .. out, enabled = true } }
+             else
+-                rows = json.decode(out) or {}
++                rows = expand(json.decode(out) or {})
+             end
+-            editing = nil
+-            fact.vd_ed = false
++            done_editing()
+             lay_out()
+         end)
+     end
+ 
++    -- The page or view on screen, asked for again (a list changed, an entry's field).
++    local function again()
++        if #views > 0 then show_view() else load_page(sel, true) end
++    end
++
+     local function load_pages(then_page)
+         msg({ "pages" }, function(ok, out)
+             if not ok then
+@@ -251,30 +399,64 @@ return function()
+             show_pages()
+             if then_page then
+                 for i, p in ipairs(pages) do if p.id == then_page then return load_page(i) end end
++                -- a page VictiDE no longer has (a saved place, an old link): its first one
++                if #pages > 0 then return load_page(1) end
+             end
+         end)
+     end
+ 
+-    local said = 0
+-    local function say_msg(m)
+-        said = said + 1
+-        local mine = said
+-        text.vd_msg = m
+-        fact.vd_msg_on = true
+-        after(4000, function() if said == mine then fact.vd_msg_on = false end end)
++
++    -- What a list's change answered: the page again, or why not.
++    local function list_done(ok, out)
++        if not ok then
++            if editing then
++                text.vd_ed_msg = out
++                fact.vd_ed_bad = true
++                fact.vd_ed_conflict = false
++            else
++                say_msg(out)
++            end
++            return
++        end
++        text.vd_ed_msg = ""
++        fact.vd_ed_bad = false
++        again()
++    end
++
++    -- A value added to a list (`add ID VALUE`): from its choices or typed.
++    local function add_to(list, value)
++        if (value or "") == "" then return end
++        msg({ "add", list.id, value }, function(ok, out)
++            if ok and view() and view().kind == "pick" then
++                -- back to the list, which has it now
++                local v = table.remove(views)
++                scroll = v.scroll or 0
++                fact.vd_scroll_to = scroll
++            end
++            list_done(ok, out)
++        end)
+     end
+ 
+     local function set_row(i, value, take)
+         local r = rows[i]
+         if not r then return end
++        local v = view()
++        -- a new entry's field: kept here until Add
++        if v and v.kind == "new" and (r.id or ""):match(":new:") then
++            v.draft[r.id:match(":new:(.+)$")] = value
++            return show_view()
++        end
++        -- typed on a list's page of choices: added
++        if r._typed and v and v.kind == "pick" then return add_to(v.target, value) end
+         -- another look: this one ends as it comes up, the panel first
+         if r.id == "look" then fact.panel = "none" end
+         msg({ take and "take" or "set", r.id, value }, function(ok, out)
+             if ok then
+                 local now = json.decode(out)
+                 if now and now.id then
+-                    -- a shortcut may have moved (taken from another): the page again
+-                    if r.kind == "binding" or r.id == "look" then return load_page(sel) end
++                    -- a shortcut may have moved (taken from another), an entry's fields may be others now: asked again
++                    if r.kind == "binding" or r.id == "look" or #views > 0 then return again() end
++                    now._ed = r._ed
+                     rows[i] = now
+                 end
+                 if editing == i then editing = nil; fact.vd_ed = false; fact.vd_rec = false end
+@@ -345,12 +527,73 @@ return function()
+         if not r then return end
+         msg({ "reset", r.id }, function(ok, out)
+             if not ok then say_msg(out); return end
+-            load_page(sel)
++            again()
+         end)
+     end)
++    local function here_title() return (view() and view().title) or ((pages[sel] or {}).title or "") end
++    -- Typing a value: the editor under the page, with what the row holds now (nothing, for a value to add).
++    local function open_editor(n, mode)
++        local r = rows[n]
++        editing = n
++        edit_mode = mode
++        text.vd_ed_label = (mode == "add") and ("Add to " .. (r.label or "")) or (r.label or "")
++        text.vd_field = (mode ~= "add" and (type(r.value) == "string" or type(r.value) == "number")) and tostring(r.value) or ""
++        fact.vd_rec = r.kind == "binding"
++        text.vd_ed_hint = (r.kind == "binding") and "Press the keys, or type them like Super+Shift+T; empty takes them off"
++            or (r.kind == "colour") and "A colour as #rrggbb"
++            or (r.kind == "words") and "A command, as typed in a terminal"
++            or (mode == "add" and (r.placeholder or "") ~= "") and ("Such as " .. r.placeholder)
++            or (r.help or "")
++        text.vd_ed_msg = ""
++        fact.vd_ed_bad = false
++        fact.vd_ed_conflict = false
++        fact.vd_ed = true
++    end
++    local NEW = {
++        rules = { title = "New window rule", sub = "What it matches, and what it does to a window that opens", add = "Add the rule", draft = {} },
++        bindings = { title = "New shortcut", sub = "Its keys, and what they do", add = "Add the shortcut", draft = { action = "spawn" } },
++    }
+     on("vd_open", function(i)
+-        local r = rows[math.floor(i + 0.5) + 1]
++        local n = math.floor(i + 0.5) + 1
++        local r = rows[n]
+         if not r then return end
++        local v = view()
++        if r._back then return pop_view() end
++        if r._commit and v then
++            return msg({ "add", v.rec, toml_table(v.draft) }, function(ok, out)
++                if not ok then return say_msg(out) end
++                pop_view()
++            end)
++        end
++        if r._choice ~= nil and v and v.kind == "pick" then
++            if v.purpose == "add" then return add_to(v.target, r._choice) end
++            local t = table.remove(views)
++            scroll = t.scroll or 0
++            fact.vd_scroll_to = scroll
++            local parent = view()
++            if parent and parent.kind == "new" and (t.target.id or ""):match(":new:") then
++                parent.draft[t.target.id:match(":new:(.+)$")] = r._choice
++                return show_view()
++            end
++            return msg({ "set", t.target.id, r._choice }, function(ok, out)
++                if not ok then say_msg(out) end
++                again()
++            end)
++        end
++        if r.kind == "list" then
++            if #(r.add or {}) > 0 then
++                return push_view({ kind = "pick", purpose = "add", target = r, choices = r.add, title = r.label or "",
++                    sub = "Choose what to add", from = here_title() })
++            end
++            return open_editor(n, "add")
++        end
++        if r.kind == "records" then
++            local d = NEW[r.record] or NEW.rules
++            local draft = {}
++            for k, x in pairs(d.draft) do draft[k] = x end
++            return push_view({ kind = "new", rec = r.record, id = r.record .. ":new", draft = draft, title = d.title, sub = d.sub,
++                add_label = d.add, from = here_title() })
++        end
+         if r.id == "open:displays:arrangement" then
+             fact.set_page = "pg_disp"         -- the displays, on this panel's own page
+             return
+@@ -362,26 +605,21 @@ return function()
+         fact.panel = "none"
+         msg({ "open", type(r.value) == "string" and r.value or (cur or "appearance") }, function() end)
+     end)
+-    -- Typing a value: the editor under the page, with what the row holds now.
+     on("vd_edit", function(i)
+         local n = math.floor(i + 0.5) + 1
+         local r = rows[n]
+         if not r then return end
+-        editing = n
+-        text.vd_ed_label = r.label or ""
+-        text.vd_field = (type(r.value) == "string" or type(r.value) == "number") and tostring(r.value) or ""
+-        fact.vd_rec = r.kind == "binding"
+-        text.vd_ed_hint = (r.kind == "binding") and "Press the keys, or type them like Super+Shift+T; empty takes them off"
+-            or (r.kind == "colour") and "A colour as #rrggbb"
+-            or (r.kind == "words") and "A command, as typed in a terminal"
+-            or (r.help or "")
+-        text.vd_ed_msg = ""
+-        fact.vd_ed_bad = false
+-        fact.vd_ed_conflict = false
+-        fact.vd_ed = true
++        -- a choice of many: a page of them
++        if r.kind == "choice" and #(r.choices or {}) > 12 then
++            return push_view({ kind = "pick", purpose = "set", target = r, choices = r.choices, title = r.label or "",
++                sub = r.help or "", from = here_title() })
++        end
++        open_editor(n, "set")
+     end)
+     on("vd_save", function()
+-        if editing then set_row(editing, text.vd_field or "") end
++        if not editing then return end
++        if edit_mode == "add" then return add_to(rows[editing], text.vd_field or "") end
++        set_row(editing, text.vd_field or "")
+     end)
+     on("vd_take", function()
+         if editing then set_row(editing, text.vd_field or "", true) end
+@@ -407,12 +645,69 @@ return function()
+         fact.vd_ed_conflict = false
+     end)
+     on("vd_cancel", function()
+-        editing = nil
+-        fact.vd_rec = false
+-        fact.vd_ed = false
++        done_editing()
+         fact.vd_ed_bad = false
+         text.vd_ed_msg = ""
+     end)
++    -- A page that is VictiDE's now, asked for by the name it had in Vitreus.
++    local GOTO = { [0] = "windows", "shortcuts", "lock", "displays" }
++    on("vd_goto", function(k)
++        local id = GOTO[math.floor((tonumber(k) or 0) + 0.5)] or "windows"
++        for i, p in ipairs(pages) do if p.id == id then return load_page(i) end end
++        load_pages(id)
++    end)
++
++    -- An entry of a list: moved, taken out, or its page opened.
++    on("vd_item", function(code)
++        code = math.floor((tonumber(code) or 0) + 0.5)
++        local r, a = rows[code // 10 + 1], code % 10
++        if not r then return end
++        if a == 3 then
++            local title = r.label or ""
++            if r.kind == "binding" and (r.record or "") ~= "" then
++                return push_view({ kind = "record", id = r.record, title = "Shortcut " .. (r.shown or ""), sub = r.label or "",
++                    from = (view() and view().title) or ((pages[sel] or {}).title or "") })
++            end
++            if r._list and (r._list.record or "") ~= "" then
++                return push_view({ kind = "record", id = r._list.record .. ":" .. r._n, title = title, sub = r.help or "",
++                    from = (view() and view().title) or ((pages[sel] or {}).title or "") })
++            end
++            return
++        end
++        if not r._list then return end
++        local n = r._n
++        if a == 2 then
++            return msg({ "remove", r._list.id, tostring(n) }, list_done)
++        end
++        local to = (a == 0) and n - 1 or n + 1
++        if to < 0 or to >= #(r._list.items or {}) then return end
++        msg({ "move", r._list.id, tostring(n), tostring(to) }, list_done)
++    end)
++
++    -- The keys that move through the page (vitreus.plm): a line, a screenful, the ends, a card.
++    on("vd_nav", function(code)
++        code = math.floor((tonumber(code) or 0) + 0.5)
++        local most = math.max(0, page_h - 480)
++        local to = scroll
++        if code == 0 then to = scroll + 44
++        elseif code == 1 then to = scroll - 44
++        elseif code == 2 then to = scroll + 342
++        elseif code == 3 then to = scroll - 342
++        elseif code == 4 then to = 0
++        elseif code == 5 then to = most
++        elseif code == 6 then
++            for _, t in ipairs(tops) do if t > scroll + 1 and t <= most + 1 then to = t; break end end
++            if to == scroll then to = most end
++        elseif code == 7 then
++            to = 0
++            for _, t in ipairs(tops) do if t < scroll - 1 then to = t end end
++        end
++        to = math.max(0, math.min(most, to))
++        scroll = to
++        fact.vd_scroll_to = to
++        fill()
++    end)
++
+ 
+     -- Every change, from anywhere: the row it is about drawn again (`changed ID ROW`), or the page read again when
+     -- rows came or went (`pages`). The connection is the supervisor's; when it ends (the shell started again) it
+@@ -422,14 +717,16 @@ return function()
+             local id, body = line:match("^changed (%S+) (.*)$")
+             if id then
+                 for i, r in ipairs(rows) do
+-                    if r.id == id then
++                    if r.id == id and r.kind ~= "item" then
+                         local now = json.decode(body)
+-                        if now then rows[i] = now end
++                        -- a list: its entries are rows of their own, so the page again
++                        if now and (now.kind == "list" or now.kind == "records") then return again() end
++                        if now then now._ed = r._ed; rows[i] = now end
+                         if slide_due[i] == nil then lay_out() end
+                     end
+                 end
+-            elseif line:match("^pages") and cur then
+-                load_page(sel)
++            elseif line:match("^pages") and cur and not editing then
++                again()
+             end
+         end, function()
+             after(5000, watch)
+@@ -443,7 +740,7 @@ return function()
+         open = function(id)
+             fact.set_page = "pg_victi"
+             for i, p in ipairs(pages) do if p.id == id then return load_page(i) end end
+-            load_pages(id)
++            load_pages(id)       -- (an id it does not have: the first page)
+         end,
+     }
+ end
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index e201553..cb2f74e 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -87,6 +87,10 @@ part SettingsPanel {
+         let side.off = floor(side.sc * pu + 0.5)        // whole pixels, as the pages' scroll
+         zone box side_wheel { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu }
+         on scroll side_wheel { side_scroll_to = clamp(side_scroll_to - wheel * 44, 0, max(0, side.hh - set.h)) }
++        //  (VictiDE) The open page's row is kept in sight: a page opened from elsewhere (a command, a link, VictiDE's pages under the fold) scrolls
++        //  the column to it, with a row's room above and below.
++        on change side.sel { side_scroll_to = clamp(clamp(side_scroll_to, side.sel + 64 - set.h, side.sel - 64), 0, max(0, side.hh - set.h)) }
++        on change panel while panel == settings { side_scroll_to = clamp(clamp(side_scroll_to, side.sel + 64 - set.h, side.sel - 64), 0, max(0, side.hh - set.h)) }
+         //  The thumb: where the column is, while there is more of it than shows.
+         let side.thh = set.h * set.h / max(set.h, side.hh)
+         box { at: sl + 147 * pu, sby + (side.sc / max(1, side.hh - set.h) * (set.h - side.thh) + side.thh / 2) * pu; size: 3 * pu, (side.thh - 12) * pu; corner: 1.5 * pu; color: ink; opacity: 18%; show: side.hh > set.h }
+diff --git a/pages/victi.plm b/pages/victi.plm
+index 13057ea..21a2110 100644
+--- a/pages/victi.plm
++++ b/pages/victi.plm
+@@ -2,7 +2,10 @@ part VictiPage {
+         //  A page of Settings > VictiDE: one of VictiDE's own pages, its rows as VictiDE's settings interface lists them (logic/victi_settings.luau lays
+         //  them out: `vd_cards`, a card for each section with its name above it, and `vd_rows`, each row's place and kind). The rows are drawn as this
+         //  panel's own are (pages/SETTINGS-STYLE.md): the label and the line under it on the left, the control ending at the card's right inset. A row
+-        //  that is not the default has a small dot at the card's edge, which puts the default back. The page scrolls like Lock screen's did.
++        //  that is not the default has a small dot at the card's edge, which puts the default back. The page scrolls as Display's does: the wheel, its
++        //  bar, the More cue at its foot, and the keys (vitreus.plm: `vd_nav`). A list (keyboard layouts, window rules…) is a row that adds to it and an
++        //  entry under it for each value, with arrows that move it and a cross that takes it out (kind 7); an entry with a page of its own (a rule, a
++        //  shortcut) opens it (logic/victi_settings.luau keeps the way back).
+         group {
+             show: set_pgvd > 0.01
+             opacity: set_pgvd
+@@ -23,7 +26,7 @@ part VictiPage {
+                         show: vd_cards.count > c
+                         body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, vdc.y + vdc.h / 2; size: 438 * pw, vdc.h; corner: 14 * pu } }
+                         DdCard(spx + 219 * pw, vdc.y + vdc.h / 2, 438 * pw, vdc.h, 300.5 + c * 37, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }
+-                        box { at: spx + 219 * pw, vdc.y + vdc.h / 2; size: 438 * pw, vdc.h; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }
++                        box { at: spx + 219 * pw, vdc.y + vdc.h / 2; size: 438 * pw, vdc.h; corner: 14 * pu; color: obsidian; opacity: vd_card_fill * (1 - obs) }
+                         box { at: spx + 219 * pw, vdc.y + vdc.h / 2; size: 438 * pw, vdc.h; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+                         box { at: spx + 219 * pw, vdc.y + vdc.h / 2; size: 438 * pw, vdc.h; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+                         group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + vd_cards.$c.cy * pu + 0.5); show: vd_cards.$c.cy > 0; text vd_cards.$c.cap { at: floor(spx + 14 * pw + 0.5), floor(sby + vd_cards.$c.cy * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; width: (410 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+@@ -49,7 +52,7 @@ part VictiPage {
+                         //  Words only: a note of the page, on as many lines as it takes (`hl`: the logic measures it, and the row is as tall).
+                         group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(vdi.t + 12 * pu + 0.5); show: vdi.k == 0; text vd_rows.$i.help { at: floor(spx + 14 * pw + 0.5), floor(vdi.t + 12 * pu + 0.5); anchor: left top; size: 13.5; color: faint; width: (410 * pw) / rs; lines: max(1, vd_rows.$i.hl); family: "Space Grotesk" } }
+                         //  The label and the lines under it (as many as the help takes: `hl`), as wide as the control leaves (`hw`).
+-                        group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(vdi.l + 0.5); show: vdi.k > 0; text vd_rows.$i.label { at: floor(spx + 14 * pw + 0.5), floor(vdi.l + 0.5); anchor: left center; size: 17; weight: 600; color: ink; width: (if(vdi.k == 4, 180, 230) * pw) / rs; lines: 1; family: "Space Grotesk" } }
++                        group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(vdi.l + 0.5); show: vdi.k > 0; text vd_rows.$i.label { at: floor(spx + 14 * pw + 0.5), floor(vdi.l + 0.5); anchor: left center; size: 17; weight: 600; color: ink; width: (if(vdi.k == 4, 180, if(vdi.k == 7, if(vd_rows.$i.ed, 260, 300), 230)) * pw) / rs; lines: 1; family: "Space Grotesk" } }
+                         group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(vdi.t + 30.8 * pu + 0.5); show: vdi.k > 0; text vd_rows.$i.help { at: floor(spx + 14 * pw + 0.5), floor(vdi.t + 30.8 * pu + 0.5); anchor: left top; size: 13.5; color: faint; width: (vd_rows.$i.hw * pw) / rs; lines: max(1, vd_rows.$i.hl); family: "Space Grotesk" } }
+                         //  Not the default: a dot at the card's edge, which puts the default back.
+                         ellipse { at: spx + 5 * pw, vdi.l; radius: (2.4 + 0.8 * vd_rst.$i.hover) * pu; color: mint; show: vd_rows.$i.mod and vdi.k > 0 and vdi.k < 6 }
+@@ -73,19 +76,16 @@ part VictiPage {
+                         group {
+                             show: vdi.k == 3 or vdi.k == 5 or vdi.k == 6
+                             let vdv.w = 170 * pw
+-                            let vdv.cx = vd.xr - vdv.w / 2 - if(vdi.k == 3, 22, 0) * pu
++                            let vdv.cx = vd.xr - vdv.w / 2 - if(vdi.k == 3 or (vdi.k == 5 and vd_rows.$i.ed), 22, 0) * pu
+                             let vdv.hot = clamp(vd_val.$i.hover + vd_bk.$i.hover + vd_fw.$i.hover, 0, 1)
+                             box { at: vdv.cx, vdi.m; size: vdv.w, 26 * pu; corner: (13 * pu) * (1 - 0.85 * dd_k); color: if(vdi.k == 6, mint, ink); opacity: if(vdi.k == 6, 20% + 12% * vd_val.$i.hover, 6% + 8% * vd_val.$i.hover) }
+                             PPillOutline(vdv.cx, vdi.m, vdv.w, 26 * pu, 13 * pu, vdv.hot, 0.62, pu)
+                             //  a colour: its swatch, in the colour itself, ringed so that a dark one shows on the glass
+                             ellipse { at: vdv.cx - vdv.w / 2 + 16 * pu, vdi.m; radius: 7 * pu; color: rgb(vd_rows.$i.cr, vd_rows.$i.cg, vd_rows.$i.cb); show: vd_rows.$i.sw > 0 }
+                             ellipse { at: vdv.cx - vdv.w / 2 + 16 * pu, vdi.m; radius: 7 * pu; stroke: 1 * pu; color: ink; opacity: 40%; show: vd_rows.$i.sw > 0 }
+-                            group { scale: rs; pivot: floor(vdv.cx + if(vd_rows.$i.sw > 0, 10, 0) * pu + 0.5), floor(vdi.m + 0.5); text vd_rows.$i.shown { at: floor(vdv.cx + if(vd_rows.$i.sw > 0, 10, 0) * pu + 0.5), floor(vdi.m + 0.5); anchor: center; align: center; size: 15; weight: 600; color: if(vdi.k == 6, mint, ink); width: (if(vd_rows.$i.sw > 0, 120, 150) * pw) / rs; lines: 1; tabular: true; family: "Space Grotesk" } }
+-                            group {
+-                                show: vdi.k == 3
+-                                group { scale: rs; pivot: floor(vd.xr - 8 * pu + 0.5), floor(vdi.m + 0.5); text "›" { at: floor(vd.xr - 8 * pu + 0.5), floor(vdi.m + 0.5); anchor: center; size: 22; weight: 700; color: mix(ink, mint, vd_fw.$i.hover); family: "Space Grotesk" } }
+-                                group { scale: rs; pivot: floor(vdv.cx - vdv.w / 2 - 14 * pu + 0.5), floor(vdi.m + 0.5); text "‹" { at: floor(vdv.cx - vdv.w / 2 - 14 * pu + 0.5), floor(vdi.m + 0.5); anchor: center; size: 22; weight: 700; color: mix(ink, mint, vd_bk.$i.hover); family: "Space Grotesk" } }
+-                            }
++                            group { scale: rs; pivot: floor(vdv.cx + if(vd_rows.$i.sw > 0, 10, 0) * pu + 0.5), floor(vdi.m + 0.5); text vd_rows.$i.shown { at: floor(vdv.cx + if(vd_rows.$i.sw > 0, 10, 0) * pu + 0.5), floor(vdi.m + 0.5); anchor: center; align: center; size: 15; weight: if(vd_rows.$i.ph, 400, 600); color: if(vdi.k == 6, mint, if(vd_rows.$i.ph, faint, ink)); width: (if(vd_rows.$i.sw > 0, 120, 150) * pw) / rs; lines: 1; tabular: true; family: "Space Grotesk" } }
++                            group { scale: rs; pivot: floor(vd.xr - 8 * pu + 0.5), floor(vdi.m + 0.5); show: vdi.k == 3 or (vdi.k == 5 and vd_rows.$i.ed); text "›" { at: floor(vd.xr - 8 * pu + 0.5), floor(vdi.m + 0.5); anchor: center; size: 22; weight: 700; color: mix(ink, mint, vd_fw.$i.hover); family: "Space Grotesk" } }
++                            group { scale: rs; pivot: floor(vdv.cx - vdv.w / 2 - 14 * pu + 0.5), floor(vdi.m + 0.5); show: vdi.k == 3; text "‹" { at: floor(vdv.cx - vdv.w / 2 - 14 * pu + 0.5), floor(vdi.m + 0.5); anchor: center; size: 22; weight: 700; color: mix(ink, mint, vd_bk.$i.hover); family: "Space Grotesk" } }
+                         }
+                         //  A slider, and its value in the accent.
+                         group {
+@@ -94,17 +94,41 @@ part VictiPage {
+                             box { at: vdi.x0 + vdi.sw / 2, vdi.l; size: vdi.sw, 12 * pu; corner: 6 * pu; color: mint; opacity: 14% }
+                             PSlider(vdi.x0, vdi.l, vdi.sw, vd_rows.$i.lv, vd_sl.$i.hover, cu, 12 * pu, 0)
+                         }
++                        //  An entry of a list: Edit (an entry with a page of its own), up and down (a list whose order counts), and out.
++                        group {
++                            show: vdi.k == 7
++                            let vdl.ex = vd.xr - if(vd_rows.$i.mv, 78, 24) * pu - 30 * pu
++                            group {
++                                show: vd_rows.$i.ed
++                                box { at: vdl.ex, vdi.m; size: 60 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: 20% + 12% * vd_edt.$i.hover }
++                                group { scale: rs; pivot: floor(vdl.ex + 0.5), floor(vdi.m + 0.5); text "Edit" { at: floor(vdl.ex + 0.5), floor(vdi.m + 0.5); anchor: center; align: center; size: 14.5; weight: 700; color: mint; family: "Space Grotesk" } }
++                            }
++                            group {
++                                show: vd_rows.$i.mv
++                                ellipse { at: vd.xr - 64 * pu, vdi.m; radius: 11 * pu; color: ink; opacity: 5% + 10% * vd_up.$i.hover }
++                                path { at: vd.xr - 64 * pu, vdi.m; stroke: 1.6 * pu; color: mix(ink, mint, vd_up.$i.hover); move -4 * pu, 2 * pu; line 0, -2 * pu; line 4 * pu, 2 * pu }
++                                ellipse { at: vd.xr - 38 * pu, vdi.m; radius: 11 * pu; color: ink; opacity: 5% + 10% * vd_dn.$i.hover }
++                                path { at: vd.xr - 38 * pu, vdi.m; stroke: 1.6 * pu; color: mix(ink, mint, vd_dn.$i.hover); move -4 * pu, -2 * pu; line 0, 2 * pu; line 4 * pu, -2 * pu }
++                            }
++                            group {
++                                show: vd_rows.$i.rm
++                                ellipse { at: vd.xr - 10 * pu, vdi.m; radius: 11 * pu; color: ink; opacity: 5% + 10% * vd_rm.$i.hover }
++                                line { from: vd.xr - 13.5 * pu, vdi.m - 3.5 * pu; to: vd.xr - 6.5 * pu, vdi.m + 3.5 * pu; width: 1.5 * pu; color: mix(ink, mint, vd_rm.$i.hover) }
++                                line { from: vd.xr - 6.5 * pu, vdi.m - 3.5 * pu; to: vd.xr - 13.5 * pu, vdi.m + 3.5 * pu; width: 1.5 * pu; color: mix(ink, mint, vd_rm.$i.hover) }
++                            }
++                        }
+                     }
+                     zone box vd_tg.$i { at: vd.xr - 19 * cu, vdi.m; size: 44 * cu, 28 * cu; corner: 14 * cu; cursor: pointer; label: vd_rows.$i.label; active: vdi.k == 1 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+                     on press vd_tg.$i { emit vd_toggle(vd_rows.$i.idx) }
+                     zone box vd_pk.$i { at: vd.xr - vd_rows.$i.nc * 40 * pw, vdi.m; size: vd_rows.$i.nc * 80 * pw, 26 * pu; cursor: pointer; label: vd_rows.$i.label; active: vdi.k == 2 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+                     on press vd_pk.$i { emit vd_pick(vd_rows.$i.idx * 10 + floor(clamp(((pointer.x - tx.pnl) - (vd.xr - vd_rows.$i.nc * 80 * pw)) / (vd_rows.$i.nc * 80 * pw), 0, 0.999) * vd_rows.$i.nc)) }
+-                    zone box vd_val.$i { at: vd.xr - 85 * pw - if(vdi.k == 3, 22, 0) * pu, vdi.m; size: 170 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; label: vd_rows.$i.label; active: (vdi.k == 3 or vdi.k == 5 or vdi.k == 6) and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    zone box vd_val.$i { at: vd.xr - 85 * pw - if(vdi.k == 3 or (vdi.k == 5 and vd_rows.$i.ed), 22, 0) * pu, vdi.m; size: 170 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; label: vd_rows.$i.label; active: (vdi.k == 3 or vdi.k == 5 or vdi.k == 6) and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+                     on press vd_val.$i while vd_rows.$i.kind == 3 { emit vd_step(vd_rows.$i.idx * 10 + 1) }
+                     on press vd_val.$i while vd_rows.$i.kind == 5 { emit vd_edit(vd_rows.$i.idx) }
+                     on press vd_val.$i while vd_rows.$i.kind == 6 { emit vd_open(vd_rows.$i.idx) }
+-                    zone box vd_fw.$i { at: vd.xr - 8 * pu, vdi.m; size: 20 * pu, 26 * pu; cursor: pointer; label: "Next"; active: vdi.k == 3 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+-                    on press vd_fw.$i { emit vd_step(vd_rows.$i.idx * 10 + 1) }
++                    zone box vd_fw.$i { at: vd.xr - 8 * pu, vdi.m; size: 20 * pu, 26 * pu; cursor: pointer; label: if(vdi.k == 3, "Next", "Its page"); active: (vdi.k == 3 or (vdi.k == 5 and vd_rows.$i.ed)) and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    on press vd_fw.$i while vd_rows.$i.kind == 3 { emit vd_step(vd_rows.$i.idx * 10 + 1) }
++                    on press vd_fw.$i while vd_rows.$i.kind == 5 { emit vd_item(vd_rows.$i.idx * 10 + 3) }
+                     zone box vd_bk.$i { at: vd.xr - 170 * pw - 36 * pu, vdi.m; size: 20 * pu, 26 * pu; cursor: pointer; label: "Back"; active: vdi.k == 3 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+                     on press vd_bk.$i { emit vd_step(vd_rows.$i.idx * 10) }
+                     zone box vd_sl.$i { at: vdi.x0 + vdi.sw / 2, vdi.l; size: vdi.sw + 24 * pu, 28 * pu; cursor: pointer; label: vd_rows.$i.label; active: vdi.k == 4 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+@@ -112,9 +136,40 @@ part VictiPage {
+                     on drag vd_sl.$i { emit vd_slide(vd_rows.$i.idx * 1000 + floor(clamp(((pointer.x - tx.pnl) - vdi.x0) / vdi.sw, 0, 1) * 999)) }
+                     zone box vd_rst.$i { at: spx + 5 * pw, vdi.l; size: 14 * pu, 14 * pu; corner: 7 * pu; cursor: pointer; label: "Back to the default"; active: vd_rows.$i.mod and vdi.k > 0 and vdi.k < 6 and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
+                     on press vd_rst.$i { emit vd_reset(vd_rows.$i.idx) }
++                    zone box vd_edt.$i { at: vd.xr - if(vd_rows.$i.mv, 78, 24) * pu - 30 * pu, vdi.m; size: 60 * pu, 24 * pu; corner: 12 * pu; cursor: pointer; label: "Edit {vd_rows.$i.label}"; active: vdi.k == 7 and vd_rows.$i.ed and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    on press vd_edt.$i { emit vd_item(vd_rows.$i.idx * 10 + 3) }
++                    zone ellipse vd_up.$i { at: vd.xr - 64 * pu, vdi.m; radius: 12 * pu; cursor: pointer; label: "Move {vd_rows.$i.label} up"; active: vdi.k == 7 and vd_rows.$i.mv and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    on press vd_up.$i { emit vd_item(vd_rows.$i.idx * 10) }
++                    zone ellipse vd_dn.$i { at: vd.xr - 38 * pu, vdi.m; radius: 12 * pu; cursor: pointer; label: "Move {vd_rows.$i.label} down"; active: vdi.k == 7 and vd_rows.$i.mv and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    on press vd_dn.$i { emit vd_item(vd_rows.$i.idx * 10 + 1) }
++                    zone ellipse vd_rm.$i { at: vd.xr - 10 * pu, vdi.m; radius: 12 * pu; cursor: pointer; label: "Take {vd_rows.$i.label} out"; active: vdi.k == 7 and vd_rows.$i.rm and vd_rows.$i.en and vdi.in and vd_rows.$i.use }
++                    on press vd_rm.$i { emit vd_item(vd_rows.$i.idx * 10 + 2) }
+                 }
+             }
+ 
++            //  The scrollbar, and the cue that there is more below, as Display's (pages/display.plm): the page fades into the panel and a small More
++            //  pill bobs at the foot of the view; it goes at the end of the page and while a value is typed, and pressing it scrolls a screenful down.
++            let vd.thh = set.h * set.h / max(set.h, vd_h)
++            let vd.thy = vd.thh / 2 + vd.sc / max(1, vd_h - set.h) * (set.h - vd.thh)
++            box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(vd_h > set.h, 6%, 0%) }
++            box { at: spx + 442 * pw, sby + vd.thy * pu; size: 3 * pu, vd.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(vd_h > set.h, 55%, 0%) }
++            let vd.cue = clamp((vd_h - set.h - vd.sc) / 24, 0, 1) * if(vd_ed or vd_msg_on, 0, 1)
++            let vd.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
++            repeat i in 0..16 {
++                let fk = (i + 1) / 16
++                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vd.cue }
++            }
++            box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * vd.cue }
++            box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * vd_cue_hit.hover) * vd.cue }
++            path { at: spx + 204 * pw, vd.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: vd.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
++            path { at: spx + 204 * pw, vd.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: vd.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
++            group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(vd.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(vd.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: vd.cue; family: "Space Grotesk" } }
++            zone box vd_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "More"; active: vd.cue > 0.5 }
++            on press vd_cue_hit { emit vd_nav(2) }
++            zone box vd_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; label: "Scroll the page"; active: vd_h > set.h and not vd_ed }
++            on press vd_bar_hit { vd_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h)); emit vd_scrolled(clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h))) }
++            on drag vd_bar_hit { vd_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h)); emit vd_scrolled(clamp((((pointer.y - ty.set) - sby) / pu - vd.thh / 2) / max(1, set.h - vd.thh) * (vd_h - set.h), 0, max(0, vd_h - set.h))) }
++
+             //  A change that was refused, for a moment.
+             group { scale: rs; pivot: floor(spx + 219 * pw + 0.5), floor(sby + (set.h - 12) * pu + 0.5); show: vd_msg_on; text vd_msg { at: floor(spx + 219 * pw + 0.5), floor(sby + (set.h - 12) * pu + 0.5); anchor: center; align: center; size: 13.5; weight: 600; color: mint; width: (410 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+ 
+diff --git a/vitreus.plm b/vitreus.plm
+index 83ea176..19a6964 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -709,7 +709,9 @@ scene Vitreus {
+     fact vd_at_14 = -1
+     fact vd_at_15 = -1
+     fact vd_at_16 = -1
+-    model vd_rows max 16 { idx: number; use: bool; sep: bool; kind: number; y: number; h: number; label: text; help: text; shown: text; en: bool; mod: bool; on: number; lv: number; nc: number; sel: number; c0: text; c1: text; c2: text; sw: number; cr: number; cg: number; cb: number; hl: number; hw: number }
++    //  (`mv`: an entry of a list that can be moved up and down; `rm`: taken out; `ed`: it has a page of its own, opened by the arrow after its value or by
++    //  Edit; `ph`: what is shown says what an empty value means, drawn faint)
++    model vd_rows max 16 { idx: number; use: bool; sep: bool; kind: number; y: number; h: number; label: text; help: text; shown: text; en: bool; mod: bool; on: number; lv: number; nc: number; sel: number; c0: text; c1: text; c2: text; sw: number; cr: number; cg: number; cb: number; hl: number; hw: number; mv: bool; rm: bool; ed: bool; ph: bool }
+     model vd_cards max 24 { y: number; h: number; cap: text; cy: number; title: text; sub: text }
+     event vd_page ->
+     event vd_toggle ->
+@@ -724,8 +726,26 @@ scene Vitreus {
+     event vd_cancel ->
+     event vd_scrolled ->               // where the page is scrolled to: the rows round it are put in the slots
+     event vd_key ->                    // a key heard while `vd_rec`: modifiers * 100 + its place in KEYS
++    event vd_item ->                   // an entry of a list: the row times 10, plus 0 up, 1 down, 2 out, 3 its page
++    event vd_nav ->                    // a key that moves through the page: 0 down, 1 up, 2 a screenful down, 3 up, 4 the top, 5 the end, 6 the next card, 7 the one before
++    event vd_goto ->                   // a page that is VictiDE's now, asked for by its old name: 0 windows, 1 shortcuts, 2 lock, 3 displays
+     on submit vd_field { emit vd_save }
+     on change set_page { vd_scroll_to = 0; vd_ed = false; vd_rec = false }
++    //  The pages that were Vitreus's and are VictiDE's now (a link, a command or a saved place that still names one): VictiDE's page that has them.
++    on change set_page while set_page == pg_hypr { set_page = pg_victi; emit vd_goto(0) }
++    on change set_page while set_page == pg_keys { set_page = pg_victi; emit vd_goto(1) }
++    on change set_page while set_page == pg_lock or set_page == pg_idle or set_page == pg_greeter { set_page = pg_victi; emit vd_goto(2) }
++    on change set_page while set_page == pg_night { set_page = pg_victi; emit vd_goto(3) }
++    //  The keys that move through one of VictiDE's pages (not while a value is typed: the field has them).
++    on key Down while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(0) }
++    on key Up while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(1) }
++    on key Next while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(2) }
++    on key space while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(2) }
++    on key Prior while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(3) }
++    on key Home while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(4) }
++    on key End while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(5) }
++    on key Tab while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(6) }
++    on key Shift+Tab while panel == settings and set_page == pg_victi and not vd_ed { emit vd_nav(7) }
+     on change panel { vd_ed = false; vd_rec = false }
+     event victi_page ->             // (VictiDE: a row that opens VictiDE's Settings on a page: 1 windows, 2 lock, 3 shortcuts, 4 displays; vitreus.luau)
+     event hy_refresh ->
+@@ -1404,6 +1424,10 @@ scene Vitreus {
+     //  The colours live in palette-live.plm (ink, faint, mint, tint…); only the veil is the scene's.
+     let veil  = 8%
+     let card_fill = 45%                          // a card with something on it is less see-through than its panel: this much of the shell's own dark tint is laid under its veil (glass only; the opaque themes have their own plates)
++    //  (VictiDE's pages, pages/victi.plm: their cards are rows of values from top to bottom, and with Bend off limen frosts what is behind the
++    //  panel with its plain background blur, which `frost:` does not change: the desktop clock's glass digits read through the rows. Their
++    //  cards are backed this much instead.)
++    let vd_card_fill = 72%
+     let hair = 14%                               // the Settings cards' hairline edge
+     let glyph_a = 0.4 * (1 - uwu_k)              // how strong the little marks on the toggle knobs are: kept subtle
+ 
