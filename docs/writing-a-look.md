@@ -76,6 +76,50 @@ The shared parts draw three transitions, so a look has them without doing anythi
 - **The lock coming in** (victi-lock): its scene comes out of black with `motion_smooth` from `lib/tokens.scn`, so `[style.tokens] motion_smooth = [600, 49]` changes its pace; a face shown under the field comes after it.
 - **The lock going** (limen): the lock's last picture fades out over the desktop, for `close_duration` (at most 300 ms) along `close_curve`.
 
+### Effects of your own
+
+`[effects]` gives limen shaders for fixed hooks: a window opening, closing, resizing, minimised and restored, sent to another workspace, taking the keyboard, dragged, a workspace switch, the lock's entrance and the unlock, and every window all the time (a post-process). Each is data: a WGSL file of the look (or one limen ships), its timing, up to 16 numbers, and for a hook of one window the windows it applies to.
+
+```toml
+[options.dissolve]                 # shown on Settings' Appearance page, under the look
+kind = "slider"
+label = "Grain"
+min = 1
+max = 8
+step = 1
+default = 4
+
+[effects.close]
+shader = "fx/close.wgsl"           # fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32>
+duration = 350                     # ms, 50 to 1500
+curve = "ease-out"
+params = [0.9, "option:dissolve"]  # anim.params[0].x, anim.params[0].y
+windows = [{ app_id = "org.example.*" }]
+
+[effects.workspace]
+shader = "builtin:glide"           # limen's own glide; also push, scale-fade-open, scale-fade-close,
+                                   # dissolve-close, genie-minimize, genie-restore, wobbly
+
+[effects.move]
+shader = "builtin:wobbly"
+grid = 12                          # a deformation's grid, 2 to 32 a side
+stiffness = 300.0
+damping = 0.5
+```
+
+```wgsl
+// fx/close.wgsl: the window shrinks to params[0].x of its size and fades.
+fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> {
+    let s = mix(1.0, anim.params[0].x, anim.progress);
+    let from_centre = (coords - vec2<f32>(0.5)) / s + vec2<f32>(0.5);
+    return window_picture(from_centre) * (1.0 - anim.progress);
+}
+```
+
+`coords` run from 0 to 1 over the window; `window_picture` is the window as drawn (premultiplied, linear light, transparent outside), `window_prev_picture` the picture before (a resize's old size, a switch's outgoing workspace). `anim` also gives `progress_raw`, `time`, `seed`, the sizes, `focused`, the window's and the output's rectangles, `origin`, `direction` and the look's palette (`accent`, `fg`, `bg`, `surface`, `edge`, `danger`, `warning`, `success`). The whole contract, the deformations and the limits (16 picture reads a pixel, 64 steps a loop, 256 for loops inside each other, 8192 statements, 64 KiB): limen's docs/animation-shaders.md, "A look's effects". `victi-look check` refuses a shader limen would refuse, with its line; limen draws its own for a hook whose effect it refuses, whose pipeline is not made yet, or whose frames take more than its GPU budget (said once in the log, for the rest of the session).
+
+The person chooses, per hook, the look's effect or VictiDE's own (Settings, Appearance, Look effects; limen.toml `[motion.effects]`), and a look's `workspace` effect draws switches only with `[motion] workspace = "look"`, which applying the look sets unless the look's `[style.motion] workspace` says otherwise or the person chose one. Reduced motion turns every effect but the post-process off.
+
 What a look cannot change: the screen is black and shows only the lock from the moment a lock is asked for, the lock comes in over that black (no look can make anything of the session show under or through it), going to sleep never waits for an animation, the unlock's fade starts only once the password was accepted, and reduced motion makes all three at once.
 
 ## 4. Suggestions

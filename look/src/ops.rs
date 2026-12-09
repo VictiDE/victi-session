@@ -37,7 +37,32 @@ pub fn check_folder(dir: &Path) -> Result<Checked, String> {
         let src = fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"))?;
         shader::check_material(&src).map_err(|e| format!("{p}: {e}"))?;
     }
+    check_effects(dir, &manifest.effects)?;
     Ok(Checked { manifest, findings })
+}
+
+/// The effect shaders of `[effects]` (a look's or a plugin's), checked as
+/// limen checks them when it loads them (limen-protocols' `check`): the
+/// interface, the limits, and for a deforming hook its deformation.
+/// Built-in effects are limen's.
+pub fn check_effects(
+    dir: &Path,
+    effects: &std::collections::BTreeMap<String, victi_config::fx::Declared>,
+) -> Result<(), String> {
+    use limen_protocols::{check, effects::Hook};
+    for (hook, d) in effects {
+        if d.shader.starts_with(victi_config::fx::BUILTIN_PREFIX) {
+            continue;
+        }
+        let at = format!("effects.{hook} ({})", d.shader);
+        let h = Hook::from_name(hook).ok_or_else(|| format!("{at}: no such hook"))?;
+        let src = fs::read_to_string(dir.join(&d.shader)).map_err(|e| format!("{at}: {e}"))?;
+        let cost = check::check_effect(h, &src).map_err(|e| format!("{at}: {e}"))?;
+        if d.grid.is_some() && !cost.deform {
+            return Err(format!("{at}: a grid is given but there is no `fn {hook}_deform(`"));
+        }
+    }
+    Ok(())
 }
 
 /// The scenes of a look `scaena --check` must accept: (file, compat).
