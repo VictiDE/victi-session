@@ -97,7 +97,7 @@ suite() {
 suite metator "$r/metator" cargo test --test e2e
 # VICTI_SHELL: for scaena the checkout of victi-shell (elsewhere the binary).
 suite scaena "$r/scaena" env VICTI_SHELL="$r/victi-shell" cargo test
-suite lock "$r/victi-shell/lock" cargo test --test e2e
+suite lock "$r/victi-shell/lock" cargo test --features test-auth --test e2e
 suite greeter "$r/victi-shell/greeter" cargo test --test e2e
 suite settings "$r/victi-settings" cargo test --test e2e
 suite portal "$r/victi-portal" cargo test
