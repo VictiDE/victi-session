@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-6.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-7.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - From the AUR: the packages carry this look (`victi-session`, in
   `/usr/share/victi/looks/vitreus/`); it is listed, never applied by the
   installation, and asks each person before its first start
@@ -228,6 +228,8 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0017 | The sidebar's foot fades while it goes on below; a VictiDE page's title longer than the row has a shorter name there ("Shots & clipboard"); a note is as tall as its lines | pages/settings_panel.plm, logic/victi_settings.luau |
 | 0018 | A shortcut's or a window rule's own page ends with Remove (`settings remove LIST N`); a default shortcut stays listed as Not set | logic/victi_settings.luau |
 | 0019 | The sidebar's head fades once it has been scrolled, as its foot does (a heading half out at the top is not cut through its letters); a VictiDE page's view the same at its head | pages/settings_panel.plm, pages/victi.plm |
+| 0030 | The tray as on VictiDE's own bar (where plugins' indicators show): the middle button is an item's second action (`SecondaryActivate`) and the wheel scrolls it, on the bar and in the panel; an idle item (`Passive`) is left off the bar and stays listed; one asking for attention carries a dot in the alert colour; what it says on hover (its tooltip, else its title) is shown on a plate beside its icon, away from the bar's edge; the icon's zone carries the item's title | vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau |
+| 0031 | Vitreus's style told to VictiDE as its tokens (`victi-shell msg look style set`): its palette in VictiDE's colour roles, its glass, corners, typeface, springs and the bar's room, whenever one changes (a theme, Iris's colours, the Glass page, Game Mode, the layout); VictiDE's dialogs, lock and plugins' popups take them ("Plugins under Vitreus") | vitreus.luau, logic/victi_style.luau (new) |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -236,6 +238,70 @@ and developer scripts); `sddm/`, `bin/vitreus-greeter` (the login screen);
 `bin/vitreus-mail` (a Rust crate), `vitreus-inhibit.c`, `vitreus-watch.rs`
 (sources); `bin/vitreus-vpn-split-daemon` (root); `bin/vitreus-sync-addons`
 (self-update from the network); README pictures and notes.
+
+## Plugins under Vitreus
+
+VictiDE's plugins (docs/plugins.md) reach a shell look through three doors,
+each of which Vitreus has as of 2026.12.5-7:
+
+- **Indicators in its tray.** A plugin's indicator comes to a shell look as
+  a status-notifier item, which Vitreus's tray shows on its bar in every
+  layout (the Island, the Frame on each edge, the Notches) on every output.
+  Patch 0030 makes it do what VictiDE's own bar does with one: left button
+  `Activate`, middle button `SecondaryActivate`, wheel `Scroll`, right
+  button its menu (dbusmenu, drawn by Vitreus's panel: submenus unfolded in
+  place, checkmarks and radio items, separators, disabled rows faded); an
+  idle item (`Passive`) off the bar, one asking for attention marked with
+  a dot, what it says on hover beside its icon. e2e `--look-vitreus`
+  (`vitreus_tray`) proves it with a test item by name and one by pixels.
+  The bar holds 8 items; more are in the panel's list.
+- **Its style for VictiDE's kit.** Patch 0031 tells VictiDE Vitreus's
+  palette in VictiDE's colour roles, its glass, corners, typeface, springs
+  and the room its bar takes (`msg look style`, docs/looks.md "A shell
+  look's style"), live: a theme picked, Iris's colours, the Glass page,
+  Game Mode, the layout. The kit that draws a plugin's popup and widgets in
+  a surface of VictiDE's own reads it from `look-style.json`, so they are
+  drawn in Vitreus's colours and glass, not VictiDE's. e2e `--look-vitreus`
+  (`vitreus_style`) checks it against Vitreus's `palette.json`, through a
+  theme (Retro), the glass made flat and the Frame layout, and that only
+  the look's own processes may set it.
+- **Its settings.** Settings draws every page of VictiDE's settings
+  interface in its VICTIDE section (patch 0012), so a Plugins page there,
+  and each plugin's options as rows, appear without a patch of their own.
+
+Where things go (the placement VictiDE's popup and widget surfaces for a
+shell look are to follow; those surfaces are not drawn yet, below):
+
+- **Popups** open against their tray icon on the side away from the bar's
+  edge (the icon's place is the item's `Activate` x and y, or the pointer's
+  at the press), kept inside the output's usable area less the `room` of the
+  style: under the Island and the top frame, over the bottom frame, beside
+  a side frame. The corners are Vitreus's own (the corner dock and the
+  add-on pill, pulled out from the bottom corners): a popup does not cover
+  them.
+- **Widgets** sit on the desktop layer inside the usable area less the
+  `room`, clear of Vitreus's desktop clock, system monitor and cards (its
+  `desktopedit` places those; VictiDE's widgets keep to the places they
+  were given and are moved by VictiDE's own edit mode).
+- **Settings, Add-ons** is Vitreus's manager of its own scene add-ons
+  (`~/.config/pleamar/vitreus-addons`), with their pill and drawers: a
+  plugin is not one of them, and listing plugins there would mix two kinds
+  with different trust and lifecycles. The Plugins list belongs to
+  VictiDE's settings interface (and so to the VICTIDE section, above); the
+  Add-ons page can carry one row that opens it.
+- **The launcher** searches with Vitreus's own providers and merges results
+  that come late (the open windows); plugin search providers fit the same
+  way: each query also asks `victi-shell msg plugin search`, and its hits
+  are appended under their own heading when they come, a press running
+  `plugin result KEY ID`. Not done: it waits for `plugin search` in
+  VictiDE (and a patch here: the launcher's `search()` asking it, as it
+  asks for the open windows).
+
+Still to come from VictiDE for the rest: a surface of its own that draws
+a plugin's popup with the kit for a shell look, opened by the item's
+press and placed as above; the kit reading `look-style.json` (colours,
+glass, corners, type) instead of `lib/tokens.scn` when a shell look gave
+one; and the widgets' layer for a shell look, inside the `room`.
 
 ## The helpers (`bin/`)
 

@@ -9,7 +9,7 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-6"
+version = "2026.12.5-7"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."

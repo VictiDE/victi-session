@@ -1,0 +1,269 @@
+Subject: Vitreus's style told to VictiDE as its tokens
+
+As a VictiDE look, VictiDE's own parts that stay with the shell (the
+dialogs, the lock, and the kit that draws plugins' popups and widgets)
+are drawn by VictiDE. Before, VictiDE worked out an accent for them from
+the wallpaper as Iris would, so a Vitreus theme with its own palette
+(Retro, Cyber, a person's), a wallpaper chosen in Vitreus's own picker,
+and Iris switched off were all missed: the dialogs kept another colour.
+
+Now the shell says its style itself, whenever it changes (a theme, the
+wallpaper's colours, the Glass page, Game Mode, the bar's layout): its
+palette in VictiDE's colour roles (fg, fg_2, fg_3, bg, surface_0/1/2,
+edge_line, accent and its two shades, on_accent, tone_danger/warning/
+success), its glass (on or flat, opacity, frost, bend, rim, tint), its
+corners, its typeface (the package's Space Grotesk, by its file in the
+run copy), its springs and the room its bar takes on each edge, as one
+`victi-shell msg look style set JSON`, a quarter of a second after it
+came (with whatever came meanwhile). Nothing polls. Outside VictiDE
+nothing is sent. The danger tone is Vitreus's alert colour while that is
+a red: Iris turns it toward the wallpaper's own hues, and on a green or
+teal picture VictiDE's red stands in, so that "danger" never reads as
+"fine".
+
+Files: vitreus.luau, logic/victi_style.luau (new)
+
+diff --git a/logic/victi_style.luau b/logic/victi_style.luau
+new file mode 100644
+index 0000000..2bc3f70
+--- /dev/null
++++ b/logic/victi_style.luau
+@@ -0,0 +1,185 @@
++-- (VictiDE) Vitreus's style as VictiDE's tokens: what VictiDE's own parts that stay under the look (the dialogs, the lock, and the
++-- kit that draws plugins' popups and widgets) need to look like Vitreus: its palette in VictiDE's colour roles, its glass, its corners,
++-- its typeface, its springs and the room its bar takes. It is sent to VictiDE (`victi-shell msg look style set JSON`, a look's own
++-- process only) whenever one of them changes here: a theme picked, a wallpaper's colours (Iris), the Glass page, Game Mode, the bar
++-- moved to another layout. Nothing polls: a change is told a quarter of a second after it came, with whatever else came meanwhile (a
++-- slider being dragged is told at most four times a second), and only when the message differs from the last one taken. Outside VictiDE
++-- (no VICTI_LOOK_DIR) nothing is sent. The shape of the message: VictiDE's docs/looks.md, "A shell look's style".
++return function()
++    local S = {
++        pal = nil,          -- the palette, by Vitreus's names (ink, faint, mint, ..., wink)
++        glass = nil,        -- the Glass page's values (and Game Mode)
++        shape = "glass",    -- the theme's shape: glass, retro, uwu, cyber, milk, doodle, paper, proxy
++        round = 22,         -- the theme's window corners
++        dir = nil,          -- VICTI_LOOK_DIR: nil until known, "" outside VictiDE
++        waiting = false,
++        busy = false,
++        again = false,
++        last = nil,         -- the last message VictiDE took
++        off = false,        -- VictiDE does not know the order (an older one): not asked again
++    }
++
++    local function hex_rgb(h)
++        return tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255
++    end
++    local function rgb_hex(r, g, b)
++        local function byte(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
++        return string.format("#%02x%02x%02x", byte(r), byte(g), byte(b))
++    end
++    local function mix(a, b, t)                -- a toward b
++        local ar, ag, ab = hex_rgb(a)
++        local br, bg, bb = hex_rgb(b)
++        return rgb_hex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t)
++    end
++    local function lin(v) return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
++    local function lum(h)
++        local r, g, b = hex_rgb(h)
++        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
++    end
++    local function contrast(a, b)
++        local la, lb = lum(a), lum(b)
++        return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
++    end
++    -- `c` moved toward `toward` until it reads at `ratio` on `bg` (Vitreus's own floor for its text is 4.5).
++    local function legible(c, bg, toward, ratio)
++        for k = 0, 20 do
++            local cand = mix(c, toward, k / 20)
++            if contrast(cand, bg) >= ratio then return cand end
++        end
++        return toward
++    end
++    -- How far a colour's hue is from red, in degrees (0 to 180).
++    local function from_red(h)
++        local r, g, b = hex_rgb(h)
++        local hi, lo = math.max(r, g, b), math.min(r, g, b)
++        if hi - lo < 0.08 then return 180 end            -- (a grey is no red)
++        local d = hi - lo
++        local deg
++        if hi == r then deg = 60 * (((g - b) / d) % 6)
++        elseif hi == g then deg = 60 * ((b - r) / d + 2)
++        else deg = 60 * ((r - g) / d + 4) end
++        return math.min(deg, 360 - deg)
++    end
++    local function hexok(h) return type(h) == "string" and h:match("^#%x%x%x%x%x%x$") ~= nil end
++
++    -- How square each shape's corners are (`sq` in vitreus.plm): its plates' corners sharpen by half of it.
++    local SQUARE = { retro = 1, cyber = 1, proxy = 1, doodle = 1, paper = 0.6 }
++    local CU = 1.5525           -- the control centre's, the calendar's and the tray's unit (`cu` in vitreus.plm)
++    local ROOMS = {             -- top, right, bottom, left (`iris_fx.rooms` in vitreus.luau)
++        left = { 24, 24, 24, 76 }, right = { 24, 76, 24, 24 }, top = { 76, 24, 24, 24 }, bottom = { 24, 24, 76, 24 }, seg = { 59, 24, 24, 24 },
++    }
++
++    local function message()
++        local p = S.pal
++        if not p then return nil end
++        for _, k in ipairs({ "ink", "faint", "mint", "mintlo", "minthi", "onmint", "tint", "panel", "deep", "off", "alert" }) do
++            if not hexok(p[k]) then return nil end
++        end
++        -- (light or dark as Vitreus tells them apart for its `wink`: the glass's own lightness)
++        local tr, tg, tb = hex_rgb(p.tint)
++        local light = (0.2126 * tr + 0.7152 * tg + 0.0722 * tb) > 0.45
++        local scheme = light and "light" or "dark"
++        -- VictiDE's roles from Vitreus's names. The third text level, the line along an edge, the warning and the success tones are not
++        -- Vitreus's: they are made from its colours (the warning and success hues VictiDE's own, kept legible on Vitreus's glass). Vitreus's
++        -- `alert` is the danger tone while it is a red: Iris turns it toward the wallpaper's own hues, and on a green or teal picture it is
++        -- no longer one, where VictiDE's red stands in (a plugin's "danger" must not read as "fine").
++        local fg3 = legible(mix(p.faint, p.tint, 0.25), p.tint, p.faint, 4.5)
++        local colors = {
++            fg = p.ink, fg_2 = p.faint, fg_3 = fg3,
++            bg = p.deep,
++            surface_0 = p.tint, surface_1 = p.panel, surface_2 = p.off,
++            edge_line = mix(p.tint, p.ink, 0.18),
++            accent = p.mint, accent_lo = p.mintlo, accent_hi = p.minthi, on_accent = p.onmint,
++            tone_danger = from_red(p.alert) <= 35 and p.alert or legible(light and "#c62828" or "#f06a6a", p.tint, p.ink, 3),
++            tone_warning = legible(light and "#9a5c00" or "#f2b84b", p.tint, p.ink, 3),
++            tone_success = legible(light and "#1f7a3d" or "#5fd38a", p.tint, p.ink, 3),
++        }
++        local g = S.glass or {}
++        local flat = g.obsidian == true or g.game == true
++        local sq = SQUARE[S.shape] or 0
++        -- The room the bar takes along each edge, as Vitreus tells its desktop widgets (`iris_fx.push_room`): a frame 76 px on its side
++        -- and 24 on the others, the split top frame 59 at the top, the Island 56 along the top.
++        local room = { 0, 0, 0, 0 }
++        if fact.bar_frame == true then room = ROOMS[(fact.bar_seg == true) and "seg" or tostring(fact.bar_anchor)] or room
++        elseif tostring(fact.bar_anchor) == "top" then room = { 56, 0, 0, 0 } end
++        local font = { family = "Space Grotesk", size = 14.5, small = 12.5 }
++        if S.dir and S.dir ~= "" then font.file = S.dir .. "/fonts/SpaceGrotesk.ttf" end
++        return {
++            version = 1,
++            look = "vitreus",
++            scheme = scheme,
++            shape = S.shape,
++            colors = colors,
++            glass = {
++                on = not flat,
++                opacity = tonumber(g.opacity) or 1,
++                frost = tonumber(g.clear) or 1,
++                bend = (g.bend == true or g.live == true) and not flat,
++                rim = tonumber(g.rim) or 1,
++                tint = p.tint,
++            },
++            radius = {
++                panel = math.floor(14 * CU * (1 - 0.5 * sq) + 0.5),
++                card = math.floor(12 * CU * (1 - 0.5 * sq) + 0.5),
++                control = math.floor(9 * CU * (1 - 0.73 * sq) + 0.5),
++                window = math.floor((tonumber(S.round) or 22) + 0.5),
++            },
++            font = font,
++            motion = { calm = { 208, 27 }, quick = { 581, 47 }, lively = { 235, 22 } },
++            room = { top = room[1], right = room[2], bottom = room[3], left = room[4] },
++        }
++    end
++
++    local function send()
++        if S.off or S.dir == "" then return end
++        if S.dir == nil then return end         -- (sent once it is known)
++        local m = message()
++        if not m then return end
++        local body = json.encode(m)
++        if body == S.last then return end
++        if S.busy then S.again = true; return end
++        S.busy = true
++        run("victi-shell", { "msg", "look", "style", "set", body }, function(out, code)
++            S.busy = false
++            if code == 0 then
++                S.last = body
++            elseif tostring(out or ""):find("look: status", 1, true) then
++                S.off = true                    -- a VictiDE without the order
++                log("this VictiDE takes no look style: Vitreus's colours stay its own")
++            end
++            if S.again then S.again = false; send() end
++        end, { errors = true })
++    end
++    local function soon()
++        if S.waiting then return end
++        S.waiting = true
++        after(250, function() S.waiting = false; send() end)
++    end
++
++    run("printenv", { "VICTI_LOOK_DIR" }, function(out, code)
++        S.dir = (code == 0 and (out or ""):match("^%s*(.-)%s*$")) or ""
++        soon()
++    end)
++
++    local api = {}
++    function api.palette(pal)
++        if type(pal) ~= "table" then return end
++        S.pal = pal
++        soon()
++    end
++    function api.glass(g)
++        if type(g) ~= "table" then return end
++        S.glass = { opacity = g.opacity, clear = g.clear, rim = g.rim, bend = g.bend, live = g.live, obsidian = g.obsidian, game = g.game }
++        soon()
++    end
++    function api.theme(t, shape)
++        if type(t) == "table" then S.round = t.round or S.round end
++        S.shape = shape or "glass"
++        soon()
++    end
++    -- The bar moved (`iris_fx.push_room`, which the layout's logic calls: a fact the logic sets itself fires no `on("fact:…")`).
++    function api.room()
++        soon()
++    end
++    return api
++end
+diff --git a/vitreus.luau b/vitreus.luau
+index cfb5902..3edca09 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -29,6 +29,8 @@ run("printenv", { "VICTI_LOOK_DIR" }, function(out, code)
+     on_victide = code == 0 and (out or ""):match("%S") ~= nil
+     if on_victide then look_fonts = (out or ""):match("^%s*(.-)%s*$") .. "/fonts" end
+ end)
++-- (VictiDE: Vitreus's palette, glass, corners, typeface and the bar's room told to VictiDE as its style tokens, for VictiDE's own parts that stay: logic/victi_style.luau.)
++victi_style = require("logic/victi_style")()
+ victi_open_wait = false
+ function victi_settings(page)
+     if victi_open_wait then return end           -- (a drag on a slider asks many times)
+@@ -3667,6 +3669,7 @@ do
+         if whole then
+             iris_fx.set_facts(saved)
+             iris_fx.saved = saved
++            victi_style.palette(saved)
+         end
+     end
+ end
+@@ -3708,6 +3711,7 @@ function iris_fx.push_room()
+     for _, scene in ipairs(scenes) do
+         run("pleamar", { "--say", scene, "fact room_t " .. r[1], "fact room_r " .. r[2], "fact room_b " .. r[3], "fact room_l " .. r[4] }, function() end)
+     end
++    victi_style.room()      -- (VictiDE: and to VictiDE, with the rest of the shell's style)
+ end
+ on("fact:bar_anchor", function() iris_fx.push_room() end)
+ on("fact:bar_frame", function() iris_fx.push_room() end)
+@@ -3776,6 +3780,7 @@ function iris_fx.apply_palette(pal)
+     if text_out == iris_last_text then return end
+     iris_last_text = text_out
+     iris_fx.set_facts(pal)
++    victi_style.palette(pal)
+     iris_fx.push_pal(pal)
+     local same_as_saved = iris_fx.saved ~= nil
+     if same_as_saved then
+@@ -4553,6 +4558,7 @@ do
+         fact.paper_on = iris_cfg.look == iris_fx.PAPER
+         fact.doodle_on = iris_cfg.look == iris_fx.DOODLE
+         if hy_theme_changed then hy_theme_changed(vtheme.current().id) end
++        victi_style.theme(vtheme.current(), vtheme.of_look(iris_cfg.look))
+         for k, name in ipairs(INTENSITIES) do if name == iris_cfg.intensity then fact.iris_int = k - 1 end end
+     end
+     local function save()
+@@ -5768,6 +5774,7 @@ local function glass_refresh()
+     text.glass_milk_text = string.format("%d%%", math.floor(glass.milk * 100 + 0.5))
+     text.glass_smoke_text = string.format("%d%%", math.floor(glass.smoke * 100 + 0.5))
+     text.glass_cap_text = (glass.cap_ms <= 16) and "Every frame" or string.format("%d ms", glass.cap_ms)
++    victi_style.glass(glass)
+ end
+ -- The desktop clock and system monitor are scenes of their own: they are told when the glass goes off or on (they ask for it themselves when they start).
+ function glass.push_obs()
