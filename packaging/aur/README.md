@@ -16,9 +16,9 @@ Each directory is what its AUR repository holds: `PKGBUILD`, `.SRCINFO` and `vic
 |---|---|
 | `victi/PKGBUILD` | **the recipe; edit this one** |
 | `victi-git/PKGBUILD`, `victi-bin/PKGBUILD` | a header of their own (sources, sums, `pkgver()`, how a package is unpacked) and, below the line `---- generated from ../victi/PKGBUILD`, what `generate.py` makes from `victi/PKGBUILD` |
-| `generate.py` | writes the generated parts (`--check`: are they current) |
+| `generate.py` | writes the generated parts and, where makepkg is installed, each `.SRCINFO` (`--check`: are they current; without makepkg a `.SRCINFO` is compared with what can be read from its PKGBUILD: pkgver, the header's arrays and sources, every package's description, licences and dependencies) |
 | `update-sums.sh` | the sums: of the nine tag tarballs, made locally and compared with GitHub's (`--remote`); of the `-bin` packages from the release's `SHA256SUMS` (`--bin`); regenerates `.SRCINFO` |
-| `check.sh` | before a push: generated parts and `.SRCINFO` current, pkgver = VERSION, sums filled (`--release`, `--bin`), namcap |
+| `check.sh` | before a push: generated parts and `.SRCINFO` current, pkgver = VERSION, sums filled (`--release`, `--bin`), namcap on the recipes (it fails on anything but the two verdicts accepted for a recipe under "namcap" below) |
 | `*/.SRCINFO` | `makepkg --printsrcinfo` of the PKGBUILD beside it |
 
 ## Names
