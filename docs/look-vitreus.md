@@ -8,7 +8,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: where the package lives and why,
   how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-5.victilook`, from upstream commit `cd0eeef` (2026-12-05).
+  `vitreus-2026.12.5-6.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
   (`compat/hypr`), [the notes].
@@ -225,6 +225,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0016 | The More cue sits in a strip of its own at the foot of a page's view while there is more below (the page clipped above it, a zone over it keeping presses off hidden controls), never over the last row's control: VictiDE's pages and Vitreus's own | pages/victi.plm, pages/bar.plm, pages/clock.plm, pages/display.plm, pages/glass.plm, pages/hyprland.plm, pages/lockscreen.plm, pages/notifications.plm, pages/pleamar_wm.plm, pages/sysmon.plm, pages/theme.plm, pages/vpn.plm, pages/wallpaper.plm, pages/workspaces.plm |
 | 0017 | The sidebar's foot fades while it goes on below; a VictiDE page's title longer than the row has a shorter name there ("Shots & clipboard"); a note is as tall as its lines | pages/settings_panel.plm, logic/victi_settings.luau |
 | 0018 | A shortcut's or a window rule's own page ends with Remove (`settings remove LIST N`); a default shortcut stays listed as Not set | logic/victi_settings.luau |
+| 0019 | The sidebar's head fades once it has been scrolled, as its foot does (a heading half out at the top is not cut through its letters); a VictiDE page's view the same at its head | pages/settings_panel.plm, pages/victi.plm |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers

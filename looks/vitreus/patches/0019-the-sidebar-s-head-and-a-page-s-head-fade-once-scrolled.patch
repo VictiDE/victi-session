@@ -1,0 +1,52 @@
+Subject: The sidebar's head and a VictiDE page's head fade once scrolled
+
+- The settings panel's sidebar, once it has been scrolled, fades into the
+  plate at its head as it does at its foot (0017): a group heading or a
+  row half out at the top reads as more above, not as letters cut through
+  by the edge.
+- A VictiDE page's view does the same at its head once the page has been
+  scrolled, as it does above its More cue (0016); not while a value is
+  typed, whose field may be the row there.
+
+Files: pages/settings_panel.plm, pages/victi.plm
+
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index fae6293..8705b8c 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -582,6 +582,17 @@ part SettingsPanel {
+                 box { from: sl, sby + (set.h - 36 + i * 3) * pu; size: 150 * pu, 3 * pu + 0.5; color: deep; opacity: 55% * sfk * sfk * side.more }
+             }
+         }
++        //  (VictiDE) And its head, once the column has been scrolled: a heading or a row half out at the top fades into the plate the same way,
++        //  not cut through its letters by the edge.
++        let side.less = clamp(side.sc / 24, 0, 1)
++        group {
++            show: side.less > 0.01
++            clip box { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu; corner: 14 * pu }
++            repeat i in 0..12 {
++                let shk = (12 - i) / 12
++                box { from: sl, sby + i * 3 * pu; size: 150 * pu, 3 * pu + 0.5; color: deep; opacity: 55% * shk * shk * side.less }
++            }
++        }
+ 
+         include "wallpaper.plm"
+ 
+diff --git a/pages/victi.plm b/pages/victi.plm
+index 628e0e2..c022dd6 100644
+--- a/pages/victi.plm
++++ b/pages/victi.plm
+@@ -166,6 +166,13 @@ part VictiPage {
+                 let fk = (i + 1) / 16
+                 box { from: spx - 4 * pw, sby + (set.h - vd.strip - 40 + i * 2.5) * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * vd.cue }
+             }
++            //  The head of the view fades the same way once the page has been scrolled: a row half out at the top is not cut through its
++            //  letters by the edge (not while a value is typed: its field may be the row there).
++            let vd.up = clamp(vd.sc / 24, 0, 1) * if(vd_ed, 0, 1)
++            repeat i in 0..16 {
++                let fu = (16 - i) / 16
++                box { from: spx - 4 * pw, sby + i * 2.5 * pu; size: 448 * pw, 2.5 * pu + 0.5; color: deep; opacity: 45% * fu * fu * vd.up }
++            }
+             box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * vd.cue }
+             box { at: spx + 224 * pw, vd.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * vd_cue_hit.hover) * vd.cue }
+             path { at: spx + 204 * pw, vd.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: vd.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
