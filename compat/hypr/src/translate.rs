@@ -791,6 +791,20 @@ fn window_id(d: &mut dyn Desktop, selector: &str) -> Result<String, Reply> {
 fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
     match parse_dispatch(args) {
         Dispatch::Exec(cmd) if cmd.trim().is_empty() => Reply::fail("exec: nothing to run\n"),
+        // The ways a Hyprland shell locks, leaves or powers off
+        // (`hyprlock`, `loginctl terminate-user`, `systemctl poweroff`…):
+        // VictiDE's own (`crate::session`), never run as they are.
+        Dispatch::Exec(cmd) if crate::session::orders(&cmd).is_some() => {
+            for order in crate::session::orders(&cmd).unwrap_or_default() {
+                if let Err(e) = d.shell(&order) {
+                    return Reply::fail(format!(
+                        "exec: {}: the session did not answer ({e})\n",
+                        order.join(" ")
+                    ));
+                }
+            }
+            Reply::ok("ok\n")
+        }
         // Started by metator, as Hyprland starts it: in the desktop's
         // environment, not as a child of the asking shell.
         Dispatch::Exec(cmd) => {
@@ -905,10 +919,14 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         Dispatch::Fullscreen(1) => act(d, &["toggle-maximize"]),
         Dispatch::Fullscreen(_) => act(d, &["toggle-fullscreen"]),
         Dispatch::ToggleFloating => act(d, &["toggle-floating"]),
-        // The session menu's log out (it asks first).
-        Dispatch::Exit => match d.shell(&["session".into(), "logout".into()]) {
+        // Hyprland leaves at once: the shell that asks has asked the person
+        // already (Vitreus's Log out is held for a second). VictiDE's log
+        // out without a second question, its session menu's or not (a
+        // shell look replaces that menu): the session ends through its
+        // launcher, as under a display manager it must.
+        Dispatch::Exit => match d.shell(&["session".into(), "logout".into(), "now".into()]) {
             Ok(()) => Reply::ok("ok\n"),
-            Err(e) => Reply::fail(format!("exit: the session menu did not answer ({e})\n")),
+            Err(e) => Reply::fail(format!("exit: the session did not end ({e})\n")),
         },
         Dispatch::Dpms(_) => Reply::not_yet(
             "dpms: monitors are turned off by VictiDE's lock ([lock] monitors_off_after in shell.toml)",
