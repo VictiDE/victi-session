@@ -148,6 +148,15 @@ note = "The look the desktop wears (chapter 4, \"Looks\"): `victi` is VictiDE's 
 
 [[key]]
 file = "victi.toml"
+path = "look.options"
+type = "tables, one per look id"
+allowed = "each look's options as its `look.toml` declares them; a value that does not fit is not used and said"
+live = "yes"
+default = "unset (every option its default)"
+note = "`[look.options.ID]`: the options set for look ID (Settings, Appearance, while that look is applied). An option left out has its default."
+
+[[key]]
+file = "victi.toml"
 path = "plugins.enabled"
 type = "list of strings"
 allowed = "plugin ids (lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes), each once, at most 256"
