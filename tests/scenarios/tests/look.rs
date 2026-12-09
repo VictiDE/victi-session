@@ -115,6 +115,8 @@ fn vitreus_log_out_ends_the_session() {
     let _ = std::fs::remove_dir_all(&tools);
     std::fs::create_dir_all(&tools).unwrap();
     std::os::unix::fs::symlink(&hypr, tools.join("victi-hypr")).unwrap();
+    // The look's logic asks `victi-shell msg session …`: this build's.
+    std::os::unix::fs::symlink(&bin.shell, tools.join("victi-shell")).unwrap();
     let compat_s = compat.to_str().unwrap().to_owned();
     let mut s = Session::start_with(
         "look-log-out",
@@ -153,8 +155,8 @@ fn vitreus_log_out_ends_the_session() {
         "Vitreus applied after its trial",
         Duration::from_secs(300),
         || {
-            let (_, t) = said(&s, &bin.shell, &["msg", "look", "status"]);
-            serde_json::from_str::<Value>(t.trim_start_matches("ok").trim())
+            let out = s.run(bin.shell.to_str().unwrap(), &["msg", "look", "status"]);
+            serde_json::from_slice::<Value>(&out.stdout)
                 .is_ok_and(|v| v["id"] == "vitreus" && v["state"] == "applied")
         },
     );
