@@ -788,6 +788,112 @@ fn window_id(d: &mut dyn Desktop, selector: &str) -> Result<String, Reply> {
         .ok_or_else(|| Reply::fail(format!("no such window: {selector}\n")))
 }
 
+/// Where a dispatcher's workspace is, in metator's words.
+#[derive(Debug, Clone, PartialEq)]
+enum Target {
+    /// The workspace at place `index` (from 1) of `output`; past the last,
+    /// the empty one at its end.
+    Place { output: String, index: i64 },
+    /// A number for metator's `focus-workspace N` as it is: with fixed
+    /// workspaces the workspace numbered N wherever it is; with dynamic ones
+    /// the N-th of the focused output (past the last, the empty one).
+    Number(i64),
+}
+
+/// A dispatcher's workspace (`workspace 7`, `m~2`, `r~2`), in metator's
+/// words. A number is a workspace's Hyprland id (`model`'s head): with fixed
+/// workspaces its number; with dynamic ones a workspace's id, shown where it
+/// is; an id no workspace has is the workspace Hyprland would make for it,
+/// on the focused monitor: its N-th, or past the last the empty one at its
+/// end, which is the new workspace here. `m~N` and `r~N` are the N-th of
+/// the focused monitor's workspaces (both the same here: every one of an
+/// output is listed, the empty one at its end too, dynamic).
+fn workspace_target(d: &mut dyn Desktop, w: &str) -> Option<Target> {
+    let s = d.state().ok()?;
+    if let Some(n) = w.strip_prefix("m~").or_else(|| w.strip_prefix("r~")) {
+        let n: i64 = n.trim().parse().ok().filter(|n| *n > 0)?;
+        let o = model::focused_output(&s)?;
+        let output = o["name"].as_str().unwrap_or("").to_owned();
+        let list = model::output_workspaces(&s, o);
+        return Some(match list.get(n as usize - 1) {
+            Some(ws) if model::fixed(&s) => Target::Number(ws["index"].as_i64().unwrap_or(n)),
+            Some(ws) => Target::Place {
+                output,
+                index: ws["index"].as_i64().unwrap_or(n),
+            },
+            // Past the last: fixed workspaces have no more; dynamic, the empty one.
+            None if model::fixed(&s) => return None,
+            None => Target::Place {
+                output,
+                index: list.len() as i64 + 1,
+            },
+        });
+    }
+    let n: i64 = w.parse().ok().filter(|n| *n > 0)?;
+    if model::fixed(&s) {
+        return Some(Target::Number(n));
+    }
+    match model::workspace_by_id(&s, n) {
+        Some((o, ws)) => Some(Target::Place {
+            output: o["name"].as_str().unwrap_or("").to_owned(),
+            index: ws["index"].as_i64().unwrap_or(1),
+        }),
+        None => Some(Target::Number(n)),
+    }
+}
+
+/// Shows the workspace at `index` on `output` (and focuses that output).
+/// metator's `focus-workspace N OUTPUT` keeps the workspace an N showed
+/// while it is shown, also when places moved up since (the same key twice
+/// lands where it landed once); a workspace named by its id or its place now
+/// is that one: when it did not come, one step towards it and N again.
+fn focus_place(d: &mut dyn Desktop, output: &str, index: i64) -> Reply {
+    let reply = act(d, &["focus-workspace", &index.to_string(), output]);
+    if !reply.ok {
+        return reply;
+    }
+    // The place shown there now, and the last (a number past it is the last).
+    let shown = |d: &mut dyn Desktop| {
+        let s = d.state().ok()?;
+        let o = model::outputs(&s)
+            .iter()
+            .find(|o| o["name"].as_str() == Some(output))?;
+        let list = model::output_workspaces(&s, o);
+        let now = list
+            .iter()
+            .find(|w| w["active"].as_bool() == Some(true))
+            .and_then(|w| w["index"].as_i64())?;
+        Some((now, list.len() as i64))
+    };
+    match shown(d) {
+        Some((now, last)) if now != index.min(last) => {
+            let step = if index > now {
+                "switch-workspace-down"
+            } else {
+                "switch-workspace-up"
+            };
+            let r = act(d, &[step]);
+            if !r.ok {
+                return r;
+            }
+            act(d, &["focus-workspace", &index.to_string(), output])
+        }
+        _ => reply,
+    }
+}
+
+/// `m~N`/`r~N` for a window's move: the place's number on the focused output.
+fn place_word(s: &Value, w: &str) -> Option<String> {
+    let n = w.strip_prefix("m~").or_else(|| w.strip_prefix("r~"))?;
+    let n: usize = n.trim().parse().ok().filter(|n| *n > 0)?;
+    let o = model::focused_output(s)?;
+    let list = model::output_workspaces(s, o);
+    Some(match list.get(n - 1) {
+        Some(ws) => ws["index"].as_i64().unwrap_or(n as i64).to_string(),
+        None => (list.len() + 1).to_string(),
+    })
+}
+
 fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
     match parse_dispatch(args) {
         Dispatch::Exec(cmd) if cmd.trim().is_empty() => Reply::fail("exec: nothing to run\n"),
@@ -857,12 +963,15 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
             match w {
                 "+1" | "e+1" | "r+1" | "m+1" => act(d, &["switch-workspace-down"]),
                 "-1" | "e-1" | "r-1" | "m-1" => act(d, &["switch-workspace-up"]),
-                "previous" => act(d, &["focus-workspace-previous"]),
+                "previous" | "previous_per_monitor" => act(d, &["focus-workspace-previous"]),
                 _ if w.starts_with("name:") => act(d, &["focus-workspace", &w[5..]]),
-                _ if w.parse::<u32>().is_ok_and(|n| n > 0) => act(d, &["focus-workspace", w]),
-                _ => Reply::not_yet(&format!(
-                    "workspace «{w}»: metator's workspaces are numbered from 1 or named"
-                )),
+                _ => match workspace_target(d, w) {
+                    Some(Target::Place { output, index }) => focus_place(d, &output, index),
+                    Some(Target::Number(n)) => act(d, &["focus-workspace", &n.to_string()]),
+                    None => Reply::not_yet(&format!(
+                        "workspace «{w}»: a workspace's id, its place on the monitor (m~N, r~N) or its name"
+                    )),
+                },
             }
         }
         Dispatch::FocusWindow(sel) => match window_id(d, &sel) {
@@ -881,6 +990,30 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
             window,
         } => {
             let ws = workspace.trim().trim_matches('"').to_owned();
+            // The workspace in metator's words: dynamic, a workspace's id
+            // is `id:K` (on whatever output it is); `m~N`/`r~N` the N-th of
+            // the focused monitor; a number no workspace has is the N-th of
+            // the window's output (past the last, the empty one: a new
+            // workspace); with fixed workspaces a number is that number.
+            let ws = {
+                let s = d.state().unwrap_or_default();
+                if let Some(p) = place_word(&s, &ws) {
+                    p
+                } else if let Some(name) = ws.strip_prefix("name:") {
+                    name.to_owned()
+                } else {
+                    match ws
+                        .parse::<i64>()
+                        .ok()
+                        .and_then(|n| model::workspace_by_id(&s, n))
+                    {
+                        Some((_, w)) if !model::fixed(&s) => {
+                            format!("id:{}", w["id"].as_i64().unwrap_or(0))
+                        }
+                        _ => ws,
+                    }
+                }
+            };
             let focused = d
                 .state()
                 .ok()
@@ -893,7 +1026,9 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
                 },
             };
             let is_focused = id.is_none() || id == focused;
-            if is_focused && follow {
+            // (`id:K` only in the by-id form: the focused window's action
+            // takes a place or a name.)
+            if is_focused && follow && !ws.starts_with("id:") {
                 return act(d, &["move-window-to-workspace", &ws]);
             }
             // By id and without following: what metator's work branch
@@ -905,9 +1040,7 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
                 "--window",
                 id.as_str(),
             ];
-            if !follow {
-                words.push("--no-follow");
-            }
+            words.push(if follow { "--follow" } else { "--no-follow" });
             match act(d, &words) {
                 r if r.ok => r,
                 r => Reply::not_yet(&format!(

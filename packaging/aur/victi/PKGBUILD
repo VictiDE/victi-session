@@ -51,8 +51,8 @@ unset _r
 # (the look's recipe, looks/vitreus/). The three lines are written by generate.py from
 # those files, never by hand; prepare() fails when the sources say otherwise.
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
-_vitreus_version=2026.12.5-8
-_vitreus_recipe=9f83fa1d5837919a617d0c944a4c20a40545fcdb48b90022f350d9349dd81720
+_vitreus_version=2026.12.5-10
+_vitreus_recipe=3e93c3d886bb2e81148e34b5bd628898153d9d763e125be4b507f8fdfba9be42
 source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus_commit")
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
 # The last is Vitreus's: a git source is named by its commit, and build() checks the sha256

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the Vitreus look package (victi-look-vitreus): the pinned upstream
+# Makes the Vitreus look (vitreus-VERSION.victilook; the victi-session package ships it): the pinned upstream
 # commit, files chosen (below, each with why), this folder's patches applied,
 # the palettes made, VictiDE's manifest and notice added, packed with
 # victi-look.

@@ -1,0 +1,121 @@
+Subject: Every VictiDE page has a glyph in the sidebar
+
+VictiDE's settings interface gained a Plugins page (its icon "plugin"),
+for which the sidebar had no glyph: its row was drawn without one. It
+has one now, a plug with its two prongs and its cord, in the panel's
+pencil like the others.
+
+So that a page VictiDE adds later is never drawn without one, a page
+whose icon has no glyph here (or whose glyph an earlier page already
+has) gets a generic one, a square with a dot, in its own row. The logic
+says how many rows have a glyph (`vd_glyphs`) and how many the generic
+one (`vd_generic`), which the end-to-end test checks against the pages
+the interface lists.
+
+Files: vitreus.plm, pages/settings_panel.plm, logic/victi_settings.luau
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index 0ab9889..9850c7d 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -231,21 +231,26 @@ return function()
+ 
+     -- The glyph of each page (pages/settings_panel.plm draws glyph N at row `vd_at_N`), by the name the interface gives it.
+     local GLYPH = { palette = 0, display = 1, wifi = 2, bluetooth = 3, keyboard = 4, mouse = 5, windows = 6, keys = 7, rules = 8,
+-        bar = 9, camera = 10, widgets = 11, apps = 12, lock = 13, shield = 14, code = 15, info = 16 }
++        bar = 9, camera = 10, widgets = 11, apps = 12, lock = 13, shield = 14, code = 15, info = 16, plugin = 17 }
++    -- (A page whose icon has no glyph here, or whose glyph another page has, gets the generic one: never none.)
+     -- The sidebar's row is narrower than a page's title can be: a shorter name there (the page itself keeps its own).
+     local SHORT = { screenshots = "Shots & clipboard" }
+     local function show_pages()
+-        local list, at = {}, {}
++        local list, at, generic = {}, {}, 0
+         for i, p in ipairs(pages) do
+             if i > MAXP then break end
+-            list[#list + 1] = { title = SHORT[p.id or ""] or p.title }
++            list[#list + 1] = { title = SHORT[p.id or ""] or p.title, gen = false }
+             if p.id == "displays" then fact.vd_disp = i - 1 end
+             local g = GLYPH[p.icon or ""]
+-            if g and at[g] == nil then at[g] = i - 1 end
++            if g and at[g] == nil then at[g] = i - 1 else list[#list].gen = true; generic = generic + 1 end
+         end
+         model.vd_pages = list
+         fact.vd_n = #list
+-        for g = 0, 16 do fact["vd_at_" .. g] = at[g] or -1 end
++        for g = 0, 17 do fact["vd_at_" .. g] = at[g] or -1 end
++        local own = 0
++        for g = 0, 17 do if at[g] then own = own + 1 end end
++        fact.vd_glyphs = own + generic
++        fact.vd_generic = generic
+     end
+ 
+     local said = 0
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index 8705b8c..4e71515 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -191,6 +191,18 @@ part SettingsPanel {
+                     }
+                     zone box side_vd.$i { at: sl + 75 * pu, sby + sdv.y * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; label: vd_pages.$i.title; active: vd_n > i and sby + sdv.y * pu - side.off > sby and sby + sdv.y * pu - side.off < sby + set.h * pu }
+                     on press side_vd.$i { set_page = pg_victi; vd_sel = i; emit vd_page(i) }
++                    //  (VictiDE) A page whose icon has no glyph of its own here (`vd_pages.$i.gen`): a generic one, a square with a dot, never none.
++                    group {
++                        show: vd_n > i and vd_pages.$i.gen and vd_ok
++                        opacity: 65% + 35% * sdv.k
++                        pivot: sl + 30 * pu, sby + sdv.y * pu
++                        scale: 1 + 0.28 * sdv.k
++                        group {
++                            move: sl + 30 * pu - 8 * vdq, sby + sdv.y * pu - 8 * vdq
++                            box { from: 2.5 * vdq, 2.5 * vdq; size: 11 * vdq, 11 * vdq; corner: 3 * vdq; stroke: 1.5 * vdq; color: mix(ink, mint, sdv.k) }
++                            ellipse { at: 8 * vdq, 8 * vdq; radius: 1.3 * vdq; color: mix(ink, mint, sdv.k) }
++                        }
++                    }
+                 }
+                 //  Their pictures: the glyphs VictiDE's Settings has for its pages (its scenes/settings/icons.scn), in this panel's pencil
+                 //  (a stroke of about 1.35 units, the ink that turns to the accent on the open page). Each is drawn once, at the row of the page
+@@ -449,6 +461,22 @@ part SettingsPanel {
+                         line { from: 8 * vdq, 7.4 * vdq; to: 8 * vdq, 11.6 * vdq; width: 1.6 * vdq; color: mix(ink, mint, vic.k16) }
+                     }
+                 }
++                //  plugin (VictiDE): a plug, its two prongs and its cord
++                let vic.y17 = sby + (side.vd0 + vd_at_17 * 28) * pu
++                let vic.k17 = if(set_page == pg_victi and vd_sel == vd_at_17, 1, 0) * set_pgvd + if(vd_disp == vd_at_17, 1, 0) * set_pgd
++                group {
++                    show: vd_at_17 >= 0 and vd_ok
++                    opacity: 65% + 35% * vic.k17
++                    pivot: sl + 30 * pu, vic.y17
++                    scale: 1 + 0.28 * vic.k17
++                    group {
++                        move: sl + 30 * pu - 8 * vdq, vic.y17 - 8 * vdq
++                        line { from: 6 * vdq, 1.5 * vdq; to: 6 * vdq, 5 * vdq; width: 1.5 * vdq; color: mix(ink, mint, vic.k17) }
++                        line { from: 10 * vdq, 1.5 * vdq; to: 10 * vdq, 5 * vdq; width: 1.5 * vdq; color: mix(ink, mint, vic.k17) }
++                        box { from: 3.5 * vdq, 5 * vdq; size: 9 * vdq, 5.5 * vdq; corner: 2.2 * vdq; stroke: 1.5 * vdq; color: mix(ink, mint, vic.k17) }
++                        line { from: 8 * vdq, 10.5 * vdq; to: 8 * vdq, 14.5 * vdq; width: 1.5 * vdq; color: mix(ink, mint, vic.k17) }
++                    }
++                }
+                 //  Without VictiDE's settings interface (an older VictiDE): one row, its Settings window.
+                 group {
+                     show: not vd_ok
+diff --git a/vitreus.plm b/vitreus.plm
+index cfcb038..4881745 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -696,7 +696,7 @@ scene Vitreus {
+     text vd_ed_hint = ""
+     text vd_ed_msg = ""
+     text vd_field = ""
+-    model vd_pages max 18 { title: text }
++    model vd_pages max 18 { title: text; gen: bool }   // (`gen`: its icon has no glyph here: the generic one)
+     fact vd_at_0 = -1                 // the row of the page whose glyph is N (pages/settings_panel.plm), -1: none
+     fact vd_at_1 = -1
+     fact vd_at_2 = -1
+@@ -714,6 +714,9 @@ scene Vitreus {
+     fact vd_at_14 = -1
+     fact vd_at_15 = -1
+     fact vd_at_16 = -1
++    fact vd_at_17 = -1
++    fact vd_glyphs = 0                // how many rows have a glyph (theirs or the generic one), and how many the generic one
++    fact vd_generic = 0
+     //  (`mv`: an entry of a list that can be moved up and down; `rm`: taken out; `ed`: it has a page of its own, opened by the arrow after its value or by
+     //  Edit; `ph`: what is shown says what an empty value means, drawn faint)
+     model vd_rows max 16 { idx: number; use: bool; sep: bool; kind: number; y: number; h: number; label: text; help: text; shown: text; en: bool; mod: bool; on: number; lv: number; nc: number; sel: number; c0: text; c1: text; c2: text; sw: number; cr: number; cg: number; cb: number; hl: number; hw: number; mv: bool; rm: bool; ed: bool; ph: bool }

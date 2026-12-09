@@ -206,10 +206,13 @@ pub fn install(
         }
         let lines = v.checked.findings.asks.clone();
         let a = Approvals::load(approvals_path);
-        let carried = match a.standing(&id, &m.plugin.version, &v.checked.findings.hash, &lines) {
+        let standing = a.standing(&id, &m.plugin.version, &v.checked.findings.hash, &lines);
+        let carried = match &standing {
             Standing::Approved => None,
-            Standing::CarriedOver { from } => Some(Some(from)),
-            Standing::Ask { new } => match ask(&v, &new) {
+            Standing::CarriedOver { from, from_hash } => {
+                Some(Some((from.clone(), from_hash.clone())))
+            }
+            _ => match ask(&v, standing.to_ask(&lines)) {
                 Consent::Yes => Some(None),
                 Consent::No => {
                     return Err("not installed: its permissions were not approved".into());
@@ -223,15 +226,25 @@ pub fn install(
         let renamed = staging.join(&id);
         fs::rename(staging.join("plugin"), &renamed).map_err(|e| e.to_string())?;
         crate::ops::swap_into(&renamed, &final_dir)?;
-        if let Some(from) = carried {
+        if let Some(carried) = carried {
             let mut a = Approvals::load(approvals_path);
-            a.record(
-                &id,
-                &m.plugin.version,
-                &v.checked.findings.hash,
-                lines,
-                from,
-            );
+            match carried {
+                Some((from, from_hash)) => a.carry(
+                    &id,
+                    &m.plugin.version,
+                    &v.checked.findings.hash,
+                    lines,
+                    &from,
+                    &from_hash,
+                ),
+                None => a.record(
+                    &id,
+                    &m.plugin.version,
+                    &v.checked.findings.hash,
+                    lines,
+                    None,
+                ),
+            }
             a.save(approvals_path)?;
         }
         Ok((

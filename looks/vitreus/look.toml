@@ -9,7 +9,7 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-8"
+version = "2026.12.5-10"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
@@ -149,16 +149,10 @@ wp_color = "Wallpaper"
 wp_background = "Wallpaper"
 wp_span = "Wallpaper"
 "open:appearance:pictures" = "Wallpaper"
-
-[shell.suggest]
-# Vitreus's bar shows ten workspaces, always there.
-fixed_workspaces = 10
-
-[[suggest]]
-file = "metator.toml"
-key = "fixed_workspaces.count"
-value = 10
-why = "Vitreus's bar shows ten workspaces that are always there, as in its own setup."
+# Ten fixed workspaces or as needed (metator's dynamic ones, VictiDE's
+# default): its Workspaces page has the choice, and its bar shows either
+# (each monitor's own list in the dynamic model).
+fixed_workspaces = "Workspaces"
 
 [[suggest]]
 file = "metator.toml"
@@ -176,7 +170,7 @@ why = "Vitreus's wallpaper picker. In place of VictiDE's bar focus."
 file = "metator.toml"
 key = "bindings"
 value = { chord = "Super+Tab", action = "spawn", command = ["scaena", "--say", "vitreus", "emit ov_toggle"] }
-why = "Vitreus's overview of its ten workspaces. In place of metator's overview."
+why = "Vitreus's overview of the workspaces. In place of metator's overview."
 
 [[suggest]]
 file = "metator.toml"

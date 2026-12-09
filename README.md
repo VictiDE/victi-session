@@ -154,7 +154,7 @@ victi-look install FILE.victilook   # lists what the look asks for, then install
 victi-shell msg look apply ID       # or Settings, Appearance, Look
 ```
 
-Vitreus is third-party work: a shell written by its own authors for pleamar, under the MIT licence (<https://github.com/natepayn3/Vitreus>). VictiDE does not contain or ship Vitreus. What is here, in `looks/vitreus/`, is a pin of upstream's commit, a set of patches, a few added files and a build recipe (`build.sh`) that fetches upstream and makes an optional look package from it; the package keeps Vitreus's licence and authorship apart from VictiDE's. It runs under scaena's pleamar compatibility mode, with `victi-hypr` answering the `hyprctl` calls it makes. See [docs/look-vitreus.md](docs/look-vitreus.md).
+Vitreus is third-party work: a shell written by natepayn3 for pleamar, under the MIT licence (<https://github.com/natepayn3/Vitreus>). VictiDE's repositories do not contain its code: what is here, in `looks/vitreus/`, is a pin of upstream's commit, VictiDE's patches, a few added files and a build recipe (`build.sh`) that makes the look from upstream's tree. The `victi-session` package ships the look so made (Vitreus by its author, with VictiDE's patches) in `/usr/share/victi/looks/vitreus/`, with Vitreus's licence and authorship kept apart from VictiDE's; installing the package only lists it: it is never applied by installation, and asks each person before it first runs (packaging/README.md, "Looks from the AUR"). It runs under scaena's pleamar compatibility mode, with `victi-hypr` answering the `hyprctl` calls it makes. See [docs/look-vitreus.md](docs/look-vitreus.md).
 
 ## Documentation
 

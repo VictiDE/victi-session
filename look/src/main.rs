@@ -229,9 +229,11 @@ fn run(args: &[String]) -> Result<(), String> {
                 );
                 print_info(&info);
                 if !new.is_empty() {
-                    println!("  new since the version you approved:");
+                    println!(
+                        "  asked now (new since the version you approved, if you approved one):"
+                    );
                     for n in new {
-                        println!("    {n}");
+                        println!("    {}", look::scan::describe_line(n));
                     }
                 }
                 if yes {
@@ -269,6 +271,9 @@ fn run(args: &[String]) -> Result<(), String> {
         "list" => {
             let active = ops::active_id(config_dir().as_deref());
             let (looks, bad) = look::list();
+            let approvals = ops::approvals_path()
+                .map(|p| look::approvals::Approvals::load(&p))
+                .unwrap_or_default();
             if json {
                 let v: Vec<serde_json::Value> = looks
                     .iter()
@@ -277,6 +282,10 @@ fn run(args: &[String]) -> Result<(), String> {
                         d["origin"] = l.origin.name().into();
                         d["active"] = (l.id() == active).into();
                         d["system_copy"] = ops::system_copy(l).map(|(v, _)| v).into();
+                        if let Some((word, said)) = ops::approval_state(l, &approvals) {
+                            d["approval"] = word.into();
+                            d["approval_said"] = said.into();
+                        }
                         d
                     })
                     .collect();
@@ -293,6 +302,11 @@ fn run(args: &[String]) -> Result<(), String> {
                         m.name,
                         l.origin.name()
                     );
+                    if let Some((word, said)) = ops::approval_state(l, &approvals)
+                        && word != "approved"
+                    {
+                        println!("    {said}");
+                    }
                     if let Some((version, dir)) = ops::system_copy(l) {
                         println!(
                             "    yours is the one used; the system has {} {version} ({}): victi-look remove {} to use that one",

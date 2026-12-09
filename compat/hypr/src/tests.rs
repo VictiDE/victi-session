@@ -109,6 +109,9 @@ struct Fake {
     files: std::collections::BTreeMap<String, String>,
     /// Where the asker says it was started from (`launched_from`).
     launched: Option<(String, String)>,
+    /// The next `focus-workspace N OUTPUT` changes nothing (metator keeps
+    /// the workspace an N showed while it is shown).
+    stuck: bool,
 }
 
 impl Desktop for Fake {
@@ -121,6 +124,25 @@ impl Desktop for Fake {
             && line.contains(r)
         {
             return Err(format!("unknown arguments: {line}"));
+        }
+        // metator showing a workspace by its place on an output (`stuck`:
+        // once not, as its `focus-workspace N` keeps what an N showed).
+        let w: Vec<&str> = line.split(' ').collect();
+        if let ["focus-workspace", n, output] = w[..]
+            && let Ok(n) = n.parse::<i64>()
+        {
+            if self.stuck {
+                self.stuck = false;
+            } else if let Some(list) = self.state["outputs"]
+                .as_array_mut()
+                .and_then(|o| o.iter_mut().find(|o| o["name"].as_str() == Some(output)))
+                .and_then(|o| o["workspaces"].as_array_mut())
+            {
+                let to = n.clamp(1, list.len() as i64);
+                for ws in list.iter_mut() {
+                    ws["active"] = json!(ws["index"].as_i64() == Some(to));
+                }
+            }
         }
         self.actions.push(line);
         Ok(())
@@ -236,7 +258,9 @@ fn monitors_have_hyprlands_shape_and_metators_values() {
         (1, "id", json!(1)),
         (1, "x", json!(2560)),
         (1, "focused", json!(true)),
-        (1, "activeWorkspace", json!({"id": 2, "name": "2"})),
+        // Dynamic workspaces: metator's id + 1 (HDMI-A-1's shown one is
+        // metator's workspace 2), its place on the output as its name.
+        (1, "activeWorkspace", json!({"id": 3, "name": "2"})),
         (1, "reserved", json!([0, 0, 0, 0])),
     ] {
         assert_eq!(m[i][k], v, "monitor {i} {k}");
@@ -279,19 +303,21 @@ fn monitors_as_text_as_vitreus_parses_it() {
 }
 
 #[test]
-fn workspaces_have_hyprlands_shape_and_leave_out_the_trailing_empty_one() {
+fn dynamic_workspaces_have_hyprlands_shape_and_the_trailing_empty_one() {
     let mut f = Fake {
         state: state(),
         ..Default::default()
     };
     let w = json_of(&run(&mut f, &["workspaces", "-j"]));
     let w = w.as_array().unwrap();
-    // DP-1: 1 (DP-1's 2 is the empty one at the end); HDMI-A-1: web, and 2 (shown).
-    assert_eq!(w.len(), 3, "{w:?}");
+    // Every workspace of each output, the empty one at the end of DP-1 too:
+    // DP-1 1 and 2 (empty); HDMI-A-1 web and 2 (shown, empty).
+    assert_eq!(w.len(), 4, "{w:?}");
     let mut want = keys(&hyprland_workspace());
     want.extend(["active".to_owned(), "focused".to_owned()]);
     assert_eq!(keys(&w[0]), want);
     for (i, k, v) in [
+        // Ids are metator's + 1: global, never two alike, kept while it lives.
         (0, "id", json!(1)),
         (0, "name", json!("1")),
         (0, "monitor", json!("DP-1")),
@@ -299,22 +325,318 @@ fn workspaces_have_hyprlands_shape_and_leave_out_the_trailing_empty_one() {
         (0, "windows", json!(2)),
         (0, "lastwindow", json!("0x7")),
         (0, "lastwindowtitle", json!("~")),
-        (1, "name", json!("web")),
-        (1, "ispersistent", json!(true)),
+        (1, "id", json!(5)),
+        (1, "name", json!("2")),
+        (1, "monitor", json!("DP-1")),
+        (1, "windows", json!(0)),
+        (1, "active", json!(false)),
         (2, "id", json!(2)),
-        (2, "active", json!(true)),
-        (2, "focused", json!(true)),
+        (2, "name", json!("web")),
+        (2, "ispersistent", json!(true)),
+        (3, "id", json!(3)),
+        (3, "name", json!("2")),
+        (3, "active", json!(true)),
+        (3, "focused", json!(true)),
     ] {
         assert_eq!(w[i][k], v, "workspace {i} {k}");
     }
     let a = json_of(&run(&mut f, &["activeworkspace", "-j"]));
-    assert_eq!(a["id"], json!(2));
+    assert_eq!(a["id"], json!(3));
     assert_eq!(a["monitor"], json!("HDMI-A-1"));
     let t = run(&mut f, &["workspaces"]).text;
     assert!(
         t.starts_with("workspace ID 1 (1) on monitor DP-1:\n\tmonitorID: 0\n\twindows: 2\n"),
         "{t}"
     );
+    assert!(t.contains("workspace ID 5 (2) on monitor DP-1:\n"), "{t}");
+}
+
+/// The same desktop with ten fixed workspaces (`[fixed_workspaces] count =
+/// 10`): metator's `index` is the number; DP-1 holds 1 (shown) and 4
+/// (empty), HDMI-A-1 holds 2 (windows) and 3 (shown, empty).
+fn fixed_state() -> Value {
+    let mut s = state();
+    s["fixed_workspaces"] = json!(10);
+    s["outputs"][0]["workspaces"][1]["index"] = json!(4);
+    s["outputs"][1]["workspaces"][0]["index"] = json!(2);
+    s["outputs"][1]["workspaces"][0]["name"] = Value::Null;
+    s["outputs"][1]["workspaces"][1]["index"] = json!(3);
+    s["windows"][2]["workspace"] = json!(2);
+    s
+}
+
+#[test]
+fn fixed_workspaces_are_hyprlands_own_numbers() {
+    let s = fixed_state();
+    let w = model::workspaces(&s);
+    let w = w.as_array().unwrap();
+    // Hyprland's: an empty workspace exists only while it is shown (4 is not listed).
+    let ids: Vec<i64> = w.iter().map(|x| x["id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, [1, 2, 3], "{w:?}");
+    assert_eq!(w[1]["name"], json!("2"));
+    assert_eq!(w[1]["monitor"], json!("HDMI-A-1"));
+    let m = model::monitors(&s);
+    assert_eq!(m[1]["activeWorkspace"], json!({"id": 3, "name": "3"}));
+    let c = model::clients(&s);
+    assert_eq!(c[2]["workspace"], json!({"id": 2, "name": "2"}));
+    // A number is the workspace with that number, wherever it is.
+    let mut f = Fake {
+        state: fixed_state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "workspace", "7"]).ok);
+    assert!(run(&mut f, &["dispatch", "hl.dsp.focus({ workspace = 2 })"]).ok);
+    // The second of the focused monitor's (HDMI-A-1: 2, 3): number 3.
+    assert!(run(&mut f, &["dispatch", "workspace", "m~2"]).ok);
+    // Past the last of fixed workspaces there is none.
+    assert!(!run(&mut f, &["dispatch", "workspace", "r~3"]).ok);
+    assert!(run(&mut f, &["dispatch", "movetoworkspace", "5"]).ok);
+    assert_eq!(
+        f.actions,
+        [
+            "focus-workspace 7",
+            "focus-workspace 2",
+            "focus-workspace 3",
+            "move-window-to-workspace 5"
+        ]
+    );
+}
+
+#[test]
+fn dynamic_workspaces_by_id_and_by_place() {
+    // (arguments, the actions asked for)
+    let table: Vec<(Vec<&str>, Vec<&str>)> = vec![
+        // Id 5 is DP-1's empty one at the end: shown there, DP-1 focused.
+        (
+            vec!["dispatch", "workspace", "5"],
+            vec!["focus-workspace 2 DP-1"],
+        ),
+        (
+            vec!["dispatch", "hl.dsp.focus({ workspace = 2 })"],
+            vec!["focus-workspace 1 HDMI-A-1"],
+        ),
+        // An id no workspace has: the one Hyprland would make on the focused
+        // monitor, its N-th (past the last, the empty one at its end).
+        (
+            vec!["dispatch", "workspace", "9"],
+            vec!["focus-workspace 9"],
+        ),
+        // The N-th of the focused monitor (HDMI-A-1); past the last, the empty one.
+        (
+            vec!["dispatch", "workspace", "m~1"],
+            vec!["focus-workspace 1 HDMI-A-1"],
+        ),
+        (
+            vec!["dispatch", "workspace", "r~2"],
+            vec!["focus-workspace 2 HDMI-A-1"],
+        ),
+        (
+            vec!["dispatch", "workspace", "r~7"],
+            vec!["focus-workspace 3 HDMI-A-1"],
+        ),
+        (
+            vec!["dispatch", "workspace", "previous_per_monitor"],
+            vec!["focus-workspace-previous"],
+        ),
+        // A window to a workspace by its id: wherever it is.
+        (
+            vec!["dispatch", "movetoworkspace", "2"],
+            vec!["move-window-to-workspace id:1 --window limen-window-7 --follow"],
+        ),
+        (
+            vec![
+                "dispatch",
+                "hl.dsp.window.move({ workspace = 5, follow = false, window = \"address:0x9\" })",
+            ],
+            vec!["move-window-to-workspace id:4 --window limen-window-9 --no-follow"],
+        ),
+        // By place on the focused monitor, and an id no workspace has.
+        (
+            vec!["dispatch", "movetoworkspace", "r~2"],
+            vec!["move-window-to-workspace 2"],
+        ),
+        (
+            vec!["dispatch", "movetoworkspacesilent", "8"],
+            vec!["move-window-to-workspace 8 --window limen-window-7 --no-follow"],
+        ),
+    ];
+    for (args, actions) in table {
+        let mut f = Fake {
+            state: state(),
+            ..Default::default()
+        };
+        let r = run(&mut f, &args);
+        assert!(r.ok, "{args:?}: {}", r.text);
+        assert_eq!(f.actions, actions, "{args:?}");
+    }
+}
+
+/// A workspace named by its id is shown even where metator's
+/// `focus-workspace N OUTPUT` keeps what an N showed before places moved
+/// up: one step towards it, and N again.
+#[test]
+fn a_workspace_by_id_is_shown_even_where_a_number_was_kept() {
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "workspace", "5"]).ok);
+    assert_eq!(f.actions, ["focus-workspace 2 DP-1"]);
+    assert_eq!(
+        f.state["outputs"][0]["workspaces"][1]["active"],
+        json!(true)
+    );
+    let mut f = Fake {
+        state: state(),
+        stuck: true,
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "hl.dsp.focus({ workspace = 5 })"]).ok);
+    assert_eq!(
+        f.actions,
+        [
+            "focus-workspace 2 DP-1",
+            "switch-workspace-down",
+            "focus-workspace 2 DP-1"
+        ]
+    );
+    // Past the last: the last, which is shown: nothing more.
+    let mut f = Fake {
+        state: state(),
+        ..Default::default()
+    };
+    assert!(run(&mut f, &["dispatch", "workspace", "r~7"]).ok);
+    assert_eq!(f.actions, ["focus-workspace 3 HDMI-A-1"]);
+}
+
+#[test]
+fn dynamic_workspaces_said_as_they_come_go_and_move() {
+    // A second window on DP-1's empty one: it is occupied now, and metator
+    // makes a new empty one at the end (id 6: Hyprland id 7).
+    let mut next = state();
+    next["outputs"][0]["workspaces"][1]["windows"] = json!(1);
+    next["outputs"][0]["workspaces"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"index": 3, "id": 6, "active": false, "windows": 0, "name": null}));
+    next["windows"][0]["workspace"] = json!(2);
+    next["windows"][0]["workspace_id"] = json!(4);
+    assert_eq!(
+        events::between(&state(), &next),
+        [
+            "createworkspace>>3",
+            "createworkspacev2>>7,3",
+            "movewindow>>3,2",
+            "movewindowv2>>3,5,2"
+        ]
+    );
+    // DP-1's first workspace emptied and left: it goes, the ones after it
+    // move up a place (renamed), their ids stay.
+    let mut gone = next.clone();
+    gone["outputs"][0]["workspaces"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    gone["outputs"][0]["workspaces"][0]["index"] = json!(1);
+    gone["outputs"][0]["workspaces"][0]["active"] = json!(true);
+    gone["outputs"][0]["workspaces"][1]["index"] = json!(2);
+    assert_eq!(
+        events::between(&next, &gone),
+        [
+            "destroyworkspace>>1",
+            "destroyworkspacev2>>1,1",
+            "renameworkspace>>5,1",
+            "renameworkspace>>7,2"
+        ]
+    );
+    // HDMI-A-1 unplugged: its workspaces go to DP-1 (metator keeps them
+    // before its empty one), each said moved; DP-1 has the focus.
+    let mut unplugged = state();
+    let moved = unplugged["outputs"][1]["workspaces"].clone();
+    unplugged["outputs"].as_array_mut().unwrap().remove(1);
+    let o = &mut unplugged["outputs"][0];
+    o["focused"] = json!(true);
+    o["pointer"] = json!(true);
+    let list = o["workspaces"].as_array_mut().unwrap();
+    let mut web = moved[0].clone();
+    web["index"] = json!(2);
+    list.insert(1, web);
+    list[2]["index"] = json!(3);
+    let ev = events::between(&state(), &unplugged);
+    assert_eq!(
+        ev,
+        [
+            "monitorremoved>>HDMI-A-1",
+            "monitorremovedv2>>1,HDMI-A-1,HDMI-A-1",
+            "destroyworkspace>>2",
+            "destroyworkspacev2>>3,2",
+            "moveworkspace>>web,DP-1",
+            "moveworkspacev2>>2,web,DP-1",
+            "renameworkspace>>5,3",
+            "workspace>>1",
+            "workspacev2>>1,1",
+            "focusedmon>>DP-1,1",
+            "focusedmonv2>>DP-1,1"
+        ]
+    );
+}
+
+#[test]
+fn switching_between_the_models_is_said_as_workspaces_gone_and_made() {
+    // The same workspaces (metator's ids 10 to 14 in both) with ten fixed
+    // ones and then dynamic: the numbers are taken away, the ids change
+    // from the numbers to metator's ids + 1. (Each window keeps its
+    // workspace: metator moves none.)
+    let ids = |s: &mut Value| {
+        for (o, i, id) in [(0, 0, 10), (0, 1, 14), (1, 0, 11), (1, 1, 12)] {
+            s["outputs"][o]["workspaces"][i]["id"] = json!(id);
+        }
+        for (w, id) in [(0, 10), (1, 10), (2, 11)] {
+            s["windows"][w]["workspace_id"] = json!(id);
+        }
+    };
+    let mut fixed = fixed_state();
+    ids(&mut fixed);
+    let mut dynamic = state();
+    ids(&mut dynamic);
+    let ev = events::between(&fixed, &dynamic);
+    assert_eq!(
+        ev,
+        [
+            "destroyworkspace>>1",
+            "destroyworkspacev2>>1,1",
+            "destroyworkspace>>2",
+            "destroyworkspacev2>>2,2",
+            "destroyworkspace>>3",
+            "destroyworkspacev2>>3,3",
+            "createworkspace>>1",
+            "createworkspacev2>>11,1",
+            "createworkspace>>web",
+            "createworkspacev2>>12,web",
+            "createworkspace>>2",
+            "createworkspacev2>>13,2",
+            "createworkspace>>2",
+            "createworkspacev2>>15,2",
+            "workspace>>2",
+            "workspacev2>>13,2",
+            "movewindow>>3,1",
+            "movewindowv2>>3,11,1",
+            "movewindow>>7,1",
+            "movewindowv2>>7,11,1",
+            "movewindow>>9,web",
+            "movewindowv2>>9,12,web"
+        ]
+    );
+    let back = events::between(&dynamic, &fixed);
+    assert!(
+        back.iter().any(|x| x == "destroyworkspacev2>>15,2"),
+        "{back:?}"
+    );
+    assert!(
+        back.iter().any(|x| x == "createworkspacev2>>2,2"),
+        "{back:?}"
+    );
+    assert!(back.iter().any(|x| x == "workspacev2>>3,3"), "{back:?}");
 }
 
 #[test]
@@ -333,6 +655,7 @@ fn clients_have_hyprlands_shape_and_metators_values() {
         (1, "at", json!([1288, 56])),
         (1, "size", json!([1264, 1328])),
         (1, "workspace", json!({"id": 1, "name": "1"})),
+        (2, "workspace", json!({"id": 2, "name": "web"})),
         (1, "monitor", json!(0)),
         (1, "pid", json!(4711)),
         (1, "focusHistoryID", json!(0)),
@@ -343,7 +666,6 @@ fn clients_have_hyprlands_shape_and_metators_values() {
         (2, "hidden", json!(true)),
         (2, "floating", json!(true)),
         (2, "pinned", json!(true)),
-        (2, "workspace", json!({"id": 1, "name": "web"})),
         (2, "monitor", json!(1)),
     ] {
         assert_eq!(c[i][k], v, "client {i} {k}");
@@ -725,7 +1047,7 @@ fn dispatchers_become_metators_actions() {
     let table: Vec<(Vec<&str>, Vec<&str>, bool, &str)> = vec![
         (
             vec!["dispatch", "hl.dsp.focus({ workspace = 3 })"],
-            vec!["focus-workspace 3"],
+            vec!["focus-workspace 2 HDMI-A-1"],
             true,
             "ok\n",
         ),
@@ -803,7 +1125,7 @@ fn dispatchers_become_metators_actions() {
         ),
         (
             vec!["dispatch", "hl.dsp.window.move({ workspace = 2 })"],
-            vec!["move-window-to-workspace 2"],
+            vec!["move-window-to-workspace id:1 --window limen-window-7 --follow"],
             true,
             "ok\n",
         ),
@@ -812,7 +1134,7 @@ fn dispatchers_become_metators_actions() {
                 "dispatch",
                 "hl.dsp.window.move({ workspace = 2, follow = false, window = \"address:0x3\" })",
             ],
-            vec!["move-window-to-workspace 2 --window limen-window-3 --no-follow"],
+            vec!["move-window-to-workspace id:1 --window limen-window-3 --no-follow"],
             true,
             "ok\n",
         ),
@@ -1368,13 +1690,8 @@ fn events_for_what_changed() {
                 s["outputs"][1]["workspaces"][0]["active"] = json!(true);
                 s["outputs"][1]["workspaces"][1]["active"] = json!(false);
             }),
-            // The empty one left goes away (Hyprland destroys it).
-            vec![
-                "destroyworkspace>>2",
-                "destroyworkspacev2>>2,2",
-                "workspace>>web",
-                "workspacev2>>1,web",
-            ],
+            // Dynamic: the empty one at the end stays (metator keeps it).
+            vec!["workspace>>web", "workspacev2>>2,web"],
         ),
         (
             // Hyprland's focused monitor is the pointer's: the keyboard's
@@ -1434,8 +1751,11 @@ fn events_for_what_changed() {
         ),
         (
             "a window moves to workspace 2",
-            Box::new(|s| s["windows"][0]["workspace"] = json!(2)),
-            vec!["movewindow>>3,2", "movewindowv2>>3,2,2"],
+            Box::new(|s| {
+                s["windows"][0]["workspace"] = json!(2);
+                s["windows"][0]["workspace_id"] = json!(4);
+            }),
+            vec!["movewindow>>3,2", "movewindowv2>>3,5,2"],
         ),
         (
             "a title changes",
@@ -1489,7 +1809,7 @@ fn events_for_what_changed() {
                 "monitoradded>>DP-2",
                 "monitoraddedv2>>2,DP-2,DP-2",
                 "createworkspace>>1",
-                "createworkspacev2>>1,1",
+                "createworkspacev2>>10,1",
             ],
         ),
     ];
