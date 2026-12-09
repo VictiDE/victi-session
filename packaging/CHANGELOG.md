@@ -102,6 +102,11 @@ On `main` since 0.2.4-1, checked together on 2026-12-02: limen d6e93b4, limen-pr
 - The shell: shell.toml and victi.toml changed at the same moment (Settings writing both, or a script) no longer leave the bar, the dock, the display or the widgets with the settings from before one of the changes (the dock kept its old magnification until the next edit).
 - scaena: a wheel's notch right after the fingers were lifted from the touchpad is no longer counted into the movement they ended (the launcher's and the clipboard history's choice lost the first quarter of a high-resolution wheel's notch).
 - scaena: two races that could end a scene host's Wayland connection with a clipboard offer's id (and so restart the shell's scenes in that host) are fixed: the vendored smithay-client-toolkit destroys each offer with a read of the connection held, and a stopping scene's data device is kept until the compositor has read its release.
+- Looks: an update of VictiDE no longer takes back the approval of a look whose files did not change (0.3.0-rc.4 read a look's commands otherwise, so Vitreus was refused after the upgrade as "not approved as it is now"); an approval is of the look's files, and only a change of them asks again. A look that needs a newer VictiDE package says so in those words (victi-config, victi-shell).
+- Settings, Shortcuts: adding a shortcut marks only it as changed (a default that does the same thing as another kept its dot); Reset on an added shortcut removes it (victi-config, victi-settings).
+- Settings, Window rules: a new rule's fields show examples in their units (Blur behind 16, Corner radius 12 pixels; opacity 0.9) (victi-config, victi-settings).
+- victi-hypr: the keyboard's layouts put in another order, or one added, with the active one keeping its place in the list, now tell a look's bar the layout name it shows (`activelayout`).
+- Vitreus look (2026.12.5-5): the More cue sits in a strip of its own, never over a control; the settings sidebar fades at its foot and its rows fit; a one-line note is as tall as its line; a shortcut's and a window rule's own page can remove it.
 
 ## 0.2.4 (2026-12-01)
 
