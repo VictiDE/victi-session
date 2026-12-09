@@ -173,7 +173,7 @@ done
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).
-scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player portal settings"
+scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player plugpop portal settings"
 # Which package each scene directory must be in.
 owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
 for s in $scene_dirs; do

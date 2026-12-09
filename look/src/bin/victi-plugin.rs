@@ -17,6 +17,7 @@ const USAGE: &str = "usage:
   victi-plugin pack DIR [-o FILE] [--sign SECRET_KEY]  pack a plugin's folder into ID-VERSION.victiplugin
   victi-plugin verify FILE|DIR [--json]                check a package or a folder: every rule, its signature
   victi-plugin check DIR|ID [--json]                   the checks made before a plugin runs, its Luau compiled
+  victi-plugin run DIR [--yes]                         run a plugin from its folder while this runs (development)
   victi-plugin install FILE|URL [--yes]                install (or update) a plugin; it stays off
   victi-plugin get URL -o FILE                         only fetch a package (https://), to look at before installing
   victi-plugin list [--json]                           the plugins installed, and which are on
@@ -254,6 +255,43 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
             }
             Ok(())
+        }
+        // Development: the folder's plugin runs in the session's shell for as
+        // long as this does, started again whenever a file of it changes;
+        // nothing is installed or approved, and nothing stays.
+        "run" => {
+            let what = words.first().ok_or(USAGE)?;
+            let dir = std::fs::canonicalize(what).map_err(|e| format!("{what}: {e}"))?;
+            let c = ops::check_folder(&dir)?;
+            if let Some(Err(e)) = ops::compile(&dir) {
+                return Err(e);
+            }
+            print_info(&ops::describe(
+                &c.manifest,
+                Some(&c.findings),
+                None,
+                Some(&dir),
+                None,
+            ));
+            match ask_yes("Run it here, allowing what it asks, while this runs?", yes) {
+                Consent::Yes => {}
+                Consent::No => return Err("not run: its permissions were not agreed to".into()),
+            }
+            println!(
+                "running {} from {} (Ctrl+C ends it; a change of its files starts it again)",
+                c.manifest.plugin.id,
+                dir.display()
+            );
+            let status = std::process::Command::new("victi-shell")
+                .args(["msg", "plugin", "dev"])
+                .arg(&dir)
+                .status()
+                .map_err(|e| format!("victi-shell: {e}"))?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err("the shell ended the run".into())
+            }
         }
         "install" => {
             let what = words.first().ok_or(USAGE)?;
