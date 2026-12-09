@@ -34,12 +34,22 @@ the look's revision must (look.toml: 2026.12.5-6 becomes 2026.12.5-7); --same-lo
 records it all the same, for a change that leaves the package as it was (a comment).
 --check also holds the optdepends "for the Vitreus look" of package_victi-session to
 look.toml's [shell.optional], by the table PROGRAM_PACKAGE below.
+
+Each recipe's .SRCINFO (what the AUR reads) follows its PKGBUILD. Where makepkg is
+installed it is `makepkg --printsrcinfo`, written here and compared by --check. Without
+makepkg nothing is written, and both forms compare what can be read without running the
+PKGBUILD: pkgver, pkgrel, the arrays of the header written as one statement, the sources
+added one at a time, and every package's pkgdesc, arch, license, depends, optdepends,
+backup, install, provides and conflicts. A .SRCINFO that differs there fails; write it on
+a machine with makepkg (generate.py, or `makepkg --printsrcinfo > .SRCINFO` in the folder).
 Only the standard library is used (tomllib: Python 3.11).
 """
 import hashlib
 import os
 import re
+import shlex
 import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -271,6 +281,104 @@ def look_optdepends(source, programs):
     return problems
 
 
+HEADER_ARRAYS = ("arch", "license", "makedepends", "checkdepends", "options")
+
+
+def shell_words(lines, values):
+    """The words of a statement NAME=(...) or NAME=word, with $name and ${name} of
+    VALUES put in."""
+    text = "\n".join(lines).split("=", 1)[1].strip()
+    if text.startswith("("):
+        text = text[1:text.rindex(")")]
+    words = shlex.split(text, comments=True)
+    return [re.sub(r"\$\{?(\w+)\}?", lambda m: values.get(m.group(1), m.group(0)), w) for w in words]
+
+
+def srcinfo_sections(text):
+    """(the pkgbase section, {pkgname: section}) of a .SRCINFO, each {key: [values]}."""
+    base, packages, now = {}, {}, None
+    for line in text.split("\n"):
+        if " = " not in line and not line.rstrip().endswith(" ="):
+            continue
+        key, _, value = line.strip().partition(" =")
+        value = value.strip()
+        if key == "pkgname":
+            now = packages.setdefault(value, {})
+        elif key != "pkgbase":
+            (base if now is None else now).setdefault(key, []).append(value)
+    return base, packages
+
+
+def srcinfo_differences(source, srcinfo):
+    """What a .SRCINFO says otherwise than its PKGBUILD, as far as the PKGBUILD can be
+    read without running it: [problems]."""
+    problems = []
+    lines, funcs = functions(source)
+    top = lines[:funcs[0][2]] if funcs else lines
+    values = dict(re.findall(r"^(\w+)=([^\s()'\"$]+)$", "\n".join(top), re.M))
+    base, packages = srcinfo_sections(srcinfo)
+
+    def some(words):
+        return ", ".join(w if len(w) < 48 else w[:45] + "..." for w in words[:3]) + (" and %d more" % (len(words) - 3) if len(words) > 3 else "")
+
+    def differ(where, key, want, has):
+        has = [v for v in has if v != ""]
+        if want == has:
+            return
+        only = [w for w in want if w not in has], [h for h in has if h not in want]
+        said = "; ".join("%s only: %s" % (which, some(words))
+                         for which, words in zip(("the PKGBUILD", ".SRCINFO"), only) if words)
+        problems.append("%s: %s differs (%s)" % (where, key, said or "the order"))
+
+    for key in ("pkgver", "pkgrel"):
+        differ("pkgbase", key, [values.get(key, "")], base.get(key, []))
+    i = 0
+    while i < len(top):
+        m = re.match(r"^(%s)=\(" % "|".join(HEADER_ARRAYS), top[i])
+        if m:
+            j = statement_end(top, i)
+            differ("pkgbase", m.group(1), shell_words(top[i:j], values), base.get(m.group(1), []))
+            i = j
+            continue
+        m = re.match(r'^source\+=\("([^"]*)"\)$', top[i])
+        if m:
+            one = re.sub(r"\$\{?(\w+)\}?", lambda v: values.get(v.group(1), v.group(0)), m.group(1))
+            if one not in base.get("source", []):
+                problems.append("pkgbase: no source %s" % one)
+        i += 1
+    names = [n for n, *_ in funcs]
+    if names != list(packages):
+        problems.append("pkgname: %s, the PKGBUILD has %s" % (" ".join(packages), " ".join(names)))
+    for name, body, _, _ in funcs:
+        meta, _ = split_body(body)
+        has = packages.get(name, {})
+        for key in META:
+            differ(name, key, shell_words(meta[key], values) if key in meta else [], has.get(key, []))
+    return problems
+
+
+def srcinfo(variant, check):
+    """VARIANT's .SRCINFO held to its PKGBUILD (written, without --check, where makepkg
+    can print it): [problems]."""
+    folder = os.path.join(HERE, variant)
+    path = os.path.join(folder, ".SRCINFO")
+    old = open(path).read() if os.path.exists(path) else ""
+    how = "generate.py on a machine with makepkg"
+    if shutil.which("makepkg"):
+        made = subprocess.run(["makepkg", "--printsrcinfo"], cwd=folder, capture_output=True, text=True)
+        if made.returncode != 0:
+            return ["%s: makepkg --printsrcinfo failed: %s" % (variant, made.stderr.strip())]
+        if made.stdout == old:
+            return []
+        if not check:
+            open(path, "w").write(made.stdout)
+            print("wrote", path)
+            return []
+        return ["%s/.SRCINFO: not what makepkg --printsrcinfo prints (generate.py writes it)" % variant]
+    return ["%s/.SRCINFO: %s (%s)" % (variant, p, how)
+            for p in srcinfo_differences(open(os.path.join(folder, "PKGBUILD")).read(), old)]
+
+
 def names_in(path):
     text = open(path).read()
     m = re.search(r"^pkgname=\(([^)]*)\)", text, re.M)
@@ -322,6 +430,9 @@ def main():
                 stale.append("%s: differs from victi's" % dest)
             else:
                 shutil.copyfile(install, dest)
+    # Last, with the three recipes as they now are: each one's .SRCINFO.
+    for variant in ("victi", "victi-git", "victi-bin"):
+        stale += srcinfo(variant, check)
     for s in stale:
         print(s, file=sys.stderr)
     return 1 if stale else 0

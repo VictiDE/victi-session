@@ -87,7 +87,7 @@ package_limen-protocols-bin() {
 }
 
 package_metator-bin() {
-    pkgdesc='VictiDE window manager: scrolling columns, workspaces, frames'
+    pkgdesc='VictiDE window manager: scrolling, tiling and stacking; frames, switcher and overview'
     license=(GPL-3.0-only BSD-3-Clause MIT)
     depends=(fontconfig gcc-libs glibc libxkbcommon pam wayland vulkan-driver vulkan-icd-loader
              "limen-bin=$pkgver" "victi-config-bin=$pkgver" "victi-shell-bin=$pkgver")

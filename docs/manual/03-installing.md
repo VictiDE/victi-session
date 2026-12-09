@@ -48,11 +48,15 @@ DESTDIR=/tmp/pkg just install /usr
 
 | What | Where (under `PREFIX`; `/etc` for `/usr`, `PREFIX/etc` otherwise) |
 |---|---|
-| `limen`, `metator`, `scaena`, `victi-shell`, `victi-lock`, `victi-greeter`, `victi-greeter-session`, `victi-config`, `victi-session` | `bin/` |
+| `limen`, `metator`, `scaena`, `victi-shell`, `victi-lock`, `victi-greeter`, `victi-greeter-session`, `victi-config`, `victi-session`, `victi-look`, `victi-plugin` | `bin/` |
+| `victi-hypr`, with the links `hyprctl` and `pleamar` (for looks that are shells written for pleamar; never on `PATH`) | `lib/victi/compat/bin/` |
 | `victi-portal` | `lib/victi-portal` (it is started by D-Bus or by the session, not from `PATH`) |
 | Every scene directory of victi-shell (bar, lib, wm, notifications, launcher, lock, wallpaper, osd, session, screenshot, clipboard, greeter: whatever has a scene in it) | `share/victi/scenes/` |
 | The session entry for display managers | `share/wayland-sessions/victi.desktop` |
 | The wallpapers that come with VictiDE (`victi-tide.png`, the default; `victi-blinds.png`, `victi-light.png`) | `share/victi/wallpapers/` |
+| The looks that come with VictiDE (`victi`, the default, and `victi-classic`), and what opens a `.victilook` file | `share/victi/looks/`, `share/mime/packages/victi-look.xml`, `share/applications/victi-look-install.desktop` |
+| The plugins that come with VictiDE (calculator, clipboard history, weather and the others; all off until you turn them on), and what opens a `.victiplugin` file | `share/victi/plugins/`, `share/mime/packages/victi-plugin.xml`, `share/applications/victi-plugin-install.desktop` |
+| The look `vitreus` (a third-party shell; see below), only when `just look-vitreus` made its package first | `share/victi/looks/vitreus/` |
 | The default settings as files | `share/victi/defaults/*.toml` |
 | The greeter's system user and state directory (`victi-greeter.sysusers.conf`, `victi-greeter.tmpfiles.conf`) | `lib/sysusers.d/`, `lib/tmpfiles.d/` |
 | An example `greetd` configuration, for you to read and copy; it is never put in `/etc/greetd` | `share/victi/greeter/greetd-config.toml` |
@@ -62,6 +66,15 @@ DESTDIR=/tmp/pkg just install /usr
 | A list of everything installed, as the paths of the installed system (without `DESTDIR`) | `share/victi/install-manifest` |
 
 `just uninstall PREFIX` removes exactly the files in that manifest.
+
+The Arch packages also carry the look `vitreus` ([Vitreus](https://github.com/natepayn3/Vitreus) by natepayn3, patched to run on VictiDE). Its source is not in VictiDE's repositories, so making it is a step of its own, and the only one that uses the network after `dev/setup.sh`:
+
+```
+just look-vitreus                 # clones upstream's pinned commit, checks it, patches and packs it
+just install /usr                 # now installs the look too
+```
+
+`just look-vitreus DIR` takes a checkout of that commit instead of cloning. Without the step, `just install` says that the look was left out and installs everything else; you can also install the package for yourself alone later (`victi-look install FILE`).
 
 The installed session needs no settings files. Without any file in `~/.config/victi/`, every part uses victi-config's defaults, which make a usable session. The files in `share/victi/defaults/` are those defaults with comments. To change something, copy them:
 
