@@ -1,0 +1,274 @@
+Subject: The desktop widgets' words read over any wallpaper
+
+The calendar, the reminders, the system monitor and the sun clock are
+light words on a clear glass, and the clock's digits are clear glass
+themselves. Upstream leans on Hyprland's blur, which darkens what it
+shows a little; over a light or busy wallpaper the words still fell to
+about 3:1, and the dimmed days of the months either side to under 2:1.
+
+On VictiDE limen dims what is behind the glass by its lightness: the
+four cards' glass takes `dim: 55%`, which brings a white wallpaper down
+to a grey the light words read on at better than 4.5:1 and leaves a
+dark one as it is. The calendar's and the reminders' words take the
+soft shadow the system monitor's already have, the days of the other
+months are drawn at 65 % instead of 30 %, a reminder ticked off at 85 %
+instead of 50 %, the system monitor's and the sun clock's small labels
+at 90 % instead of 75 % on the plates of the other themes.
+
+The clock's glass digits take `dim: 30%` and `lift: 50%`, so a light
+wallpaper is darker inside them and a dark one lighter, and they keep
+their rim; their drop shadow is half as dark (28 % darkened the light
+wallpaper right round them, where the digits are told from it).
+
+The launcher's chosen row, the one light plate on the bar's glass,
+takes a lighter mint wash (14 % instead of 20 %) and its description is
+in ink: over a light wallpaper the description, in faint, read at 3:1
+on it (the bar's glass itself is VictiDE's: see files/waveglass.wgsl).
+
+Milkbox's ink, faint and accent are darker, so its words read on its
+own pale plates and panels (its ink was 3.0:1 to 3.7:1 there, its faint
+1.7:1 to 2:1, white on its accent 3:1).
+
+The glass stays glass: the wallpaper shows through, blurred, as before;
+with Vitreus's glass switched off the cards are its flat plates, as
+before.
+
+Files: desktopcards/desktopcards.plm, desktopclock/clockface_styled.plm,
+desktopsun/desktopsun.plm, desktopsysmon/desktopsysmon.plm,
+themes/milk.toml, vitreus.plm
+
+diff --git a/desktopcards/desktopcards.plm b/desktopcards/desktopcards.plm
+index fc96d81..90c285b 100644
+--- a/desktopcards/desktopcards.plm
++++ b/desktopcards/desktopcards.plm
+@@ -288,6 +288,7 @@ scene DesktopCards {
+             shine: 0, 0
+             shadow: 0, 8, 22, 34%
+             opacity: 85% * (1 - ob)
++            dim: 55%
+             show: ob < 0.996
+             box { from: cal_x, cal_y; size: cal_w, cal_h; corner: 22 * (1 - 0.73 * cyk) }
+         }
+@@ -344,20 +345,20 @@ scene DesktopCards {
+                 line { from: cal_x + 22 + cal_k * 6, cal_y + cal_h + 7; to: cal_x + 22 + cal_k * 6, cal_y + cal_h + 7 + if(mod(cal_k, 4) == 0, 6, 3); width: 1.1; color: mint; opacity: 70% }
+             }
+         }
+-        text cal_title { at: cal_x + 22, cal_y + 32; anchor: left center; size: 21; weight: 700; color: ink; family: "Space Grotesk" }
+-        text cal_week { at: cal_x + 22, cal_y + 58; anchor: left center; size: 11; weight: 600; color: faint; family: "Space Grotesk" }
++        text cal_title { at: cal_x + 22, cal_y + 32; anchor: left center; size: 21; weight: 700; color: ink; family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
++        text cal_week { at: cal_x + 22, cal_y + 58; anchor: left center; size: 11; weight: 600; color: faint; family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
+         ellipse { at: cal_x + cal_w - 76, cal_y + 32; radius: 15; color: ink; opacity: 8% + 10% * cal_prev.hover }
+         ellipse { at: cal_x + cal_w - 34, cal_y + 32; radius: 15; color: ink; opacity: 8% + 10% * cal_next.hover }
+         text "‹" { at: cal_x + cal_w - 76, cal_y + 31; anchor: center center; size: 20; weight: 700; color: ink; family: "Space Grotesk" }
+         text "›" { at: cal_x + cal_w - 34, cal_y + 31; anchor: center center; size: 20; weight: 700; color: ink; family: "Space Grotesk" }
+         repeat q in 0..7 {
+-            text pick(q, "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN") { at: cal_x + 14 + q * cal_cw + cal_cw / 2, cal_y + 84; anchor: center center; size: 10; weight: 700; color: mix(faint, mint, if(q > 4, 0.6, 0)); family: "Space Grotesk" }
++            text pick(q, "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN") { at: cal_x + 14 + q * cal_cw + cal_cw / 2, cal_y + 84; anchor: center center; size: 10; weight: 700; color: mix(faint, mint, if(q > 4, 0.6, 0)); family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
+         }
+         for r in cal_days {
+             let cx = cal_x + 14 + mod(r.index, 7) * cal_cw + cal_cw / 2
+             let cy = cal_top + floor(r.index / 7) * cal_rh + cal_rh / 2
+             ellipse { at: cx, cy; radius: min(cal_cw, cal_rh) / 2 - 3; color: mint; opacity: if(r.k == 2, 1, 0) }
+-            text "{r.d}" { at: cx, cy; anchor: center center; size: 15; weight: if(r.k == 2, 700, 600); color: if(r.k == 2, onmint, if(r.k == 3, mix(ink, mint, 0.55), ink)); opacity: if(r.k == 0, 30%, 100%); family: "Space Grotesk" }
++            text "{r.d}" { at: cx, cy; anchor: center center; size: 15; weight: if(r.k == 2, 700, 600); color: if(r.k == 2, onmint, if(r.k == 3, mix(ink, mint, 0.55), ink)); opacity: if(r.k == 0, 65%, 100%); family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) * if(r.k == 2, 0, 1) }
+         }
+     }
+ 
+@@ -390,6 +391,7 @@ scene DesktopCards {
+             shine: 0, 0
+             shadow: 0, 8, 22, 34%
+             opacity: 85% * (1 - ob)
++            dim: 55%
+             show: ob < 0.996
+             box { from: rem_x, rem_y; size: rem_w, rem_h; corner: 22 * (1 - 0.73 * cyk) }
+         }
+@@ -437,17 +439,17 @@ scene DesktopCards {
+                 line { from: rem_x + 22 + rem_k * 6, rem_y + rem_h + 7; to: rem_x + 22 + rem_k * 6, rem_y + rem_h + 7 + if(mod(rem_k, 4) == 0, 6, 3); width: 1.1; color: mint; opacity: 70% }
+             }
+         }
+-        text "Reminders" { at: rem_x + 22, rem_y + 32; anchor: left center; size: 21; weight: 700; color: ink; family: "Space Grotesk" }
+-        text rem_sub { at: rem_x + 22, rem_y + 58; anchor: left center; size: 11; weight: 600; color: faint; family: "Space Grotesk" }
++        text "Reminders" { at: rem_x + 22, rem_y + 32; anchor: left center; size: 21; weight: 700; color: ink; family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
++        text rem_sub { at: rem_x + 22, rem_y + 58; anchor: left center; size: 11; weight: 600; color: faint; family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
+         box { at: rem_x + rem_w - 62, rem_y + 32; size: 92, 28; corner: 14; color: ink; opacity: 8% + 10% * rem_clr.hover }
+-        text "clear done" { at: rem_x + rem_w - 62, rem_y + 32; anchor: center center; size: 11; weight: 700; color: ink; family: "Space Grotesk" }
++        text "clear done" { at: rem_x + rem_w - 62, rem_y + 32; anchor: center center; size: 11; weight: 700; color: ink; family: "Space Grotesk"; shadow: 0, 1, 4, 55% * (1 - pl) }
+         box { at: rem_x + rem_w / 2, rem_y + 76; size: rem_w - 40, 1.5; color: ink; opacity: 12% }
+         for r in todos {
+             let ry = rem_top + r.index * 34 + 14
+             box { at: rem_x + 36, ry; size: 20, 20; corner: 6; color: mint; opacity: if(r.done > 0.5, 1, 0) }
+             box { at: rem_x + 36, ry; size: 20, 20; corner: 6; stroke: 1.8; color: mint; opacity: if(r.done > 0.5, 1, 60%) }
+             text "✓" { at: rem_x + 36, ry; anchor: center center; size: 14; weight: 800; color: onmint; opacity: if(r.done > 0.5, 1, 0); family: "Space Grotesk" }
+-            text r.t { at: rem_x + 54, ry; anchor: left center; size: 15; weight: 600; width: rem_w - 80; lines: 1; color: if(r.done > 0.5, faint, ink); opacity: if(r.done > 0.5, 50%, 100%); family: "Space Grotesk"; show: r.index < rem_rows }
++            text r.t { at: rem_x + 54, ry; anchor: left center; size: 15; weight: 600; width: rem_w - 80; lines: 1; color: if(r.done > 0.5, faint, ink); opacity: if(r.done > 0.5, 85%, 100%); family: "Space Grotesk"; show: r.index < rem_rows; shadow: 0, 1, 4, 55% * (1 - pl) }
+         }
+         box { at: rem_x + rem_w / 2 - 20, rem_y + rem_h - 36; size: rem_w - 90, 34; corner: 17; color: ink; opacity: 9% }
+         input rem_new { at: rem_x + 34, rem_y + rem_h - 46; width: rem_w - 120; size: 14; weight: 500; color: ink; family: "Space Grotesk"; placeholder: "add a reminder…"; show: rem_sh > 0.5 }
+diff --git a/desktopclock/clockface_styled.plm b/desktopclock/clockface_styled.plm
+index be2c1eb..3f24e9e 100644
+--- a/desktopclock/clockface_styled.plm
++++ b/desktopclock/clockface_styled.plm
+@@ -89,9 +89,11 @@ library ClockFaceStyled {
+             color: if(ci0 == 1, p_mint, if(ci0 == 2, p_ink, if(ci0 == 3, p_alert, if(ci0 == 4, p_faint, tint))))
+             glass: gl
+             lens: false
++            dim: 30% * gl
++            lift: 50% * gl
+             rim: 100% * rimv
+             shine: 0, 0
+-            shadow: 0, 8 * k * gl, 24 * k * gl, 28% * gl
++            shadow: 0, 8 * k * gl, 24 * k * gl, 14% * gl
+             opacity: op * (1 - obsv)
+             show: obsv < 0.996
+             path { at: x0 + ox0, y0 + oy0; stroke: sw0; move (if(d0 == 0, 23, if(d0 == 1, 10, if(d0 == 2, 2, if(d0 == 3, 3, if(d0 == 4, 34, if(d0 == 5, 42, if(d0 == 6, 40, if(d0 == 7, 2, if(d0 == 8, 23, if(d0 == 9, 6, 30000))))))))))) * kk0, (if(d0 == 0, 0, if(d0 == 1, 18, if(d0 == 2, 24, if(d0 == 3, 10, if(d0 == 4, 88, if(d0 == 5, 2, if(d0 == 6, 8, if(d0 == 7, 2, if(d0 == 8, 2, if(d0 == 9, 80, 0))))))))))) * kk0; curve (if(d0 == 0, 46, if(d0 == 1, 30, if(d0 == 2, 23, if(d0 == 3, 23, if(d0 == 4, 34, if(d0 == 5, 8, if(d0 == 6, 22, if(d0 == 7, 44, if(d0 == 8, 41, if(d0 == 9, 24, 30000))))))))))) * kk0, (if(d0 == 0, 23, if(d0 == 1, 0, if(d0 == 2, 0, if(d0 == 3, 0, if(d0 == 4, 0, if(d0 == 5, 2, if(d0 == 6, 0, if(d0 == 7, 2, if(d0 == 8, 22, if(d0 == 9, 88, 0))))))))))) * kk0 via (if(d0 == 0, 46, if(d0 == 1, 20, if(d0 == 2, 2, if(d0 == 3, 8, if(d0 == 4, 34, if(d0 == 5, 25, if(d0 == 6, 34, if(d0 == 7, 23, if(d0 == 8, 41, if(d0 == 9, 12, 30000))))))))))) * kk0, (if(d0 == 0, 0, if(d0 == 1, 9, if(d0 == 2, 0, if(d0 == 3, 0, if(d0 == 4, 44, if(d0 == 5, 2, if(d0 == 6, 0, if(d0 == 7, 2, if(d0 == 8, 2, if(d0 == 9, 88, 0))))))))))) * kk0; curve (if(d0 == 0, 46, if(d0 == 1, 30, if(d0 == 2, 44, if(d0 == 3, 42, if(d0 == 4, 0, if(d0 == 5, 6, if(d0 == 6, 2, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 44, 30000))))))))))) * kk0, (if(d0 == 0, 65, if(d0 == 1, 88, if(d0 == 2, 24, if(d0 == 3, 22, if(d0 == 4, 62, if(d0 == 5, 42, if(d0 == 6, 52, if(d0 == 7, 88, if(d0 == 8, 42, if(d0 == 9, 36, 0))))))))))) * kk0 via (if(d0 == 0, 46, if(d0 == 1, 30, if(d0 == 2, 44, if(d0 == 3, 42, if(d0 == 4, 17, if(d0 == 5, 7, if(d0 == 6, 2, if(d0 == 7, 29, if(d0 == 8, 41, if(d0 == 9, 44, 30000))))))))))) * kk0, (if(d0 == 0, 44, if(d0 == 1, 44, if(d0 == 2, 0, if(d0 == 3, 0, if(d0 == 4, 31, if(d0 == 5, 22, if(d0 == 6, 0, if(d0 == 7, 45, if(d0 == 8, 42, if(d0 == 9, 88, 0))))))))))) * kk0; curve (if(d0 == 0, 23, if(d0 == 1, 30, if(d0 == 2, 29, if(d0 == 3, 22, if(d0 == 4, 46, if(d0 == 5, 26, if(d0 == 6, 23, if(d0 == 7, 14, if(d0 == 8, 5, if(d0 == 9, 23, 30000))))))))))) * kk0, (if(d0 == 0, 88, if(d0 == 1, 88, if(d0 == 2, 55, if(d0 == 3, 42, if(d0 == 4, 62, if(d0 == 5, 34, if(d0 == 6, 88, if(d0 == 7, 88, if(d0 == 8, 22, if(d0 == 9, 0, 0))))))))))) * kk0 via (if(d0 == 0, 46, if(d0 == 1, 30, if(d0 == 2, 44, if(d0 == 3, 42, if(d0 == 4, 23, if(d0 == 5, 14, if(d0 == 6, 2, if(d0 == 7, 14, if(d0 == 8, 5, if(d0 == 9, 44, 30000))))))))))) * kk0, (if(d0 == 0, 88, if(d0 == 1, 88, if(d0 == 2, 35, if(d0 == 3, 42, if(d0 == 4, 62, if(d0 == 5, 34, if(d0 == 6, 88, if(d0 == 7, 88, if(d0 == 8, 42, if(d0 == 9, 0, 0))))))))))) * kk0; curve (if(d0 == 0, 0, if(d0 == 1, 30, if(d0 == 2, 4, if(d0 == 3, 44, if(d0 == 4, 46, if(d0 == 5, 44, if(d0 == 6, 44, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 2, 30000))))))))))) * kk0, (if(d0 == 0, 65, if(d0 == 1, 88, if(d0 == 2, 88, if(d0 == 3, 66, if(d0 == 4, 62, if(d0 == 5, 60, if(d0 == 6, 62, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 26, 0))))))))))) * kk0 via (if(d0 == 0, 0, if(d0 == 1, 30, if(d0 == 2, 16.5, if(d0 == 3, 46, if(d0 == 4, 46, if(d0 == 5, 44, if(d0 == 6, 44, if(d0 == 7, 14, if(d0 == 8, 5, if(d0 == 9, 2, 30000))))))))))) * kk0, (if(d0 == 0, 88, if(d0 == 1, 88, if(d0 == 2, 71.5, if(d0 == 3, 44, if(d0 == 4, 62, if(d0 == 5, 34, if(d0 == 6, 88, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 0, 0))))))))))) * kk0; curve (if(d0 == 0, 0, if(d0 == 1, 30, if(d0 == 2, 46, if(d0 == 3, 22, if(d0 == 4, 46, if(d0 == 5, 24, if(d0 == 6, 22, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 24, 30000))))))))))) * kk0, (if(d0 == 0, 23, if(d0 == 1, 88, if(d0 == 2, 88, if(d0 == 3, 88, if(d0 == 4, 62, if(d0 == 5, 88, if(d0 == 6, 38, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 50, 0))))))))))) * kk0 via (if(d0 == 0, 0, if(d0 == 1, 30, if(d0 == 2, 25, if(d0 == 3, 44, if(d0 == 4, 46, if(d0 == 5, 44, if(d0 == 6, 44, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 2, 30000))))))))))) * kk0, (if(d0 == 0, 44, if(d0 == 1, 88, if(d0 == 2, 88, if(d0 == 3, 88, if(d0 == 4, 62, if(d0 == 5, 88, if(d0 == 6, 38, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 50, 0))))))))))) * kk0; curve (if(d0 == 0, 23, if(d0 == 1, 30, if(d0 == 2, 46, if(d0 == 3, 2, if(d0 == 4, 46, if(d0 == 5, 4, if(d0 == 6, 2, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 44, 30000))))))))))) * kk0, (if(d0 == 0, 0, if(d0 == 1, 88, if(d0 == 2, 88, if(d0 == 3, 78, if(d0 == 4, 62, if(d0 == 5, 74, if(d0 == 6, 52, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 36, 0))))))))))) * kk0 via (if(d0 == 0, 0, if(d0 == 1, 30, if(d0 == 2, 46, if(d0 == 3, 8, if(d0 == 4, 46, if(d0 == 5, 12, if(d0 == 6, 2, if(d0 == 7, 14, if(d0 == 8, 23, if(d0 == 9, 44, 30000))))))))))) * kk0, (if(d0 == 0, 0, if(d0 == 1, 88, if(d0 == 2, 88, if(d0 == 3, 88, if(d0 == 4, 62, if(d0 == 5, 88, if(d0 == 6, 40, if(d0 == 7, 88, if(d0 == 8, 2, if(d0 == 9, 48, 0))))))))))) * kk0 }
+@@ -112,9 +114,11 @@ library ClockFaceStyled {
+             color: if(ci1 == 1, p_mint, if(ci1 == 2, p_ink, if(ci1 == 3, p_alert, if(ci1 == 4, p_faint, tint))))
+             glass: gl
+             lens: false
++            dim: 30% * gl
++            lift: 50% * gl
+             rim: 100% * rimv
+             shine: 0, 0
+-            shadow: 0, 8 * k * gl, 24 * k * gl, 28% * gl
++            shadow: 0, 8 * k * gl, 24 * k * gl, 14% * gl
+             opacity: op * (1 - obsv)
+             show: obsv < 0.996
+             path { at: x1 + ox1, y1 + oy1; stroke: sw1; move (if(d1 == 0, 23, if(d1 == 1, 10, if(d1 == 2, 2, if(d1 == 3, 3, if(d1 == 4, 34, if(d1 == 5, 42, if(d1 == 6, 40, if(d1 == 7, 2, if(d1 == 8, 23, if(d1 == 9, 6, 30000))))))))))) * kk1, (if(d1 == 0, 0, if(d1 == 1, 18, if(d1 == 2, 24, if(d1 == 3, 10, if(d1 == 4, 88, if(d1 == 5, 2, if(d1 == 6, 8, if(d1 == 7, 2, if(d1 == 8, 2, if(d1 == 9, 80, 0))))))))))) * kk1; curve (if(d1 == 0, 46, if(d1 == 1, 30, if(d1 == 2, 23, if(d1 == 3, 23, if(d1 == 4, 34, if(d1 == 5, 8, if(d1 == 6, 22, if(d1 == 7, 44, if(d1 == 8, 41, if(d1 == 9, 24, 30000))))))))))) * kk1, (if(d1 == 0, 23, if(d1 == 1, 0, if(d1 == 2, 0, if(d1 == 3, 0, if(d1 == 4, 0, if(d1 == 5, 2, if(d1 == 6, 0, if(d1 == 7, 2, if(d1 == 8, 22, if(d1 == 9, 88, 0))))))))))) * kk1 via (if(d1 == 0, 46, if(d1 == 1, 20, if(d1 == 2, 2, if(d1 == 3, 8, if(d1 == 4, 34, if(d1 == 5, 25, if(d1 == 6, 34, if(d1 == 7, 23, if(d1 == 8, 41, if(d1 == 9, 12, 30000))))))))))) * kk1, (if(d1 == 0, 0, if(d1 == 1, 9, if(d1 == 2, 0, if(d1 == 3, 0, if(d1 == 4, 44, if(d1 == 5, 2, if(d1 == 6, 0, if(d1 == 7, 2, if(d1 == 8, 2, if(d1 == 9, 88, 0))))))))))) * kk1; curve (if(d1 == 0, 46, if(d1 == 1, 30, if(d1 == 2, 44, if(d1 == 3, 42, if(d1 == 4, 0, if(d1 == 5, 6, if(d1 == 6, 2, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 44, 30000))))))))))) * kk1, (if(d1 == 0, 65, if(d1 == 1, 88, if(d1 == 2, 24, if(d1 == 3, 22, if(d1 == 4, 62, if(d1 == 5, 42, if(d1 == 6, 52, if(d1 == 7, 88, if(d1 == 8, 42, if(d1 == 9, 36, 0))))))))))) * kk1 via (if(d1 == 0, 46, if(d1 == 1, 30, if(d1 == 2, 44, if(d1 == 3, 42, if(d1 == 4, 17, if(d1 == 5, 7, if(d1 == 6, 2, if(d1 == 7, 29, if(d1 == 8, 41, if(d1 == 9, 44, 30000))))))))))) * kk1, (if(d1 == 0, 44, if(d1 == 1, 44, if(d1 == 2, 0, if(d1 == 3, 0, if(d1 == 4, 31, if(d1 == 5, 22, if(d1 == 6, 0, if(d1 == 7, 45, if(d1 == 8, 42, if(d1 == 9, 88, 0))))))))))) * kk1; curve (if(d1 == 0, 23, if(d1 == 1, 30, if(d1 == 2, 29, if(d1 == 3, 22, if(d1 == 4, 46, if(d1 == 5, 26, if(d1 == 6, 23, if(d1 == 7, 14, if(d1 == 8, 5, if(d1 == 9, 23, 30000))))))))))) * kk1, (if(d1 == 0, 88, if(d1 == 1, 88, if(d1 == 2, 55, if(d1 == 3, 42, if(d1 == 4, 62, if(d1 == 5, 34, if(d1 == 6, 88, if(d1 == 7, 88, if(d1 == 8, 22, if(d1 == 9, 0, 0))))))))))) * kk1 via (if(d1 == 0, 46, if(d1 == 1, 30, if(d1 == 2, 44, if(d1 == 3, 42, if(d1 == 4, 23, if(d1 == 5, 14, if(d1 == 6, 2, if(d1 == 7, 14, if(d1 == 8, 5, if(d1 == 9, 44, 30000))))))))))) * kk1, (if(d1 == 0, 88, if(d1 == 1, 88, if(d1 == 2, 35, if(d1 == 3, 42, if(d1 == 4, 62, if(d1 == 5, 34, if(d1 == 6, 88, if(d1 == 7, 88, if(d1 == 8, 42, if(d1 == 9, 0, 0))))))))))) * kk1; curve (if(d1 == 0, 0, if(d1 == 1, 30, if(d1 == 2, 4, if(d1 == 3, 44, if(d1 == 4, 46, if(d1 == 5, 44, if(d1 == 6, 44, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 2, 30000))))))))))) * kk1, (if(d1 == 0, 65, if(d1 == 1, 88, if(d1 == 2, 88, if(d1 == 3, 66, if(d1 == 4, 62, if(d1 == 5, 60, if(d1 == 6, 62, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 26, 0))))))))))) * kk1 via (if(d1 == 0, 0, if(d1 == 1, 30, if(d1 == 2, 16.5, if(d1 == 3, 46, if(d1 == 4, 46, if(d1 == 5, 44, if(d1 == 6, 44, if(d1 == 7, 14, if(d1 == 8, 5, if(d1 == 9, 2, 30000))))))))))) * kk1, (if(d1 == 0, 88, if(d1 == 1, 88, if(d1 == 2, 71.5, if(d1 == 3, 44, if(d1 == 4, 62, if(d1 == 5, 34, if(d1 == 6, 88, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 0, 0))))))))))) * kk1; curve (if(d1 == 0, 0, if(d1 == 1, 30, if(d1 == 2, 46, if(d1 == 3, 22, if(d1 == 4, 46, if(d1 == 5, 24, if(d1 == 6, 22, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 24, 30000))))))))))) * kk1, (if(d1 == 0, 23, if(d1 == 1, 88, if(d1 == 2, 88, if(d1 == 3, 88, if(d1 == 4, 62, if(d1 == 5, 88, if(d1 == 6, 38, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 50, 0))))))))))) * kk1 via (if(d1 == 0, 0, if(d1 == 1, 30, if(d1 == 2, 25, if(d1 == 3, 44, if(d1 == 4, 46, if(d1 == 5, 44, if(d1 == 6, 44, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 2, 30000))))))))))) * kk1, (if(d1 == 0, 44, if(d1 == 1, 88, if(d1 == 2, 88, if(d1 == 3, 88, if(d1 == 4, 62, if(d1 == 5, 88, if(d1 == 6, 38, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 50, 0))))))))))) * kk1; curve (if(d1 == 0, 23, if(d1 == 1, 30, if(d1 == 2, 46, if(d1 == 3, 2, if(d1 == 4, 46, if(d1 == 5, 4, if(d1 == 6, 2, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 44, 30000))))))))))) * kk1, (if(d1 == 0, 0, if(d1 == 1, 88, if(d1 == 2, 88, if(d1 == 3, 78, if(d1 == 4, 62, if(d1 == 5, 74, if(d1 == 6, 52, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 36, 0))))))))))) * kk1 via (if(d1 == 0, 0, if(d1 == 1, 30, if(d1 == 2, 46, if(d1 == 3, 8, if(d1 == 4, 46, if(d1 == 5, 12, if(d1 == 6, 2, if(d1 == 7, 14, if(d1 == 8, 23, if(d1 == 9, 44, 30000))))))))))) * kk1, (if(d1 == 0, 0, if(d1 == 1, 88, if(d1 == 2, 88, if(d1 == 3, 88, if(d1 == 4, 62, if(d1 == 5, 88, if(d1 == 6, 40, if(d1 == 7, 88, if(d1 == 8, 2, if(d1 == 9, 48, 0))))))))))) * kk1 }
+@@ -135,9 +139,11 @@ library ClockFaceStyled {
+             color: if(ci2 == 1, p_mint, if(ci2 == 2, p_ink, if(ci2 == 3, p_alert, if(ci2 == 4, p_faint, tint))))
+             glass: gl
+             lens: false
++            dim: 30% * gl
++            lift: 50% * gl
+             rim: 100% * rimv
+             shine: 0, 0
+-            shadow: 0, 8 * k * gl, 24 * k * gl, 28% * gl
++            shadow: 0, 8 * k * gl, 24 * k * gl, 14% * gl
+             opacity: op * (1 - obsv)
+             show: obsv < 0.996
+             path { at: x2 + ox2, y2 + oy2; stroke: sw2; move (if(d2 == 0, 23, if(d2 == 1, 10, if(d2 == 2, 2, if(d2 == 3, 3, if(d2 == 4, 34, if(d2 == 5, 42, if(d2 == 6, 40, if(d2 == 7, 2, if(d2 == 8, 23, if(d2 == 9, 6, 30000))))))))))) * kk2, (if(d2 == 0, 0, if(d2 == 1, 18, if(d2 == 2, 24, if(d2 == 3, 10, if(d2 == 4, 88, if(d2 == 5, 2, if(d2 == 6, 8, if(d2 == 7, 2, if(d2 == 8, 2, if(d2 == 9, 80, 0))))))))))) * kk2; curve (if(d2 == 0, 46, if(d2 == 1, 30, if(d2 == 2, 23, if(d2 == 3, 23, if(d2 == 4, 34, if(d2 == 5, 8, if(d2 == 6, 22, if(d2 == 7, 44, if(d2 == 8, 41, if(d2 == 9, 24, 30000))))))))))) * kk2, (if(d2 == 0, 23, if(d2 == 1, 0, if(d2 == 2, 0, if(d2 == 3, 0, if(d2 == 4, 0, if(d2 == 5, 2, if(d2 == 6, 0, if(d2 == 7, 2, if(d2 == 8, 22, if(d2 == 9, 88, 0))))))))))) * kk2 via (if(d2 == 0, 46, if(d2 == 1, 20, if(d2 == 2, 2, if(d2 == 3, 8, if(d2 == 4, 34, if(d2 == 5, 25, if(d2 == 6, 34, if(d2 == 7, 23, if(d2 == 8, 41, if(d2 == 9, 12, 30000))))))))))) * kk2, (if(d2 == 0, 0, if(d2 == 1, 9, if(d2 == 2, 0, if(d2 == 3, 0, if(d2 == 4, 44, if(d2 == 5, 2, if(d2 == 6, 0, if(d2 == 7, 2, if(d2 == 8, 2, if(d2 == 9, 88, 0))))))))))) * kk2; curve (if(d2 == 0, 46, if(d2 == 1, 30, if(d2 == 2, 44, if(d2 == 3, 42, if(d2 == 4, 0, if(d2 == 5, 6, if(d2 == 6, 2, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 44, 30000))))))))))) * kk2, (if(d2 == 0, 65, if(d2 == 1, 88, if(d2 == 2, 24, if(d2 == 3, 22, if(d2 == 4, 62, if(d2 == 5, 42, if(d2 == 6, 52, if(d2 == 7, 88, if(d2 == 8, 42, if(d2 == 9, 36, 0))))))))))) * kk2 via (if(d2 == 0, 46, if(d2 == 1, 30, if(d2 == 2, 44, if(d2 == 3, 42, if(d2 == 4, 17, if(d2 == 5, 7, if(d2 == 6, 2, if(d2 == 7, 29, if(d2 == 8, 41, if(d2 == 9, 44, 30000))))))))))) * kk2, (if(d2 == 0, 44, if(d2 == 1, 44, if(d2 == 2, 0, if(d2 == 3, 0, if(d2 == 4, 31, if(d2 == 5, 22, if(d2 == 6, 0, if(d2 == 7, 45, if(d2 == 8, 42, if(d2 == 9, 88, 0))))))))))) * kk2; curve (if(d2 == 0, 23, if(d2 == 1, 30, if(d2 == 2, 29, if(d2 == 3, 22, if(d2 == 4, 46, if(d2 == 5, 26, if(d2 == 6, 23, if(d2 == 7, 14, if(d2 == 8, 5, if(d2 == 9, 23, 30000))))))))))) * kk2, (if(d2 == 0, 88, if(d2 == 1, 88, if(d2 == 2, 55, if(d2 == 3, 42, if(d2 == 4, 62, if(d2 == 5, 34, if(d2 == 6, 88, if(d2 == 7, 88, if(d2 == 8, 22, if(d2 == 9, 0, 0))))))))))) * kk2 via (if(d2 == 0, 46, if(d2 == 1, 30, if(d2 == 2, 44, if(d2 == 3, 42, if(d2 == 4, 23, if(d2 == 5, 14, if(d2 == 6, 2, if(d2 == 7, 14, if(d2 == 8, 5, if(d2 == 9, 44, 30000))))))))))) * kk2, (if(d2 == 0, 88, if(d2 == 1, 88, if(d2 == 2, 35, if(d2 == 3, 42, if(d2 == 4, 62, if(d2 == 5, 34, if(d2 == 6, 88, if(d2 == 7, 88, if(d2 == 8, 42, if(d2 == 9, 0, 0))))))))))) * kk2; curve (if(d2 == 0, 0, if(d2 == 1, 30, if(d2 == 2, 4, if(d2 == 3, 44, if(d2 == 4, 46, if(d2 == 5, 44, if(d2 == 6, 44, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 2, 30000))))))))))) * kk2, (if(d2 == 0, 65, if(d2 == 1, 88, if(d2 == 2, 88, if(d2 == 3, 66, if(d2 == 4, 62, if(d2 == 5, 60, if(d2 == 6, 62, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 26, 0))))))))))) * kk2 via (if(d2 == 0, 0, if(d2 == 1, 30, if(d2 == 2, 16.5, if(d2 == 3, 46, if(d2 == 4, 46, if(d2 == 5, 44, if(d2 == 6, 44, if(d2 == 7, 14, if(d2 == 8, 5, if(d2 == 9, 2, 30000))))))))))) * kk2, (if(d2 == 0, 88, if(d2 == 1, 88, if(d2 == 2, 71.5, if(d2 == 3, 44, if(d2 == 4, 62, if(d2 == 5, 34, if(d2 == 6, 88, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 0, 0))))))))))) * kk2; curve (if(d2 == 0, 0, if(d2 == 1, 30, if(d2 == 2, 46, if(d2 == 3, 22, if(d2 == 4, 46, if(d2 == 5, 24, if(d2 == 6, 22, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 24, 30000))))))))))) * kk2, (if(d2 == 0, 23, if(d2 == 1, 88, if(d2 == 2, 88, if(d2 == 3, 88, if(d2 == 4, 62, if(d2 == 5, 88, if(d2 == 6, 38, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 50, 0))))))))))) * kk2 via (if(d2 == 0, 0, if(d2 == 1, 30, if(d2 == 2, 25, if(d2 == 3, 44, if(d2 == 4, 46, if(d2 == 5, 44, if(d2 == 6, 44, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 2, 30000))))))))))) * kk2, (if(d2 == 0, 44, if(d2 == 1, 88, if(d2 == 2, 88, if(d2 == 3, 88, if(d2 == 4, 62, if(d2 == 5, 88, if(d2 == 6, 38, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 50, 0))))))))))) * kk2; curve (if(d2 == 0, 23, if(d2 == 1, 30, if(d2 == 2, 46, if(d2 == 3, 2, if(d2 == 4, 46, if(d2 == 5, 4, if(d2 == 6, 2, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 44, 30000))))))))))) * kk2, (if(d2 == 0, 0, if(d2 == 1, 88, if(d2 == 2, 88, if(d2 == 3, 78, if(d2 == 4, 62, if(d2 == 5, 74, if(d2 == 6, 52, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 36, 0))))))))))) * kk2 via (if(d2 == 0, 0, if(d2 == 1, 30, if(d2 == 2, 46, if(d2 == 3, 8, if(d2 == 4, 46, if(d2 == 5, 12, if(d2 == 6, 2, if(d2 == 7, 14, if(d2 == 8, 23, if(d2 == 9, 44, 30000))))))))))) * kk2, (if(d2 == 0, 0, if(d2 == 1, 88, if(d2 == 2, 88, if(d2 == 3, 88, if(d2 == 4, 62, if(d2 == 5, 88, if(d2 == 6, 40, if(d2 == 7, 88, if(d2 == 8, 2, if(d2 == 9, 48, 0))))))))))) * kk2 }
+@@ -158,9 +164,11 @@ library ClockFaceStyled {
+             color: if(ci3 == 1, p_mint, if(ci3 == 2, p_ink, if(ci3 == 3, p_alert, if(ci3 == 4, p_faint, tint))))
+             glass: gl
+             lens: false
++            dim: 30% * gl
++            lift: 50% * gl
+             rim: 100% * rimv
+             shine: 0, 0
+-            shadow: 0, 8 * k * gl, 24 * k * gl, 28% * gl
++            shadow: 0, 8 * k * gl, 24 * k * gl, 14% * gl
+             opacity: op * (1 - obsv)
+             show: obsv < 0.996
+             path { at: x3 + ox3, y3 + oy3; stroke: sw3; move (if(d3 == 0, 23, if(d3 == 1, 10, if(d3 == 2, 2, if(d3 == 3, 3, if(d3 == 4, 34, if(d3 == 5, 42, if(d3 == 6, 40, if(d3 == 7, 2, if(d3 == 8, 23, if(d3 == 9, 6, 30000))))))))))) * kk3, (if(d3 == 0, 0, if(d3 == 1, 18, if(d3 == 2, 24, if(d3 == 3, 10, if(d3 == 4, 88, if(d3 == 5, 2, if(d3 == 6, 8, if(d3 == 7, 2, if(d3 == 8, 2, if(d3 == 9, 80, 0))))))))))) * kk3; curve (if(d3 == 0, 46, if(d3 == 1, 30, if(d3 == 2, 23, if(d3 == 3, 23, if(d3 == 4, 34, if(d3 == 5, 8, if(d3 == 6, 22, if(d3 == 7, 44, if(d3 == 8, 41, if(d3 == 9, 24, 30000))))))))))) * kk3, (if(d3 == 0, 23, if(d3 == 1, 0, if(d3 == 2, 0, if(d3 == 3, 0, if(d3 == 4, 0, if(d3 == 5, 2, if(d3 == 6, 0, if(d3 == 7, 2, if(d3 == 8, 22, if(d3 == 9, 88, 0))))))))))) * kk3 via (if(d3 == 0, 46, if(d3 == 1, 20, if(d3 == 2, 2, if(d3 == 3, 8, if(d3 == 4, 34, if(d3 == 5, 25, if(d3 == 6, 34, if(d3 == 7, 23, if(d3 == 8, 41, if(d3 == 9, 12, 30000))))))))))) * kk3, (if(d3 == 0, 0, if(d3 == 1, 9, if(d3 == 2, 0, if(d3 == 3, 0, if(d3 == 4, 44, if(d3 == 5, 2, if(d3 == 6, 0, if(d3 == 7, 2, if(d3 == 8, 2, if(d3 == 9, 88, 0))))))))))) * kk3; curve (if(d3 == 0, 46, if(d3 == 1, 30, if(d3 == 2, 44, if(d3 == 3, 42, if(d3 == 4, 0, if(d3 == 5, 6, if(d3 == 6, 2, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 44, 30000))))))))))) * kk3, (if(d3 == 0, 65, if(d3 == 1, 88, if(d3 == 2, 24, if(d3 == 3, 22, if(d3 == 4, 62, if(d3 == 5, 42, if(d3 == 6, 52, if(d3 == 7, 88, if(d3 == 8, 42, if(d3 == 9, 36, 0))))))))))) * kk3 via (if(d3 == 0, 46, if(d3 == 1, 30, if(d3 == 2, 44, if(d3 == 3, 42, if(d3 == 4, 17, if(d3 == 5, 7, if(d3 == 6, 2, if(d3 == 7, 29, if(d3 == 8, 41, if(d3 == 9, 44, 30000))))))))))) * kk3, (if(d3 == 0, 44, if(d3 == 1, 44, if(d3 == 2, 0, if(d3 == 3, 0, if(d3 == 4, 31, if(d3 == 5, 22, if(d3 == 6, 0, if(d3 == 7, 45, if(d3 == 8, 42, if(d3 == 9, 88, 0))))))))))) * kk3; curve (if(d3 == 0, 23, if(d3 == 1, 30, if(d3 == 2, 29, if(d3 == 3, 22, if(d3 == 4, 46, if(d3 == 5, 26, if(d3 == 6, 23, if(d3 == 7, 14, if(d3 == 8, 5, if(d3 == 9, 23, 30000))))))))))) * kk3, (if(d3 == 0, 88, if(d3 == 1, 88, if(d3 == 2, 55, if(d3 == 3, 42, if(d3 == 4, 62, if(d3 == 5, 34, if(d3 == 6, 88, if(d3 == 7, 88, if(d3 == 8, 22, if(d3 == 9, 0, 0))))))))))) * kk3 via (if(d3 == 0, 46, if(d3 == 1, 30, if(d3 == 2, 44, if(d3 == 3, 42, if(d3 == 4, 23, if(d3 == 5, 14, if(d3 == 6, 2, if(d3 == 7, 14, if(d3 == 8, 5, if(d3 == 9, 44, 30000))))))))))) * kk3, (if(d3 == 0, 88, if(d3 == 1, 88, if(d3 == 2, 35, if(d3 == 3, 42, if(d3 == 4, 62, if(d3 == 5, 34, if(d3 == 6, 88, if(d3 == 7, 88, if(d3 == 8, 42, if(d3 == 9, 0, 0))))))))))) * kk3; curve (if(d3 == 0, 0, if(d3 == 1, 30, if(d3 == 2, 4, if(d3 == 3, 44, if(d3 == 4, 46, if(d3 == 5, 44, if(d3 == 6, 44, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 2, 30000))))))))))) * kk3, (if(d3 == 0, 65, if(d3 == 1, 88, if(d3 == 2, 88, if(d3 == 3, 66, if(d3 == 4, 62, if(d3 == 5, 60, if(d3 == 6, 62, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 26, 0))))))))))) * kk3 via (if(d3 == 0, 0, if(d3 == 1, 30, if(d3 == 2, 16.5, if(d3 == 3, 46, if(d3 == 4, 46, if(d3 == 5, 44, if(d3 == 6, 44, if(d3 == 7, 14, if(d3 == 8, 5, if(d3 == 9, 2, 30000))))))))))) * kk3, (if(d3 == 0, 88, if(d3 == 1, 88, if(d3 == 2, 71.5, if(d3 == 3, 44, if(d3 == 4, 62, if(d3 == 5, 34, if(d3 == 6, 88, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 0, 0))))))))))) * kk3; curve (if(d3 == 0, 0, if(d3 == 1, 30, if(d3 == 2, 46, if(d3 == 3, 22, if(d3 == 4, 46, if(d3 == 5, 24, if(d3 == 6, 22, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 24, 30000))))))))))) * kk3, (if(d3 == 0, 23, if(d3 == 1, 88, if(d3 == 2, 88, if(d3 == 3, 88, if(d3 == 4, 62, if(d3 == 5, 88, if(d3 == 6, 38, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 50, 0))))))))))) * kk3 via (if(d3 == 0, 0, if(d3 == 1, 30, if(d3 == 2, 25, if(d3 == 3, 44, if(d3 == 4, 46, if(d3 == 5, 44, if(d3 == 6, 44, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 2, 30000))))))))))) * kk3, (if(d3 == 0, 44, if(d3 == 1, 88, if(d3 == 2, 88, if(d3 == 3, 88, if(d3 == 4, 62, if(d3 == 5, 88, if(d3 == 6, 38, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 50, 0))))))))))) * kk3; curve (if(d3 == 0, 23, if(d3 == 1, 30, if(d3 == 2, 46, if(d3 == 3, 2, if(d3 == 4, 46, if(d3 == 5, 4, if(d3 == 6, 2, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 44, 30000))))))))))) * kk3, (if(d3 == 0, 0, if(d3 == 1, 88, if(d3 == 2, 88, if(d3 == 3, 78, if(d3 == 4, 62, if(d3 == 5, 74, if(d3 == 6, 52, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 36, 0))))))))))) * kk3 via (if(d3 == 0, 0, if(d3 == 1, 30, if(d3 == 2, 46, if(d3 == 3, 8, if(d3 == 4, 46, if(d3 == 5, 12, if(d3 == 6, 2, if(d3 == 7, 14, if(d3 == 8, 23, if(d3 == 9, 44, 30000))))))))))) * kk3, (if(d3 == 0, 0, if(d3 == 1, 88, if(d3 == 2, 88, if(d3 == 3, 88, if(d3 == 4, 62, if(d3 == 5, 88, if(d3 == 6, 40, if(d3 == 7, 88, if(d3 == 8, 2, if(d3 == 9, 48, 0))))))))))) * kk3 }
+@@ -181,9 +189,11 @@ library ClockFaceStyled {
+             color: if(gsc == 1, p_mint, if(gsc == 2, p_ink, if(gsc == 3, p_alert, if(gsc == 4, p_faint, tint))))
+             glass: gl
+             lens: false
++            dim: 30% * gl
++            lift: 50% * gl
+             rim: 100% * rimv
+             shine: 0, 0
+-            shadow: 0, 8 * k * gl, 24 * k * gl, 28% * gl
++            shadow: 0, 8 * k * gl, 24 * k * gl, 14% * gl
+             opacity: op * (1 - obsv)
+             show: obsv < 0.996
+             ellipse { at: ccx + cd, cy - 14 * ks; radius: 7 * wts * ks }
+diff --git a/desktopsun/desktopsun.plm b/desktopsun/desktopsun.plm
+index af1248a..68e02bd 100644
+--- a/desktopsun/desktopsun.plm
++++ b/desktopsun/desktopsun.plm
+@@ -211,6 +211,7 @@ scene DesktopSun {
+                 color: tint
+                 glass: 1
+                 lens: false
++                dim: 55%
+                 rim: 0%              // no lit outline, as the other desktop widgets
+                 highlight: 0%
+                 mirror: 0%
+@@ -295,7 +296,7 @@ scene DesktopSun {
+                 text t_now { at: mm, rowy; anchor: left center; size: 26; weight: 700; width: 140; lines: 1; color: tx; family: "Space Grotesk"; shadow: 0, 1, 6, 70% * (1 - pl) }
+                 repeat i in 0..3 {
+                     let ccx = CW - mm - (2.5 - i) * 84
+-                    text pick(i, "Sunrise", "Sunset", "Daylight") { at: ccx, rowy - 10; anchor: center; size: 10.5; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
++                    text pick(i, "Sunrise", "Sunset", "Daylight") { at: ccx, rowy - 10; anchor: center; size: 10.5; weight: 700; color: tx; opacity: 75% + 15% * pl; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                     text pick(i, t_rise, t_set, t_len) { at: ccx, rowy + 9; anchor: center; size: 14; weight: 700; width: 84; lines: 1; align: center; color: tx; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 }
+                 text t_line { at: mm, CH - 18; anchor: left center; size: 12; weight: 600; width: CW - 2 * mm; lines: 1; color: mix(tx, mint, if(is_day, 0, 0.6)); opacity: 90%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+diff --git a/desktopsysmon/desktopsysmon.plm b/desktopsysmon/desktopsysmon.plm
+index f0eccd8..b3a1ef5 100644
+--- a/desktopsysmon/desktopsysmon.plm
++++ b/desktopsysmon/desktopsysmon.plm
+@@ -266,6 +266,7 @@ scene DesktopSysmon {
+                 color: tint
+                 glass: 1
+                 lens: false
++                dim: 55%
+                 rim: 0%
+                 highlight: 0%
+                 mirror: 0%
+@@ -348,16 +349,16 @@ scene DesktopSysmon {
+                     arc { at: g2, ry; radius: 36; span: (270 * clamp(gpu_p, 0.004, 1)) * 1deg; width: 8; color: mix(mint, alert, clamp((gpu_p - 0.85) / 0.15, 0, 1)); rotate: (-135 + 135 * clamp(gpu_p, 0.004, 1)) * 1deg; show: gpu_on }
+                 }
+                 text cpu_txt { at: g0, ry - 4; anchor: center center; size: 20; weight: 700; width: 60; lines: 1; color: tx; family: "Space Grotesk"; align: center; shadow: 0, 1, 6, 70% * (1 - pl) }
+-                text "CPU" { at: g0, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
++                text "CPU" { at: g0, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75% + 15% * pl; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text cpu_meta { at: g0, 146; anchor: center center; size: 11.5; weight: 600; width: 112; lines: 1; color: tx; opacity: 85%; family: "Space Grotesk"; align: center; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text mem_txt { at: g1, ry - 4; anchor: center center; size: 20; weight: 700; width: 60; lines: 1; color: tx; family: "Space Grotesk"; align: center; shadow: 0, 1, 6, 70% * (1 - pl) }
+-                text "MEMORY" { at: g1, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
++                text "MEMORY" { at: g1, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75% + 15% * pl; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text mem_meta { at: g1, 146; anchor: center center; size: 11.5; weight: 600; width: 112; lines: 1; color: tx; opacity: 85%; family: "Space Grotesk"; align: center; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text gpu_txt { at: g2, ry - 4; anchor: center center; size: 20; weight: 700; width: 60; lines: 1; color: tx; family: "Space Grotesk"; align: center; show: gpu_on; shadow: 0, 1, 6, 70% * (1 - pl) }
+-                text "GRAPHICS" { at: g2, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; show: gpu_on; shadow: 0, 1, 5, 70% * (1 - pl) }
++                text "GRAPHICS" { at: g2, ry + 13; anchor: center center; size: 10; weight: 700; color: tx; opacity: 75% + 15% * pl; family: "Space Grotesk"; show: gpu_on; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text gpu_meta { at: g2, 146; anchor: center center; size: 11.5; weight: 600; width: 112; lines: 1; color: tx; opacity: 85%; family: "Space Grotesk"; align: center; show: gpu_on; shadow: 0, 1, 5, 70% * (1 - pl) }
+ 
+-                text "NETWORK" { at: 30, 172; anchor: left center; size: 11; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
++                text "NETWORK" { at: 30, 172; anchor: left center; size: 11; weight: 700; color: tx; opacity: 75% + 15% * pl; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text rx_txt { at: 140, 172; anchor: left center; size: 12.5; weight: 700; width: 112; lines: 1; color: tx; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 text tx_txt { at: 370, 172; anchor: right center; size: 12.5; weight: 700; width: 112; lines: 1; color: mix(mint, tx, 0.4); family: "Space Grotesk"; align: right; shadow: 0, 1, 5, 70% * (1 - pl) }
+                 //  The columns are close enough (and smoothed in the logic) to read as one curve; the whole graph slides left as each sample arrives.
+diff --git a/themes/milk.toml b/themes/milk.toml
+index 67e1700..bf2c1dd 100644
+--- a/themes/milk.toml
++++ b/themes/milk.toml
+@@ -7,9 +7,9 @@ font = "Zen Kurenaido"
+ corner_rounding = 24
+ 
+ [palette]
+-ink    = "#6c7390"
+-faint  = "#9aa1b8"
+-mint   = "#7f8cff"
++ink    = "#353849"
++faint  = "#474e66"
++mint   = "#4252ee"
+ mintlo = "#6672e6"
+ minthi = "#aab3ff"
+ onmint = "#ffffff"
+@@ -20,4 +20,4 @@ off    = "#d3d9e5"
+ alert  = "#ee6a86"
+ 
+ [card]
+-colors = ["#e0e5ee", "#e6eaf2", "#6c7390", "#7f8cff", "#ee6a86"]
++colors = ["#e0e5ee", "#e6eaf2", "#353849", "#4252ee", "#ee6a86"]
+diff --git a/vitreus.plm b/vitreus.plm
+index 19a6964..1deef87 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -5833,7 +5833,7 @@ scene Vitreus {
+         zone box touch { from: 0, 0; size: lw, rh; corner: 14 * pu; cursor: pointer }
+         //  Obsidian: a row is a solid step lighter than the shell (no shadow: there are many), mint while chosen.
+         body { color: mix(obsidian, if(t.sel, mint, ink), (if(t.sel, 20%, 4%) + 8% * touch.hover) * if(t.sel, 1, 1.6)); opacity: obs; show: obs > 0.004; box { from: 0, 0; size: lw, rh; corner: 14 * pu } }
+-        box { from: 0, 0; size: lw, rh; corner: 14 * pu; color: if(t.sel, mint, ink); opacity: (if(t.sel, 20%, 4%) + 8% * touch.hover) * (1 - obs) }
++        box { from: 0, 0; size: lw, rh; corner: 14 * pu; color: if(t.sel, mint, ink); opacity: (if(t.sel, 14%, 4%) + 8% * touch.hover) * (1 - obs) }
+         //  The icon of the chosen row grows (a spring, `isel`) and boils like the sidebar's in Settings: it jumps a hair about five times a second, as if redrawn by hand.
+         group {
+             pivot: 23 * pu, rc
+@@ -5844,7 +5844,7 @@ scene Vitreus {
+             group { scale: rs; pivot: floor(23 * pu + 0.5), floor(rc + 0.5); text t.glyph { at: floor(23 * pu + 0.5), floor(rc + 0.5); anchor: center; align: center; size: 17.5; weight: 700; width: (26 * pu) / rs; lines: 1; color: mint; family: "Space Grotesk"; show: not t.hasicon } }
+         }
+         group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); text t.title { at: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); anchor: left center; size: 18 + 3.5 * isel; weight: 600; width: (lw - (58 + 96 * (1 - lpv) + if(t.deletable, 24, 0)) * pu) / rs; lines: 1; color: if(t.sel, mint, ink); family: "Space Grotesk" } }
+-        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); text t.desc { at: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); anchor: left center; size: 13.5 + 1.5 * isel; width: (lw - 62 * pu) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: t.hasdesc } }
++        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); text t.desc { at: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); anchor: left center; size: 13.5 + 1.5 * isel; width: (lw - 62 * pu) / rs; lines: 1; color: if(t.sel, ink, faint); family: "Space Grotesk"; show: t.hasdesc } }
+         group { scale: rs; pivot: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); text t.sub { at: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); anchor: right center; align: right; size: 14; width: (90 * pu) / rs; lines: 1; color: faint; opacity: (1 - lpv) * (1 - rm); family: "Space Grotesk" } }
+         on press touch { emit pick(t.index) }
+         on press right touch { emit ctx(t.index) }
