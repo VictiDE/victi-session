@@ -74,9 +74,10 @@ fn segment(words: &[String]) -> Option<Vec<Vec<String>>> {
         "hyprlock" => order("lock"),
         "loginctl" => match plain.first().copied()? {
             "lock-session" | "lock-sessions" => order("lock"),
-            "terminate-user" | "terminate-session" | "kill-user" | "kill-session" => {
-                order("logout")
-            }
+            // This session or this user's, and no other's: another
+            // session or user is left to loginctl (and polkit).
+            "terminate-user" if plain[1..].iter().all(|a| this_user(a)) => order("logout"),
+            "terminate-session" if plain[1..].iter().all(|a| this_session(a)) => order("logout"),
             v @ ("poweroff" | "reboot" | "suspend" | "hibernate") => order(v),
             _ => return None,
         },
@@ -100,6 +101,22 @@ fn segment(words: &[String]) -> Option<Vec<Vec<String>>> {
         "sh" | "bash" | "dash" if args.len() == 2 && args[0] == "-c" => orders(&args[1])?,
         _ => return None,
     })
+}
+
+/// A `loginctl terminate-user` argument naming the user who runs this.
+fn this_user(a: &str) -> bool {
+    matches!(a, "" | "$USER" | "${USER}" | "$LOGNAME" | "${LOGNAME}")
+        || ["USER", "LOGNAME"]
+            .iter()
+            .any(|v| std::env::var(v).is_ok_and(|me| !me.is_empty() && me == a))
+}
+
+/// A `loginctl terminate-session` argument naming this session.
+fn this_session(a: &str) -> bool {
+    matches!(
+        a,
+        "" | "self" | "auto" | "$XDG_SESSION_ID" | "${XDG_SESSION_ID}"
+    ) || std::env::var("XDG_SESSION_ID").is_ok_and(|me| !me.is_empty() && me == a)
 }
 
 fn is_assignment(w: &str) -> bool {
@@ -208,7 +225,8 @@ mod tests {
                 "loginctl terminate-session \"$XDG_SESSION_ID\"",
                 &["session logout now"],
             ),
-            ("loginctl kill-session self", &["session logout now"]),
+            ("loginctl terminate-session self", &["session logout now"]),
+            ("loginctl terminate-session", &["session logout now"]),
             ("loginctl poweroff", &["session poweroff now"]),
             ("systemctl poweroff", &["session poweroff now"]),
             ("systemctl reboot", &["session reboot now"]),
@@ -255,6 +273,11 @@ mod tests {
         for cmd in [
             "foot",
             "firefox --new-window",
+            // Another session or user, or a signal: loginctl's own.
+            "loginctl terminate-session c999999",
+            "loginctl terminate-user someone-else",
+            "loginctl kill-session self",
+            "loginctl kill-user \"\" --signal=SIGUSR1",
             "systemctl --user restart pipewire",
             "systemctl --user stop hypridle.service",
             "systemctl status",
