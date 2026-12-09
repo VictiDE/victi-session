@@ -5,7 +5,7 @@
 #
 # DIR holds the *.pkg.tar.zst of one build. Checks: no file in two packages; no build
 # host or developer paths in any file; no working paper among the documents; the shipped looks
-# in share/victi/looks once; the desktop file, user units, D-Bus service and PAM file are
+# in share/victi/looks once, the third-party look vitreus as its recipe pins it, with its licences; the desktop file, user units, D-Bus service and PAM file are
 # valid and name files that exist; scenes are where the programs look, each scene
 # directory in the package it belongs to; the three wallpapers in victi-shell's; every dependency between VictiDE packages is
 # on the same version; every package records its revision; every program's --version says the packages'
@@ -68,20 +68,94 @@ papers=$(cd "$root/usr/share/doc" && find . -type f | sed 's|^\./||' | grep -E \
 [ -z "$papers" ] && echo "  $(cd "$root/usr/share/doc" && find . -name '*.md' | wc -l) documents, no working paper" \
     || { echo "$papers" | sed 's/^/  /'; bad "working papers packaged as documentation"; }
 
-echo "== looks (share/victi/looks, victi-shell's; nowhere else)"
-# The looks VictiDE ships, where victi-config reads them ($XDG_DATA_DIRS/victi/looks), each once.
-for l in victi victi-classic; do
+echo "== looks (share/victi/looks: VictiDE's own in victi-shell, vitreus in victi-session; nowhere else)"
+# Every look the packages install, where victi-config reads them ($XDG_DATA_DIRS/victi/looks),
+# each in one package: VictiDE's own (the ids victi and victi-*, however many victi-shell's
+# looks/ holds) in victi-shell, the third-party look vitreus in victi-session. Any other
+# folder there is a look verify.sh does not know.
+look_owner() { case "$1" in victi | victi-*) echo victi-shell ;; vitreus) echo victi-session ;; esac; }
+for l in victi victi-classic vitreus; do
+    [ -f "$root/usr/share/victi/looks/$l/look.toml" ] || bad "no usr/share/victi/looks/$l/look.toml"
+done
+for d in "$root"/usr/share/victi/looks/*/; do
+    l=$(basename "$d")
     f=usr/share/victi/looks/$l/look.toml
+    want=$(look_owner "$l")
+    [ -n "$want" ] || { bad "looks/$l: a look verify.sh does not know (look_owner)"; continue; }
+    [ "$(sed -n 's/^id = "\(.*\)"$/\1/p' "$root/$f" | head -1)" = "$l" ] || bad "$f: its id is not its folder's name"
     has=
     for p in "${pkgs[@]}"; do
-        bsdtar -tf "$p" | grep -qx "$f" && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
+        bsdtar -tf "$p" | grep -q "^usr/share/victi/looks/$l/." && has="$has $(plain "$(bsdtar -xOf "$p" .PKGINFO | sed -n 's/^pkgname = //p')")"
     done
-    echo "  looks/$l: $(find "$root/usr/share/victi/looks/$l" -type f 2>/dev/null | wc -l) files, in:$has"
-    [ "$has" = " victi-shell" ] || bad "$f should be in victi-shell only, is in:$has"
+    echo "  looks/$l: $(find "$d" -type f | wc -l) files, $(du -sk "$d" | cut -f1) KiB, in:$has"
+    [ "$has" = " $want" ] || bad "looks/$l should be in $want only, is in:$has"
 done
 # A look's manifest anywhere else is a second copy (0.3.0-rc.1 had both under scenes/looks too).
 dups=$(cd "$root" && find . -name look.toml | sed 's|^\./||' | grep -v -E '^usr/share/victi/looks/[^/]+/look\.toml$')
 [ -z "$dups" ] || { echo "$dups" | sed 's/^/  also: /'; bad "a look installed outside share/victi/looks"; }
+
+echo "== the look vitreus (third-party: Vitreus, MIT), in victi-session"
+# What the recipe pins (looks/vitreus beside this script: upstream.toml, look.toml) is what
+# is installed; its licence and notice are in the package's licence folder; the package has
+# nothing of it elsewhere; the installed tree packs and verifies as a look.
+vit=$root/usr/share/victi/looks/vitreus
+recipe=$(cd "$(dirname "$0")/../../looks/vitreus" && pwd)
+vfield() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$2" | head -n 1; }
+pin=$(vfield commit "$recipe/upstream.toml")
+if [ -f "$vit/look.toml" ]; then
+    [ "$(vfield version "$vit/look.toml")" = "$(vfield version "$recipe/look.toml")" ] \
+        && echo "  version $(vfield version "$vit/look.toml") (looks/vitreus/look.toml)" \
+        || bad "vitreus: installed version $(vfield version "$vit/look.toml"), looks/vitreus/look.toml says $(vfield version "$recipe/look.toml")"
+    [ -n "$pin" ] && grep -q -F "$pin" "$vit/NOTICE" && echo "  upstream commit $pin (upstream.toml, named in its NOTICE)" \
+        || bad "vitreus: its NOTICE does not name upstream.toml's commit $pin"
+    cmp -s "$vit/NOTICE" "$recipe/NOTICE" || bad "vitreus: NOTICE is not looks/vitreus/NOTICE"
+    grep -q '^MIT License' "$vit/LICENSE" && grep -q -F "$(vfield copyright "$recipe/upstream.toml")" "$vit/LICENSE" \
+        && echo "  LICENSE: MIT, $(vfield copyright "$recipe/upstream.toml")" \
+        || bad "vitreus: LICENSE is not upstream's MIT text with its copyright line"
+    lic=$(compgen -G "$root/usr/share/licenses/victi-session*/vitreus" | head -1)
+    for f in LICENSE NOTICE OFL.txt; do
+        src=$vit/$f; [ $f = OFL.txt ] && src=$vit/fonts/OFL.txt
+        [ -n "$lic" ] && cmp -s "$lic/$f" "$src" || bad "usr/share/licenses/victi-session/vitreus/$f: missing or not the look's"
+    done
+    [ -n "$lic" ] && echo "  licences: $(ls "$lic" | tr '\n' ' ')in ${lic#"$root"/}"
+    # Nothing of Vitreus outside its look folder and that licence folder.
+    stray=$(cd "$root" && find . \( -iname '*vitreus*' -o -iname '*.plm' \) | sed 's|^\./||' \
+        | grep -v -E '^usr/share/victi/looks/vitreus(/|$)|^usr/share/licenses/victi-session[^/]*/vitreus(/|$)|^usr/share/doc/victi-session/look-vitreus\.md$')
+    [ -z "$stray" ] && echo "  nothing of it outside looks/vitreus and the licence folder" \
+        || { echo "$stray" | sed 's/^/  stray: /'; bad "files of Vitreus outside its look folder"; }
+    # Installed as a look is: programs only in bin/, no links, nothing writable by others.
+    odd=$(find "$vit" \( -type l -o \( -type f -perm /111 ! -path "$vit/bin/*" \) -o -perm /022 \) | head -5)
+    [ -z "$odd" ] && echo "  modes: programs only in bin/ ($(find "$vit/bin" -type f | wc -l)), no links" \
+        || { echo "$odd" | sed 's/^/  /'; bad "vitreus: links, programs outside bin/ or writable files"; }
+    # The installed tree is a look victi-look accepts: packed again and verified (pack runs
+    # verify's rules on the folder; verify, the archive's), with the packages' own victi-look.
+    vl=$root/usr/bin/victi-look
+    if [ -x "$vl" ]; then
+        vtmp=$(mktemp -d)
+        cp -R "$vit" "$vtmp/vitreus"
+        rm -f "$vtmp/vitreus/files.sha256"
+        if "$vl" pack "$vtmp/vitreus" -o "$vtmp/vitreus.victilook" >/dev/null 2>"$vtmp/err" \
+            && "$vl" verify "$vtmp/vitreus.victilook" >"$vtmp/out" 2>&1; then
+            echo "  victi-look verify: $(tail -1 "$vtmp/out")"
+        else
+            cat "$vtmp/err" "$vtmp/out" 2>/dev/null | sed 's/^/  /'; bad "vitreus: victi-look does not accept the installed tree"
+        fi
+        # Listed among the system's looks, not approved for anyone, and what it lacks here is named.
+        info=$(HOME=$vtmp XDG_STATE_HOME=$vtmp/state XDG_DATA_HOME=$vtmp/data XDG_CONFIG_HOME=$vtmp/config \
+            VICTI_LOOKS_SYSTEM=$root/usr/share/victi/looks VICTI_SCAENA=$root/usr/bin/scaena "$vl" info vitreus --json 2>&1)
+        echo "$info" | grep -q '"kind":"shell"' && echo "  victi-look info vitreus: a shell look; missing here: $(echo "$info" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["missing"]))' 2>/dev/null) programs" \
+            || { echo "$info" | head -3 | sed 's/^/  /'; bad "vitreus: victi-look info does not describe it"; }
+        [ -e "$vtmp/state/victi/look-approvals.toml" ] && bad "vitreus: an approval was recorded by looking at it"
+        act=$(HOME=$vtmp XDG_STATE_HOME=$vtmp/state XDG_DATA_HOME=$vtmp/data XDG_CONFIG_HOME=$vtmp/config \
+            VICTI_LOOKS_SYSTEM=$root/usr/share/victi/looks "$vl" list 2>/dev/null | sed -n 's/^\* \([^ ]*\) .*/\1/p')
+        [ "$act" = victi ] && echo "  the look in use on a new account: victi" || bad "the look in use on a new account is '$act', not victi"
+        rm -rf "$vtmp"
+    fi
+else
+    bad "no usr/share/victi/looks/vitreus/look.toml"
+fi
+# No approval file of anyone's in a package (approvals are each person's: ~/.local/state/victi).
+[ -z "$(cd "$root" && find . -name 'look-approvals*')" ] || bad "a package carries look approvals"
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).

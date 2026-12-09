@@ -477,3 +477,31 @@ fn a_look_that_changes_victide_s_settings_says_so() {
     .unwrap();
     assert_eq!(changes(&says).iter().filter(|l| *l == line).count(), 1);
 }
+
+#[test]
+fn a_persons_copy_says_when_the_system_has_another_version() {
+    let t = tempfile::tempdir().unwrap();
+    let data = t.path().join("data");
+    let user = data.join("victi/looks");
+    let system = t.path().join("system");
+    style_look(&user, "aurora", "1.0.0");
+    style_look(&system, "aurora", "1.1.0");
+    style_look(&user, "dawn", "1.0.0");
+    style_look(&system, "dawn", "1.0.0");
+    style_look(&system, "dusk", "1.0.0");
+    with_env(
+        &[("XDG_DATA_HOME", &data), ("VICTI_LOOKS_SYSTEM", &system)],
+        || {
+            // The person's copy is the one found; the system's newer one is named.
+            let mine = look::find("aurora").unwrap();
+            assert_eq!(mine.origin, Origin::User);
+            assert_eq!(
+                system_copy(&mine),
+                Some(("1.1.0".to_owned(), system.join("aurora")))
+            );
+            // The same version in both, or only the system's: nothing to say.
+            assert_eq!(system_copy(&look::find("dawn").unwrap()), None);
+            assert_eq!(system_copy(&look::find("dusk").unwrap()), None);
+        },
+    );
+}

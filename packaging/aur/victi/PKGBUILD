@@ -25,7 +25,7 @@ license=(GPL-3.0-only)
 _repos=(limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session victi-settings)
 # Build tools and the libraries the parts link or generate bindings for (namcap on the
 # packages and readelf -d of every binary: packaging/aur/README.md, "Dependencies").
-makedepends=(cargo clang just python
+makedepends=(cargo clang git just python
              gcc-libs glibc fontconfig libdrm libglvnd libinput libxkbcommon mesa pam pipewire
              seatd systemd-libs wayland)
 # check(): limen and scaena render in their tests with lavapipe, in process.
@@ -45,8 +45,20 @@ for _r in "${_repos[@]}"; do
     noextract+=("$_r-$_version.tar.gz")
 done
 unset _r
+# Vitreus (natepayn3, MIT), the third-party shell victi-session packages as the look
+# `vitreus`: upstream's repository at the commit victi-session's looks/vitreus/upstream.toml
+# pins, and the look's version (look.toml) with the sha256 of the files it is made from
+# (the look's recipe, looks/vitreus/). The three lines are written by generate.py from
+# those files, never by hand; prepare() fails when the sources say otherwise.
+_vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
+_vitreus_version=2026.12.5-6
+_vitreus_recipe=d5c668ecf5c3921c6e7c8da2eeff0a50970a3e00d783a56769002390c68eebab
+source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus_commit")
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
+# The last is Vitreus's: a git source is named by its commit, and build() checks the sha256
+# of its tree against upstream.toml's (looks/vitreus/build.sh).
 sha256sums=('SKIP'
+            'SKIP'
             'SKIP'
             'SKIP'
             'SKIP'
@@ -116,6 +128,35 @@ prepare() {
             (cd "$c" && cargo fetch --target "$target")
         fi
     done
+    _vitreus_source
+}
+
+# One value of a TOML file of the look's recipe: _look_field KEY FILE.
+_look_field() { sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$srcdir/victi-session/looks/vitreus/$2" | head -n 1; }
+# The sha256 of the look's recipe: of `sha256sum` of every file of looks/vitreus/ but its
+# README, by path (generate.py's look_recipe_digest is the same sum).
+_look_recipe() {
+    (cd "$srcdir/victi-session/looks/vitreus" && find . -type f ! -path ./README.md -print \
+        | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -d' ' -f1)
+}
+# Vitreus's source as makepkg fetched it, put on the commit upstream.toml pins: from the
+# clone, no network. A recipe that names a commit, a version or a recipe (victi: the three
+# lines of its header) builds exactly those.
+_vitreus_source() {
+    local pin version
+    pin=$(_look_field commit upstream.toml)
+    version=$(_look_field version look.toml)
+    [[ -n $pin && -n $version ]] || { echo "looks/vitreus: no commit or version" >&2; return 1; }
+    if [[ -n ${_vitreus_commit:-} ]]; then
+        [[ $_vitreus_commit == "$pin" && ${_vitreus_version:-} == "$version" ]] || {
+            echo "Vitreus: the recipe has $_vitreus_commit, look ${_vitreus_version:-}; looks/vitreus pins $pin, look $version (packaging/aur/generate.py)" >&2
+            return 1; }
+        [[ ${_vitreus_recipe:-} == "$(_look_recipe)" ]] || {
+            echo "Vitreus: looks/vitreus is not the recipe of look $version this PKGBUILD records (packaging/aur/generate.py)" >&2
+            return 1; }
+    fi
+    git -C "$srcdir/Vitreus" -c advice.detachedHead=false checkout --quiet --detach "$pin" || {
+        echo "Vitreus: the fetched repository has no commit $pin" >&2; return 1; }
 }
 
 build() {
@@ -133,6 +174,7 @@ build() {
     # The manifest lists the installed system's paths (for `just uninstall`); pacman keeps its own.
     rm "$srcdir/stage/usr/share/victi/install-manifest"
     sh "$srcdir/victi-settings/install.sh" --prefix /usr --destdir "$srcdir/stage"
+    _vitreus_look
     # Third-party notices, per program: every crate it compiles in, with the licence texts
     # found in their sources (and the parts of VictiDE under another licence: scaena's BSD,
     # limen-protocols' MIT).
@@ -142,6 +184,22 @@ build() {
         python3 "$srcdir/victi-session/packaging/third-party-notices.py" --crate "$srcdir/$c" \
             > "$srcdir/notices/${c//\//-}.txt"
     done
+}
+
+# The look `vitreus`, into the staging tree: made by victi-session's looks/vitreus/build.sh
+# from the fetched source (--source: it clones only without one, so nothing here uses the
+# network; it refuses a tree whose sha256 is not upstream.toml's, runs no script of
+# upstream's, and packs with the victi-look just built), then verified and unpacked as any
+# system look is (`victi-look install --system`: files 0644, bin/ 0755, and no approval
+# recorded for anyone: each person is asked when they first apply it).
+_vitreus_look() {
+    local look=$CARGO_TARGET_DIR/release/victi-look pack=$srcdir/vitreus.victilook
+    rm -rf "$srcdir/look-tmp" "$pack"
+    mkdir -p "$srcdir/look-tmp"
+    TMPDIR=$srcdir/look-tmp sh "$srcdir/victi-session/looks/vitreus/build.sh" \
+        --source "$srcdir/Vitreus" --victi-look "$look" -o "$pack"
+    "$look" verify "$pack"
+    "$look" install "$pack" --system --root "$srcdir/stage"
 }
 
 # What check() runs: the tests that need no GPU, no compositor, no session bus and no
@@ -344,8 +402,11 @@ package_victi-shell() {
     done
     # The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
-    # The looks it ships (victi, victi-classic: docs/looks.md in victi-session).
-    _take usr/share/victi/looks
+    # The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic:
+    # docs/looks.md in victi-session). A new one beside them needs no line here.
+    for d in "$srcdir"/victi-shell/looks/*/; do
+        _take "usr/share/victi/looks/$(basename "$d")"
+    done
     _legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
     install -Dm644 "$srcdir/victi-shell/wallpapers/LICENSE.md" \
         "$pkgdir/usr/share/licenses/$pkgname/WALLPAPERS.md"
@@ -398,17 +459,52 @@ package_victi-config() {
 }
 
 package_victi-session() {
-    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal'
+    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal; the Vitreus look'
+    # GPL-3.0 (the programs); the look `vitreus` is Vitreus by natepayn3, MIT, with the
+    # typeface it is drawn in (Space Grotesk, OFL-1.1) and its emoji list (Unicode-3.0).
+    license=(GPL-3.0-only MIT OFL-1.1 Unicode-3.0)
     depends=(dbus gcc-libs glibc systemd
              "limen=$pkgver" "metator=$pkgver" "scaena=$pkgver" "victi-config=$pkgver"
              "victi-portal=$pkgver" "victi-shell=$pkgver")
+    # What the look `vitreus` runs but comes up without (its look.toml, [shell.optional]:
+    # generate.py --check holds this list to it). None is needed by VictiDE itself;
+    # `victi-look info vitreus` names the ones missing on a machine.
+    optdepends=('awww: for the Vitreus look: the wallpaper it draws, choosing and changing it'
+                'wl-clipboard: for the Vitreus look: the clipboard history, copying from the shell'
+                'cliphist: for the Vitreus look: the clipboard history'
+                'python: for the Vitreus look: most of its helpers (settings pages, weather, wallpapers, lyrics)'
+                'socat: for the Vitreus look: live updates of windows and workspaces'
+                'wireplumber: for the Vitreus look: the volume keys and slider (wpctl)'
+                'brightnessctl: for the Vitreus look: the brightness keys and slider'
+                'playerctl: for the Vitreus look: the player controls and what plays'
+                'grim: for the Vitreus look: screenshots'
+                'slurp: for the Vitreus look: screenshots of a region'
+                'wf-recorder: for the Vitreus look: screen recording'
+                'ffmpeg: for the Vitreus look: screen recordings joined, stills of video wallpapers'
+                'imagemagick: for the Vitreus look: pictures in the clipboard history, the lens (magick)'
+                'cava: for the Vitreus look: the music visualiser'
+                'tesseract: for the Vitreus look: text from a screenshot'
+                'yt-dlp: for the Vitreus look: web links in View'
+                'udisks2: for the Vitreus look: mounting drives from Files (udisksctl)'
+                'hyprsunset: for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)'
+                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)')
     # usr/lib/victi/compat/bin: victi-hypr, and the `hyprctl` and `pleamar` names that only a
     # compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.
     _take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
           usr/lib/systemd/user/victi-session.target usr/lib/victi/compat
     # victi-look and what opens a .victilook (its MIME type; the install dialog is Settings').
     _take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop
+    # The look `vitreus`: Vitreus (third-party, MIT) as build() made it. Listed in Settings,
+    # never applied by the package: the default look stays VictiDE's.
+    _take usr/share/victi/looks/vitreus
     _legal victi-session victi-session victi-session-launcher victi-session-compat-hypr victi-session-look
+    # Vitreus's licence and notice (the MIT text with upstream's copyright line; what
+    # VictiDE changed and the third-party material inside), and the typeface's.
+    local f
+    for f in LICENSE NOTICE fonts/OFL.txt; do
+        install -Dm644 "$srcdir/stage/usr/share/victi/looks/vitreus/$f" \
+            "$pkgdir/usr/share/licenses/$pkgname/vitreus/$(basename "$f")"
+    done
     _docs victi-session victi-session
 }
 

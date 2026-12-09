@@ -283,6 +283,7 @@ fn run(args: &[String]) -> Result<(), String> {
                         let mut d = ops::describe(&l.manifest, None, None, l.dir.as_deref());
                         d["origin"] = l.origin.name().into();
                         d["active"] = (l.id() == active).into();
+                        d["system_copy"] = ops::system_copy(l).map(|(v, _)| v).into();
                         d
                     })
                     .collect();
@@ -299,6 +300,14 @@ fn run(args: &[String]) -> Result<(), String> {
                         m.name,
                         l.origin.name()
                     );
+                    if let Some((version, dir)) = ops::system_copy(l) {
+                        println!(
+                            "    yours is the one used; the system has {} {version} ({}): victi-look remove {} to use that one",
+                            m.id,
+                            dir.display(),
+                            m.id
+                        );
+                    }
                 }
             }
             for (p, e) in bad {

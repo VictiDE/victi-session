@@ -21,8 +21,22 @@ is, up to the line MARKER; everything after it is written here:
              (_unpack_pkg, in the header).
 
 The install scriptlet (victi-greeter.install) is copied beside both.
-Only the standard library is used.
+
+The look `vitreus` (victi-session's looks/vitreus/, built into the package victi-session)
+has one source of truth, that folder. From it, into victi/PKGBUILD's header:
+
+  _vitreus_commit   upstream.toml's commit, which the recipe's source= fetches
+  _vitreus_version  look.toml's version
+  _vitreus_recipe   the sha256 of the folder's files (but its README)
+
+A folder that changed under the same version is refused: what is packaged changed, so
+the look's revision must (look.toml: 2026.12.5-6 becomes 2026.12.5-7); --same-look
+records it all the same, for a change that leaves the package as it was (a comment).
+--check also holds the optdepends "for the Vitreus look" of package_victi-session to
+look.toml's [shell.optional], by the table PROGRAM_PACKAGE below.
+Only the standard library is used (tomllib: Python 3.11).
 """
+import hashlib
 import os
 import re
 import shutil
@@ -36,6 +50,18 @@ META = ("pkgdesc", "arch", "license", "depends", "optdepends", "backup", "instal
 OURS = ("limen", "limen-protocols", "metator", "scaena", "victi-shell", "victi-greeter",
         "victi-portal", "victi-config", "victi-session", "victi-settings", "victi")
 FUNC = re.compile(r"^package_([a-z0-9-]+)\(\) \{$")
+LOOK_DIR = os.path.join(HERE, "..", "..", "looks", "vitreus")
+# Arch's package of each program look.toml's [shell.optional] names.
+PROGRAM_PACKAGE = {
+    "iris": "iris-colors", "hyprsunset": "hyprsunset", "awww-daemon": "awww", "awww": "awww",
+    "wl-paste": "wl-clipboard", "wl-copy": "wl-clipboard", "cliphist": "cliphist",
+    "grim": "grim", "slurp": "slurp", "playerctl": "playerctl",
+    "brightnessctl": "brightnessctl", "wpctl": "wireplumber", "socat": "socat",
+    "python3": "python", "wf-recorder": "wf-recorder", "ffmpeg": "ffmpeg",
+    "magick": "imagemagick", "cava": "cava", "tesseract": "tesseract", "yt-dlp": "yt-dlp",
+    "udisksctl": "udisks2",
+}
+LOOK_NOTE = "for the Vitreus look: "
 
 
 def statement_end(lines, i):
@@ -159,6 +185,89 @@ def make_bin(source):
     return "\n".join(out)
 
 
+def look_recipe_digest(folder):
+    """The sha256 of `sha256sum` of every file of the look's recipe but its README, by
+    path: what victi/PKGBUILD's _look_recipe computes at build time."""
+    names = []
+    for base, _, files in os.walk(folder):
+        for f in files:
+            rel = "./" + os.path.relpath(os.path.join(base, f), folder).replace(os.sep, "/")
+            if rel != "./README.md":
+                names.append(rel)
+    lines = b""
+    for rel in sorted(names, key=lambda n: n.encode()):
+        with open(os.path.join(folder, rel[2:]), "rb") as f:
+            lines += ("%s  %s\n" % (hashlib.sha256(f.read()).hexdigest(), rel)).encode()
+    return hashlib.sha256(lines).hexdigest()
+
+
+def look_values(folder):
+    """{line's name: value} of the three lines victi/PKGBUILD records of the look, and
+    the packages its optional programs come in."""
+    import tomllib
+    with open(os.path.join(folder, "upstream.toml"), "rb") as f:
+        upstream = tomllib.load(f)["upstream"]
+    with open(os.path.join(folder, "look.toml"), "rb") as f:
+        look = tomllib.load(f)
+    values = {
+        "_vitreus_commit": upstream["commit"],
+        "_vitreus_version": look["look"]["version"],
+        "_vitreus_recipe": look_recipe_digest(folder),
+    }
+    programs = sorted(look.get("shell", {}).get("optional", {}))
+    return values, programs
+
+
+def look_lines(source, values, same_look):
+    """victi/PKGBUILD with the look's three lines as VALUES, and what is wrong with it as
+    it is: [problems]. A recipe that changed under the same version is not rewritten."""
+    problems = []
+    old = {}
+    for key in values:
+        m = re.search(r"^%s=(\S*)$" % key, source, re.M)
+        if not m:
+            sys.exit("victi/PKGBUILD: no line %s=" % key)
+        old[key] = m.group(1)
+    if old == values:
+        return source, problems
+    same_version = old["_vitreus_version"] == values["_vitreus_version"]
+    recorded = old["_vitreus_recipe"].strip("0") != ""
+    if same_version and recorded and old["_vitreus_recipe"] != values["_vitreus_recipe"] \
+            and not same_look:
+        problems.append(
+            "looks/vitreus changed and its version is still %s: what is packaged changed, so "
+            "raise the revision in look.toml (the number after the hyphen), then generate.py; "
+            "--same-look only if the package is the same" % values["_vitreus_version"])
+        return source, problems
+    for key, value in values.items():
+        if old[key] != value:
+            problems.append("victi/PKGBUILD: %s=%s, looks/vitreus says %s" % (key, old[key], value))
+        source = re.sub(r"^%s=\S*$" % key, "%s=%s" % (key, value), source, flags=re.M)
+    return source, problems
+
+
+def look_optdepends(source, programs):
+    """What is wrong between package_victi-session's optdepends for the look and the
+    programs look.toml calls optional."""
+    problems = []
+    body = next(b for n, b, _, _ in functions(source)[1] if n == "victi-session")
+    has = set(re.findall(r"'([^':]+): %s" % re.escape(LOOK_NOTE), "\n".join(body)))
+    want = set()
+    for p in programs:
+        if p not in PROGRAM_PACKAGE:
+            problems.append("look.toml [shell.optional] names %s: say its package in "
+                            "generate.py's PROGRAM_PACKAGE" % p)
+        else:
+            want.add(PROGRAM_PACKAGE[p])
+    for name in sorted(want - has):
+        problems.append("victi/PKGBUILD: package_victi-session has no optdepends '%s: %s...' "
+                        "(look.toml [shell.optional])" % (name, LOOK_NOTE))
+    for name in sorted(has - want):
+        problems.append("victi/PKGBUILD: package_victi-session's optdepends '%s: %s...' is of "
+                        "no program look.toml calls optional" % (name, LOOK_NOTE))
+    return problems
+
+
 def names_in(path):
     text = open(path).read()
     m = re.search(r"^pkgname=\(([^)]*)\)", text, re.M)
@@ -169,12 +278,26 @@ def main():
     check = "--check" in sys.argv[1:]
     src_path = os.path.join(HERE, "victi", "PKGBUILD")
     source = open(src_path).read()
+    stale = []
+    # The look's pin, version and recipe, from looks/vitreus into victi/PKGBUILD.
+    values, programs = look_values(LOOK_DIR)
+    new_source, problems = look_lines(source, values, "--same-look" in sys.argv[1:])
+    if new_source != source and not check:
+        open(src_path, "w").write(new_source)
+        print("wrote", src_path)
+        source, problems = new_source, [p for p in problems if "raise the revision" in p]
+    stale += problems
+    stale += look_optdepends(source, programs)
+    # victi-git takes the pin from its checkout of victi-session: its header names the
+    # repository, no commit.
+    git_header = header(os.path.join(HERE, "victi-git", "PKGBUILD"))
+    if not re.search(r'^source\+=\("Vitreus::git\+[^#"]*"\)$', git_header, re.M):
+        stale.append("victi-git/PKGBUILD: its header needs the source Vitreus::git+URL (no commit)")
     names = [n for n, *_ in functions(source)[1]]
     wanted = {
         "victi-git": header(os.path.join(HERE, "victi-git", "PKGBUILD")) + "\n" + make_git(source),
         "victi-bin": header(os.path.join(HERE, "victi-bin", "PKGBUILD")) + "\n" + make_bin(source),
     }
-    stale = []
     for variant, text in wanted.items():
         path = os.path.join(HERE, variant, "PKGBUILD")
         suffix = variant[len("victi"):]

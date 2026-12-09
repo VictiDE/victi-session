@@ -158,10 +158,30 @@ package_victi-config-bin() {
 }
 
 package_victi-session-bin() {
-    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal'
+    pkgdesc='VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal; the Vitreus look'
+    license=(GPL-3.0-only MIT OFL-1.1 Unicode-3.0)
     depends=(dbus gcc-libs glibc systemd
              "limen-bin=$pkgver" "metator-bin=$pkgver" "scaena-bin=$pkgver" "victi-config-bin=$pkgver"
              "victi-portal-bin=$pkgver" "victi-shell-bin=$pkgver")
+    optdepends=('awww: for the Vitreus look: the wallpaper it draws, choosing and changing it'
+                'wl-clipboard: for the Vitreus look: the clipboard history, copying from the shell'
+                'cliphist: for the Vitreus look: the clipboard history'
+                'python: for the Vitreus look: most of its helpers (settings pages, weather, wallpapers, lyrics)'
+                'socat: for the Vitreus look: live updates of windows and workspaces'
+                'wireplumber: for the Vitreus look: the volume keys and slider (wpctl)'
+                'brightnessctl: for the Vitreus look: the brightness keys and slider'
+                'playerctl: for the Vitreus look: the player controls and what plays'
+                'grim: for the Vitreus look: screenshots'
+                'slurp: for the Vitreus look: screenshots of a region'
+                'wf-recorder: for the Vitreus look: screen recording'
+                'ffmpeg: for the Vitreus look: screen recordings joined, stills of video wallpapers'
+                'imagemagick: for the Vitreus look: pictures in the clipboard history, the lens (magick)'
+                'cava: for the Vitreus look: the music visualiser'
+                'tesseract: for the Vitreus look: text from a screenshot'
+                'yt-dlp: for the Vitreus look: web links in View'
+                'udisks2: for the Vitreus look: mounting drives from Files (udisksctl)'
+                'hyprsunset: for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)'
+                'iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)')
     provides=("victi-session=$pkgver")
     conflicts=(victi-session)
     _unpack_pkg victi-session

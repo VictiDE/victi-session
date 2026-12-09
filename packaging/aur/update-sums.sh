@@ -145,6 +145,8 @@ if [ "$bad" = 1 ]; then
     echo "sums NOT written: see above (--accept-remote takes GitHub's when only the compression differs)" >&2
     exit 1
 fi
-write_sums sha256sums "$pkgbuild" "${sums[@]}"
+# The source after the nine tarballs is Vitreus's repository, a git source named by its
+# commit (no sum: build() checks its tree's sha256, looks/vitreus/upstream.toml).
+write_sums sha256sums "$pkgbuild" "${sums[@]}" SKIP
 echo "$pkgbuild: ${#sums[@]} sums for $tag${ref:+ (from $ref, a local test build: do not publish these)}"
 srcinfo "$into"

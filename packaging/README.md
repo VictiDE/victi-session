@@ -31,6 +31,20 @@ Checking a build, without installing anything: `arch/verify.sh DIR` (no file in 
 
 Lock files: `prepare()` fetches every crate with `--locked` so that `build()` and `check()` run offline (`--frozen`). `arch/locks/` holds a `Cargo.lock` for each program whose own is missing (`victi-config`, `limen-protocols`), written by `arch/update-locks.sh`; a part whose own lock no longer holds for the others' mains is fixed in that part's repository (release.md, step 2).
 
+### Looks from the AUR
+
+`yay -S victi` (or `victi-git`, `victi-bin`) installs every look the packages carry into `/usr/share/victi/looks/ID/`, where Settings > Appearance > Look and `victi-look list` find them:
+
+| Look | Package | What it is |
+|---|---|---|
+| `victi` (the default), `victi-classic`, and any other folder of victi-shell's `looks/` | `victi-shell` | VictiDE's own styles: no logic, applied without a question |
+| `vitreus` | `victi-session` | [Vitreus](https://github.com/natepayn3/Vitreus) by natepayn3 (MIT), a third-party shell run in scaena's pleamar compatibility mode, with VictiDE's patches (`looks/vitreus/`, [../docs/look-vitreus.md](../docs/look-vitreus.md)) |
+
+- **Nothing is applied by installing.** The look in use stays `victi` until a person chooses another. Vitreus runs its own programs with that person's rights and reaches the network, so applying it shows what it asks and needs their consent, once per person and again when its files change (an upgrade of the package that brings another build of it): the package records no approval for anyone (`victi-look install --system` never does; approvals are each person's, `~/.local/state/victi/look-approvals.toml`). After such an upgrade a session that had Vitreus applied starts with VictiDE's own look and says why, until Vitreus is allowed again in Settings (or `victi-look approve vitreus`).
+- **What Vitreus uses is optional.** None of its programs is a dependency of VictiDE: they are `optdepends` of `victi-session`, each marked "for the Vitreus look"; `victi-look info vitreus` names the ones missing on a machine and what stops working without each.
+- **A copy of your own wins.** A look installed earlier from a `.victilook` file (`~/.local/share/victi/looks/vitreus/`) is used instead of the system's of the same id, also after the package brought a newer one. `victi-look list` says so under that look ("yours is the one used; the system has vitreus VERSION"); `victi-look remove vitreus` (with another look applied) takes yours away and the system's is then the one listed.
+- **How it is built.** The recipe fetches upstream's repository as a declared source at the commit `looks/vitreus/upstream.toml` pins; `build()` makes the look offline with `looks/vitreus/build.sh --source` (which checks the tree's sha256 against the pin and runs nothing of upstream's), verifies it and unpacks it into the staging tree with the `victi-look` just built. Its licence and notice are in `/usr/share/licenses/victi-session/vitreus/`. `aur/generate.py` writes the pin, the look's version and the sum of its recipe into the recipe and refuses a recipe that changed under the same version: [aur/README.md](aur/README.md), "The look vitreus".
+
 ## What VictiDE needs, in no distribution's terms
 
 **To build**

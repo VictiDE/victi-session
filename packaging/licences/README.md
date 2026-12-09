@@ -74,6 +74,20 @@ Linked dynamically, from Arch's packages (the dependency audit, aur/README.md): 
 | Inter (font), the default UI font | not shipped: the `inter-font` package (dependency) | OFL-1.1-RFN | Arch's package of rsms/inter |
 | scaena's pictures (list below), limen's test references | **not installed**: no package ships an image of scaena's, and the scaena binary embeds none (its `include_str!`/`include_bytes!` are shaders, `lib/ui.plm` and its docs); only `*.md`/`*.txt` of `docs/` go into the packages | below | in the source tarball, so redistributed by GitHub's archive (the AUR's download) once public |
 
+### The look vitreus (third-party, redistributed in `victi-session`)
+
+Since the packages carry the look `vitreus`, they redistribute part of [Vitreus](https://github.com/natepayn3/Vitreus) (Copyright (c) 2026 natepayn3, MIT) at the commit `looks/vitreus/upstream.toml` pins, changed by the patches of `looks/vitreus/patches/`.
+
+| What | Where (installed) | Licence |
+|---|---|---|
+| Vitreus's scenes, logic, shaders, helper programs (`bin/`), sounds and pictures: upstream's tree but what `looks/vitreus/build.sh` leaves out (its list, each with why: installers, the lock and login screens, pleamar-wm, the polkit agent, sources that need compiling, the two games, README pictures) and the nine pages patch 0012 replaces | `/usr/share/victi/looks/vitreus/` | MIT, upstream's `LICENSE` unchanged at `/usr/share/victi/looks/vitreus/LICENSE` and `/usr/share/licenses/victi-session/vitreus/LICENSE` |
+| VictiDE's additions to it: `look.toml`, `NOTICE`, `waveglass.wgsl`, `bin/iris`, the previews | the same folder | MIT (NOTICE) |
+| The add-ons inside upstream's tree: `addons/homeassistant`, `addons/news-weather`, `addons/pleamar-themes` | the same folder, each with its `LICENSE` | MIT, their authors' (NOTICE) |
+| `emoji.json` | the same folder | Unicode-3.0 (NOTICE) |
+| Space Grotesk (`fonts/SpaceGrotesk.ttf`), added by VictiDE | the same folder, `fonts/OFL.txt` beside it and `/usr/share/licenses/victi-session/vitreus/OFL.txt` | OFL-1.1 |
+
+MIT asks that the copyright notice and the permission notice be included in all copies or substantial portions: both are upstream's `LICENSE`, installed unchanged twice (above), and `NOTICE` (in both places too) says whose work it is, the commit, what VictiDE changed and that the package is not made or endorsed by Vitreus's author. The same files are in the `victi-session` package attached to a release and so in `victi-session-bin`. `verify.sh` fails a build without them.
+
 ### scaena's pictures from upstream (pleamar)
 
 Every image, font or sound file in scaena outside `vendor/` (26 files), by who added it (`git log --diff-filter=A --follow`). The ones by k4ditano are pleamar's (upstream's author, before or alongside the fork); the twelve `tests/jpeg/` files are VictiDE's own, made for the JPEG decoder's tests.
