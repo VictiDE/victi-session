@@ -1,0 +1,176 @@
+Subject: The words on the bar and its panels read over a light wallpaper
+
+Measured over a light and busy wallpaper, the bar's clock pill and the
+glass panels read at 2:1 to 3:1:
+
+- The day and the am/pm beside the bar's clock, and the focused app's
+  name, were in faint (the app's name at 55% or 70% on top), on the
+  clock's card, which a mint wash at 10% lightens. They are in ink now,
+  set apart by their size and weight as before, and the wash is 6%.
+- The launcher's chosen row is a mint wash on the glass; the note at
+  its right (the entry's kind or its shortcut) was in faint there. It is
+  in ink while its row is chosen, as the row's description already is.
+  Its footer of keys and counts was faint at 70%; it is faint.
+- The OSDs' and notifications' glass, the poke popup, the overview's
+  workspace cards and the dashboard's two glass cards had no dim: over a
+  light wallpaper their light words sat on light glass. Each says
+  `dim: 70%` now where the theme's words are lighter than its glass, the
+  bar's 30% ceiling, so behind the words what is lighter is brought down
+  to a dark grey; a dark wallpaper is left as it is, and so is the glass
+  of a theme with dark words.
+- The overview's "Nothing here" was faint at 70%; it is faint.
+
+Files: vitreus.plm, pages/overview.plm, pages/dashboard.plm
+
+diff --git a/pages/dashboard.plm b/pages/dashboard.plm
+index 4cf16f8..f51ef65 100644
+--- a/pages/dashboard.plm
++++ b/pages/dashboard.plm
+@@ -48,6 +48,8 @@ part Dashboard {
+                 milk: glass_milk
+                 smoke: glass_smoke
+                 tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++                //  (VictiDE: under light words limen brings what is behind down to a 30 % grey where it is lighter, as the bar's glass, so they read over a light wallpaper; dark words keep it)
++                dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+                 rim: 14% * glass_rim
+                 shine: pointer
+                 shadow: 0, 14 * (1 - dsh_under), 36, 34% * (1 - dsh_under), deep
+@@ -135,6 +137,7 @@ part Dashboard {
+                 milk: glass_milk
+                 smoke: glass_smoke
+                 tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++                dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+                 rim: 6% * glass_rim                                // quieter than the tiles': the pencil draws the edge
+                 shine: pointer
+                 shadow: 0, 14 * (1 - dsh_under), 36, 34% * (1 - dsh_under), deep
+diff --git a/pages/overview.plm b/pages/overview.plm
+index d8b795a..9627298 100644
+--- a/pages/overview.plm
++++ b/pages/overview.plm
+@@ -51,6 +51,8 @@ part Overview {
+                 milk: glass_milk
+                 smoke: glass_smoke
+                 tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++                //  (VictiDE: under light words limen brings what is behind down to a 30 % grey where it is lighter, as the bar's glass, so they read over a light wallpaper; dark words keep it)
++                dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+                 rim: 14% * glass_rim
+                 shadow: 0, 14 * ovu, 36 * ovu, 45%, deep
+                 show: obs < 0.996
+@@ -157,7 +159,7 @@ part Overview {
+             text number(c + 1, 0, "") { at: floor(ovc.x - 128 * ovu + 0.5), floor(ovc.top + 22 * ovu + 0.5); anchor: left center; size: 22; weight: 700; color: mix(ink, mint, ovc.act); family: "Space Grotesk" }
+             text number(ov_cnt.$c, 0, " windows") { at: floor(ovc.x + 130 * ovu + 0.5), floor(ovc.top + 22 * ovu + 0.5); anchor: right center; align: right; size: 10.5; width: 110 * ovu; lines: 1; color: faint; family: "Space Grotesk"; show: ov_cnt.$c != 1 }
+             text "1 window" { at: floor(ovc.x + 130 * ovu + 0.5), floor(ovc.top + 22 * ovu + 0.5); anchor: right center; align: right; size: 10.5; width: 110 * ovu; lines: 1; color: faint; family: "Space Grotesk"; show: ov_cnt.$c == 1 }
+-            text "Nothing here" { at: floor(ovc.x + 0.5), floor(ovc.top + 120 * ovu + 0.5); anchor: center; align: center; size: 11.5; color: faint; opacity: 70%; family: "Space Grotesk"; show: ov_cnt.$c < 1 }
++            text "Nothing here" { at: floor(ovc.x + 0.5), floor(ovc.top + 120 * ovu + 0.5); anchor: center; align: center; size: 11.5; color: faint; family: "Space Grotesk"; show: ov_cnt.$c < 1 }
+         }
+         repeat n in 0..45 {
+             let ovr.c = ovw.$n.ws
+diff --git a/vitreus.plm b/vitreus.plm
+index 0f8ed3e..3d262b3 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -4322,7 +4322,8 @@ scene Vitreus {
+     //  A card behind a group of the bar's pieces: the dashboard's plate, a tint of the accent over it, `k` how far it is there. No outline.
+     component BarCard(cx: number, cy: number, w: number, h: number, sd: number, k: number) {
+         DmPlate(cx, cy, w, h, sd, k, -1, 0)
+-        box { at: cx, cy; size: w, h; corner: pr; color: mint; opacity: 10% * k }
++        //  (VictiDE: the accent's wash at 6 % instead of 10 %: over a light wallpaper the card it lightens is what the clock and the title are read on)
++        box { at: cx, cy; size: w, h; corner: pr; color: mint; opacity: 6% * k }
+     }
+ 
+     //  One window on a workspace's mock monitor: a mini window tiled on its screen (the `n` windows of the workspace `k` fill a grid, the last line stretched to fill the width),
+@@ -5910,7 +5911,7 @@ scene Vitreus {
+         }
+         group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); text t.title { at: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); anchor: left center; size: 18 + 3.5 * isel; weight: 600; width: (lw - (58 + 96 * (1 - lpv) + if(t.deletable, 24, 0)) * pu) / rs; lines: 1; color: if(t.sel, mint, ink); family: "Space Grotesk" } }
+         group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); text t.desc { at: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); anchor: left center; size: 13.5 + 1.5 * isel; width: (lw - 62 * pu) / rs; lines: 1; color: if(t.sel, ink, faint); family: "Space Grotesk"; show: t.hasdesc } }
+-        group { scale: rs; pivot: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); text t.sub { at: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); anchor: right center; align: right; size: 14; width: (90 * pu) / rs; lines: 1; color: faint; opacity: (1 - lpv) * (1 - rm); family: "Space Grotesk" } }
++        group { scale: rs; pivot: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); text t.sub { at: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); anchor: right center; align: right; size: 14; width: (90 * pu) / rs; lines: 1; color: if(t.sel, ink, faint); opacity: (1 - lpv) * (1 - rm); family: "Space Grotesk" } }
+         on press touch { emit pick(t.index) }
+         on press right touch { emit ctx(t.index) }
+         //  A pin at the end of an app's row: solid and in the accent while the app is on the corner dock, an outline (clearer under the pointer) while it is not.
+@@ -8881,6 +8882,8 @@ scene Vitreus {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            //  (VictiDE: under light words limen brings what is behind down to a 30 % grey where it is lighter, as the bar's glass, so they read over a light wallpaper; dark words keep it)
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim) * (1 - gsk)
+             shine: pointer
+             shadow: 0, mix(7, 8, gsk), mix(20, 22, gsk), mix(24%, 34%, gsk), mix(deep, #000000, gsk)
+@@ -8904,6 +8907,7 @@ scene Vitreus {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim) * (1 - gsk)
+             shine: pointer
+             shadow: 0, mix(7, 8, gsk), mix(20, 22, gsk), mix(24%, 34%, gsk), mix(deep, #000000, gsk)
+@@ -9304,10 +9308,12 @@ scene Vitreus {
+     //  the hour, oversized; the minutes with their colon, in the accent, the two digits tucked 3 px over each
+     //  other (the colon is left clear: overlapped it disappears); and, at the edge, a small column: the day
+     //  stacked tight over a dim am/pm, centred on each other.
++    //  (VictiDE: the day, the am/pm and the app's name are in ink, not faint: on the clock's card over a light wallpaper faint read at about 2.5:1. They
++    //  stay set apart by their size and weight.)
+     group {
+         pivot: at.clock, bar.y
+-        text bar_date { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y - 8 * bz + 0.5); anchor: center; size: 11 * bz; weight: 700; measure: cdw; color: faint; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
+-        text bar_ap { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y + 7 * bz + 0.5); anchor: center; size: 14 * bz; weight: 600; measure: caw; color: faint; opacity: bs.clock * (1 - lm) * (1 - bar_c24_pill); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
++        text bar_date { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y - 8 * bz + 0.5); anchor: center; size: 11 * bz; weight: 700; measure: cdw; color: ink; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
++        text bar_ap { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y + 7 * bz + 0.5); anchor: center; size: 14 * bz; weight: 600; measure: caw; color: ink; opacity: bs.clock * (1 - lm) * (1 - bar_c24_pill); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
+         text clock_mm { at: floor(clock.r - clock.col - 3 * bz + 0.5), floor(bar.y + 3 * bz + 0.5); anchor: right center; size: 26 * bz; weight: 700; measure: cmw; letter_move: 3 * bz * ((letters - 1 - letter) - if(letter == 0, 1, 0)), 0; color: mint; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
+         text clock_h { at: floor(clock.r - clock.col - cmw.width + 0.5), floor(bar.y + 0.5); anchor: right center; size: 40 * bz; weight: 700; measure: chw; color: ink; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
+         PBLine(clock.left + (chw.width + cmw.width) / 2, bar.y + mix(0.43, 0.286, sg) * bar.h, bar_hit.hover, chw.width + cmw.width, 0.5 * bs.clock * (1 - lm) * (1 - sg))
+@@ -9321,7 +9327,7 @@ scene Vitreus {
+         text clock_h { at: floor(lf.x + 0.5), floor(lv.clk + 0.5); anchor: center; align: center; size: 30 * bz; weight: 700; gradient: 0, lv.clk - 18 * bu to 0, lv.clk + 33 * bu, minthi, mint 55%, mintlo; opacity: bs.clock * lm; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+         text clock_mn { at: floor(lf.x + 0.5), floor(lv.clk + 28 * bu + 0.5); anchor: center; align: center; size: 17 * bz; weight: 700; gradient: 0, lv.clk - 18 * bu to 0, lv.clk + 33 * bu, minthi, mint 55%, mintlo; opacity: bs.clock * lm; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+         PBLine(lf.x, lv.clk + 16.5 * bu, bar_hit.hover, 18 * bu, 0.85 * bs.clock * lm)   // the rule under the hour, in pencil
+-        text bar_date { at: floor(lf.x + 0.5), floor(lv.clk + 41 * bu + 0.5); anchor: center; align: center; size: 11 * bz; weight: 700; color: faint; opacity: bs.clock * lm; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
++        text bar_date { at: floor(lf.x + 0.5), floor(lv.clk + 41 * bu + 0.5); anchor: center; align: center; size: 11 * bz; weight: 700; color: ink; opacity: bs.clock * lm; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+         text date_md { at: floor(lf.x + 0.5), floor(lv.clk + 55 * bu + 0.5); anchor: center; align: center; size: 12 * bz; weight: 700; color: ink; opacity: bs.clock * lm; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+     }
+     //  The window title down the left: the app, and under it (to its right once turned) the title, turned a quarter anticlockwise so that it reads
+@@ -9330,7 +9336,7 @@ scene Vitreus {
+         pivot: lf.x - 8 * bu * (1 - 2 * rt), lv.tm
+         rotate: (2 * rt - 1) * 90deg
+         opacity: lm * bs.title0
+-        text win.class { at: floor(lf.x - 8 * bu * (1 - 2 * rt) + 0.5), floor(lv.tm + 0.5); anchor: center; align: center; size: 15 * bz; weight: 600; width: max(1, lv.span); lines: 1; color: faint; opacity: 70%; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
++        text win.class { at: floor(lf.x - 8 * bu * (1 - 2 * rt) + 0.5), floor(lv.tm + 0.5); anchor: center; align: center; size: 15 * bz; weight: 600; width: max(1, lv.span); lines: 1; color: ink; opacity: 100%; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+     }
+     group {
+         opacity: lm * bs.title0 * lv.none
+@@ -9344,7 +9350,7 @@ scene Vitreus {
+         opacity: lm * bs.title0
+         text win.title { at: floor(lf.x + 8 * bu * (1 - 2 * rt) + 0.5), floor(lv.tm + 0.5); anchor: center; align: center; size: 14 * bz; weight: 500; width: max(1, lv.span); lines: 1; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+     }
+-    text win.class { at: floor(win.xs + 0.5), floor(bar.y - 6.5 * bu + 0.5); anchor: left center; size: 17 * bz; weight: 600; width: max(0, win.hw - 12 * bu - mctl); lines: 1; color: faint; opacity: 55% * bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
++    text win.class { at: floor(win.xs + 0.5), floor(bar.y - 6.5 * bu + 0.5); anchor: left center; size: 17 * bz; weight: 600; width: max(0, win.hw - 12 * bu - mctl); lines: 1; color: ink; opacity: bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+     text win.title { at: floor(win.xs + 0.5), floor(bar.y + 8.75 * bu + 0.5); anchor: left center; size: 13.5 * bz; weight: 500; width: max(0, win.hw - 12 * bu); lines: 1; color: ink; opacity: bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+ 
+     //  Along the top with nothing focused (an empty workspace) and no player: three dots take the title's place, as down the left, so there is something to click.
+@@ -9542,8 +9548,8 @@ scene Vitreus {
+                 group { scale: rs; pivot: floor(lpx + 60 * pu + 0.5), floor(ky + 0.5); text pick(i, lp_v1, lp_v2, lp_v3, lp_v4) { at: floor(lpx + 60 * pu + 0.5), floor(ky + 0.5); anchor: left center; size: 13.5; width: (lpw - 70 * pu) / rs; lines: 1; color: ink; family: "Space Grotesk" } }
+             }
+         }
+-        group { scale: rs; pivot: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text "↑↓ move   ·   Enter open   ·   Esc close" { at: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: left center; size: 13.5; color: faint; opacity: 70%; family: "Space Grotesk" } }
+-        group { scale: rs; pivot: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text lfoot { at: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (120 * pu) / rs; lines: 1; color: faint; opacity: 70%; family: "Space Grotesk" } }
++        group { scale: rs; pivot: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text "↑↓ move   ·   Enter open   ·   Esc close" { at: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
++        group { scale: rs; pivot: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text lfoot { at: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (120 * pu) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+     }
+ 
+     include "pages/settings_panel.plm"
+@@ -9974,6 +9980,7 @@ scene Vitreus {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (14% * glass_rim) * (1 - gsk)
+             shadow: 0, mix(18 * u, 8, gsk), mix(50 * u, 22, gsk), mix(45%, 34%, gsk), mix(deep, #000000, gsk)
+             show: obs < 0.996 and not glass_auto
+@@ -9994,6 +10001,7 @@ scene Vitreus {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (14% * glass_rim) * (1 - gsk)
+             shadow: 0, mix(18 * u, 8, gsk), mix(50 * u, 22, gsk), mix(45%, 34%, gsk), mix(deep, #000000, gsk)
+             show: obs < 0.996 and glass_auto
