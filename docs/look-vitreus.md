@@ -225,6 +225,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0018 | A shortcut's or a window rule's own page ends with Remove (`settings remove LIST N`); a default shortcut stays listed as Not set | logic/victi_settings.luau |
 | 0019 | The sidebar's head fades once it has been scrolled, as its foot does (a heading half out at the top is not cut through its letters); a VictiDE page's view the same at its head | pages/settings_panel.plm, pages/victi.plm |
 | 0020 | Session and power through VictiDE's session: the Power window's and the dashboard's Sleep, Log out, Restart and Power off, and the launcher's Suspend, ask `victi-shell msg session ACTION now` (the tile held 0.7 s is the one confirmation) in place of `systemctl` and `hyprctl dispatch exit`; a refusal or failure is said in a notification ("Session and power", below) | logic/capture_power.luau, vitreus.luau |
+| 0021 | The Power window from the keyboard: it takes the keyboard when it opens (a keyboard catcher, as the wallpaper picker's), Left/Right/Tab put a ring round a button, Return held 0.7 s acts as the pointer's hold (the same countdown), Escape closes it; opened from outside by one event, `pw_open` (`[shell.msg]` "session"), in place of two facts the control centre's own rule could undo (the second Super+Escape opened the control centre without its Power window) | vitreus.plm, pages/controls_drawer.plm |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -388,9 +389,12 @@ what each does as a VictiDE look:
   `dispatch exit` is a log out at once); Sleep, Restart and Power off
   went straight to `systemctl`, past `[session] actions` and the shell's
   log.
-- **Keyboard**: the Power window opens from Super+Escape; its tiles are
-  held with the pointer (upstream has no keys for them). The launcher's
-  "Suspend" and "Lock session" are reachable by typing and Enter.
+- **Keyboard** (patch 0021): the Power window opens from Super+Escape
+  with the keyboard; Left and Right (or Tab) put a ring round a button,
+  Return held on it for 0.7 s acts (the same countdown as the pointer's
+  hold; let go early, nothing), Escape closes it. Upstream has no keys
+  for it. The launcher's "Suspend" and "Lock session" are reached by
+  typing and Enter.
 
 The e2e (`--look-vitreus`, `vitreus_session_buttons`, report
 `session_buttons` in vitreus-report.json) holds each tile with the pointer

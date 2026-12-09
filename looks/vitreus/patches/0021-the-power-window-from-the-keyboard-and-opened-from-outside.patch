@@ -1,0 +1,81 @@
+Subject: The Power window from the keyboard, and opened from outside in one step
+
+The Power window (the control centre's session buttons) had no keys: its
+buttons act only when held with the pointer, and when it is opened by a
+key (VictiDE's Super+Escape) the keyboard stayed where it was, so not even
+Escape closed it. It now takes the keyboard when it opens (a keyboard
+catcher, as the wallpaper picker has one): Left and Right (or Tab) put a
+ring round a button, and Return held on it for 0.7 s does what the
+pointer's hold does, with the same countdown on it; letting go before
+lets it go. The hold stays the one confirmation. Escape closes it.
+
+Opened from outside, it is one event, `pw_open`: VictiDE's [shell.msg]
+"session" said two facts, `panel controls` and then `panel_sub powview`,
+and opening the control centre puts its window back to none
+(`on change panel`), which could come after the second fact and undo it:
+the second Super+Escape opened the control centre without its Power
+window. `pw_open` asks for the window once the panel has settled.
+
+Files: vitreus.plm, pages/controls_drawer.plm
+
+diff --git a/pages/controls_drawer.plm b/pages/controls_drawer.plm
+index abbf85c..6f15563 100644
+--- a/pages/controls_drawer.plm
++++ b/pages/controls_drawer.plm
+@@ -1166,6 +1166,10 @@ part ControlsDrawer {
+             particles { at: pcx + 113.0 * cu, px_top + 96 * cu; area: 44, 52; count: 30; life: 0.5s .. 0.95s; speed: 70 .. 230; spread: 360deg
+                 gravity: 0, 420; drag: 1.3; size: 6, 2; colors: mint, minthi; opacity: 100%, 0%; shape: square; burst: pw_shatter4 }
+             zone box pw_t4 { at: pcx + 113.0 * cu, px_top + 96 * cu; size: 54 * cu, 60 * cu; corner: 15 * cu; cursor: pointer; active: pwv4 > 0.9 }
++            //  (VictiDE) Its keyboard catcher, focused when the window opens (as the wallpaper picker's `wp_kb`): the keys below reach the window
++            input pw_kb { at: pcx, px_top + 40 * cu; width: 4; size: 10; color: ink; opacity: 0; passive: true }
++            //  (VictiDE) The ring of the button the keyboard is on (Left, Right, Tab; Return held)
++            box { at: pcx + (pw_kf - 2) * 56.5 * cu, px_top + 96 * cu; size: 58 * cu, 64 * cu; corner: 17 * cu; stroke: 1.6 * cu; color: mint; opacity: 85%; show: pw_kf >= 0 }
+             on press pw_t4 { pw_s4 = time; pw_d4 = true }
+             on release pw_t4 { pw_d4 = false }
+             on hold pw_t4 for 700ms { pw_d4 = false; pw_b4 = time; emit pow_press(4); emit pw_shatter4 }
+diff --git a/vitreus.plm b/vitreus.plm
+index 19a6964..5972b91 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -2035,6 +2035,11 @@ scene Vitreus {
+     prop dnd_pill = 0 ~pop
+     prop caf_pill = 0 ~pop
+     prop rec_pill = 0 ~pop
++    fact pw_kf = -1                  // (VictiDE) the Power window's button the keyboard is on (-1: none yet)
++    fact pw_kd = false               // (VictiDE) Return held on it
++    text pw_kb = ""                  // (VictiDE) the Power window's keyboard catcher (see `pw_kb` in the window), so that its keys reach it
++    fact pw_want = false             // (VictiDE) `pw_open` waits for the control centre to have opened before it shows the Power window
++    event pw_open                    // (VictiDE) the Power window, opened from outside (VictiDE's Super+Escape: [shell.msg] "session")
+     fact pw_s0 = 0                   // when the Lock button was pressed (`time`)
+     prop pw_hp0 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
+     fact pw_d0 = false               // it is being held
+@@ -9463,6 +9468,29 @@ scene Vitreus {
+     on submit lq { emit launch_run }
+     on key Escape while dd_open { dd_open = false }
+     on key Escape while font_dd_open { font_dd_open = false; blur }
++    //  (VictiDE) The Power window from the keyboard: Left and Right (or Tab) choose a button, a ring round it; Return held on it for 0.7 s does what
++    //  the pointer's hold does, with the same countdown on it, and letting go before lets it go. The hold is the one confirmation, as with the pointer.
++    on change showing_sub == powview { pw_kf = -1; pw_kd = false }
++    on change showing_sub == powview while showing_sub == powview { focus pw_kb }
++    //  Opening the control centre puts its window back to none (`on change panel`), so the Power window is asked for once that has happened: not with two
++    //  facts one after the other from outside, of which the second could come before the rule and be undone by it.
++    on pw_open while panel == controls { panel_sub = powview }
++    on pw_open while panel != controls { pw_want = true; panel = controls }
++    on still panel for 60ms while pw_want { pw_want = false; panel_sub = if(panel == controls, powview, panel_sub) }
++    on key Right while panel == controls and panel_sub == powview and not pw_kd { pw_kf = min(pw_kf + 1, 4) }
++    on key Tab while panel == controls and panel_sub == powview and not pw_kd { pw_kf = if(pw_kf >= 4, 0, pw_kf + 1) }
++    on key Left while panel == controls and panel_sub == powview and not pw_kd { pw_kf = max(pw_kf - 1, 0) }
++    on key Return while panel == controls and panel_sub == powview and pw_kf == 0 and not pw_kd { pw_kd = true; pw_s0 = time; pw_d0 = true }
++    on key Return while panel == controls and panel_sub == powview and pw_kf == 1 and not pw_kd { pw_kd = true; pw_s1 = time; pw_d1 = true }
++    on key Return while panel == controls and panel_sub == powview and pw_kf == 2 and not pw_kd { pw_kd = true; pw_s2 = time; pw_d2 = true }
++    on key Return while panel == controls and panel_sub == powview and pw_kf == 3 and not pw_kd { pw_kd = true; pw_s3 = time; pw_d3 = true }
++    on key Return while panel == controls and panel_sub == powview and pw_kf == 4 and not pw_kd { pw_kd = true; pw_s4 = time; pw_d4 = true }
++    on keyup Return while pw_kd { pw_kd = false; pw_d0 = false; pw_d1 = false; pw_d2 = false; pw_d3 = false; pw_d4 = false }
++    on still pw_kd for 700ms while pw_kd and pw_kf == 0 { pw_kd = false; pw_d0 = false; pw_b0 = time; emit pow_press(0); emit pw_shatter0 }
++    on still pw_kd for 700ms while pw_kd and pw_kf == 1 { pw_kd = false; pw_d1 = false; pw_b1 = time; emit pow_press(1); emit pw_shatter1 }
++    on still pw_kd for 700ms while pw_kd and pw_kf == 2 { pw_kd = false; pw_d2 = false; pw_b2 = time; emit pow_press(2); emit pw_shatter2 }
++    on still pw_kd for 700ms while pw_kd and pw_kf == 3 { pw_kd = false; pw_d3 = false; pw_b3 = time; emit pow_press(3); emit pw_shatter3 }
++    on still pw_kd for 700ms while pw_kd and pw_kf == 4 { pw_kd = false; pw_d4 = false; pw_b4 = time; emit pow_press(4); emit pw_shatter4 }
+     on key Escape while panel != none and not dd_open and not font_dd_open and not kb_cap { panel = none }
+     on key Escape while kb_cap { emit kb_cancel }
+     //  The font picker on the Theme page, from the keyboard: the arrows, Page Up and Down, Home and End move the chosen typeface whether the dropdown is open or
