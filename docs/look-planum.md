@@ -234,7 +234,7 @@ radii from the look's tokens.
   30 px title bar, 3 px top and square bottom corners, the title in the
   regular weight, the program's 16 px icon, chevrons and a thin cross,
   a round plate under close only, a solid title bar and 1 px hairlines;
-  Alt+Tab as a list (`sw_list`) and flat highlights (`menu_flat`);
+  Alt+Tab as a list (`sw_list`), it and the window menu solid (`float_solid`) with flat highlights (`menu_flat`);
   Settings' flat, solid sidebar (`nav_flat`, `window_solid`), the line under its page's title
   (`page_rule`) and its colours on the view colour (`[style.theme]`
   `window_*`); notifications' regular titles and their time line. The
