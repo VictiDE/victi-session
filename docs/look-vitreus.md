@@ -11,9 +11,7 @@ secret dialog and the portal's pickers stay VictiDE's.
   `vitreus-2026.12.5-6.victilook`, from upstream commit `cd0eeef` (2026-12-05).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
-  (`compat/hypr`), [the notes].
-- What limen would need for the rest of its glass:
-  [the notes].
+  (`compat/hypr`).
 
 ## Completeness
 

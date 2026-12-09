@@ -12,25 +12,20 @@ The project's priority is the quality and freedom of visual effects (glass, blur
 
 VictiDE is several processes. The compositor knows nothing about the interface, the window manager does not draw application windows, and the shell does not manage windows.
 
-```
-                    ┌───────────────────────────────────────────┐
-                    │ limen — compositor                        │
-                    │ protocols and input (smithay), DRM,       │
-                    │ wgpu renderer, materials, window motion   │
-                    └──┬──────────────┬──────────────┬──────────┘
-   limen_window_       │              │ layer-shell, │ own capture
-   management          │              │ limen_       │ protocol
-                       │              │ materials    │
-              ┌────────┴───────┐ ┌────┴─────────┐ ┌──┴───────────┐
-              │ metator — WM   │ │ victi-shell  │ │ victi-portal │
-              │ layouts,       │ │ bar,         │ │ screen to    │
-              │ frames,        │ │ notifications│ │ PipeWire,    │
-              │ overview       │ │ lock         │ │ theme        │
-              │ (scaena scenes)│ │ (scaena      │ └──────────────┘
-              └────────────────┘ │  scenes)     │
-                                 └──────────────┘
-   Wayland apps ── xdg-shell ──► limen
-   X11 apps ── xwayland-satellite ──► limen (as ordinary windows)
+```mermaid
+flowchart TD
+    limen["limen: compositor<br/>protocols and input (smithay), DRM,<br/>wgpu renderer, materials, window motion"]
+    metator["metator: window manager<br/>layouts, frames, overview<br/>(scaena scenes)"]
+    shell["victi-shell<br/>bar, notifications, lock<br/>(scaena scenes)"]
+    portal["victi-portal<br/>screen to PipeWire, theme"]
+    wlapps["Wayland apps"]
+    xapps["X11 apps"]
+
+    limen ---|"limen_window_management"| metator
+    limen ---|"layer-shell, limen_materials"| shell
+    limen ---|"own capture protocol"| portal
+    wlapps -->|"xdg-shell"| limen
+    xapps -->|"xwayland-satellite: as ordinary windows"| limen
 ```
 
 | Part | Repository | Binary | What it does | License |
@@ -39,10 +34,11 @@ VictiDE is several processes. The compositor knows nothing about the interface, 
 | Protocols | `limen-protocols` | — | XML of the `limen_*` protocols and Rust bindings | MIT |
 | Window manager | `metator` | `metator` | window policy, layouts, workspaces, key bindings; draws frames, the overview and the switcher | GPL-3.0-only |
 | Scene runtime | `scaena` | `scaena` | runs interface scenes; a fork of pleamar | BSD-3-Clause |
-| Shell | `victi-shell` | `victi-shell` | scenes for the bar, launcher, notifications, lock and the WM's interface | GPL-3.0 |
-| Portal | `victi-portal` | `victi-portal` | screen sharing through PipeWire, the source picker, theme information | GPL-3.0 |
-| Settings | `victi-config` | — | the shared settings schema; directory `~/.config/victi/` | GPL-3.0 |
-| Session | `victi-session` | `victi-session` | session start, build, install, the record of which revisions work together | GPL-3.0 |
+| Shell | `victi-shell` | `victi-shell` | scenes for the bar, launcher, notifications, lock and the WM's interface | GPL-3.0-only |
+| Portal | `victi-portal` | `victi-portal` | screen sharing through PipeWire, the source picker, theme information | GPL-3.0-only |
+| Settings | `victi-config` | — | the shared settings schema; directory `~/.config/victi/` | GPL-3.0-only |
+| Settings window | `victi-settings` | `victi-settings` | the Settings window: writes the files of `~/.config/victi/` | GPL-3.0-only |
+| Session | `victi-session` | `victi-session` | session start, build, install, the record of which revisions work together | GPL-3.0-only |
 
 GitHub organization: `VictiDE`.
 

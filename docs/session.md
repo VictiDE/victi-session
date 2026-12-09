@@ -43,11 +43,7 @@ victi-session/
     session.md         this file
     trying.md          how to see the desktop
     working-set.md     how the submodules are moved
-    the notes  what running the parts together showed about them
-    the notes   what long randomised runs showed
-    the notes, the notes   the review records
     manual/            the user manual (generated tables checked by manual/tools/check.sh)
-    milestones/        one plan per milestone
 ```
 
 ## The parts

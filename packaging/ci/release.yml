@@ -183,7 +183,7 @@ jobs:
         with:
           name: victi-${{ env.TAG }}
           path: out
-      - name: Attach to a draft release (published by hand)
+      - name: Attach to a draft release (the maintainer publishes it)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
