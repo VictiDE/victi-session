@@ -98,15 +98,24 @@ A part is fed what the shell's own part is fed, and a little more when its
 scene declares it:
 
 - A bar that declares `text wm.windows` also gets its output's windows as JSON (`id`,
-  `app_id`, `title`, `focused`, `minimized`, `urgent`, `ws`, `shown`) and
-  `[dock]`'s facts, the programs kept (`text dock.pinned`).
+  `app_id`, `title`, `focused`, `minimized`, `urgent`, `ws`, `shown`, and
+  `box`, where the window is as shares of its output, `[x, y, w, h]`, for a
+  pager's outlines; none for a minimised window) and `[dock]`'s facts, the
+  programs kept (`text dock.pinned`).
+- A bar that declares `text notif.list` gets the latest notifications as
+  JSON (at most eight, newest first: `id`, `app`, `title`, `body`, `icon`,
+  `ago`), as the notifications' scene says them, for a list of its own.
+- Every bar gets the plugins' indicators (`text plugins.bar`, JSON) and may
+  send a press to one (`plugin press KEY BUTTON`, `plugin scroll KEY D`).
 - Its `shell.req` requests may also:
   - focus, minimise or close a window, or move it to a workspace, by its
     id;
   - keep a program (`pin APP`, `unpin APP`, which write `[dock] pinned`);
   - open Settings, on any page;
   - run the session's actions (`session lock|logout|suspend|reboot|poweroff`:
-    lock through victi-lock, the others through the session menu).
+    lock through victi-lock, the others through the session menu);
+  - turn do not disturb on or off, or clear the notifications
+    (`notifications dnd`, `notifications clear`).
 - A wallpaper that declares `text wall.output` is told the name of its
   output.
 
