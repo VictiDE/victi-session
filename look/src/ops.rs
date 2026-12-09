@@ -59,7 +59,9 @@ pub fn check_effects(
         let src = fs::read_to_string(dir.join(&d.shader)).map_err(|e| format!("{at}: {e}"))?;
         let cost = check::check_effect(h, &src).map_err(|e| format!("{at}: {e}"))?;
         if d.grid.is_some() && !cost.deform {
-            return Err(format!("{at}: a grid is given but there is no `fn {hook}_deform(`"));
+            return Err(format!(
+                "{at}: a grid is given but there is no `fn {hook}_deform(`"
+            ));
         }
     }
     Ok(())

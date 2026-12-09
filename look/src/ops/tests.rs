@@ -276,8 +276,14 @@ fn effect_shaders_are_checked_as_limen_checks_them() {
     );
     check_folder(&d).unwrap();
     for (bad, why) in [
-        ("fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return oops; }\n", "effects.close"),
-        ("fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return vec4<f32>(0.0); }\n", "close_color"),
+        (
+            "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return oops; }\n",
+            "effects.close",
+        ),
+        (
+            "fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return vec4<f32>(0.0); }\n",
+            "close_color",
+        ),
         (
             "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { loop { } }\n",
             "effects.close",
