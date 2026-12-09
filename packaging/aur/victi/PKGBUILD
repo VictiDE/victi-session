@@ -224,21 +224,21 @@ _legal() { # _legal PKG REPO [PROGRAM...]
 # names a developer's path.
 _user_docs=(
     limen/{animation-shaders,architecture,capture,color,drm,gpu-errors,limits,lock-security}.md
-    limen/{material-shaders,memory,nested,performance,window-effects}.md
+    limen/{material-shaders,memory,nested,performance,reference,window-effects}.md
     limen-protocols/{architecture,material-shaders,materials,window-management}.md
-    metator/{architecture,invariants,ipc,layouts,scripting}.md
+    metator/{architecture,invariants,ipc,layouts,reference,scripting}.md
     scaena/{00-index,01-why,02-how-it-works,03-language-draft-0,04-marea-test,05-decisions}.md
     scaena/{06-sketches,07-whats-missing,08-limitations,09-language-v0,10-luau-logic}.md
     scaena/{11-language-reference,12-agents,design-deferred-include,guide,install-nix,minify}.md
     scaena/{quick-tour,recipes,shells,tools,under-the-hood,whats-new,why}.md
-    victi-shell/{architecture,bar-modules}.md
-    victi-portal/architecture.md
-    victi-config/architecture.md
+    victi-shell/{architecture,bar-modules,reference}.md
+    victi-portal/{architecture,reference}.md
+    victi-config/{architecture,reference}.md
     victi-session/{architecture,session,trying,looks,writing-a-look,look-vitreus}.md
     victi-session/manual/{index,01-what-is-victide,02-trying,03-installing,04-desktop}.md
     victi-session/manual/{05-shortcuts,06-settings,07-recipes,08-scripting}.md
     victi-session/manual/{09-troubleshooting,10-glossary}.md
-    victi-settings/architecture.md
+    victi-settings/{architecture,reference}.md
 )
 _docs() { # _docs PKG REPO
     install -Dm644 "$srcdir/$2/README.md" "$pkgdir/usr/share/doc/$1/README.md"

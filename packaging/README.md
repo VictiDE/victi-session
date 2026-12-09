@@ -57,7 +57,7 @@ Lock files: `prepare()` fetches every crate with `--locked` so that `build()` an
 ## Generic: `just install`
 
 ```
-cd victi-session            # with the other seven repositories next to it (dev/setup.sh clones them)
+cd victi-session            # with the other eight repositories next to it (dev/setup.sh clones them)
 just build                  # cargo build --release in every part but victi-settings
 sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then package /tmp/stage)
 ```
