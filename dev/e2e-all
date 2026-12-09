@@ -44,7 +44,7 @@ export VICTI_STUB_CLIENT="$r/limen/target/release/stub-client"
 export LIMEN_BIN="$VICTI_LIMEN" LIMEN_STUB_CLIENT="$VICTI_STUB_CLIENT"
 export VICTI_METATOR="$r/metator/target/release/metator" METATOR_BIN="$r/metator/target/release/metator"
 export VICTI_SCAENA="$r/scaena/target/release/scaena"
-export VICTI_SCENES="$r/victi-shell" VICTI_SHELL="$r/victi-shell"
+export VICTI_SCENES="$r/victi-shell"
 export VICTI_LOOK_BIN="$here/look/target/release/victi-look"
 # The scenarios' shell look: the package `just look-vitreus` made (it fetches
 # upstream's source, so it is not made here).
@@ -95,7 +95,8 @@ suite() {
 }
 
 suite metator "$r/metator" cargo test --test e2e
-suite scaena "$r/scaena" cargo test
+# VICTI_SHELL: for scaena the checkout of victi-shell (elsewhere the binary).
+suite scaena "$r/scaena" env VICTI_SHELL="$r/victi-shell" cargo test
 suite lock "$r/victi-shell/lock" cargo test --test e2e
 suite greeter "$r/victi-shell/greeter" cargo test --test e2e
 suite settings "$r/victi-settings" cargo test --test e2e
