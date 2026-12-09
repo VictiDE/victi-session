@@ -6256,8 +6256,9 @@ fn power(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
         // Wake with one input of a person's.
         let lock_frames = lock && rng.chance(0.5);
         if lock_frames {
-            // Recording stays on once asked for: what was kept before now
-            // (earlier steps, unlocked) is taken and dropped first.
+            // Anything kept before now is taken and dropped first; recording
+            // is turned off again after the check (limen reads back and keeps
+            // every frame while it is on).
             ctx.debug("record-frames")?;
             let old = ctx.env.scratch.join(format!("frames-old-{}", ctx.step));
             let _ = fs::create_dir_all(&old);
@@ -6323,6 +6324,7 @@ fn power(ctx: &mut Ctx, rng: &mut Rng) -> R<()> {
                     ));
                 }
                 let _ = fs::remove_dir_all(&dir);
+                ctx.debug("record-frames off")?;
             }
             if how == 3 {
                 // The 'a' went into the password field: clear it.
