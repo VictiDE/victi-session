@@ -1,4 +1,6 @@
-# VictiDE for Nix: a SKELETON, NOT TESTED (no Nix on the machines where this was written).
+# VictiDE for Nix: a SKELETON, NOT TESTED (no Nix on the machines where this was written),
+# and behind the Arch recipe: no plugins, victi-look/victi-plugin, compat folder, greeter,
+# victi-settings or the look `vitreus` (packaging/README.md, "NixOS").
 #
 # The eight repositories depend on each other by relative path, so the build source is
 # one tree with them side by side; the flake takes each repository as a (non-flake)
