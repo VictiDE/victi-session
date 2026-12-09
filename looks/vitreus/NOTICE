@@ -12,7 +12,10 @@ VictiDE changed it as the files patches/*.patch of VictiDE's recipe say
 (victi-session, looks/vitreus/), each with what it changes and why, and
 added: look.toml (the manifest), this NOTICE, waveglass.wgsl (the bar's
 glass bent by its wave where limen draws it; derived from Vitreus's
-wave.wgsl and scaena's body glass) and the previews. Those additions are
+wave.wgsl and scaena's body glass), bin/iris (the wallpaper's colours:
+runs Iris where it is installed, else VictiDE's port of its generator,
+`victi-shell palette`), the logic files the patches add (logic/victi_*.luau)
+and the previews. Those additions are
 under the same MIT licence. Files of upstream's repository left out of
 the package are listed, with why, in the recipe's build.sh.
 

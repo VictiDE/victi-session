@@ -1,0 +1,685 @@
+Subject: Workspaces as VictiDE has them, dynamic or ten fixed
+
+Vitreus was written for ten workspaces numbered 1 to 10 across all
+monitors. VictiDE's are dynamic by default: each output has its own, an
+empty one is always at its end, and an emptied one goes once left. With
+them, VictiDE's compat layer names a workspace by its place on its
+output and gives it an id of its own.
+
+The bar: in the dynamic model each copy of the scene (one per output)
+shows its own output's workspaces in order, the empty one at the end as
+the last mark (the + that made a new one is left out: that mark is it),
+the one its output shows marked and one asking for attention pulsed; a
+click shows that workspace on that output, and the wheel the next or the
+one before there. The Island, the Frame on each edge and the Notches
+alike. Up to ten marks an output.
+
+The rest: the overview shows the focused output's first five and moves a
+window there by place; the wallpaper per workspace is kept by place on
+the focused output, wrapping at ten (place 11 has place 1's picture), or
+by name; the window icons of each mark are its own workspace's.
+
+The Workspaces page has "Which ones": "Ten fixed" or "As needed", which
+writes VictiDE's fixed_workspaces (10 or 0) through `victi-shell msg
+settings`; it is read at the start and watched, so either way switches
+live. Fixed workspaces are as before.
+
+Files: vitreus.plm, vitreus.luau, pages/bar_glass.plm, pages/bar_icons.plm, pages/workspaces.plm, logic/victi_settings.luau, logic/victi_workspaces.luau (new), logic/ws_marks.luau, logic/ws_wallpaper.luau
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index b51b27b..0ab9889 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -111,7 +111,7 @@ return function()
+     end
+ 
+     -- A setting this look has a control of its own for (`owner`, the manifest's `[shell.owns]`): the page of this panel that has it.
+-    local OWN_PAGE = { Theme = "pg_theme", Wallpaper = "pg_wall", Glass = "pg_glass", Style = "pg_style", Bar = "pg_bar", Display = "pg_disp" }
++    local OWN_PAGE = { Theme = "pg_theme", Wallpaper = "pg_wall", Glass = "pg_glass", Style = "pg_style", Bar = "pg_bar", Display = "pg_disp", Workspaces = "pg_ws" }
+ 
+     local function as_number(v)
+         if type(v) == "number" then return v end
+diff --git a/logic/victi_workspaces.luau b/logic/victi_workspaces.luau
+new file mode 100644
+index 0000000..8253cd6
+--- /dev/null
++++ b/logic/victi_workspaces.luau
+@@ -0,0 +1,220 @@
++-- (VictiDE) Workspaces as VictiDE's window manager keeps them.
++--
++-- VictiDE's metator has two models, chosen with its setting `fixed_workspaces` (Settings > Workspaces here, or VictiDE's Settings > Windows):
++--   a number (10): that many workspaces, numbered 1 up across all monitors and always there. They are Hyprland's own numbers, and
++--     upstream's bar shows them as it always has.
++--   0 (the default): dynamic workspaces, as niri has them. Each monitor has its own list with one empty workspace at its end; a workspace
++--     that empties is gone and the ones after it move up. victi-hypr says them in Hyprland's shapes: a workspace's id stays while it lives
++--     (it is not its place), its name is its place on its monitor ("2"), and the empty one at the end is listed as any other.
++-- In the dynamic model each copy of the bar shows its own monitor's list: copy K's marks read `wsd.K.count` (how many, the empty one at the
++-- end counted, ten at most), `wsd.K.act` (the place in view there) and, for each place i, `wsd.K.i.n` (its windows), `wsd.K.i.u` (1 while a
++-- window on it asks for attention) and `wsd.K.i.ni` with `wsid.K.i.0..2` (the Apps look's icons). `ws.active` and `ws.N.busy`/`ws.N.n`
++-- are the focused monitor's, for what reads them elsewhere (the overview, the dashboard).
++-- A number from a mark of the bar carries its copy (`go(place + 16 * (copy + 1))`); a bare one (the overview, the dashboard) is a place
++-- on the focused monitor. Places past the tenth on a monitor have no mark: the keyboard and the overview still reach them.
++--
++-- Globals only (the main chunk is at Luau's limit of locals): `vws`.
++return function()
++    local V = { on = false, known = false, last = nil, seq = 0, lists = {}, fmon = "", urgent = {}, said = {}, ids = {} }
++
++    local function put(k, v)
++        if V.said[k] ~= v then V.said[k] = v; fact[k] = v end
++    end
++    local function put_text(k, v)
++        if V.said[k] ~= v then V.said[k] = v; text[k] = v end
++    end
++    -- The monitor copy K of the scene is on ("" while it has none); a scene with one copy only shows the focused monitor's.
++    local function copy_list(k)
++        local name = text["screen." .. k .. ".name"] or ""
++        if name == "" and k == 0 then name = V.fmon end
++        return V.lists[name] or {}
++    end
++
++    local function publish()
++        local any = false
++        for k = 0, 3 do
++            local l = copy_list(k)
++            V.ids[k] = {}
++            local act = 0
++            for i = 1, 10 do
++                local e = l[i]
++                local p = "wsd." .. k .. "." .. i
++                put(p .. ".n", e and e.n or 0)
++                local u = e ~= nil and V.urgent[e.id] == true and not e.active
++                if u then any = true end
++                put(p .. ".u", u and 1 or 0)
++                if e then V.ids[k][i] = e.id end
++                if e and e.active then act = i end
++            end
++            put("wsd." .. k .. ".count", math.min(#l, 10))
++            put("wsd." .. k .. ".act", act)
++        end
++        put("ws_dyn_urg", any)
++        put("ws_dyn", true)
++        if ws_icons_refresh then ws_icons_refresh() end
++    end
++
++    -- The focused monitor's list, as the overview and the dashboard read it: places 1 to 10, and the one in view.
++    local function focused_facts()
++        local l = V.lists[V.fmon] or {}
++        for i = 1, 10 do
++            local e = l[i]
++            fact["ws." .. i .. ".busy"] = e ~= nil and e.n > 0
++            fact["ws." .. i .. ".n"] = e and e.n or 0
++        end
++        for i, e in ipairs(l) do if e.active then fact["ws.active"] = i end end
++    end
++
++    -- Each notification of the `workspaces` service (it says ids, monitors and which is in view on each): the lists in their order on
++    -- each monitor are read from victi-hypr (`hyprctl workspaces -j` gives them monitor by monitor, place by place).
++    local function read(w)
++        V.seq = V.seq + 1
++        local my = V.seq
++        local shown = {}
++        for _, d in ipairs(w.list or {}) do if d.active then shown[d.id] = true end end
++        run("hyprctl", { "workspaces", "-j" }, function(out, code)
++            if my ~= V.seq or not V.on or code ~= 0 then return end
++            local ok, list = pcall(json.decode, out or "")
++            if not ok or type(list) ~= "table" then return end
++            local lists, alive = {}, {}
++            for _, x in ipairs(list) do
++                local id = tonumber(x.id)
++                if id and id > 0 then
++                    local m = tostring(x.monitor or "")
++                    lists[m] = lists[m] or {}
++                    local e = { id = id, name = tostring(x.name or ""), n = tonumber(x.windows) or 0, active = shown[id] == true }
++                    table.insert(lists[m], e)
++                    alive[id] = true
++                    if id == w.active then V.fmon = m end
++                end
++            end
++            V.lists = lists
++            -- what asked for attention is answered once it is in view, or gone with its workspace
++            for id in pairs(V.urgent) do if not alive[id] or shown[id] then V.urgent[id] = nil end end
++            focused_facts()
++            publish()
++        end)
++    end
++
++    vws = {}
++    -- Whether the dynamic model is on.
++    function vws.on() return V.on end
++    -- The `workspaces` service's notification, from the bar's own watch: true when this has taken it (the dynamic model).
++    function vws.feed(w)
++        V.last = w
++        if not V.on then return false end
++        local here = false
++        for _, d in ipairs(w.list or {}) do if d.id == w.active and d.windows > 0 then here = true end end
++        fact.ws_empty = not here
++        read(w)
++        return true
++    end
++    -- The monitor with the keyboard.
++    function vws.fmon() return V.fmon end
++    -- The place on its monitor of a workspace by its id, and that monitor; nil when it is not known.
++    function vws.place(id)
++        for m, l in pairs(V.lists) do
++            for i, e in ipairs(l) do if e.id == id then return i, m end end
++        end
++        return nil
++    end
++    -- The id of the workspace at a place on the focused monitor; past the last, the empty one at its end.
++    function vws.id_at(place)
++        local l = V.lists[V.fmon] or {}
++        if #l == 0 then return nil end
++        return (l[math.max(1, math.min(place, #l))]).id
++    end
++    -- What one workspace's own wallpaper is kept under: its place, the eleventh taking the first's again (the ten fixed ones' keys), or
++    -- its name when it has one of its own. The fixed model keeps Hyprland's number.
++    function vws.key(w)
++        if not V.on then return w and w.active end
++        for _, d in ipairs(w and w.list or {}) do
++            if d.id == w.active then
++                local n = tonumber(d.name)
++                if n and n >= 1 then return math.floor((n - 1) % 10) + 1 end
++                return d.name
++            end
++        end
++        return nil
++    end
++    -- A window asked for attention on the workspace with this id.
++    function vws.urgent(id)
++        V.urgent[id] = true
++        publish()
++    end
++    -- The Apps look's icons, by workspace id (logic/ws_marks.luau): each copy's places get their workspace's.
++    function vws.icons(per)
++        for k = 0, 3 do
++            for i = 1, 10 do
++                local id = V.ids[k] and V.ids[k][i]
++                local l = (id and per[id]) or {}
++                put("wsd." .. k .. "." .. i .. ".ni", math.min(3, #l))
++                for j = 0, 2 do put_text("wsid." .. k .. "." .. i .. "." .. j, l[j + 1] or "") end
++            end
++        end
++    end
++    -- Going to a workspace: from a mark of the bar (its copy and place), else a place on the focused monitor.
++    function vws.go(v)
++        v = math.floor(tonumber(v) or 0)
++        local id
++        if v >= 16 then
++            local k, place = math.floor(v / 16) - 1, v % 16
++            id = V.ids[k] and V.ids[k][place]
++        else
++            id = vws.id_at(v)
++        end
++        if id then sys.call("workspaces.focus", id) end
++    end
++    -- The wheel over a mark: the next or the previous workspace of that copy's monitor (`d` -1 or 1), stopping at either end.
++    function vws.wheel(k, d)
++        local l = copy_list(k)
++        local at = 0
++        for i, e in ipairs(l) do if e.active then at = i end end
++        local to = l[at + d]
++        if at > 0 and to then sys.call("workspaces.focus", to.id) end
++    end
++
++    -- Which model is on: VictiDE's setting, read at the start and followed as it changes (from Settings here, VictiDE's own or a file).
++    -- Without VictiDE (no answer) it stays upstream's.
++    local function mode(v)
++        local on = (tonumber(v) or 0) <= 0
++        local was = V.on
++        V.on = on
++        fact.ws_kind = on and 1 or 0
++        if not on then V.said = {}; fact.ws_dyn = false end
++        if (on ~= was or not V.known) and V.last and ws_seen then ws_seen(V.last) end
++        V.known = true
++    end
++    local function value(body)
++        local ok, row = pcall(json.decode, body or "")
++        if ok and type(row) == "table" then return row.value end
++        return nil
++    end
++    local function watch()
++        spawn("victi-shell", { "msg", "settings", "watch" }, function(line)
++            local body = line:match("^changed fixed_workspaces (.*)$")
++            if body then mode(value(body)) end
++        end, function()
++            after(5000, watch)
++        end)
++    end
++    -- (Asked again a little later while the supervisor does not answer yet.)
++    local function start()
++        run("victi-shell", { "msg", "settings", "get", "fixed_workspaces" }, function(out, code)
++            if code ~= 0 then return after(5000, start) end
++            mode(value(out))
++            watch()
++        end)
++    end
++    start()
++    -- A copy moved to another monitor: its marks are that one's.
++    for k = 0, 3 do on("text:screen." .. k .. ".name", function() if V.on then publish() end end) end
++
++    -- Settings > Workspaces, "Workspaces": ten fixed ones (0) or as needed (1). VictiDE's setting changes; the rest follows from it.
++    on("ws_pick_kind", function(n)
++        n = math.floor(tonumber(n) or -1)
++        if n ~= 0 and n ~= 1 then return end
++        fact.ws_kind = n
++        run("victi-shell", { "msg", "settings", "set", "fixed_workspaces", n == 1 and "0" or "10" }, function() end)
++    end)
++end
+diff --git a/logic/ws_marks.luau b/logic/ws_marks.luau
+index 49a656d..c0d9ac5 100644
+--- a/logic/ws_marks.luau
++++ b/logic/ws_marks.luau
+@@ -109,7 +109,8 @@ return function(shared)
+         end
+     end
+     local function add(per, seen, wsn, class)
+-        if not wsn or wsn < 1 or wsn > 10 or class == "" then return end
++        -- (VictiDE: in the dynamic model by the workspace's id, which can be past ten: logic/victi_workspaces.luau)
++        if not wsn or class == "" or (not (vws and vws.on()) and (wsn < 1 or wsn > 10)) then return end
+         local icon = shared.icon_for(class)
+         per[wsn] = per[wsn] or {}
+         seen[wsn] = seen[wsn] or {}
+@@ -148,11 +149,13 @@ return function(shared)
+                         add(per, seen, tonumber((w.workspace or ""):match("^(%-?%d+)")), (w.class or ""):lower())
+                     end
+                 end
++                if vws and vws.on() then return vws.icons(per) end
+                 publish(per)
+             end)
+         end
+     end
+     shared.refresh_icons = function() last = ""; refresh() end
++    ws_icons_refresh = shared.refresh_icons          -- (VictiDE: asked again when the dynamic workspaces move)
+     local soon = false
+     sys.watch("workspaces", function()
+         if soon then return end
+diff --git a/logic/ws_wallpaper.luau b/logic/ws_wallpaper.luau
+index a774439..36e4324 100644
+--- a/logic/ws_wallpaper.luau
++++ b/logic/ws_wallpaper.luau
+@@ -44,7 +44,8 @@ return function(apply, current)
+     end
+ 
+     sys.watch("workspaces", function(w)
+-        local ws = w and w.active
++        -- (VictiDE: in the dynamic model a workspace's place on its monitor, the eleventh taking the first's again: logic/victi_workspaces.luau)
++        local ws = vws and vws.key(w) or (w and w.active)
+         if ws == nil or ws == S.ws then return end
+         S.ws = ws
+         bring(ws)
+diff --git a/pages/bar_glass.plm b/pages/bar_glass.plm
+index b69f5a6..249bef3 100644
+--- a/pages/bar_glass.plm
++++ b/pages/bar_glass.plm
+@@ -1853,7 +1853,8 @@ part BarGlass {
+             let wa = ws.a.$i
+             let wsz = (ws.s.$i + ws.g) * ws.vis.$i
+             zone box ws.hit.$i { label: pick(i - 1, "Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4", "Workspace 5", "Workspace 6", "Workspace 7", "Workspace 8", "Workspace 9", "Workspace 10"); at: mix(wa, lf.x, lm), mix(bar.y, wa, lm); size: mix(wsz, 40 * bu, lm), mix(bar.h, wsz, lm); cursor: pointer; active: bs.ws > 0.5 and ws.vis.$i > 0.5 }
+-            on press ws.hit.$i { emit go(i) }
++            on press ws.hit.$i { emit go(i + if(ws_dyn, 16 * (screen.index + 1), 0)) }
++            on scroll ws.hit.$i { emit ws_wheel(4 * (screen.index + 1) + if(wheel > 0, -1, 1)) }
+             follow wsh.$i.$screen = ws.hit.$i.hover
+             follow wsp.$i.$screen = ws.hit.$i.hover
+         }
+@@ -1863,7 +1864,7 @@ part BarGlass {
+         zone box ov_btn { label: "Workspace overview"; at: ob.x, ob.y; size: ob.s + 8 * bu, ob.s + 8 * bu; cursor: pointer; active: bs.ws > 0.5 }
+         on press ov_btn { emit ov_toggle }
+         follow ovp.$screen = ov_btn.hover
+-        follow ws_lv = if(abs(pl.T - ws.active) > 0.02 or abs(pl.H - ws.active) > 0.02, 1, 0)
++        follow ws_lv = if(abs(pl.T - wsd.a) > 0.02 or abs(pl.H - wsd.a) > 0.02, 1, 0)
+         follow bar_lv = if(bar_hover.hover > 0.01 or lf_hover.hover > 0.01 or abs(trn - bartrays.count) > 0.02 or abs(pvn - (if(priv_mic, 1, 0) + if(priv_cam, 1, 0) + if(priv_scr and not rec_on, 1, 0) + if(kb_multi, 1, 0))) > 0.02 or abs(media_open - if(media_on, 1, 0)) > 0.02 or charge_sweep < 0.98, 1, 0)
+ 
+         //  What is in front: the app in small type above, the title under it, cut
+diff --git a/pages/bar_icons.plm b/pages/bar_icons.plm
+index 945bd70..c8bd716 100644
+--- a/pages/bar_icons.plm
++++ b/pages/bar_icons.plm
+@@ -109,7 +109,8 @@ part BarIcons {
+                     let d = (k - (max(1, ni) - 1) / 2) * 16 * wk + lead
+                     let on = clamp(ni - k, 0, 1)
+                     let isz = 13 * wk * (0.5 + 0.5 * on)
+-                    image wsim.$i.$k { at: mix(a + d, lf.x, lm) - isz / 2, mix(bar.y, a + d, lm) - isz / 2; size: isz, isz; opacity: ws.st.2 * on * mix(70% + 30% * hot, 100%, act) }
++                    image wsim.$i.$k { at: mix(a + d, lf.x, lm) - isz / 2, mix(bar.y, a + d, lm) - isz / 2; size: isz, isz; opacity: if(ws_dyn, 0, 1) * ws.st.2 * on * mix(70% + 30% * hot, 100%, act) }
++                    image wsdm.$screen.$i.$k { at: mix(a + d, lf.x, lm) - isz / 2, mix(bar.y, a + d, lm) - isz / 2; size: isz, isz; opacity: if(ws_dyn, 1, 0) * ws.st.2 * on * mix(70% + 30% * hot, 100%, act) }
+                 }
+                 ellipse { at: mix(a + lead, lf.x, lm), mix(bar.y, a + lead, lm); radius: 2.2 * wk; color: tone; opacity: ws.st.2 * (1 - clamp(ni, 0, 1)) * mix(45% + 30% * hot, 90%, act) }
+                 //  Rings: a ring with a third of it drawn for each window; the one in view's on the accent's disc.
+diff --git a/pages/workspaces.plm b/pages/workspaces.plm
+index dbc6fcf..cff6fa8 100644
+--- a/pages/workspaces.plm
++++ b/pages/workspaces.plm
+@@ -253,6 +253,31 @@ part Workspaces {
+             on press ws_gap_hit { emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+             on scroll ws_gap_hit { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+             on drag ws_gap_hit { emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
++            //  (VictiDE) Which workspaces there are: VictiDE's window manager keeps ten that are always there, or makes them as they are needed (each
++            //  monitor its own, with an empty one at the end; one that empties goes). VictiDE's setting `fixed_workspaces`: logic/victi_workspaces.luau.
++            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 764 * pu + 0.5); text "WORKSPACES" { at: floor(spx + 14 * pw + 0.5), floor(sby + 764 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
++            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 806.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu } }
++            DdCard(spx + 219 * pw, sby + 806.5 * pu, 438 * pw, 56 * pu, 817.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
++            box { at: spx + 219 * pw, sby + 806.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
++            box { at: spx + 219 * pw, sby + 806.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
++            box { at: spx + 219 * pw, sby + 806.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
++            group {
++                measure ldr_wvk
++                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 799.5 * pu + 0.5); text "Which ones" { at: floor(spx + 14 * pw + 0.5), floor(sby + 799.5 * pu + 0.5); measure: ldr_wvk; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
++                measure ldh_wvk
++                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 813.5 * pu + 0.5); text "Ten always there, or as needed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 813.5 * pu + 0.5); measure: ldh_wvk; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
++                zone box ws_kind_hit_sl { at: spx + 320 * pw, sby + 806.5 * pu; size: 208 * pw, 24 * pu }
++                SetPick(spx + 268 * pw, sby + 806.5 * pu, 104 * pw, 2, 24 * pu, ws_kind, ws_kind_hit_sl.hover, pu)
++                PLeader(spx + 14 * pw + max(ldr_wvk.width, ldh_wvk.width) * rs + 8 * pu, spx + 268 * pw - 104 * pw / 2 - 6 * pu, sby + 806.5 * pu, ws_kind_hit_sl.hover, pu)
++                repeat i in 0..2 {
++                    let lx = spx + 268 * pw + i * 104 * pw
++                    box { at: lx, sby + 806.5 * pu; size: 98 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * ws_kind_hit.$i.hover }
++                    group { scale: rs; pivot: floor(lx + 0.5), floor(sby + 806.5 * pu + 0.5); text pick(i, "Ten fixed", "As needed") { at: floor(lx + 0.5), floor(sby + 806.5 * pu + 0.5); anchor: center; align: center; size: 15; weight: 600; width: (96 * pw) / rs; lines: 1; color: if(ws_kind == i, mint, ink); family: "Space Grotesk" } }
++                    zone box ws_kind_hit.$i { at: lx, sby + 806.5 * pu; size: 100 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (sby + 806.5 * pu) - wsg.off > sby and (sby + 806.5 * pu) - wsg.off < sby + set.h * pu; label: pick(i, "Ten fixed workspaces", "Workspaces as needed") }
++                    on scroll ws_kind_hit.$i { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
++                    on press ws_kind_hit.$i { emit ws_pick_kind(i) }
++                }
++            }
+             }
+             }
+             let wsg.thh = set.h * set.h / max(set.h, wsg.h)
+diff --git a/vitreus.luau b/vitreus.luau
+index 3edca09..01108d3 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -8,7 +8,11 @@ end)
+ -- Workspaces only: what moves is moved by the renderer.
+ ws_urgent = {}
+ addon_scenes = {}                          -- the sockets of the running add-ons (logic/addons.luau), told the palette, the bar's room, the look and the weather
+-sys.watch("workspaces", function(w)
++-- (VictiDE: dynamic workspaces, each monitor's own list: logic/victi_workspaces.luau takes the list then. `ws_seen` is a global so that it
++-- can read the last one again when the model changes.)
++require("logic/victi_workspaces")()
++function ws_seen(w)
++    if vws.feed(w) then return end
+     local busy, nwin = {}, {}
+     for _, d in ipairs(w.list) do busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
+     for i = 1, 10 do fact["ws." .. i .. ".busy"] = busy[i] or false; fact["ws." .. i .. ".n"] = nwin[i] or 0 end
+@@ -19,7 +23,8 @@ sys.watch("workspaces", function(w)
+     fact.ws_empty = not here
+     -- Going to a workspace answers whatever was asking for attention on it. (Globals: this chunk is at Luau's limit of locals.)
+     if ws_urgent[w.active] then ws_urgent[w.active] = nil; fact["ws." .. w.active .. ".urgent"] = false end
+-end)
++end
++sys.watch("workspaces", ws_seen)
+ -- (VictiDE: as a VictiDE look (VICTI_LOOK_DIR set) the settings that are the desktop's are VictiDE's: the pages that set them through
+ -- victi-hypr do so, and a row with no such way opens the page of VictiDE's own Settings (`victi-settings --page`) that has it, this panel
+ -- put away so that the window is seen. Globals: this chunk is at Luau's limit of locals.)
+@@ -374,11 +379,22 @@ after(1500, function()
+     end
+ end)
+ function goto_workspace(i)
+-    if on_hyprland then sys.call("workspaces.focus", i)
++    if on_hyprland and vws.on() then return vws.go(i) end       -- (VictiDE: a place, not a number: logic/victi_workspaces.luau)
++    if on_hyprland then sys.call("workspaces.focus", (tonumber(i) or 0) % 16)
+     elseif on_niri then run("hyprctl", { "dispatch", "hl.dsp.focus({ workspace = " .. tonumber(i) .. " })" }, function() niri_workspaces() end)
+     else run("pleamar", { "--say", "wm", "emit workspace " .. tonumber(i) }, function() wm_workspaces() end) end
+ end
+ on("go", goto_workspace)
++-- (VictiDE) The wheel over the marks: the next workspace or the one before, on that copy's monitor in the dynamic model.
++on("ws_wheel", function(v)
++    v = math.floor(tonumber(v) or 0)
++    local k = math.floor((v + 2) / 4)
++    local d = v - 4 * k
++    if k < 1 or (d ~= 1 and d ~= -1) then return end
++    if on_hyprland and vws.on() then return vws.wheel(k - 1, d) end
++    local to = (tonumber(fact["ws.active"]) or 1) + d
++    if to >= 1 and to <= 10 then goto_workspace(to) end
++end)
+ -- From the overview: the overview holds the keyboard while it is open, and when it lets go Hyprland gives the focus back to the window
+ -- you came from, which would take you straight back. So it closes first and the switch comes once it has let go.
+ on("ov_go", function(i) after(250, function() goto_workspace(i) end) end)
+@@ -2893,6 +2909,7 @@ function window_urgent(addr)
+         for _, w in ipairs(parse_clients(out)) do
+             if w.addr == addr then
+                 local n = tonumber((w.workspace or ""):match("^(-?%d+)"))
++                if n and n >= 1 and vws.on() then return vws.urgent(n) end      -- (VictiDE: by its id, on its own monitor's marks)
+                 if n and n >= 1 and n <= 10 and n ~= tonumber(fact["ws.active"]) then
+                     ws_urgent[n] = true
+                     fact["ws." .. n .. ".urgent"] = true
+@@ -10051,6 +10068,8 @@ end)()
+         for _, w in ipairs(clients) do
+             if w.mapped == "1" then
+                 local id = tonumber((w.workspace or ""):match("^(-?%d+)")) or 0
++                -- (VictiDE: in the dynamic model a card is a place on the focused monitor; a window on another monitor is elsewhere)
++                if vws.on() then local p, m = vws.place(id); id = (p and m == vws.fmon()) and p or 0 end
+                 if id >= 1 and id <= 5 then table.insert(per[id], w) else elsewhere = elsewhere + 1 end
+             end
+         end
+@@ -10220,11 +10239,14 @@ end)()
+         mv_gen = mv_gen + 1
+         local mine = mv_gen
+         moving = true
++        -- (VictiDE: in the dynamic model the card's place is a workspace's id there; past the last one, the empty one at the end)
++        local to = ws
++        if vws.on() then to = vws.id_at(ws) or ws end
+         for _, w in ipairs(clients) do
+-            if w.addr == addr then w.workspace = tostring(ws) end
++            if w.addr == addr then w.workspace = tostring(to) end
+         end
+         render()
+-        run("hyprctl", { "dispatch", string.format('hl.dsp.window.move({ workspace = %d, follow = false, window = "address:0x%s" })', ws, addr) }, function()
++        run("hyprctl", { "dispatch", string.format('hl.dsp.window.move({ workspace = %d, follow = false, window = "address:0x%s" })', to, addr) }, function()
+             after(250, function() if mine == mv_gen then moving = false; refresh() end end)
+         end)
+         after(1500, function() if mine == mv_gen then moving = false end end)         -- whatever happens, the overview does not stay frozen
+diff --git a/vitreus.plm b/vitreus.plm
+index 4c08a37..cfcb038 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -943,6 +943,8 @@ scene Vitreus {
+     event ws_pick_urgent ->            // 0 still, 1 breathe
+     event ws_pick_accent ->            // 0 the theme's accent, 1 the wallpaper's, 2 white
+     event ws_pick_numerals ->          // 0 1 2 3, 1 I II III, 2 一 二 三
++    event ws_pick_kind ->              // (VictiDE) 0 ten fixed workspaces, 1 as needed (logic/victi_workspaces.luau)
++    fact ws_kind = 0                   // (VictiDE) the same, as the window manager has it now
+     event ws_toggle_all ->
+     event ws_toggle_nums ->
+     event ws_toggle_plus ->
+@@ -1423,6 +1425,20 @@ scene Vitreus {
+     //  is no window on the screen: it dropped the Desk's grip drag as it began (a slow drag that stayed over the panel was the only one that held). So with an empty
+     //  workspace the open Desk holds the keyboard (see the surface's rule), there being no window to take it from.
+     fact ws_empty = false
++    //  (VictiDE) Dynamic workspaces (logic/victi_workspaces.luau): each monitor has its own list, so each copy of the bar shows its own
++    //  monitor's. `ws_dyn` is on while the window manager keeps them dynamic; copy K's marks then read `wsd.K.*`: how many there are (the
++    //  empty one at the end counted), the place in view, and for each place its windows (`n`), whether one asks for attention (`u`, 0 or 1)
++    //  and how many app icons the Apps look gives it (`ni`, with `wsid.K.i.k`).
++    fact ws_dyn = false
++    fact ws_dyn_urg = false
++    repeat c in 0..4 { fact wsd.$c.count = 0 }
++    repeat c in 0..4 { fact wsd.$c.act = 0 }
++    repeat c in 0..4 { repeat i in 1..11 { fact wsd.$c.$i.n = 0 } }
++    repeat c in 0..4 { repeat i in 1..11 { fact wsd.$c.$i.u = 0 } }
++    repeat c in 0..4 { repeat i in 1..11 { fact wsd.$c.$i.ni = 0 } }
++    repeat c in 0..4 { repeat i in 1..11 { repeat k in 0..3 { text wsid.$c.$i.$k = "" } } }
++    repeat c in 0..4 { repeat i in 1..11 { repeat k in 0..3 { image wsdm.$c.$i.$k = from wsid.$c.$i.$k, 32, 32 } } }
++    event ws_wheel ->                  // (VictiDE) the wheel over a mark: 4 * (copy + 1) + 1 the next one, - 1 the one before
+     event go ->
+     event ov_go ->                     // a click on a workspace in the overview: it closes, then the switch
+ 
+@@ -1790,6 +1806,39 @@ scene Vitreus {
+     //  Each workspace's indicator has its own amount of «active», 0..1, and morphs by it: the one that
+     //  becomes active widens and turns mint in place while the one that stops shrinks back. Nothing
+     //  travels. The speed is one with no overshoot: a morph, not a bounce.
++    //  (VictiDE) This copy's place in view, and its marks' values, in the dynamic model; `wsd.a` is `ws.active` in the fixed one.
++    let wsd.a = if(ws_dyn, pick(screen.index, wsd.0.act, wsd.1.act, wsd.2.act, wsd.3.act), ws.active)
++    let wsd.cnt = pick(screen.index, wsd.0.count, wsd.1.count, wsd.2.count, wsd.3.count)
++    let wsd.n.1 = pick(screen.index, wsd.0.1.n, wsd.1.1.n, wsd.2.1.n, wsd.3.1.n)
++    let wsd.n.2 = pick(screen.index, wsd.0.2.n, wsd.1.2.n, wsd.2.2.n, wsd.3.2.n)
++    let wsd.n.3 = pick(screen.index, wsd.0.3.n, wsd.1.3.n, wsd.2.3.n, wsd.3.3.n)
++    let wsd.n.4 = pick(screen.index, wsd.0.4.n, wsd.1.4.n, wsd.2.4.n, wsd.3.4.n)
++    let wsd.n.5 = pick(screen.index, wsd.0.5.n, wsd.1.5.n, wsd.2.5.n, wsd.3.5.n)
++    let wsd.n.6 = pick(screen.index, wsd.0.6.n, wsd.1.6.n, wsd.2.6.n, wsd.3.6.n)
++    let wsd.n.7 = pick(screen.index, wsd.0.7.n, wsd.1.7.n, wsd.2.7.n, wsd.3.7.n)
++    let wsd.n.8 = pick(screen.index, wsd.0.8.n, wsd.1.8.n, wsd.2.8.n, wsd.3.8.n)
++    let wsd.n.9 = pick(screen.index, wsd.0.9.n, wsd.1.9.n, wsd.2.9.n, wsd.3.9.n)
++    let wsd.n.10 = pick(screen.index, wsd.0.10.n, wsd.1.10.n, wsd.2.10.n, wsd.3.10.n)
++    let wsd.u.1 = pick(screen.index, wsd.0.1.u, wsd.1.1.u, wsd.2.1.u, wsd.3.1.u)
++    let wsd.u.2 = pick(screen.index, wsd.0.2.u, wsd.1.2.u, wsd.2.2.u, wsd.3.2.u)
++    let wsd.u.3 = pick(screen.index, wsd.0.3.u, wsd.1.3.u, wsd.2.3.u, wsd.3.3.u)
++    let wsd.u.4 = pick(screen.index, wsd.0.4.u, wsd.1.4.u, wsd.2.4.u, wsd.3.4.u)
++    let wsd.u.5 = pick(screen.index, wsd.0.5.u, wsd.1.5.u, wsd.2.5.u, wsd.3.5.u)
++    let wsd.u.6 = pick(screen.index, wsd.0.6.u, wsd.1.6.u, wsd.2.6.u, wsd.3.6.u)
++    let wsd.u.7 = pick(screen.index, wsd.0.7.u, wsd.1.7.u, wsd.2.7.u, wsd.3.7.u)
++    let wsd.u.8 = pick(screen.index, wsd.0.8.u, wsd.1.8.u, wsd.2.8.u, wsd.3.8.u)
++    let wsd.u.9 = pick(screen.index, wsd.0.9.u, wsd.1.9.u, wsd.2.9.u, wsd.3.9.u)
++    let wsd.u.10 = pick(screen.index, wsd.0.10.u, wsd.1.10.u, wsd.2.10.u, wsd.3.10.u)
++    let wsd.ni.1 = pick(screen.index, wsd.0.1.ni, wsd.1.1.ni, wsd.2.1.ni, wsd.3.1.ni)
++    let wsd.ni.2 = pick(screen.index, wsd.0.2.ni, wsd.1.2.ni, wsd.2.2.ni, wsd.3.2.ni)
++    let wsd.ni.3 = pick(screen.index, wsd.0.3.ni, wsd.1.3.ni, wsd.2.3.ni, wsd.3.3.ni)
++    let wsd.ni.4 = pick(screen.index, wsd.0.4.ni, wsd.1.4.ni, wsd.2.4.ni, wsd.3.4.ni)
++    let wsd.ni.5 = pick(screen.index, wsd.0.5.ni, wsd.1.5.ni, wsd.2.5.ni, wsd.3.5.ni)
++    let wsd.ni.6 = pick(screen.index, wsd.0.6.ni, wsd.1.6.ni, wsd.2.6.ni, wsd.3.6.ni)
++    let wsd.ni.7 = pick(screen.index, wsd.0.7.ni, wsd.1.7.ni, wsd.2.7.ni, wsd.3.7.ni)
++    let wsd.ni.8 = pick(screen.index, wsd.0.8.ni, wsd.1.8.ni, wsd.2.8.ni, wsd.3.8.ni)
++    let wsd.ni.9 = pick(screen.index, wsd.0.9.ni, wsd.1.9.ni, wsd.2.9.ni, wsd.3.9.ni)
++    let wsd.ni.10 = pick(screen.index, wsd.0.10.ni, wsd.1.10.ni, wsd.2.10.ni, wsd.3.10.ni)
+     prop ws.act.1 = 0 ~221ms
+     prop ws.act.2 = 0 ~221ms
+     prop ws.act.3 = 0 ~221ms
+@@ -1800,16 +1849,16 @@ scene Vitreus {
+     prop ws.act.8 = 0 ~221ms
+     prop ws.act.9 = 0 ~221ms
+     prop ws.act.10 = 0 ~221ms
+-    follow ws.act.1 = if(ws.active == 1, 1, 0)
+-    follow ws.act.2 = if(ws.active == 2, 1, 0)
+-    follow ws.act.3 = if(ws.active == 3, 1, 0)
+-    follow ws.act.4 = if(ws.active == 4, 1, 0)
+-    follow ws.act.5 = if(ws.active == 5, 1, 0)
+-    follow ws.act.6 = if(ws.active == 6, 1, 0)
+-    follow ws.act.7 = if(ws.active == 7, 1, 0)
+-    follow ws.act.8 = if(ws.active == 8, 1, 0)
+-    follow ws.act.9 = if(ws.active == 9, 1, 0)
+-    follow ws.act.10 = if(ws.active == 10, 1, 0)
++    follow ws.act.1 = if(wsd.a == 1, 1, 0)
++    follow ws.act.2 = if(wsd.a == 2, 1, 0)
++    follow ws.act.3 = if(wsd.a == 3, 1, 0)
++    follow ws.act.4 = if(wsd.a == 4, 1, 0)
++    follow ws.act.5 = if(wsd.a == 5, 1, 0)
++    follow ws.act.6 = if(wsd.a == 6, 1, 0)
++    follow ws.act.7 = if(wsd.a == 7, 1, 0)
++    follow ws.act.8 = if(wsd.a == 8, 1, 0)
++    follow ws.act.9 = if(wsd.a == 9, 1, 0)
++    follow ws.act.10 = if(wsd.a == 10, 1, 0)
+     //  Where the active one is, as a number that moves smoothly between slots while two are morphing
+     //  (the amounts of the two add up to 1, so this is their weighted middle).
+     let pill = ws.act.1 * 1 + ws.act.2 * 2 + ws.act.3 * 3 + ws.act.4 * 4 + ws.act.5 * 5 + ws.act.6 * 6 + ws.act.7 * 7 + ws.act.8 * 8 + ws.act.9 * 9 + ws.act.10 * 10
+@@ -1824,16 +1873,16 @@ scene Vitreus {
+     prop ws.tall.8 = 0 ~lively
+     prop ws.tall.9 = 0 ~lively
+     prop ws.tall.10 = 0 ~lively
+-    follow ws.tall.1 = if(ws.1.busy, 1, 0)
+-    follow ws.tall.2 = if(ws.2.busy, 1, 0)
+-    follow ws.tall.3 = if(ws.3.busy, 1, 0)
+-    follow ws.tall.4 = if(ws.4.busy, 1, 0)
+-    follow ws.tall.5 = if(ws.5.busy, 1, 0)
+-    follow ws.tall.6 = if(ws.6.busy, 1, 0)
+-    follow ws.tall.7 = if(ws.7.busy, 1, 0)
+-    follow ws.tall.8 = if(ws.8.busy, 1, 0)
+-    follow ws.tall.9 = if(ws.9.busy, 1, 0)
+-    follow ws.tall.10 = if(ws.10.busy, 1, 0)
++    follow ws.tall.1 = if(ws_dyn, if(wsd.n.1 > 0, 1, 0), if(ws.1.busy, 1, 0))
++    follow ws.tall.2 = if(ws_dyn, if(wsd.n.2 > 0, 1, 0), if(ws.2.busy, 1, 0))
++    follow ws.tall.3 = if(ws_dyn, if(wsd.n.3 > 0, 1, 0), if(ws.3.busy, 1, 0))
++    follow ws.tall.4 = if(ws_dyn, if(wsd.n.4 > 0, 1, 0), if(ws.4.busy, 1, 0))
++    follow ws.tall.5 = if(ws_dyn, if(wsd.n.5 > 0, 1, 0), if(ws.5.busy, 1, 0))
++    follow ws.tall.6 = if(ws_dyn, if(wsd.n.6 > 0, 1, 0), if(ws.6.busy, 1, 0))
++    follow ws.tall.7 = if(ws_dyn, if(wsd.n.7 > 0, 1, 0), if(ws.7.busy, 1, 0))
++    follow ws.tall.8 = if(ws_dyn, if(wsd.n.8 > 0, 1, 0), if(ws.8.busy, 1, 0))
++    follow ws.tall.9 = if(ws_dyn, if(wsd.n.9 > 0, 1, 0), if(ws.9.busy, 1, 0))
++    follow ws.tall.10 = if(ws_dyn, if(wsd.n.10 > 0, 1, 0), if(ws.10.busy, 1, 0))
+     //  Only the workspaces that matter have a mark: one with a window, or the one in view. The others are shut to nothing (their slot and the gap with it).
+     prop ws.vis.1 = 0 ~lively
+     prop ws.vis.2 = 0 ~lively
+@@ -1846,14 +1895,14 @@ scene Vitreus {
+     prop ws.vis.9 = 0 ~lively
+     prop ws.vis.10 = 0 ~lively
+     //  Settings > Bar > Workspaces, "Show every workspace": the first five (or ten) all have one, busy or not; a busy one past them still does.
+-    repeat i in 1..11 { follow ws.vis.$i = if((ws.$i.busy or ws.active == i or (ws_all and i <= ws_count)) and not ws.special, 1, 0) }
++    repeat i in 1..11 { follow ws.vis.$i = if(ws_dyn, if(i <= wsd.cnt and not ws.special, 1, 0), if((ws.$i.busy or ws.active == i or (ws_all and i <= ws_count)) and not ws.special, 1, 0)) }
+     //  The plus: a workspace to start in, the first one of the five with no window (not the one in view). It is only there when the one in view has a window,
+     //  so there is somewhere new to go.
+     let ws.new = if(not ws.1.busy and ws.active != 1, 1, if(not ws.2.busy and ws.active != 2, 2, if(not ws.3.busy and ws.active != 3, 3, if(not ws.4.busy and ws.active != 4, 4, if(not ws.5.busy and ws.active != 5, 5, if(not ws.6.busy and ws.active != 6, 6, if(not ws.7.busy and ws.active != 7, 7, if(not ws.8.busy and ws.active != 8, 8, if(not ws.9.busy and ws.active != 9, 9, if(not ws.10.busy and ws.active != 10, 10, 0))))))))))
+     prop ws.pv = 0 ~lively
+-    follow ws.pv = if(ws_plus_on and not ws_all and ws.new > 0 and not ws_empty and not ws.special, 1, 0)
++    follow ws.pv = if(ws_plus_on and not ws_all and not ws_dyn and ws.new > 0 and not ws_empty and not ws.special, 1, 0)
+     prop ws.pon = 1 ~lively                             // the plus is wanted at all (Settings): its room is kept while it is, shown or not
+-    follow ws.pon = if(ws_plus_on and not ws_all, 1, 0)
++    follow ws.pon = if(ws_plus_on and not ws_all and not ws_dyn, 1, 0)
+     prop ws.sp = 0 ~lively                              // how much the special workspace's mark is there
+     follow ws.sp = if(ws.special, 1, 0)
+     //  The special workspace's mark is drawn again five times a second for as long as it is there. Its own step, not the scene's `time`: a clock that turns
+@@ -1890,9 +1939,9 @@ scene Vitreus {
+     prop ws.gp = 9 ~calm
+     follow ws.gp = clamp(ws_gap, 4, 16)
+     repeat i in 1..11 { prop ws.cnt.$i = 0 ~lively }      // its windows, up to three, as an amount (a pip or a third of a ring grows in)
+-    repeat i in 1..11 { follow ws.cnt.$i = clamp(ws.$i.n, 0, 3) }
++    repeat i in 1..11 { follow ws.cnt.$i = clamp(if(ws_dyn, wsd.n.$i, ws.$i.n), 0, 3) }
+     repeat i in 1..11 { prop ws.ico.$i = 0 ~lively }      // its app icons, the same
+-    repeat i in 1..11 { follow ws.ico.$i = clamp(ws.$i.ni, 0, 3) }
++    repeat i in 1..11 { follow ws.ico.$i = clamp(if(ws_dyn, wsd.ni.$i, ws.$i.ni), 0, 3) }
+     //  The accent the mark in view takes: the theme's, the wallpaper's own (Iris), or white.
+     let wsacc = pick(ws_accent, mint, wcol.mint, ink)
+     let wsacc.hi = pick(ws_accent, minthi, mix(wcol.mint, #ffffff, 0.3), #ffffff)
+@@ -1906,8 +1955,8 @@ scene Vitreus {
+     prop bar_lv = 0 ~calm
+     prop pl.head = 1 ~128ms
+     prop pl.tail = 1 ~340ms
+-    follow pl.head = ws.active
+-    follow pl.tail = ws.active
++    follow pl.head = wsd.a
++    follow pl.tail = wsd.a
+     //  A workspace that is out of view and has a window asking for attention: its dot warms and breathes until you go there.
+     let warm = #ff7a59
+     prop ws.urg.1 = 0 ~calm
+@@ -1920,19 +1969,19 @@ scene Vitreus {
+     prop ws.urg.8 = 0 ~calm
+     prop ws.urg.9 = 0 ~calm
+     prop ws.urg.10 = 0 ~calm
+-    follow ws.urg.1 = if(ws.1.urgent, 1, 0)
+-    follow ws.urg.2 = if(ws.2.urgent, 1, 0)
+-    follow ws.urg.3 = if(ws.3.urgent, 1, 0)
+-    follow ws.urg.4 = if(ws.4.urgent, 1, 0)
+-    follow ws.urg.5 = if(ws.5.urgent, 1, 0)
+-    follow ws.urg.6 = if(ws.6.urgent, 1, 0)
+-    follow ws.urg.7 = if(ws.7.urgent, 1, 0)
+-    follow ws.urg.8 = if(ws.8.urgent, 1, 0)
+-    follow ws.urg.9 = if(ws.9.urgent, 1, 0)
++    follow ws.urg.1 = if(ws_dyn, wsd.u.1, if(ws.1.urgent, 1, 0))
++    follow ws.urg.2 = if(ws_dyn, wsd.u.2, if(ws.2.urgent, 1, 0))
++    follow ws.urg.3 = if(ws_dyn, wsd.u.3, if(ws.3.urgent, 1, 0))
++    follow ws.urg.4 = if(ws_dyn, wsd.u.4, if(ws.4.urgent, 1, 0))
++    follow ws.urg.5 = if(ws_dyn, wsd.u.5, if(ws.5.urgent, 1, 0))
++    follow ws.urg.6 = if(ws_dyn, wsd.u.6, if(ws.6.urgent, 1, 0))
++    follow ws.urg.7 = if(ws_dyn, wsd.u.7, if(ws.7.urgent, 1, 0))
++    follow ws.urg.8 = if(ws_dyn, wsd.u.8, if(ws.8.urgent, 1, 0))
++    follow ws.urg.9 = if(ws_dyn, wsd.u.9, if(ws.9.urgent, 1, 0))
+     prop pl.mid = 1 ~221ms                              // (Slide: head and tail together, on this one)
+-    follow ws.urg.10 = if(ws.10.urgent, 1, 0)
++    follow ws.urg.10 = if(ws_dyn, wsd.u.10, if(ws.10.urgent, 1, 0))
+ 
+-    follow pl.mid = ws.active
++    follow pl.mid = wsd.a
+     let pl.H = mix(pl.head, pl.mid, ws.mo1)
+     let pl.T = mix(pl.tail, pl.mid, ws.mo1)
+     on change drop > 0.97 while drop > 0.97 and panel != settings { impulse sag 220; impulse wobble -260 }
+@@ -1961,7 +2010,7 @@ scene Vitreus {
+     //  Settings > Bar > Workspaces, "Asking for attention: Breathe": the coral comes and goes, slowly, while one is asking. A step of its own, not `time` (which would keep the whole scene painting).
+     fact ws_bt = false
+     prop ws.br = 0 ~slow
+-    every 900ms while ws_pulse and (ws.1.urgent or ws.2.urgent or ws.3.urgent or ws.4.urgent or ws.5.urgent or ws.6.urgent or ws.7.urgent or ws.8.urgent or ws.9.urgent or ws.10.urgent) { toggle ws_bt }
++    every 900ms while ws_pulse and (ws.1.urgent or ws.2.urgent or ws.3.urgent or ws.4.urgent or ws.5.urgent or ws.6.urgent or ws.7.urgent or ws.8.urgent or ws.9.urgent or ws.10.urgent or ws_dyn_urg) { toggle ws_bt }
+     follow ws.br = if(ws_bt and ws_pulse, 1, 0)
+     //  `after` come in late and leave the content drawn over a closed drawer (the calendar's last row stuck in the bar).
+     on change panel while panel != calendar   { f1: 0 ~68ms; f4: 0 ~68ms; f1: 0 ~68ms after 225ms; f4: 0 ~68ms after 305ms }
+@@ -7019,7 +7068,7 @@ scene Vitreus {
+     let ad.h = 36 + max(1, addons.count) * 80 + 51 + if(ad_hidn > 0.5, 22, 0)                 // the Add-ons page: a card each (80 apart), and the line under them
+     let ck.h = 1296.5                    // the Widgets page: the clock's cards, the system monitor's, the visualiser's, then the Sun Clock's, to the bottom of the last
+     let br.h = 982                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
+-    let wsg.h = 742                    // the Workspaces page, the same
++    let wsg.h = 834                    // the Workspaces page, the same
+     let hy.h = 500.5                     // the Hyprland page: to the bottom of its last card
+     let gl.h = 1133                    // the Glass page: to the bottom of its last card (its first 40, where a header was, are taken off in `gl.off`)
+     let lk.h = 875                     // the Lock screen page: its cards, to the bottom of the last

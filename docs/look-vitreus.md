@@ -6,13 +6,14 @@ compatibility mode, in place of every replaceable part of VictiDE's shell.
 The lock, the login screen, the polkit dialog, the network and Bluetooth
 secret dialog and the portal's pickers stay VictiDE's.
 
-- The recipe: `looks/vitreus/` (README: where the package lives and why,
-  how to make it). The package: `victi-look-vitreus`,
-  `vitreus-2026.12.5-7.victilook`, from upstream commit `cd0eeef` (2026-12-05).
-- From the AUR: the packages carry this look (`victi-session`, in
-  `/usr/share/victi/looks/vitreus/`); it is listed, never applied by the
-  installation, and asks each person before its first start
-  (packaging/README.md, "Looks from the AUR").
+- The recipe: `looks/vitreus/` (README: what it holds, how to make the
+  look). The look: `vitreus-2026.12.5-8.victilook`, from upstream commit
+  `cd0eeef` (2026-12-05).
+- Where it ships: inside the `victi-session` package (Vitreus by its
+  author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
+  it is listed, never applied by the installation, and asks each person
+  before its first start (packaging/README.md, "Looks from the AUR"). The
+  same `.victilook` can be installed by hand (`victi-look install`).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
   (`compat/hypr`).
@@ -110,9 +111,17 @@ below.
 
 ## How it runs
 
-- **Where.** `victi-look install` puts the package in
-  `~/.local/share/victi/looks/vitreus/` (read-only for the shell: its hash is
-  what was approved). Applied, the supervisor copies it to
+- **Where.** The `victi-session` package puts it in
+  `/usr/share/victi/looks/vitreus/`; a `.victilook` of it installed with
+  `victi-look install` is the person's own copy, in
+  `~/.local/share/victi/looks/vitreus/`, used instead (docs/looks.md, §2).
+  Either is read-only for the shell: its hash is what was approved. A
+  build an upgrade brings that asks for no more is carried over; one that
+  asks for more is not run until allowed again, and the person is told
+  once (docs/looks.md, §4). An approval of a build before 2026.12.5-8,
+  recorded by a VictiDE that did not keep settings access and optional
+  programs, cannot say whether those were allowed: 2026.12.5-8 asks for
+  both, so it is allowed again once. Applied, the supervisor copies it to
   `$XDG_STATE_HOME/victi/look-run/vitreus/` (kept while the hash is the same)
   and runs it from there, `VICTI_LOOK_DIR` naming the copy: Vitreus writes
   into "its folder" (its palette from the wallpaper, its `screens:` line, the
@@ -161,7 +170,10 @@ below.
   already opens Vitreus's launcher), Super+E (Files: a program of the look's
   `bin/`, not on the session's PATH; Files opens from the launcher), Caps Lock
   and Num Lock (Hyprland's non-consuming binds; metator's take the key).
-- **Workspaces.** `metator.toml` `fixed_workspaces.count = 10`, suggested.
+- **Workspaces.** VictiDE's, as the person has them: dynamic by default
+  (`metator.toml` `fixed_workspaces.count = 0`), nothing suggested. Its
+  Settings' Workspaces page offers "Ten fixed" or "As needed" and writes
+  VictiDE's `fixed_workspaces` (`[shell.owns]`). "Workspaces", below.
 - **Frames.** `[style.palette]` from its stock palette (mint on the focused
   window, a quiet grey on the others); its live palette (from the wallpaper)
   goes to Hyprland through `hyprctl`, which `victi-hypr` maps where metator
@@ -230,6 +242,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0019 | The sidebar's head fades once it has been scrolled, as its foot does (a heading half out at the top is not cut through its letters); a VictiDE page's view the same at its head | pages/settings_panel.plm, pages/victi.plm |
 | 0030 | The tray as on VictiDE's own bar (where plugins' indicators show): the middle button is an item's second action (`SecondaryActivate`) and the wheel scrolls it, on the bar and in the panel; an idle item (`Passive`) is left off the bar and stays listed; one asking for attention carries a dot in the alert colour; what it says on hover (its tooltip, else its title) is shown on a plate beside its icon, away from the bar's edge; the icon's zone carries the item's title | vitreus.plm, pages/bar_icons.plm, pages/panel_frame.plm, logic/tray.luau |
 | 0031 | Vitreus's style told to VictiDE as its tokens (`victi-shell msg look style set`): its palette in VictiDE's colour roles, its glass, corners, typeface, springs and the bar's room, whenever one changes (a theme, Iris's colours, the Glass page, Game Mode, the layout); VictiDE's dialogs, lock and plugins' popups take them ("Plugins under Vitreus") | vitreus.luau, logic/victi_style.luau (new) |
+| 0050 | Workspaces as VictiDE has them: with dynamic workspaces (the default) each copy of the bar shows its own output's workspaces in order, the empty one at the end as the last mark (the + left out), the shown one and urgent ones marked, a click and the wheel acting on that output; the overview, the wallpaper per workspace, the window marks and moving a window by place on the focused output; the Workspaces page's choice of ten fixed or as needed (`fixed_workspaces`, read and watched through `victi-shell msg settings`); fixed workspaces as before | vitreus.plm, vitreus.luau, pages/bar_glass.plm, pages/bar_icons.plm, pages/workspaces.plm, logic/victi_settings.luau, logic/victi_workspaces.luau (new), logic/ws_marks.luau, logic/ws_wallpaper.luau |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -238,6 +251,85 @@ and developer scripts); `sddm/`, `bin/vitreus-greeter` (the login screen);
 `bin/vitreus-mail` (a Rust crate), `vitreus-inhibit.c`, `vitreus-watch.rs`
 (sources); `bin/vitreus-vpn-split-daemon` (root); `bin/vitreus-sync-addons`
 (self-update from the network); README pictures and notes.
+
+## Workspaces
+
+Vitreus was written for Hyprland set up with ten workspaces, numbered 1
+to 10 across all monitors. VictiDE's are dynamic by default (each output
+its own, an empty one always at the end, an emptied one gone once left)
+and fixed on request (`[fixed_workspaces] count = N`, numbered 1 to N
+across the outputs, as Hyprland's). Vitreus works with both; the person
+chooses on its Settings' Workspaces page ("Which ones": "Ten fixed" or "As
+needed"), which writes VictiDE's `fixed_workspaces` (10 or 0), and both
+switch live.
+
+**What Vitreus is told.** victi-hypr says each mode in Hyprland's shapes.
+Fixed: a workspace's id is its number. Dynamic: its id is metator's id + 1
+(kept while it lives), its name its place on its output (1, 2, …), and
+`hyprctl workspaces` lists every workspace of every output, output by
+output, the empty one at the end of each too; a dispatcher's number is a
+workspace's id (one no workspace has: the N-th of the focused output). A
+workspace named so is shown where it is, also where metator's
+`focus-workspace N` would keep the one an N showed before the places
+moved up (that is for the same key pressed twice; victi-hypr then takes
+one step towards it and asks again).
+
+**Its bar** (patch 0050), in every layout (the Island, the Frame on each
+edge, the Notches), on each output: dynamic, each copy shows its own
+output's workspaces, in order, the empty one at the end as the last mark
+(the + that made a new one is left out: that mark is it), the one its
+output shows marked, one asking for attention pulsed; a click shows that
+workspace on that output, the wheel the next or the one before on that
+output. A mark per workspace up to ten: an output with more shows the
+first ten. Fixed: as Vitreus had it (numbers 1 to 10, global).
+
+**The rest.** The overview (Super+Tab) shows the focused output's first
+five workspaces, and moves a window to one by its place there (beyond the
+last: the empty one). The wallpaper per workspace is kept by place on the
+focused output, wrapping at ten (place 11 has place 1's picture), or by
+name for a named workspace; by number with fixed workspaces. The window
+switcher (Alt+Tab) is metator's, by window, the same in both modes.
+Keyboard: VictiDE's Super+1…9 and Super+Shift+1…9 show, or move the
+window to, the N-th workspace of the focused output (dynamic) or
+workspace N (fixed); Vitreus suggests no keys for workspaces. The
+launcher's window rows say "workspace N" by the place on the window's own
+output, and the dashboard's Apps tab groups windows by that place, so two
+outputs' second workspaces share a group. Nothing in Vitreus says "of 10".
+
+**Switching live** (metator, `set_fixed`; no window is closed or moved to
+another output):
+
+- *Ten fixed to as needed*: every number is taken away; workspaces with
+  windows stay where they are, in their order; the empty ones no output
+  shows go; each output gets its empty one at the end. So the windows on
+  workspaces 4 to 10 stay on their outputs, at the places their order
+  gives (with 1, 3 and 7 holding windows on one output: places 1, 2, 3).
+- *As needed to ten fixed*: every workspace with windows, and each one
+  an output shows, is given one of the numbers 1 to 10 no workspace holds,
+  and stays where it is; the numbers left are made as empty workspaces on
+  the primary output; the other empty ones go. An output with a long list
+  keeps it all while there are numbers: past ten workspaces with windows,
+  the rest stay unnumbered (no mark, not reachable by a number) until they
+  are emptied, when they go. Which number a workspace is given is
+  metator's choice, not necessarily the place it had, so a window is found
+  by its mark, not by that place.
+
+**Layouts.** What the bar shows of a workspace (busy or not, its windows'
+icons, the count) is the number of windows on it, whatever metator's
+layout: scrolling, tiling and stacking alike, and the marks do not depend
+on it. The layout Vitreus shows and sets is metator's mode
+(`general:layout` as victi-hypr answers it: tiling, stacking or
+scrolling); the room it keeps for its bar is the same in every mode
+(metator adds none at the sides in scrolling, as Hyprland's scrolling
+layout does); its gaps go to metator through victi-hypr where metator has
+a setting.
+
+e2e `--look-vitreus` (`vitreus_workspaces`) proves it on two outputs: one
+mark each at the start, a window's workspace and the empty one after it,
+a click on the empty mark, Super+1, the wheel, a workspace emptied gone
+from the bar, the second output's own marks and clicks, each layout
+photographed with a click, ten fixed and back to as needed with no window
+lost.
 
 ## Plugins under Vitreus
 
@@ -394,8 +486,8 @@ Left out, and what that costs:
   own pills show them.
 - **Notifications**: one server at a time (e2e: Vitreus owns the name
   while applied, VictiDE's host again after the revert).
-- **Workspaces, struts, monitors**: ten fixed workspaces offered as a
-  suggestion; the bar's room comes from victi-hypr's `set-struts`; a
+- **Workspaces, struts, monitors**: workspaces as VictiDE has them,
+  dynamic or fixed ("Workspaces", below); the bar's room comes from victi-hypr's `set-struts`; a
   second monitor added later makes it restart itself to fit (`screens:`
   rewritten in the run copy), and VictiDE starts it again: one copy,
   patch 0008; on two monitors from the start it is fitted before its first
@@ -563,7 +655,7 @@ not shown.
 | Theme, Glass, Style | every entry | works | the scene's own settings; the glass is limen's (materials) |
 | Theme | font | works | patch 0008: Space Grotesk where a theme names a font not installed; Space Grotesk itself comes with the package (`files/fonts/`, read by each scene with `font file`: before, a machine without it drew the shell in a fallback whose spacing left wide gaps between words); a font picked here is VictiDE's too |
 | Bar | modules, size, auto-hide, docks, position (Island, Frame) | works | Frame's room: victi-hypr's daemon holds the struts (before: dropped at once, windows under the frame) |
-| Workspaces, Widgets | every entry | works | metator's ten fixed workspaces (`[shell.suggest]`); widgets are satellites |
+| Workspaces, Widgets | every entry | works | "Which ones": ten fixed or as needed, VictiDE's `fixed_workspaces` (patch 0050); widgets are satellites |
 | Add-ons | list, reorder, remove | works | install and update need the network (`vitreus-addons`) |
 | Notifications | quiet hours, size, sound | works | the scene's own server |
 | Notifications | mail account | dead | `bin/vitreus-mail` is left out (a Rust crate); the page says so ("Mail needs vitreus-mail, which is not built yet") and offers Build it, which needs cargo |

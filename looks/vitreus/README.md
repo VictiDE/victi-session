@@ -1,25 +1,29 @@
-# Vitreus as a VictiDE look (`victi-look-vitreus`)
+# Vitreus as a VictiDE look
 
-The recipe of the look package `vitreus-2026.12.5-7.victilook`: Vitreus
+The recipe of the look `vitreus-2026.12.5-8.victilook`: Vitreus
 (natepayn3, MIT, <https://github.com/natepayn3/Vitreus>) run whole as a
 `shell` look in scaena's pleamar compatibility mode.
 
 ## Where it lives, and why
 
-A separate, optional package (`victi-look-vitreus`), made from this
-folder, not a look shipped inside VictiDE:
+Vitreus by its author ships inside the `victi-session` package, with
+VictiDE's patches, made from this folder at the package's build
+(`/usr/share/victi/looks/vitreus/`; packaging/README.md, "Looks from the
+AUR"). The same build can be packed as a `.victilook` and installed by
+hand. Either way:
 
-- It is third-party code that runs its own programs (`bin/`, 25 of them)
-  with the person's rights and reaches the network. A shell look is asked
-  for before it is installed and applied (`victi-look info`, Settings >
-  Appearance > Look): that consent should be given by installing it, not
-  inherited from installing VictiDE.
-- It is large (about 3 MB packed, 10 MB unpacked) and follows upstream,
-  which moves daily; VictiDE's own looks are small styles.
-- Its licence (MIT) and authorship are not VictiDE's: the package keeps
-  them apart (LICENSE, NOTICE).
+- It is listed, never applied by installation. It is third-party code
+  that runs its own programs (`bin/`, 25 of them) with the person's rights
+  and reaches the network, so each person is asked before it first runs
+  (Settings > Appearance > Look, `victi-look info`); that consent is
+  theirs, never inherited from installing VictiDE, and a later build that
+  asks for more is asked for again (docs/looks.md, §4).
+- It follows upstream, which moves daily; VictiDE's own looks are small
+  styles.
+- Its licence (MIT) and authorship are not VictiDE's: the look keeps them
+  apart (LICENSE, NOTICE).
 
-So this folder holds only what VictiDE adds: the pin (`upstream.toml`:
+This folder holds only what VictiDE adds: the pin (`upstream.toml`:
 the commit and the sha256 of its tree), the manifest (`look.toml`), the
 patches (`patches/*.patch`, each with what it changes and why), the files
 VictiDE adds (`files/`: the bar's glass material, and Space Grotesk,
@@ -34,8 +38,8 @@ previews, the words check (`check-words.py` and the strings it allows,
 ```sh
 looks/vitreus/build.sh                       # clones the pinned commit (the one network use)
 looks/vitreus/build.sh --source ~/src/Vitreus -o vitreus.victilook
-victi-look verify vitreus-2026.12.5-7.victilook
-victi-look install vitreus-2026.12.5-7.victilook   # lists what it asks, then installs
+victi-look verify vitreus-2026.12.5-8.victilook
+victi-look install vitreus-2026.12.5-8.victilook   # lists what it asks, then installs
 victi-shell msg look apply vitreus           # or Settings > Appearance > Look
 ```
 
