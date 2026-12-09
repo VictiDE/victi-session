@@ -1,0 +1,90 @@
+Subject: The bar's glass keeps its dim when its material is off
+
+The bar's glass, and the Control Center, the launcher and the drawers
+that grow out of it, is drawn by a material of VictiDE's
+(files/waveglass.wgsl), which brings what is behind down to a dark grey
+where it is lighter: the bar's words read by that. When limen switches
+the material off, as it does when a frame of it is too slow for its
+budget (a slow or software renderer), the glass is limen's own, which
+knew nothing of that dim: over a light wallpaper the words on the bar
+and in its panels lost it.
+
+Each of these bodies now says the dim as well, `dim: 70%`, the same 30%
+ceiling the material keeps, where the theme's words are lighter than its
+glass (a theme with dark words on a light glass keeps what is behind as
+it is, and so does the material). A material ignores it; limen's own
+glass, and scaena's built-in glass when a material cannot be drawn, keep
+it.
+
+Files: pages/bar_glass.plm
+
+diff --git a/pages/bar_glass.plm b/pages/bar_glass.plm
+index 249bef3..06f0805 100644
+--- a/pages/bar_glass.plm
++++ b/pages/bar_glass.plm
+@@ -19,6 +19,9 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            //  (VictiDE: under light words waveglass.wgsl brings what is behind down to a 30 % grey where it is lighter, which the bar's words read by; a material ignores `dim:`, but when
++            //  limen switches the material off, as it does when a frame of it is too slow, the glass is limen's own and keeps this dim instead: the same grey)
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -41,6 +44,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -64,6 +68,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -87,6 +92,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -111,6 +117,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -133,6 +140,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -156,6 +164,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
+@@ -179,6 +188,7 @@ part BarGlass {
+             milk: glass_milk
+             smoke: glass_smoke
+             tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
++            dim: if(luminance(ink) > luminance(tint), 70%, 0%)
+             rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+             shine: pointer
+             //  (VictiDE: limen draws this glass, where the group's wave shader cannot bend it: the same wave bends it in the material, waveglass.wgsl, with the group's values)
