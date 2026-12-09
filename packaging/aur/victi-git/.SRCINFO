@@ -35,6 +35,8 @@ pkgbase = victi-git
 	source = victi-config::git+https://github.com/VictiDE/victi-config.git#branch=main
 	source = victi-session::git+https://github.com/VictiDE/victi-session.git#branch=main
 	source = victi-settings::git+https://github.com/VictiDE/victi-settings.git#branch=main
+	source = Vitreus::git+https://github.com/natepayn3/Vitreus.git
+	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
 	sha256sums = SKIP
@@ -72,7 +74,7 @@ pkgname = limen-protocols-git
 	conflicts = limen-protocols
 
 pkgname = metator-git
-	pkgdesc = VictiDE window manager: scrolling columns, workspaces, frames
+	pkgdesc = VictiDE window manager: scrolling, tiling and stacking; frames, switcher and overview
 	license = GPL-3.0-only
 	license = BSD-3-Clause
 	license = MIT
@@ -194,7 +196,11 @@ pkgname = victi-config-git
 	conflicts = victi-config
 
 pkgname = victi-session-git
-	pkgdesc = VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal
+	pkgdesc = VictiDE session launcher: starts and keeps limen, metator, the shell, the lock and the portal; the Vitreus look
+	license = GPL-3.0-only
+	license = MIT
+	license = OFL-1.1
+	license = Unicode-3.0
 	depends = dbus
 	depends = gcc-libs
 	depends = glibc
@@ -205,6 +211,28 @@ pkgname = victi-session-git
 	depends = victi-config-git
 	depends = victi-portal-git
 	depends = victi-shell-git
+	optdepends = awww: for the Vitreus look: the wallpaper it draws, choosing and changing it
+	optdepends = wl-clipboard: for the Vitreus look: the clipboard history, copying from the shell
+	optdepends = cliphist: for the Vitreus look: the clipboard history
+	optdepends = python: for the Vitreus look: most of its helpers (settings pages, weather, wallpapers, lyrics)
+	optdepends = socat: for the Vitreus look: live updates of windows and workspaces
+	optdepends = wireplumber: for the Vitreus look: the volume keys and slider (wpctl)
+	optdepends = brightnessctl: for the Vitreus look: the brightness keys and slider
+	optdepends = playerctl: for the Vitreus look: the player controls and what plays
+	optdepends = grim: for the Vitreus look: screenshots
+	optdepends = slurp: for the Vitreus look: screenshots of a region
+	optdepends = wf-recorder: for the Vitreus look: screen recording
+	optdepends = ffmpeg: for the Vitreus look: screen recordings joined, stills of video wallpapers
+	optdepends = imagemagick: for the Vitreus look: pictures in the clipboard history, the lens (magick)
+	optdepends = cava: for the Vitreus look: the music visualiser
+	optdepends = tesseract: for the Vitreus look: text from a screenshot
+	optdepends = yt-dlp: for the Vitreus look: web links in View
+	optdepends = udisks2: for the Vitreus look: mounting drives from Files (udisksctl)
+	optdepends = hyprsunset: for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)
+	optdepends = iris-colors: for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)
+	optdepends = python-gobject: for the Vitreus look: its helpers that speak D-Bus (vitreus-portal, vitreus-filemanager)
+	optdepends = python-numpy: for the Vitreus look: the Equalizer add-on (vitreus-eq)
+	optdepends = python-pillow: for the Vitreus look: its system summary picture (vitfetch)
 	provides = victi-session=0.3.0dev.r0.g0000000
 	conflicts = victi-session
 

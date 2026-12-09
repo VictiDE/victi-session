@@ -1243,7 +1243,7 @@ fn struts_for(code: &str, d: &mut dyn Desktop) -> Vec<(Option<String>, [i64; 4])
 /// which may take presses anywhere short of where Hyprland starts the
 /// windows: held whole, or a window that metator puts against the usable
 /// area's edge (stacking, maximized) lies under the shell's glass and its
-/// edge cannot be pressed there (2026-12-07). The tiling layouts
+/// edge cannot be pressed there (seen in use, 2026-12-07). The tiling layouts
 /// then keep `outer_gap` more than Hyprland would.
 pub fn room(v: i64, outer: i64) -> i64 {
     if v > outer { v } else { 0 }

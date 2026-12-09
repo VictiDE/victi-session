@@ -37,7 +37,34 @@ pub fn check_folder(dir: &Path) -> Result<Checked, String> {
         let src = fs::read_to_string(dir.join(p)).map_err(|e| format!("{p}: {e}"))?;
         shader::check_material(&src).map_err(|e| format!("{p}: {e}"))?;
     }
+    check_effects(dir, &manifest.effects)?;
     Ok(Checked { manifest, findings })
+}
+
+/// The effect shaders of `[effects]` (a look's or a plugin's), checked as
+/// limen checks them when it loads them (limen-protocols' `check`): the
+/// interface, the limits, and for a deforming hook its deformation.
+/// Built-in effects are limen's.
+pub fn check_effects(
+    dir: &Path,
+    effects: &std::collections::BTreeMap<String, victi_config::fx::Declared>,
+) -> Result<(), String> {
+    use limen_protocols::{check, effects::Hook};
+    for (hook, d) in effects {
+        if d.shader.starts_with(victi_config::fx::BUILTIN_PREFIX) {
+            continue;
+        }
+        let at = format!("effects.{hook} ({})", d.shader);
+        let h = Hook::from_name(hook).ok_or_else(|| format!("{at}: no such hook"))?;
+        let src = fs::read_to_string(dir.join(&d.shader)).map_err(|e| format!("{at}: {e}"))?;
+        let cost = check::check_effect(h, &src).map_err(|e| format!("{at}: {e}"))?;
+        if d.grid.is_some() && !cost.deform {
+            return Err(format!(
+                "{at}: a grid is given but there is no `fn {hook}_deform(`"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The scenes of a look `scaena --check` must accept: (file, compat).
@@ -50,16 +77,41 @@ pub fn scenes_of(m: &Manifest) -> Vec<(String, bool)> {
     out
 }
 
-/// `scaena --check` of each scene of the look (compatibility mode for a shell's).
-pub fn check_scenes(dir: &Path, m: &Manifest, scaena: &Path) -> Result<(), String> {
+/// Where VictiDE's own scenes are installed, beside this program
+/// (`PREFIX/bin/victi-look` → `PREFIX/share/victi/scenes`), if they are.
+pub fn installed_scenes() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let d = exe.parent()?.parent()?.join("share/victi/scenes");
+    d.join("lib").is_dir().then_some(d)
+}
+
+/// `scaena --check` of each scene of the look (compatibility mode for a
+/// shell's). A part's scene is checked where it runs, in the look's tree:
+/// its folder beside the shell's `lib/` (from `scenes`, VictiDE's own
+/// scenes), so that its `../lib/…` imports are found; without `scenes`, in
+/// the look's folder as it is.
+pub fn check_scenes(
+    dir: &Path,
+    m: &Manifest,
+    scaena: &Path,
+    scenes: Option<&Path>,
+) -> Result<(), String> {
+    let tree = match scenes {
+        Some(s) if !m.parts.is_empty() => Some(part_tree(dir, m, s)?),
+        _ => None,
+    };
     for (scene, compat) in scenes_of(m) {
         let mut cmd = std::process::Command::new(scaena);
         if compat {
             cmd.args(["--compat", "pleamar"]);
         }
+        let root = match &tree {
+            Some(t) if !compat => t.path(),
+            _ => dir,
+        };
         let out = cmd
             .arg("--check")
-            .arg(dir.join(&scene))
+            .arg(root.join(&scene))
             .output()
             .map_err(|e| format!("cannot run {}: {e}", scaena.display()))?;
         if !out.status.success() {
@@ -72,6 +124,44 @@ pub fn check_scenes(dir: &Path, m: &Manifest, scaena: &Path) -> Result<(), Strin
                 .to_owned();
             return Err(format!("{scene}: {why}"));
         }
+    }
+    Ok(())
+}
+
+/// A temporary tree as the shell runs a parts look: each part's top folder
+/// copied, and `lib` the shell's own (a link).
+fn part_tree(dir: &Path, m: &Manifest, scenes: &Path) -> Result<tempfile::TempDir, String> {
+    let t = tempfile::Builder::new()
+        .prefix("victi-look-tree-")
+        .tempdir()
+        .map_err(|e| e.to_string())?;
+    let lib = scenes
+        .join("lib")
+        .canonicalize()
+        .map_err(|e| format!("{}/lib: {e}", scenes.display()))?;
+    std::os::unix::fs::symlink(lib, t.path().join("lib")).map_err(|e| e.to_string())?;
+    let mut tops = BTreeSet::new();
+    for p in m.parts.values() {
+        if let Some(top) = Path::new(&p.scene).components().next() {
+            tops.insert(PathBuf::from(top.as_os_str()));
+        }
+    }
+    for top in tops {
+        copy_tree(&dir.join(&top), &t.path().join(&top))?;
+    }
+    Ok(t)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    if meta.is_dir() {
+        fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        for e in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+            let e = e.map_err(|e| e.to_string())?;
+            copy_tree(&e.path(), &to.join(e.file_name()))?;
+        }
+    } else if meta.is_file() {
+        fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
     }
     Ok(())
 }

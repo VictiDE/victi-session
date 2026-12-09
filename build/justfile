@@ -8,7 +8,12 @@
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just soak MINUTES                a seeded random walk of the whole session for MINUTES,
 #                                    with a report of leaks, drift and failures (tests/soak)
-#   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured)
+#   just look-vitreus [SOURCE]       the look `vitreus` as a package (looks/vitreus/build.sh), beside
+#                                    victi-look's binary; SOURCE is a checkout of upstream's pinned
+#                                    commit, else it is cloned (the one recipe that uses the network)
+#   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured): programs,
+#                                    scenes, the built-in looks and plugins, and the look `vitreus`
+#                                    when `just look-vitreus` made it
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
 #   just package-arch [ARGS]         Arch packages (makepkg) of the working set; see packaging/README.md
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default
@@ -352,7 +357,7 @@ stage-try dir="":
     echo "settings $(cd "$dir/config" && ls | tr '\n' ' ')"
     echo "inside a Wayland session run: $dir/try.sh"
 
-# copy the binaries, scenes, wallpapers, session entry, portal files, user units and default settings below PREFIX
+# copy the binaries, scenes, wallpapers, looks, plugins, session entry, portal files, user units and default settings below PREFIX
 install prefix:
     #!/bin/sh
     set -eu
@@ -419,13 +424,34 @@ install prefix:
     for f in $(wallpaper_files); do
         put 644 "$f" "$dest/share/victi/wallpapers/$(basename "$f")"
     done
-    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic; docs/looks.md),
+    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic, victi-planum; docs/looks.md),
     # and what opens a .victilook: its MIME type and Settings' install dialog.
     for f in $(cd "$root/victi-shell/looks" && find . -type f | sed 's|^\./||' | sort); do
         put 644 "$root/victi-shell/looks/$f" "$dest/share/victi/looks/$f"
     done
     put 644 "$here/look/data/victi-look.xml" "$dest/share/mime/packages/victi-look.xml"
     put 644 "$here/look/data/victi-look-install.desktop" "$dest/share/applications/victi-look-install.desktop"
+    # The look `vitreus` (looks/vitreus/: a third-party shell, which the Arch packages
+    # carry in victi-session): the package `just look-vitreus` made, or the one
+    # VICTI_LOOK_VITREUS names, verified and unpacked as a system look is (files 0644,
+    # bin/ 0755, nothing approved for anyone), beside the built-in looks. Making it
+    # fetches upstream's source, so it is a step of its own; without the package the
+    # look is left out, and that is said.
+    look=$(bin_path look)
+    pack="${VICTI_LOOK_VITREUS:-$(dirname "$look")/vitreus.victilook}"
+    if [ -f "$pack" ]; then
+        unpacked=$(mktemp -d)
+        "$look" verify "$pack"
+        "$look" install "$pack" --system --root "$unpacked" > /dev/null
+        (cd "$unpacked/usr/share/victi/looks" && find . -type f | sed 's|^\./||' | sort) > "$unpacked/list"
+        while IFS= read -r f; do
+            put "$(stat -c %a "$unpacked/usr/share/victi/looks/$f")" "$unpacked/usr/share/victi/looks/$f" \
+                "$dest/share/victi/looks/$f"
+        done < "$unpacked/list"
+        rm -rf "$unpacked"
+    else
+        echo "left out: the look vitreus (no $pack; 'just look-vitreus' makes it, then install again)"
+    fi
     # The plugins VictiDE ships (victi-shell's plugins/: off until turned on;
     # docs/plugins.md), and what opens a .victiplugin.
     for f in $(cd "$root/victi-shell/plugins" && find . -type f ! -name '*.md' | sed 's|^\./||' | sort); do
@@ -459,6 +485,21 @@ install prefix:
     put 644 "$root/victi-shell/lock/pam.d/victi-lock" "$etc/pam.d/victi-lock"
     mv "$manifest.new" "$manifest"
     echo "installed $manifest"
+
+# the look `vitreus` as a package beside victi-look's binary, for `just install` (looks/vitreus/build.sh: upstream's pinned commit, patched and packed; SOURCE is a checkout of that commit, else it is cloned from the network)
+look-vitreus source="":
+    #!/bin/sh
+    set -eu
+    root="{{root}}"; here="{{here}}"; unlinted="{{unlinted}}"
+    {{lib}}
+    look=$(bin_path look)
+    [ -x "$look" ] || { echo "$look is missing; run 'just build' first" >&2; exit 1; }
+    out=$(dirname "$look")/vitreus.victilook
+    set -- --victi-look "$look" -o "$out"
+    if [ -n "{{source}}" ]; then set -- --source "{{source}}" "$@"; fi
+    sh "$here/looks/vitreus/build.sh" "$@"
+    "$look" verify "$out"
+    echo "made $out"
 
 # remove what `just install PREFIX` installed (its manifest), then the directories it left empty
 uninstall prefix:

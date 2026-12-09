@@ -9,7 +9,15 @@ mkdir -p ~/.local/share/victi/plugins/hello
 cd ~/.local/share/victi/plugins/hello
 ```
 
-The folder's name is the plugin's id. While you work on it, `victi-plugin check hello` says what the shell would refuse, and `victi-plugin enable hello` asks you to approve what it asks for and turns it on. Every change of its files makes it ask again (the approval is of these exact files): `victi-plugin approve hello` after an edit. `victi-shell msg plugin status hello` says how it is doing, with its last error.
+The folder's name is the plugin's id. While you work on it, `victi-plugin check hello` says what the shell would refuse, and `victi-plugin enable hello` asks you to approve what it asks for and turns it on. The approval is of these exact files: a running plugin whose files change is stopped there and then ("changed: approve again"), and `victi-plugin approve hello` after an edit starts it again. `victi-shell msg plugin status hello` says how it is doing, with its last error.
+
+**While you write it**, run it from its folder instead, wherever that is:
+
+```sh
+victi-plugin run ~/src/hello
+```
+
+It checks the folder, shows what it asks for and asks once, then runs it for as long as the command runs: each save starts it again with the new files (no approval each time), its `victi.log` lines and its errors are printed in the terminal, and Ctrl+C stops it and takes everything of it off the desktop. Nothing of it is installed or kept. A plugin of the same id that is turned on is not replaced: turn it off first.
 
 ## 2. A shell addition: an indicator, its popup, a widget and a search provider
 
@@ -169,6 +177,38 @@ What to notice:
 - **The top level runs once**, when the host starts; afterwards only the handlers run, each within 100 ms.
 - **It sleeps.** Between presses and its hourly timer the host waits with no timeout: no wake-ups.
 - To put the widget on the desktop: the widgets' edit mode (`victi-shell msg widgets edit`, or a right click on the desktop), the gallery, "Tea counter".
+
+**A provider that must ask first** (a file, the clipboard history, a web service) takes a second parameter and answers through it when it has the answer; the shell tags each answer with the words it answers, so an answer that comes after the next key was typed is dropped and never shown under the wrong words:
+
+```lua
+victi.search(function(query, reply)
+    victi.http.request({ url = "https://api.example.org/find?q=" .. encode(query) }, function(res)
+        reply(results_of(res))   -- at most 8 results, once
+    end)
+end)
+```
+
+**Its indicator's state** is one of `normal`, `active`, `attention`, `warning`, `busy` and `idle`: `idle` says there is nothing to see (a tray under a shell look leaves an idle item off its bar), `attention` asks to be looked at. **Its menu** (a right press) is a list of `{ id, label }`, `"-"` for a line, `checked = true|false` for a mark, and `{ label, items = { … } }` for a submenu, two deep at most; the row chosen comes as `menu(id)`.
+
+**A picture of its own** (`icon.png` in its folder, square, 22 to 256 px) is what a status-notifier tray shows for it under a shell look, beside its icon's name; without one, the name alone.
+
+**Pictures in the canvas** come from its folder or from the network, decoded by the plugin's host, never by the shell:
+
+```lua
+kit.canvas({ height = 64, items = {
+    { kind = "image", x = 0, y = 0, w = 0.25, h = 1, src = "moon.png" },   -- a file of its folder
+} })
+
+victi.http.request({ url = "https://tile.example.org/7/63/42.png", picture = true }, function(r)
+    if r.ok then tile = r.picture; draw() end    -- "pic:…", for an image's src
+end)
+```
+
+A picture is fitted into 256 × 256; a plugin keeps 8 and a canvas shows 4 (plugins.md §4.3 has every limit).
+
+**The keyboard reaches all of it.** The bar's keyboard (its ring on the indicator, Enter) opens the popup with the ring on its first control: Tab and the arrows go along the controls, Enter and Space press, Escape closes it. Nothing extra to write: the kit's blocks are the stops. A `field` is written in with a press or Enter, and its words come as `action(id, words)` when Enter is pressed in it.
+
+**The system's state** comes by asking, never by polling it: `victi.system.get("battery", f)` (with `read = ["battery"]`) answers once, `victi.system.watch("battery", f)` calls `f` at each change, and the source costs nothing while no plugin watches; `victi.system.set("volume", { step = 0.05 })` needs `control = ["volume"]` as well (plugins.md §6 lists every value).
 
 ## 3. Reaching the network
 

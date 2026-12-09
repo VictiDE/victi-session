@@ -1,4 +1,6 @@
-# Skeleton, NOT BUILT. VictiDE for Fedora from the source tarball of
+# Skeleton, NOT BUILT, and behind the Arch recipe: the %%files lists below name no looks,
+# plugins, victi-look/victi-plugin, compat folder, greeter or victi-settings, and the look
+# `vitreus` is not made (packaging/README.md, "Fedora"). VictiDE for Fedora from the source tarball of
 # packaging/make-source-tarball.sh. Needs Rust >= 1.91 (Fedora 44 / rawhide; older
 # releases need rustup or a rust COPR). The crates are vendored offline, one vendor
 # directory per program (the parts have separate Cargo.lock files):
@@ -76,7 +78,7 @@ Summary:        VictiDE window manager
 Requires:       %{name}-limen = %{version}-%{release}
 Requires:       %{name}-shell = %{version}-%{release}
 %description metator
-The VictiDE window manager (scrolling columns, workspaces, frames).
+The VictiDE window manager: scrolling, tiling and stacking; frames, switcher and overview.
 
 %package scaena
 Summary:        VictiDE scene runtime (fork of pleamar)

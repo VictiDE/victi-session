@@ -112,15 +112,20 @@ victi.indicator({
     icon = "cloud-sun",          -- a kit icon
     text = "14°",                -- short: at most 24 characters are shown
     tooltip = "Lisbon: clear, 14 °C",
-    state = "normal",            -- normal | active | attention | warning | busy
+    state = "normal",            -- normal | active | attention | warning | busy | idle
     menu = {                     -- its right-click menu (optional)
         { id = "refresh", label = "Refresh now" },
         "-",                     -- a separator
-        { id = "metric", label = "Celsius", checked = true },
+        { label = "Units", items = {     -- a submenu (one level deep)
+            { id = "metric", label = "Celsius", checked = true },
+            { id = "imperial", label = "Fahrenheit", checked = false },
+        } },
     },
 })
 victi.indicator(nil)             -- hidden
 ```
+
+A menu has at most 24 items, a submenu's counted; a submenu is opened, not chosen (its `id` may be left out), and holds no submenu of its own. `idle` is an indicator with nothing to say now: VictiDE's bar draws it as `busy`, and a look's tray may hide it (§10). A plugin may carry an `icon.png` in its folder (at most 256 KiB, a PNG up to 1024 pixels a side): a look's tray shows it besides the kit's icon; VictiDE's bar always draws the kit's icon.
 
 A press on it opens the applet's popup when the plugin provides one (the plugin hears `open`), else the plugin hears `press`. The middle button is `press` with `"middle"`; the wheel is `scroll` with `1` or `-1`.
 
@@ -151,16 +156,18 @@ victi.popup({
 | `button{id, label, icon, style}` | `style`: `normal`, `primary`, `danger` | a button on a line of its own |
 | `buttons{button, …}` | at most 4 | buttons side by side |
 | `list{id, items, max}` | `items`: `{id, title, subtitle, icon, value}`; `max` rows shown (at most 50) | rows that can be chosen |
-| `field{id, text, placeholder}` | | a text field: Enter sends it |
+| `field{id, text, placeholder}` | `text` at most 256 bytes | a text field: a press on it (or Enter on it from the keyboard) writes in it, with all a field of the shell has (an input method, the selection, Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A inside it, undo); Enter sends its words |
 | `progress{value, label, tone}` | `value` 0 to 1 | a bar |
 | `icon{name, label, tone}` | | an icon on a line of its own, large, with an optional caption |
 | `separator{}` | | a hairline |
 | `card{block, …}` | not inside another card | its blocks on one card of the look's |
 | `canvas{height, items}` | `height` 24 to 240 px; width is the popup's or widget's | §4.3 |
 
-A popup holds at most 64 blocks (cards' blocks counted), a widget 24. Its width is the look's (a popup's, a widget's size step); its height follows its blocks, and the look scrolls a popup taller than the screen. Every `id` is the plugin's own word (at most 64 characters).
+A popup holds at most 32 blocks (cards' blocks counted, and each item of a list), a widget 24. Its width is the look's (a popup's, a widget's size step); its height follows its blocks, and the look scrolls a popup taller than the screen. Every `id` is the plugin's own word (at most 64 characters).
 
-What a person does with them comes back as `action`: `victi.on("action", function(id, value) … end)`: a button (`value` nil), a toggle (`true`/`false`), a slider (the number, once let go), a list row (its item's `id`), a field (its text, on Enter). The popup's opening and closing are `open` and `close` (with `"popup"`), a widget shown or hidden on a desktop `open`/`close` with `"widget"`: a plugin can stop its work while nothing of it is seen.
+What a person does with them comes back as `action`: `victi.on("action", function(id, value) … end)`: a button (`value` nil), a toggle (`true`/`false`), a slider (the number, once let go), a list row (its item's `id`), a field (its text, on Enter, exactly as written). The popup's opening and closing are `open` and `close` (with `"popup"`), a widget shown or hidden on a desktop `open`/`close` with `"widget"`: a plugin can stop its work while nothing of it is seen.
+
+**The keyboard in a popup** is the bar's own sheets' (`bar/modules/plgsheet.scn`): a popup opened from the keyboard (the bar's ring on the indicator, Enter) starts with the ring on its first control; Tab and Down go to the next control, Shift+Tab and Up to the one before (a list's items one by one; Tab goes round), Left and Right go along a row of buttons or step a slider, Enter and Space press (Enter on a field writes in it, and Enter again sends its words), Escape in a field leaves it, and Escape otherwise closes the popup with the ring back on its indicator. The ring is the look's focus ring. Keys reach a plugin only as the `action` of what they pressed, and the words of its own field: never anything typed elsewhere.
 
 ### 4.3. The canvas
 
@@ -180,6 +187,18 @@ kit.canvas({ height = 72, items = {
 
 At most 4 lines or areas of 128 points each, 32 other items. Colours are **tones**, never values (§4.5); a line's `width` is 1 to 4 px.
 
+**Pictures** come from two places only: a file of the plugin's own folder (`src = "moon.png"`: `.png`, `.jpg`, `.webp`, inside the folder, no link out of it), or one it fetched through its network grant, asked for as a picture:
+
+```lua
+victi.http.request({ url = "https://tile.example.org/7/63/42.png", picture = true }, function(r)
+    if r.ok then
+        tile = r.picture                -- "pic:…": its name, for an image's src
+    end
+end)
+```
+
+Either is decoded **in the plugin's host process**, never in the shell: PNG, JPEG, WebP or GIF (its first frame), at most 4 MiB as it is and 4096 pixels a side, fitted into 256 × 256 and written again as a plain PNG of at most 120 KiB (a busier one is made smaller). Only that PNG reaches the shell, which checks its header, keeps it in the session's runtime folder (`$XDG_RUNTIME_DIR/victi/plugin-pictures/`, removed with the plugin) and draws it with the scene's own picture reader. A plugin keeps 8 pictures at most (the oldest forgotten), a canvas shows 4; an SVG, or a name that is not one of its pictures, is an error of the call. A fetched picture's bytes are never handed to the plugin's Luau.
+
 ### 4.4. Icons and tones
 
 - **Icons** are names of the kit's icon set: the shell's glyphs (Phosphor's names: `cloud-sun`, `cpu`, `calculator`, `clipboard-text`, `squares-four`, `monitor`, `bell`, `wifi-high`, `battery-full`, `thermometer`, `wind`, `drop`, `arrows-clockwise`, `gear`, `play`, `pause`, `warning`, `check`, `x`…; `victi-plugin verify` refuses a name not in the set and lists the set). A look's icon font replaces their drawing, never their names.
@@ -196,9 +215,15 @@ victi.search(function(query)
     return { { id = "r1", title = "42", subtitle = "6 × 7", icon = "calculator" } }
 end)
 victi.on("result", function(id) … end)      -- the person chose one
+
+-- A provider that must ask first (a file, the clipboard history, the
+-- network) takes a second parameter and answers through it, now or later:
+victi.search(function(query, reply)
+    victi.clipboard.history(function(list) reply(matches(list, query)) end)
+end)
 ```
 
-The launcher asks every enabled provider for each query (after 120 ms without typing, as it asks for files), shows at most 8 results of each under the applications, in the order the providers were enabled; a provider whose `prefix` the query starts with is asked first and its results come first. The function runs within the call budget (§5.3) and returns at most 8 results; a provider that has not answered within 300 ms is left out of that query.
+The launcher asks every enabled provider when the words have not changed for 120 ms (as it asks for files), shows at most 8 results of each under the applications, in the order the providers were enabled; a provider whose `prefix` the query starts with is asked first and its results come first. The function runs within the call budget (§5.3) and gives at most 8 results. **Every answer is tagged with the words it answers**: what the providers gave within 300 ms is shown together; a provider that answers later (up to 3 s) adds its results then, while those words are still the ones in the launcher; an answer to words typed before (a `reply` called after the next query was asked) is dropped by the host, by the supervisor and by the launcher, and a `reply` called twice answers once. A row shown is chosen only while it answers the words in the field.
 
 ## 5. How a plugin runs
 
@@ -223,7 +248,7 @@ The host's Luau has what metator's has: the base library, `string`, `table`, `ma
 | Answers | the host answers each message of the supervisor within 3 s; a host that does not is **stopped** (SIGKILL) and counted as a crash |
 | Crashes | a host that exits or is stopped is started again after 1, 2, 4, 8 and 16 s; the sixth crash within 10 minutes marks it **failed** ("stopped 6 times in 10 minutes; the last time: …") until it is enabled again or its files change |
 | Requests | at most 4 network requests and 2 programs at once; each 10 s at most (`timeout`, up to 30 s), 1 MiB of answer, 64 KiB of request body |
-| What it shows | popup 64 blocks, widget 24, indicator text 24 characters, each text 512, a canvas 4 × 128 points and 32 items; a tree of more than 64 KiB is refused |
+| What it shows | popup 32 blocks, widget 24, indicator text 24 characters, each text 512, a canvas 4 × 128 points and 32 items; a tree of more than 64 KiB is refused |
 
 The watchdog is driven by what is asked, never by a clock: the supervisor only waits for an answer when it has asked something (an event, a query), so an idle plugin wakes nothing (§5.4). The panel never waits for a plugin: what the bar draws is the last data the supervisor has, a press is queued to the host, and a host that hangs is stopped without the bar noticing.
 
@@ -246,16 +271,34 @@ A plugin can do only what its manifest declares under `[permissions]` and the pe
 | (always) | its own data folder and a key-value store (`victi.files`, `victi.store`), its own folder read-only (`victi.files.own`), the time | names inside the folder only: relative, no `..`, no links followed; 16 MiB in all, store 1 MiB |
 | `network = ["host", "*.host"]` | `victi.http.request` to those hosts | HTTPS only (TLS checked); a host exactly as listed, `*.example.org` for its subdomains; redirects followed (at most 3) only to listed hosts; the limits of §5.3; done by VictiDE's request function in the host (`curl` run with `--proto =https`, no `.netrc`, no cookies, no configuration file, its argument list built by VictiDE), never a socket the plugin's Luau opens |
 | `run = ["name"]` | `victi.run({"name", "arg", …}, f)` (`f` gets `{ok, code, out, err}`) | a program by its exact name, found on the system's `PATH` (never a path, never the plugin's own file); the arguments as a list, no shell; stdin empty; 10 s; 1 MiB of output |
-| `read = [...]` | `victi.system.get(what, f)`, `victi.system.watch(what)` (then the `system` event) | each one separately: `windows`, `outputs`, `workspaces`, `battery`, `volume`, `network`, `media`, `notifications`, `load` (CPU, memory, disks, temperatures, load averages), `layout` (keyboard). **This version serves** `load`, `windows`, `outputs`, `workspaces` and `layout`; the others are accepted in a manifest and answer "not given to plugins in this version" |
-| `control = [...]` | `victi.system.set(what, args, f)` | each one separately: `windows` (focus, close, move to a workspace), `workspaces` (switch), `volume`, `media` (play, pause, next, previous), `notifications` (do not disturb), `night-light`. **This version serves** `windows` (focus, close), `workspaces`, `notifications` and `night-light` |
+| `read = [...]` | `victi.system.get(what, f)`, `victi.system.watch(what, f)` (`f` hears each change) | each one separately, every one served (table below): `windows`, `outputs`, `workspaces`, `layout` (keyboard), `battery`, `volume`, `network`, `media`, `notifications`, `load` (CPU, memory, disks, temperatures, load averages; read on a timer, it has nothing to watch) |
+| `control = [...]` | `victi.system.set(what, args, f)` (`f`, optional, is called with `true` once it is done, or `{error = …}`) | each one separately, and never given by `read`: `windows` (`{window = ID, action = "focus" \| "close" \| "minimize" \| "move", workspace = N}`, ID as the `windows` read gives it, of a window that is there), `workspaces` (`{workspace = N}`), `volume` (`{volume = 0 to 1.5}`, `{step = ±0.05}`, `{muted = true \| false}`), `media` (`{action = "play" \| "pause" \| "play-pause" \| "next" \| "previous" \| "stop"}`, to the player that plays, else the paused one), `notifications` (`{dnd = true \| false}`), `night-light` (`{on = true \| false}`) |
 | `clipboard_history = true` | `victi.clipboard.history(f)` (`f` gets `[{id, text, when}]`), `victi.clipboard.restore(id)` | **said loudly**: "can read everything you copy while VictiDE keeps it (the clipboard history)". Only through VictiDE's clipboard history service (the supervisor's, `[clipboard]` of shell.toml): never the live clipboard, never what a password manager marks secret, nothing while the session is locked or the history is off |
 | `clipboard_write = true` | `victi.clipboard.copy(text)` | text only, through the history service, which offers it as its own |
 | `notify = true` | `victi.notify{title, body}` | the plugin's name shown as the sender; at most one a minute |
+| `window_effects = true` | `[effects.HOOK]` in the manifest: shaders limen draws windows with at its hooks (as a look's, docs/looks.md) | said: "changes how windows open, close and move"; checked as a look's effects are; the person's choice of VictiDE's own per hook (Settings, Appearance, Look effects) wins |
 | `wm = [...]` (metator part) | beyond layouts, rules and hooks, which every metator part has: `control` (focus, close, float, move, size windows; switch layouts), `bindings` (`metator.bind`, `metator.action`), `spawn` (`metator.spawn`: only the programs of `run`) | the commands not granted are not in its `metator` table |
+
+What each `read` gives (`get` and each change of a `watch`):
+
+| `read` | The value | From |
+|---|---|---|
+| `windows` | `[{id, app_id, title, output, visible}]` | metator's state, as the bar has it |
+| `outputs` | `[{name, focused, primary, rect}]` | the same |
+| `workspaces` | `[{output, index, active, occupied}]` | the same |
+| `layout` | `{layout, keyboard}` (the layout's mode and the keyboard layout's name) | the same |
+| `battery` | `{present, percent, charging, full}` (the machine's battery, not a mouse's) | the kernel's power-supply class, read on its events (and a look a minute while one is there and watched: a charge's percent has no event of its own) |
+| `volume` | `{present, volume, muted}` of the default output, `volume` 0 to 1.5 | the sound server (PulseAudio's protocol, which PipeWire speaks), its subscription |
+| `network` | `{online, connecting, kind, name, connectivity}` (`kind`: `wifi`, `ethernet`, `vpn`, `mobile`, `bluetooth`, `other`; `name` the connection's, never an address) | NetworkManager's properties; without it, the kernel's routing messages |
+| `media` | `{present, playing, status, title, artist, album, player}` | the MPRIS players on the session bus, their changes (no cover, no file, no position) |
+| `notifications` | `{count, dnd}` (how many the centre holds, never what they say) | the shell's notification centre |
+| `load` | `{cpu, cores, memory, disk, temperatures}` | read by the host itself from `/proc` and `/sys` |
+
+**One source, fanned out, and nothing while nobody watches**: the supervisor reads the battery, the volume, the network and what plays once for every plugin that watches it, never a connection per plugin (a host has no socket but its pipe). A source starts when the first plugin watches it and ends when none does; a `get` with none running is read once and nothing stays open. A plugin that watches nothing costs nothing.
 
 **Never, for any plugin** (no permission names them, and the API has no way to them): passwords and the secret and polkit dialogs, the lock, the login screen, the portal's pickers, keyboard input outside its own popup's field, the screen's contents, the live clipboard, the session's processes, another plugin's data, VictiDE's settings files (a plugin's own options are given to it; it cannot write them).
 
-**Shown at install and approved by the person.** `victi-plugin install` and Settings' install dialog list each permission in words with its `why`; nothing is installed without a yes. **Approval is bound to the content hash** (SHA-256 over every file's path, executable bit and SHA-256, the manifest included: looks' `scan::content_hash`), kept in `$XDG_STATE_HOME/victi/plugin-approvals.toml` with what was approved. Changed files ask again. An update that asks for no more than what was approved is carried over (said); one that asks for more must be approved, its new asks marked. **An upgrade of VictiDE never withdraws an approval of unchanged files**: the approval is of the files, whatever a newer VictiDE reads in them (`Approvals::standing`, the same function as looks'). The shipped plugins are approved the same way when the person enables them.
+**Shown at install and approved by the person.** `victi-plugin install` and Settings' install dialog list each permission in words with its `why`; nothing is installed without a yes. **Approval is bound to the content hash** (SHA-256 over every file's path, executable bit and SHA-256, the manifest included: looks' `scan::content_hash`), kept in `$XDG_STATE_HOME/victi/plugin-approvals.toml` with what was approved. Changed files ask again, and **at once**: the folder of every running plugin is watched (inotify, one thread only while some plugin runs, asleep until a file changes), and a plugin whose files no longer hash to the approved ones is stopped there and then, its state "needs approval", why "changed: approve again", until it is approved again (Settings, or `victi-plugin approve ID` and `msg plugin restart ID`). A file touched or written back the same changes nothing. An update that asks for no more than what was approved is carried over (said); one that asks for more must be approved, its new asks marked. **An upgrade of VictiDE never withdraws an approval of unchanged files**: the approval is of the files, whatever a newer VictiDE reads in them (`Approvals::standing`, the same function as looks'). The shipped plugins are approved the same way when the person enables them.
 
 ## 7. The API level
 
@@ -270,7 +313,7 @@ A plugin's own settings are a schema in its manifest, shown as rows through Vict
 | `toggle` | | `true`/`false` |
 | `number` | `min`, `max`, `step`, `unit` | a number |
 | `slider` | `min`, `max`, `step`, `unit` | a number |
-| `choice` | `choices = [{ value, label }]` | one of the values |
+| `choice` | `choices = [{ value, label }]` | one of the values; up to 4 are drawn as segments, more as one row that drops them down (the row's `menu` is true, so a look that draws VictiDE's settings draws it the same way) |
 | `text` | `placeholder`, `max_len` (at most 1024) | a line of text |
 | `list` | `placeholder` | a list of lines (at most 64) |
 
@@ -286,6 +329,7 @@ Every option has `label`, an optional `help` and a `default` of its kind. Values
 | `victi-plugin verify FILE\|DIR [--json]` | every rule of the format (looks.md §5: tar + zstd, regular files only, names, caps, `files.sha256`, the optional signature) and of plugins (§3, §4.5); status 0 only if it would install |
 | `victi-plugin check DIR\|ID` | what the shell checks before it runs a plugin: the manifest, the files, each Luau file compiled |
 | `victi-plugin get URL -o FILE` | only fetches a package (as `install URL` does), for a dialog to show what is in it before it is installed from that same file |
+| `victi-plugin run DIR [--yes]` | development: checks DIR as `check` does, shows what it asks and asks to agree, then runs it in the session's shell (`msg plugin dev DIR`) for as long as the command runs, printing each state it goes through and its `victi.log` lines and errors; every change of its files starts it again. Nothing is installed or approved, nothing stays; a plugin enabled from its installed copy under the same id must be disabled first |
 | `victi-plugin install FILE\|URL [--yes]` | from a file, or a URL to a file (`https://` only, 32 MiB at most, through `curl`); verify, show the permissions, ask, unpack into `ID.new` and rename into place; records the approval. Does not enable it |
 | `victi-plugin list [--json]` | installed plugins, enabled or not, with their state |
 | `victi-plugin info ID\|FILE [--json]` | the manifest, its permissions in words, its signature, whether it can run here |
@@ -303,8 +347,8 @@ Every option has `label`, an optional `help` and a `default` of its kind. Values
 | `plugin status ID` | one of them, with its process id, restarts, the last error, calls, time spent and memory |
 | `plugin enable ID` / `disable ID` | as `victi-plugin`, but enabling refuses an unapproved plugin ("needs approval: Settings, or victi-plugin enable ID") |
 | `plugin restart ID` | a failed or running plugin started again |
-| `plugin press ID [left\|middle\|right]`, `plugin scroll ID ±1`, `plugin choose ID ITEM`, `plugin action ID ELEMENT [VALUE]`, `plugin act ID popup\|widget N`, `plugin open ID [popup\|widget]`, `plugin close ID [popup\|widget]`, `plugin result ID RESULT` | what the panels send: for looks and tests |
-| `plugin search WORDS…` | every provider's results as JSON |
+| `plugin press ID [left\|middle\|right]`, `plugin scroll ID ±1`, `plugin choose ID ITEM`, `plugin action ID ELEMENT [VALUE]`, `plugin act ID popup\|widget N`, `plugin field ID popup N HEX` (a field's words, as hex of their UTF-8), `plugin open ID [popup\|widget]`, `plugin close ID [popup\|widget]`, `plugin result ID RESULT` | what the panels send: for looks and tests |
+| `plugin search WORDS…` | `{"q": WORDS, "hits": [{plugin, id, title, subtitle, icon, glyph, key, activate}]}`: the words it answers, then each provider's results (those that answered within 300 ms) in the launcher's order; `activate` is the order that chooses that hit, as a list of words (`["plugin", "result", PLUGIN, ID]`: `victi-shell msg plugin result PLUGIN ID`). This shape is stable for API level 1: a look's own launcher may read it |
 | `plugin show ID` | the indicator, popup and widget it shows now, as JSON |
 | `plugin watch` | the connection stays open: a line of JSON for each change of a plugin's state, indicator, popup or widget (what a look of its own renders from) |
 
@@ -323,15 +367,23 @@ The contract, for a `parts` look that replaces one of these parts and wants plug
 
 | Part | The supervisor sets | The scene sends |
 |---|---|---|
-| bar | `text plugins.bar`: `[{key, name, glyph, text, tip, state, menu, applet}]` (`menu`: `[{id, text, separator, checked, disabled}]`); `text plugins.popups`: `{KEY: {rows, h, segs, marks}}` (below) | into `shell.req`: `SEQ plugin press KEY left\|middle\|right`, `SEQ plugin scroll KEY ±1`, `SEQ plugin choose KEY ITEM`, `SEQ plugin open KEY`, `SEQ plugin close KEY`, `SEQ plugin act KEY popup N` |
+| bar | `text plugins.bar`: `[{key, name, glyph, text, tip, state, menu, applet}]` (`menu`: `[{id, text, separator, checked, disabled}]`); `text plugins.popups`: `{KEY: {rows, h, segs, marks}}` (below) | into `shell.req`: `SEQ plugin press KEY left\|middle\|right`, `SEQ plugin scroll KEY ±1`, `SEQ plugin choose KEY ITEM`, `SEQ plugin open KEY`, `SEQ plugin close KEY`, `SEQ plugin act KEY popup N`, `SEQ plugin field KEY popup N HEX` |
 | widgets | `text plugins.widgets`: `{KEY: {rows, h, segs, marks, name, state}}` | into `wid.req`: `SEQ plugin act KEY widget N` |
-| launcher | `fact plugins.search` (a provider is on); `text plugins.hits`: `{seq, q, hits: [{key, id, title, subtitle, icon, glyph}]}` after the scene sets `text plugins.q` to `SEQ WORDS…` | `text plugins.req`: `SEQ result KEY ID` |
+| launcher | `fact plugins.search` (a provider is on); `text plugins.hits`: `{seq, q, hits: [{key, id, title, subtitle, icon, glyph, activate}]}` after the scene sets `text plugins.q` to `SEQ WORDS…`, perhaps several times for the same words (a slow provider's results added); a scene shows only the answer whose `q` is its words now | `text plugins.req`: `SEQ result KEY ID` |
 
 The trees are laid out by the supervisor, so a scene only reads records (`lib/kit.scn` draws them): `rows` are the blocks flattened (§4.2) in order, each `{k, c, st, y, g, h, t, sub, value, glyph, tone, num, lo, hi, on, bs, bp, b0…b3}`: `k` the kind (1 heading, 2 text, 3 stat, 4 row, 5 toggle, 6 slider, 7 button, 8 buttons, 9 list item, 10 field, 11 progress, 12 icon, 13 separator), `c` its place in a card (0 none, 1 first, 2 middle, 3 last, 4 only), `y` and `h` in units of `ui`, `g` the gap above it, `tone` an index of the roles (0 `fg` … 7 `danger`), `glyph` the icon's character. `segs` (a canvas's series as segments `{x, y, x2, y2, tone, wd, area}`) and `marks` (`{k: 1 rect, 2 circle, 3 text, x, y, w, h, r, t, tone}`) are in the canvas's own units, 0 to its width and height. A scene never names a plugin's element: **`act KEY PLACE N`** says which control of which row (`N = row × 8 + what`: 0 the row itself or its switch or button, 1–4 the buttons of a `buttons` row, 5 and 6 a slider's minus and plus), and the supervisor finds the element and the value from its own copy of the tree.
 
 A `parts` look whose bar does not show plugins says nothing extra: the indicators are then exported to the status-notifier tray (below) so they are not lost.
 
-**Compatibility looks** (a `shell` look such as Vitreus, a shell of its own run in scaena's pleamar mode): every plugin indicator is exported as a **StatusNotifierItem** by the supervisor (a connection of its own per indicator, registered by its unique name with the session's watcher, its menu as `com.canonical.dbusmenu` at `/MenuBar`): icon (a freedesktop symbolic icon name chosen for the kit's icon, `application-x-addon-symbolic` when there is none: the look's icon theme draws it), title (the plugin's name and its text), tooltip, status (`attention` and `warning` as `NeedsAttention`), Activate as a press, the menu's items as `choose`. No patch per plugin: any tray shows them. The applet's popup and the widgets in such a look are drawn by VictiDE's kit in a surface of its own (VictiDE's style until the look hands its palette over). **The patch points for a shell look** (later work, not in this version): (1) its palette and glass as the kit's tokens (the kit reads `kit_*` lets of `lib/tokens.scn` and the roles of `lib/theme.scn`, which a look's `[style]` sets), (2) `[shell] kit = "kit/"`, a folder of scenes with the kit's components by name that replace VictiDE's, (3) `plugin watch` on the shell's socket, for a shell that draws plugin indicators in its own bar rather than in its tray.
+**Compatibility looks** (a `shell` look such as Vitreus, a shell of its own run in scaena's pleamar mode) need no patch for plugins:
+
+- **The tray.** Every plugin indicator is exported as a **StatusNotifierItem** by the supervisor (a connection of its own per indicator, registered by its unique name with the session's watcher, its menu as `com.canonical.dbusmenu` at `/MenuBar`): `IconName` (a freedesktop symbolic icon name chosen for the kit's icon, `application-x-addon-symbolic` when there is none: the look's icon theme draws it), `IconPixmap` (the plugin's `icon.png`, decoded by the shell at 22, 32, 48 pixels and its own size; empty without one), `Title` (the plugin's name and its text), `ToolTip`, `Status` (`idle` as `Passive`, `attention` and `warning` as `NeedsAttention`, the rest `Active`). The menu has the indicator's submenus and checkmarks; a choice is `choose`. A tray that starts after the items, or starts again, gets them: when the watcher's name gets an owner every item registers again. An item goes when its plugin stops, is disabled, or hides its indicator.
+- **The popup.** `Activate x y` (the item's left button, at the point the tray says) opens the plugin's popup, drawn by VictiDE (`plugpop/plugpop.scn`) with the kit in the look's style: against that point, on the side away from the look's bar (the edge with the most `room` in its style; with none, away from the nearest edge), inside the output's usable area less that room, and 56 pixels clear of the output's corners. One popup at a time; it closes on a press outside it, Escape, or a second `Activate`, and goes when its plugin does. Its keyboard is the bar sheet's (§4.2). `msg plugin press ID left [X Y]` does what `Activate` does. A plugin without a popup hears `press`.
+- **The style.** The popup and the plugins' widgets take the look's style (`msg look style set JSON`, `supervisor/src/lookstyle.rs`, checked strictly: `#rrggbb` colours, ranged numbers, a font file only inside the look's run copy): its colour roles, its corner radii (panel, card, control), its glass (on or flat, opacity, frost, rim, tint), its scheme and its typeface's family. A new style restyles what is open at once; a role the style leaves out, or no style, is VictiDE's.
+- **The desktop.** A shell look's own desktop is its business: VictiDE draws only the plugins' widgets (`plugin:ID` items of shell.toml), on the desktop's level, under the look's panels, each kept inside the room the look's bar leaves.
+- **Search.** `msg plugin search WORDS` answers `{"q": WORDS, "hits": [{key, plugin, id, title, subtitle, icon, glyph, activate}]}`, where `activate` is the order that chooses a hit (`["plugin", "result", KEY, ID]`): a look's launcher asks and shows them as it likes.
+
+A look may still keep VictiDE's own bar or widgets (`[shell] keep`): then they are drawn as with any other look.
 
 When the look changes, nothing of a plugin restarts: the registry stays, and the new look's parts draw it.
 
