@@ -1,0 +1,108 @@
+#!/bin/sh
+# dev/e2e-all [--only NAMES] [--no-build]
+# Runs every end-to-end suite of the nine repositories with the variables
+# that name the binaries set, and says per suite how many tests ran, passed,
+# failed and were skipped. The suites read those variables (VICTI_LIMEN,
+# LIMEN_BIN, VICTI_METATOR, ...) and, without them, skip; here
+# VICTI_TEST_STRICT=1 makes a skip for an unset variable a failure, so a
+# suite run from here cannot pass by doing nothing. The repositories are
+# those side by side with this one (dev/setup.sh).
+#
+#   --only NAMES  only these suites, separated by spaces or commas:
+#                 metator scaena lock greeter settings portal scenarios
+#   --no-build    use the release binaries as they are (default: build them
+#                 first: just build, and limen's stub-client)
+#
+# The scenarios' test of a shell look needs the look package: run
+# `just look-vitreus` once first (it fetches upstream's source), or set
+# VICTI_LOOK_VITREUS to one; without it that test fails here.
+#
+# Software Vulkan is used unless VK_ICD_FILENAMES is set already. Cargo
+# runs the tests with the jobs and test threads of the environment
+# (CARGO_BUILD_JOBS, RUST_TEST_THREADS). The logs go to
+# $TMPDIR/victi-e2e-all.XXXXXX (the path is printed). Exit status 1 when a
+# suite failed or skipped a test for want of a variable.
+set -u
+here=$(cd "$(dirname "$0")/.." && pwd)
+root=$(dirname "$here")
+only="metator scaena lock greeter settings portal scenarios"
+build=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --only) only=$(echo "$2" | tr ',' ' '); shift 2 ;;
+        --no-build) build=0; shift ;;
+        -h | --help) sed -n '2,26p' "$0"; exit 0 ;;
+        *) echo "unknown argument $1 (see --help)" >&2; exit 2 ;;
+    esac
+done
+
+r=$root
+export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
+export VICTI_TEST_STRICT=1
+export VICTI_LIMEN="$r/limen/target/release/limen"
+export VICTI_STUB_CLIENT="$r/limen/target/release/stub-client"
+export LIMEN_BIN="$VICTI_LIMEN" LIMEN_STUB_CLIENT="$VICTI_STUB_CLIENT"
+export VICTI_METATOR="$r/metator/target/release/metator" METATOR_BIN="$r/metator/target/release/metator"
+export VICTI_SCAENA="$r/scaena/target/release/scaena"
+export VICTI_SCENES="$r/victi-shell" VICTI_SHELL="$r/victi-shell"
+export VICTI_LOOK_BIN="$here/look/target/release/victi-look"
+# The scenarios' shell look: the package `just look-vitreus` made (it fetches
+# upstream's source, so it is not made here).
+export VICTI_LOOK_VITREUS="${VICTI_LOOK_VITREUS:-$here/look/target/release/vitreus.victilook}"
+
+logs=$(mktemp -d "${TMPDIR:-/tmp}/victi-e2e-all.XXXXXX")
+echo "logs in $logs"
+
+if [ "$build" = 1 ]; then
+    echo "== build (just build, and limen's stub-client)"
+    { (cd "$here" && just layout=side build) && (cd "$r/limen" && cargo build --release --bins); } \
+        > "$logs/build.log" 2>&1 || { echo "the build failed: $logs/build.log"; exit 1; }
+fi
+for b in "$VICTI_LIMEN" "$VICTI_STUB_CLIENT" "$VICTI_METATOR" "$VICTI_SCAENA" "$VICTI_LOOK_BIN"; do
+    [ -x "$b" ] || { echo "$b is missing: build it, or leave out --no-build" >&2; exit 1; }
+done
+
+# One suite: NAME DIR COMMAND...; its log, then a line of counts.
+bad=0
+summary=""
+suite() {
+    name=$1 dir=$2; shift 2
+    case " $only " in *" $name "*) ;; *) return 0 ;; esac
+    echo "== $name: $*"
+    log="$logs/$name.log"
+    (cd "$dir" && "$@") > "$log" 2>&1
+    status=$?
+    line=$(awk -v name="$name" -v status="$status" '
+        /^test result: / {
+            for (i = 1; i <= NF; i++) {
+                if ($(i) ~ /^passed;?$/) p += $(i - 1)
+                if ($(i) ~ /^failed;?$/) f += $(i - 1)
+                if ($(i) ~ /^ignored;?$/) g += $(i - 1)
+            }
+        }
+        /^SKIPPED [^:]*:/ { s++ }
+        END {
+            printf "%-10s ran %d: passed %d, failed %d, skipped %d, ignored %d%s",
+                name, p + f, p - s, f, s, g, (status == 0 ? "" : " (status " status ")")
+        }' "$log")
+    echo "$line"
+    summary="$summary$line
+"
+    if [ "$status" != 0 ]; then
+        bad=1
+        grep -E "^SKIPPED|panicked|^test .* FAILED|^failures:" "$log" | head -n 20
+    fi
+}
+
+suite metator "$r/metator" cargo test --test e2e
+suite scaena "$r/scaena" cargo test
+suite lock "$r/victi-shell/lock" cargo test --test e2e
+suite greeter "$r/victi-shell/greeter" cargo test --test e2e
+suite settings "$r/victi-settings" cargo test --test e2e
+suite portal "$r/victi-portal" cargo test
+suite scenarios "$here" just scenario
+
+echo
+echo "== summary (logs in $logs)"
+printf "%s" "$summary"
+exit $bad

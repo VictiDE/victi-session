@@ -4,6 +4,19 @@
 - `remote`: builds and tests on a Linux machine from one that cannot build Wayland code.
 - `try.sh`: the session as a window of the desktop you are in.
 - `set-version`, `test_set_version.py`: VictiDE's one version (below).
+- `e2e-all`: every end-to-end suite with the variables naming the binaries set (below).
+
+## Every end-to-end suite
+
+The suites that run limen (metator's `e2e`, scaena's, victi-lock's and victi-greeter's `e2e`, Settings' `e2e`, victi-portal's, the scenarios) find the binaries through variables (`VICTI_LIMEN`, `LIMEN_BIN`, `VICTI_METATOR`, `VICTI_SCENES`, `VICTI_LOOK_BIN`, ...). Without them a test does not fail: it skips, says `SKIPPED <test>: <why>` on the terminal (past the harness's capture), and the test process ends with `SKIPPED: N test(s) of TARGET: <why>`. `dev/e2e-all` builds the release binaries, sets every variable, sets `VICTI_TEST_STRICT=1` (a skip for an unset variable then fails), runs each suite and prints `NAME ran N: passed P, failed F, skipped S` per suite:
+
+```sh
+dev/e2e-all                      # all of them; logs in $TMPDIR/victi-e2e-all.*
+dev/e2e-all --only lock,settings # some
+dev/e2e-all --no-build           # the binaries as they are
+```
+
+victi-shell's own end-to-end test (`tests/e2e/run.py` and its modes) and the scenes' check (`tests/check.sh`) are separate: victi-shell's README.
 
 ## One version
 
