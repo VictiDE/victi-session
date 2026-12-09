@@ -93,6 +93,50 @@ why = "a bar with a larger clock"
 
 The part's folder replaces the shell's `NAME/` folder in the look's tree (§3), beside the shell's `lib/` (restyled), so a part may import `../lib/tokens.scn` and include `../lib/theme.scn` as the shell's own do, and is fed what the shell's part is fed (facts it does not declare are answered `? …` by scaena and logged once). A bar part that keeps the `// @bar-height` mark gets the room written in like the shell's; one without it keeps its own `reserve:`.
 
+A part is fed what the shell's own part is fed, and a little more when its
+scene declares it:
+
+- A bar that declares `text wm.windows` also gets its output's windows as JSON (`id`,
+  `app_id`, `title`, `focused`, `minimized`, `urgent`, `ws`, `shown`) and
+  `[dock]`'s facts, the programs kept (`text dock.pinned`).
+- Its `shell.req` requests may also:
+  - focus, minimise or close a window, or move it to a workspace, by its
+    id;
+  - keep a program (`pin APP`, `unpin APP`, which write `[dock] pinned`);
+  - open Settings, on any page;
+  - run the session's actions (`session lock|logout|suspend|reboot|poweroff`:
+    lock through victi-lock, the others through the session menu).
+- A wallpaper that declares `text wall.output` is told the name of its
+  output.
+
+Planum's panel is built this way (§7).
+
+#### Options
+
+```toml
+[options.task_titles]          # a switch of the look's own: lower-case, digits, '_'
+label = "Titles on task buttons"
+help = "Off: the panel shows only the programs' icons"
+default = true
+```
+
+A `parts` or `shell` look may have up to 16 switches. They are shown with
+VictiDE's settings while the look is in use: on Settings' Appearance page,
+and as rows `look_option:NAME` of `victi-shell msg settings rows
+appearance`, which `settings set` and `reset` change. They are kept in
+victi.toml:
+
+```toml
+[look.options.victi-planum]
+task_titles = true
+```
+
+A switch left out has the look's default. Each look keeps its own values,
+so changing the look leaves them for the next time. The supervisor tells
+them to the look's bar scenes as `fact opt.NAME true|false`, to a scene
+that declares every one of them. A style look has no options: nothing of
+its own would read them. Only switches for now.
+
 #### `shell`
 
 ```toml
@@ -128,7 +172,7 @@ The supervisor runs, instead of every replaceable part not in `keep`: `victi-hyp
 
 - System: `/usr/share/victi/looks/ID/` (packages; `$XDG_DATA_DIRS/victi/looks/ID/`). User: `~/.local/share/victi/looks/ID/` (`$XDG_DATA_HOME`). The user's folder wins for the same id, except for VictiDE's reserved ids, which only the system folder may hold.
 - **The default look is `victi`**, a style with nothing in it: VictiDE's look as the shell's files have it. "No look" and the default look are the same code path: a style whose overrides are empty. A missing `[look]` table or `id` means `victi`; a `victi` look that is not installed (a build tree) is the same empty style.
-- Shipped: `victi` and `victi-classic` (§7).
+- Shipped: `victi`, `victi-classic` and `victi-planum` (§7).
 - **The person's own tweaks stay theirs.** The accent, the scheme, the font and its size, high contrast, reduced motion (victi.toml `[appearance]`), the bar's modules and every other key of shell.toml, metator.toml and limen.toml stay in their files and lie **over** the look: a look never edits them except through a `[[suggest]]` the person accepted. A frame colour set in victi.toml `[theme.palette]` wins over the look's; a shader set in limen.toml `[motion.shaders]` wins over the look's. Changing or updating the look leaves them as they are.
 
 ## 3. Applying a look
@@ -190,7 +234,7 @@ Rules (checked by `victi-look verify` and before anything is written by `install
 |---|---|
 | `victi-look pack DIR [-o FILE] [--sign SECRET_KEY]` | checks DIR as `verify` would, writes `files.sha256`, signs it with `minisign` if asked, packs `ID-VERSION.victilook` |
 | `victi-look verify FILE` | every rule above, the signature, the look's kind rules (§4); prints what it found; status 0 only if it would install |
-| `victi-look check DIR\|ID [--scaena PROG]` | the checks the supervisor runs before applying: the manifest, the kind's rules, the shaders with naga, the scenes with `scaena --check` |
+| `victi-look check DIR\|ID [--scaena PROG [--scenes DIR]]` | the checks the supervisor runs before applying: the manifest, the kind's rules, the shaders with naga, the scenes with `scaena --check` (a part's scenes where they run, beside the `lib/` of VictiDE's scenes: those of `--scenes`, else those installed beside `victi-look`) |
 | `victi-look install FILE [--system [--root DIR]] [--yes]` | verify, show the permissions (parts, shell), ask (or `--yes`), unpack into `ID.new` beside the target and rename it into place (an update replaces the old folder whole); records the approval |
 | `victi-look list [--json]` | installed looks, user and system, with which is active |
 | `victi-look info ID\|FILE [--json]` | the manifest, what it changes, its permissions, its signature, whether this VictiDE can apply it |
@@ -208,13 +252,31 @@ Appearance → **Look** (first on the page; found by "look", "theme", "setup", "
 - **Apply** (a parts or shell look first shows its permissions: Apply asks), **Revert to previous**, **Details** (description, licence, version, what it changes, its permissions and signature, its suggestions with a tick each and **Apply ticked suggestions**), **Remove** (user looks, not the active one);
 - **Install from file…** (the portal's file chooser), **Export my look…** (saved to the Documents folder, the path shown);
 - the install dialog (`victi-settings --install-look FILE`): name, author, kind, signature, and for parts and shell looks every permission (new ones marked on an update), Install / Cancel;
+- the look in use's own switches (its `[options]`, §1), each a row named after the look;
 - every control is a row of the page: Tab, arrows, Enter and Escape reach all of it; no logo (the logo is About's).
 
-## 7. The two looks VictiDE ships
+## 7. The looks VictiDE ships
 
 - **`victi`** (VictiDE): the shell's own look. Empty style, no face: the lock's and the login screen's own layout is the built-in face every face falls back to. A preview of each scheme.
 - **`victi-classic`** (Victi Classic): the same parts, set differently through tokens and the layout preset alone: the bar as one strip of glass along the edge (`bar_strip`), islands flush with it and squarer (`radius_island` 4, `island_gap` 2), denser glass (islands, sheets and the dock tinted more and dimmed less), smaller panel radii, quicker springs, a cooler frame palette; and a face for the lock and one for the login screen (the time and date small in the top left corner, the battery or the machine's name top right, the person and the field low on a band of shade). Style only: it installs and applies without a question.
-- The previews of both (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied, a window and the calendar open).
+- **`victi-planum`** (Planum): a classic desktop of its own.
+  - Its own parts: one panel along the bottom of every screen, flush
+    with the edge (an application menu, a pager, the programs' icons,
+    the tray, the indicators with their popups, a two-line clock, a peek
+    strip), the launcher's order handed to that menu, and VictiDE's
+    wallpaper with a generated picture of its own and a desktop menu.
+  - Its style: neutral greys and a sky-blue highlight, nearly square
+    corners (one radius per class: window 3, surface 3, control 2), solid
+    surfaces, window frames in its colours with neutral hairlines.
+  - Four switches of its own (§1, Options): titles on task buttons, the
+    pager, a floating panel, a see-through panel.
+  - Suggestions: the highlight as the accent, the system's interface
+    font, stacking windows, the panel at the bottom, notifications at the
+    bottom right, no dock.
+
+  It runs logic, so it asks before it is first applied. See
+  [look-planum.md](look-planum.md).
+- The previews of the first two (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied, a window and the calendar open).
 
 ## 8. Tests
 
@@ -223,6 +285,7 @@ Appearance → **Look** (first on the page; found by "look", "theme", "setup", "
 - victi-shell supervisor: the look's tree, apply and swap, a look whose bar does not start (rolled back, victi.toml written back, the failure remembered, a notification), a part that keeps exiting, a shell look's plan (the lock and the dialogs kept, compat environment, `bin/` on PATH for its processes only).
 - victi-shell e2e `--looks`: Victi Classic applied: the bar's geometry and colours change as declared; wake-ups at rest unchanged; the polkit dialog still VictiDE's, in the look's colours; the lock's scene restyled.
 - Faces: victi-config `look::face` (every forbidden construct refused, shaders, the folder walked and hashed, the request held on the monitor); victi-look `verify_refuses_every_forbidden_construct_in_a_face` (one package per construct); victi-lock e2e `faces::` (shown under the field, which is where the face asked and drawn above it, keys never reaching the face, a wrong password reaching it as the phase, unlock; a compiler that panics and one that hangs; a face too slow taken away while locked; the look deleted while locked; a face changed after it was checked; 30 locks with a face, objects and registries unchanged) and `look::tests` (Victi Classic's faces and this guide's example pass and compile); victi-greeter `choice::tests`, `face::tests` (the face hears the contract and nothing typed) and e2e `faces::` (a chosen face shown under the card, nothing typed reaching it, a refusal reaching it, login; no face unless chosen, never a user's look, a changed face refused; a slow face taken away); victi-portal `picker::look::tests` (Victi Classic restyles a copy of the dialogs and only their style).
+- victi-shell e2e `--look-planum` (also in `--looks`): Planum on two outputs of different sizes and scales: its panel, the menu, tasks, the pager, the tray, every popup, notifications, Alt+Tab, the desktop's menu, its options (the floating panel settling under a maximized window), the panel at rest, the light scheme, pictures with real programs in both schemes, revert (look-planum.md, "Tests").
 - victi-settings e2e: install from a file with the consent dialog, apply (the bar changes), revert, remove, export.
 
 ## 9. Not done yet, and what Vitreus as a shell look needs
