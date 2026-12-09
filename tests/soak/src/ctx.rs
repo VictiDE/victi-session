@@ -210,6 +210,8 @@ impl Ctx {
                     // LIMEN_TEST_HOOKS: gamma ramps on headless outputs (and
                     // the switch requests).
                     env: &[("XDG_DATA_DIRS", &data_dirs), ("LIMEN_TEST_HOOKS", "1")],
+                    path_first: &[],
+                    own_home: false,
                 },
             )
         }));
