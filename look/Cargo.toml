@@ -21,6 +21,8 @@ serde_json = "1"
 minisign-verify = "0.2"
 # Animation shaders checked as limen checks them, with the naga it uses.
 naga = { version = "30.0.2", features = ["wgsl-in"] }
+# Effect shaders ([effects]) checked by limen's own checker.
+limen-protocols = { path = "../../limen-protocols", default-features = false, features = ["check"] }
 libc = "0.2"
 # Where a package is unpacked to be checked (verify, info).
 tempfile = "3"

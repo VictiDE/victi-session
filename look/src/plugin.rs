@@ -31,6 +31,7 @@ pub fn check_folder(dir: &Path) -> Result<Checked, String> {
         .map_err(|_| format!("{}: no plugin.toml", dir.display()))?;
     let manifest = Manifest::parse(&text)?;
     let findings = plugin::scan::check_dir(dir, &manifest)?;
+    crate::ops::check_effects(dir, &manifest.effects)?;
     Ok(Checked { manifest, findings })
 }
 

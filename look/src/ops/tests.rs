@@ -261,6 +261,41 @@ fn a_bad_shader_is_refused_before_anything_is_written() {
 }
 
 #[test]
+fn effect_shaders_are_checked_as_limen_checks_them() {
+    let t = tempfile::tempdir().unwrap();
+    let d = style_look(t.path(), "aurora", "1.0.0");
+    let look = fs::read_to_string(d.join("look.toml")).unwrap();
+    let with = format!(
+        "{look}[effects.close]\nshader = \"fx/close.wgsl\"\n[effects.workspace]\nshader = \"builtin:glide\"\n"
+    );
+    write(&d, "look.toml", with.as_bytes());
+    write(
+        &d,
+        "fx/close.wgsl",
+        b"fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> {\n    return window_picture(coords) * (1.0 - anim.progress) * anim.palette.accent.a;\n}\n",
+    );
+    check_folder(&d).unwrap();
+    for (bad, why) in [
+        (
+            "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return oops; }\n",
+            "effects.close",
+        ),
+        (
+            "fn open_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { return vec4<f32>(0.0); }\n",
+            "close_color",
+        ),
+        (
+            "fn close_color(coords: vec2<f32>, anim: WindowAnim) -> vec4<f32> { loop { } }\n",
+            "effects.close",
+        ),
+    ] {
+        write(&d, "fx/close.wgsl", bad.as_bytes());
+        let e = check_folder(&d).unwrap_err();
+        assert!(e.contains(why), "{bad}: {e}");
+    }
+}
+
+#[test]
 fn remove_takes_only_the_persons_looks_and_never_the_active_one() {
     let t = tempfile::tempdir().unwrap();
     let data = t.path().join("data");
