@@ -332,7 +332,7 @@ package_victi-shell-git() {
     done
     # The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
-    # The looks it ships (victi, victi-classic: docs/looks.md in victi-session).
+    # The looks it ships (victi, victi-classic, victi-planum: docs/looks.md in victi-session).
     _take usr/share/victi/looks
     _legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
     install -Dm644 "$srcdir/victi-shell/wallpapers/LICENSE.md" \

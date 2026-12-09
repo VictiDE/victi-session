@@ -70,7 +70,7 @@ papers=$(cd "$root/usr/share/doc" && find . -type f | sed 's|^\./||' | grep -E \
 
 echo "== looks (share/victi/looks, victi-shell's; nowhere else)"
 # The looks VictiDE ships, where victi-config reads them ($XDG_DATA_DIRS/victi/looks), each once.
-for l in victi victi-classic; do
+for l in victi victi-classic victi-planum; do
     f=usr/share/victi/looks/$l/look.toml
     has=
     for p in "${pkgs[@]}"; do
