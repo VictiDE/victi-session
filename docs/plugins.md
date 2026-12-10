@@ -535,7 +535,7 @@ When the look changes, nothing of a plugin restarts: the registry stays, and the
 
 ## 11. The shipped plugins
 
-Six plugins ship with victi-shell (its package installs them in `/usr/share/victi/plugins/`), **disabled**, as examples and as the proof of each extension point. Their sources: victi-shell's `plugins/`.
+Seven plugins ship with victi-shell (its package installs them in `/usr/share/victi/plugins/`), **disabled**, as examples and as the proof of each extension point. Their sources: victi-shell's `plugins/`.
 
 | id | Kind | Shows | Asks | Timer floor |
 |---|---|---|---|---|
@@ -543,6 +543,7 @@ Six plugins ship with victi-shell (its package installs them in `/usr/share/vict
 | `system-monitor` | shell | indicator (optional), applet and widget (canvas graphs) | `read = ["load"]` | 2 s while its popup or widget is shown; 60 s with only its indicator; none otherwise |
 | `calculator` | shell | search (`=` or any expression) | `clipboard_write` | none |
 | `clipboard-history` | shell | indicator, applet (the history as a list), search (`clip …`) | `clipboard_history`, `clipboard_write` | none |
+| `window-switcher` | shell | indicator, applet (the open windows as live thumbnails, at most 8; choosing one focuses it) | `read = ["windows"]`, `control = ["windows"]`, `window_thumbnails` | none (the windows watched from the first opening of its popup) |
 | `centred-master` | layout | a layout | — | none |
 | `monitor-rules` | automation | — | `wm = ["control"]` | none |
 

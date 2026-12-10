@@ -159,7 +159,7 @@ fi
 [ -z "$(cd "$root" && find . -name 'look-approvals*')" ] || bad "a package carries look approvals"
 echo "== plugins (share/victi/plugins, victi-shell's; each checked by victi-plugin)"
 # The plugins VictiDE ships (all off), where victi-config reads them ($XDG_DATA_DIRS/victi/plugins).
-for l in weather system-monitor calculator clipboard-history centred-master monitor-rules; do
+for l in weather system-monitor calculator clipboard-history window-switcher centred-master monitor-rules; do
     f=usr/share/victi/plugins/$l/plugin.toml
     has=
     for p in "${pkgs[@]}"; do
