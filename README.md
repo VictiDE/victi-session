@@ -180,7 +180,7 @@ Vitreus is third-party work: a shell written by natepayn3 for pleamar, under the
 ```
 just check        # fmt and clippy in every part but scaena, the tests of every part, every scene, one version everywhere
 just scenario     # the real parts end to end, headless, checked by geometry and by picture
-dev/e2e-all       # every end-to-end suite of the nine repositories with its variables set; a skip fails
+dev/e2e-all       # every suite of the nine repositories (just check, the end-to-end suites, the shell's modes) with its variables set; a skip fails
 just soak 10      # a seeded random walk of the whole session for ten minutes
 ```
 
