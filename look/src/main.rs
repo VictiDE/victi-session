@@ -24,7 +24,9 @@ const USAGE: &str = "usage:
   victi-look info ID|FILE [--json]                    what a look is, changes and asks
   victi-look remove ID                                remove a look of yours
   victi-look approve ID                               approve what an installed look asks
-  victi-look export [-o FILE] [--id ID] [--name NAME] the current appearance as a new style look
+  victi-look export [-o FILE] [--id ID] [--name NAME] your changes to the look in use, as a look made on it
+  victi-look new --from ID DIR [--id NEW] [--name NAME] [--scenes DIR]
+                                                      start a look made on the installed look ID
   victi-look --version";
 
 fn main() -> ExitCode {
@@ -51,7 +53,9 @@ fn value(args: &[String], name: &str) -> Option<String> {
 
 /// The words that are not options (nor options' values).
 fn plain(args: &[String]) -> Vec<String> {
-    let with_value = ["-o", "--sign", "--scaena", "--root", "--id", "--name"];
+    let with_value = [
+        "-o", "--sign", "--scaena", "--scenes", "--root", "--id", "--name", "--from",
+    ];
     let mut out = Vec::new();
     let mut skip = false;
     for a in args {
@@ -203,6 +207,12 @@ fn run(args: &[String]) -> Result<(), String> {
                     .ok_or("VictiDE's own look: nothing to check")?
             };
             let c = ops::check_folder(&dir)?;
+            if c.manifest.look.kind == look::Kind::Derived {
+                let scenes = value(rest, "--scenes")
+                    .map(PathBuf::from)
+                    .or_else(ops::installed_scenes);
+                ops::check_derived(&dir, &c.manifest, scenes.as_deref())?;
+            }
             if let Some(s) = value(rest, "--scaena") {
                 let scenes = value(rest, "--scenes")
                     .map(PathBuf::from)
@@ -393,6 +403,26 @@ fn run(args: &[String]) -> Result<(), String> {
             ops::check_folder(&dir)?;
             archive::pack(&dir, &out)?;
             println!("{}", out.display());
+            Ok(())
+        }
+        "new" => {
+            let from = value(rest, "--from").ok_or_else(|| format!("new: --from ID\n{USAGE}"))?;
+            let dir = words
+                .first()
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("new: the folder to write it in\n{USAGE}"))?;
+            let id = value(rest, "--id").unwrap_or_else(|| {
+                dir.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("my-look")
+                    .to_owned()
+            });
+            let name = value(rest, "--name").unwrap_or_else(|| id.clone());
+            let scenes = value(rest, "--scenes")
+                .map(PathBuf::from)
+                .or_else(ops::installed_scenes);
+            export::new_from(&dir, &from, &id, &name, scenes.as_deref())?;
+            println!("{}", dir.join("look.toml").display());
             Ok(())
         }
         other => Err(format!("unknown command {other:?}\n{USAGE}")),

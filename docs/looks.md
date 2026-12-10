@@ -55,13 +55,14 @@ why = "Classic's strip sits at the bottom of the screen."
 - **version**: `X.Y.Z`, compared numerically. **requires.victide**: comparisons (`>=`, `>`, `<=`, `<`, `=`) with `X.Y.Z` or `X.Y`, joined by commas. A pre-release of VictiDE (`0.3.0-dev`) counts as its release for this test. **requires.language**: the lowest scene language level (`0.9`); the running scaena's level comes from `scaena --version`. A look that needs a newer VictiDE or language is listed, never applied, and says so ("needs VictiDE 0.4.0 or newer").
 - Unknown keys anywhere are an error (as in every VictiDE file), so a typo or a key of a later format is noticed, not ignored.
 
-### The three kinds
+### The kinds
 
 | Kind | What it may carry | What it may replace | Logic it may run |
 |---|---|---|---|
 | **style** | `[style.*]` (tokens, glass, colour roles for dark and light, metator's frame palette, limen's springs and animation shaders, the icon font), previews, a wallpaper, `[[suggest]]`, a lock and login **face** | nothing: the shell's own scenes run, restyled | **none** (checked, below) |
 | **parts** | all of style, and its own scenes for named parts of the shell (`[parts.NAME]`) | `bar`, `dock`, `launcher`, `notifications`, `osd`, `session` (the session menu), `widgets`, `player`, `wallpaper`, `clipboard`, `screenshot` | its scenes' Luau, with the permissions each declares (§4) |
 | **shell** | all of style, and a whole foreign shell run in pleamar compatibility mode (`[shell]`): entry scenes, satellites, an autostart list, its `bin/` | every replaceable part at once (it says which of VictiDE's stay: `keep`) | its scenes and its own programs in `bin/`, with your rights |
+| **derived** | `[base]` (an installed look and a version range), and only what it changes over it: style values, the base's options' defaults, a default arrangement, faces, effects, a wallpaper, its own drawing of the base's named extension points (§11) | nothing of its own: the base's parts, with its components in place of the base's | **none**; its components are scenes without logic, approved like a parts look's |
 
 **Never replaceable by any look**: the lock (`victi-lock`), the login screen (`victi-greeter`), the polkit dialog, the network and Bluetooth secret dialog (`netagent`), and the portal's pickers (victi-portal). A look restyles them through its tokens, colours and glass like everything else; for the lock and the login screen a style may also bring a **face** (below). Enforced in code: victi-config refuses a manifest that names one of them under `[parts]` or `[shell] replaces`, refuses a part or shell scene that declares the `polkit`, `netagent`, `auth` or `pairing` services (it would be a second agent or read passwords), and the supervisor runs these parts from VictiDE's own scenes whatever the look (tests: `look::tests::the_lock_and_the_dialogs_are_never_replaced`, `looks::tests::a_shell_look_keeps_the_lock_and_the_dialogs`).
 
@@ -414,7 +415,8 @@ Rules (checked by `victi-look verify` and before anything is written by `install
 | `victi-look info ID\|FILE [--json]` | the manifest, what it changes, its permissions, its signature, whether this VictiDE can apply it |
 | `victi-look remove ID` | the user's folder of that look (never a system one; never the active look: apply another first) |
 | `victi-look approve ID` | records the approval of the installed look (Settings' consent dialog does this) |
-| `victi-look export [-o FILE] [--id ID] [--name NAME]` | the current appearance as a new style look: the active look's style, with victi.toml's `[theme.palette]` as its palette and the person's accent, scheme, font and size as `[[suggest]]`s, packed |
+| `victi-look export [-o FILE] [--id ID] [--name NAME]` | the person's changes to the look in use as a derived look of it (§11): the options they set, their arrangement, victi.toml's `[theme.palette]`, their wallpaper; packed |
+| `victi-look new --from ID DIR [--id NEW] [--name NAME]` | a derived look of the installed look `ID` to start from, with its base's options and extension points listed (§11) |
 
 Nothing contacts the network: there is no gallery. A double click on a `.victilook` (the MIME type `application/x-victi-look`, `victi-look-install.desktop`) runs `victi-settings --install-look FILE`, the install dialog.
 
@@ -468,6 +470,8 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
 - victi-settings e2e: install from a file with the consent dialog, apply (the bar changes), revert, remove, export.
 - Places: victi-config `arrange::tests` (a table's checks, defaults, the person's edits, unknown names, plugin layers and the person's precedence, protected items, the effective table of a look, the bar's modules, what scenes are told, `max`) and `tests/arrangement.rs` (the rows of Appearance, hide, move, add and reset as Settings and `msg settings` do them, refusals, a plugin's changes named, the context the shell tells Settings); the supervisor's `places::tests` (VictiDE's own table, what a scene is told, a plugin's layer gone); victi-settings `the_looks_places_are_arranged_on_boards`; victi-shell e2e (default, `--looks`, `--look-planum`, `--plugins`): the clock hidden, the pager moved, the session menu's Settings moved, a plugin's indicator on Planum's menu foot, a plugin arranging and undone, a protected item refused, reset; pictures `place-*.png`.
 
+- Derived looks: victi-config `look::derived::tests` (what one may carry, its values over its base's, a base missing or outside its range, an extension point of another version refused with the base kept, chains stop at two, one of a shell look, files named apart); victi-look `an_export_is_a_look_made_on_the_one_in_use` (export, `new --from`, a component's version said by `check`); the supervisor's `a_derived_look_is_applied_over_its_base_and_refused_when_the_base_moves_on`; victi-shell e2e `--look-planum` (the example checked, installed, approved, applied over Planum, reverted; a package of it for another version of the clock's point refused at the start, Planum in its place, the person told); pictures `place-derived-*.png`.
+
 ## 9. Not done yet, and what Vitreus as a shell look needs
 
 Kept up to date here as work lands.
@@ -483,3 +487,155 @@ Plugins ([plugins.md](plugins.md)) are small additions (an indicator, a popup, a
 - A look draws plugins with its own style: VictiDE's shell renders each plugin's tree with its kit (`lib/kit.scn`), built from the design system a look's `[style]` restyles. A `parts` look that replaces the bar, the widgets or the launcher shows plugins there by the contract of plugins.md §10, or leaves its bar's indicators to the status-notifier tray. A `shell` look (Vitreus) gets each indicator as a StatusNotifierItem with its menu.
 - A look may only **recommend** plugins (`[[recommend]] plugin = "ID"`, `why = "…"`): it never installs, enables or approves one, and applying it changes no plugin.
 - **One options mechanism**: a look's own options use the schema and the code of a plugin's (`[options.KEY]`, victi-config's `options` module), stored in victi.toml `[look.options.ID]`, shown as rows `look:ID:KEY` and told to the look's scenes as `opt.KEY` (§1, Options).
+
+## 11. Derived looks
+
+A **derived look** is made on another look, its **base**, and carries only
+what it changes: a few colours and sizes, where the panel's pieces go, the
+base's options set otherwise, a wallpaper, a face, effects, and its own
+drawing of a few named pieces of the base. The base must be installed; a
+derived look never holds a copy of it, and nothing of it is ever written.
+When the base is updated, the derived look follows it.
+
+```toml
+[look]
+id = "planum-top"
+name = "Planum, top panel with task titles"
+version = "1.0.0"
+kind = "derived"
+
+[base]
+id = "victi-planum"
+version = ">=1.0.0, <2.0.0"     # the base's versions it was made for
+
+[base.options]                   # defaults of the base's own options
+position = "top"
+task_titles = true
+
+[style.tokens]                   # over the base's, as a style's (§1)
+radius_button = 2
+
+[arrangement]                    # a default arrangement of the base's places
+panel_end = ["tray", "status", "clock"]
+hidden = ["peek"]                # what a place does not name stays where it was
+
+[components.clock]               # its own drawing of an extension point
+version = 1
+file = "components/clock.scn"
+```
+
+**What it may carry**, and nothing else (victi-config refuses any other
+table, `look::derived::CARRIES`):
+
+- `[style]`: `tokens`, `glass`, `theme`, `colors`, `palette`, `materials`,
+  `material_files` and `wallpaper`, over the base's (a value it sets wins,
+  the base's others stay). Not `[style.motion]` nor `[style.fonts]`: the
+  windows' animations of a derived look are its `[effects]`.
+- `[base.options]`: a default for each of the base's options it names (the
+  base must have the option, and the value must fit it). The person's own
+  values of those options are kept per look (`[look.options.ID]` of the
+  derived look's id).
+- `[arrangement]`: a default arrangement of the base's places (§1, "Places
+  and items"), the layer between the base's defaults and the plugins'.
+- `[lock]`, `[greeter]`: a face, in place of the base's.
+- `[effects]`: hooks of its own, in place of the base's of the same hook;
+  the base's others stay.
+- `[components.NAME]`: a scene for the base's **extension point** `NAME`,
+  written for one `version` of it (below).
+
+It has no `[parts]`, `[shell]`, `[options]`, `[[suggest]]` or
+`[[recommend]]` of its own. Its files are named apart from its base's: a
+file of the same path as one of the base's is refused (a face of its own is
+`myface/lock.scn`, not the base's `face/lock.scn`), and it ships no
+`places.toml`.
+
+**Approval covers only what it adds.** Its own files are scanned like any
+look's. One with no components is approved like a style: nothing to
+approve. One with components asks once for them ("draws its base's clock
+its own way"), like a parts look's scenes; the base keeps its own approval,
+and a base that is not approved is not applied under it either.
+
+**Chains stop at two**: a derived look may stand on a derived look whose
+base is not derived; one more is refused. A derived look of a **shell look**
+(one that runs a shell of its own, such as Vitreus) may set only its base's
+options, its wallpaper and its faces: such a shell's scenes are its own, with
+no places and no extension points.
+
+**Applied**, the look in effect is the base's `look.toml` with the derived
+look's values over it (its own id and name, the base's kind), and one folder
+in the session's runtime folder (`$XDG_RUNTIME_DIR/victi/derived/`) holding
+the base's files and the derived look's together, made once for each
+content (victi-config's `look::derived`). Everything that reads a look —the
+shell, the lock and the login screen's face, Settings— reads that.
+
+### Extension points
+
+A look VictiDE ships declares, beside its places, the pieces of its parts a
+derived look may draw its own way, each with a **version** (in the same
+`places.toml`):
+
+```toml
+[[extension]]
+id = "clock"
+part = "bar"
+label = "The panel's clock"
+file = "bar/ext/clock.scn"       # the tree's file that holds the component, alone
+component = "PanelClock"
+inputs = ["w: number", "h: number", "time: text", "date: text", "two: bool", "ink: color"]
+version = 1
+width = 200                      # the room it is given, at most, cut where it ends
+height = 64
+```
+
+A derived look's component is a file with one `library` that declares the
+point's component with exactly those parameters; the shell puts it in place
+of the point's file in the look's tree, and checks the whole tree with
+scaena before anything runs. It may use the base's `let`s and components as
+the base's own file does, it has no logic, and what it draws past its room is
+cut by the part. A component written for another **version** of its point
+(the base changed what it hands it) is refused with what to do ("Planum, top
+panel draws the panel's clock its own way for version 1 of that extension
+point, and Planum 1.4.0 has version 2: it needs a package of Planum,
+top panel made for it"): the **base is applied** in its place and the person is
+told once, the same notice as an approval that no longer holds (§4). A base
+outside the derived look's range is refused the same way.
+
+| Look | Extension points |
+|---|---|
+| VictiDE, Victi Classic (VictiDE's scenes, `lib/places.toml`) | `clock`, `tray_item`, `menu_row` (a tray item's menu), `notification_card`, `panel_plate` (the bar's island) |
+| Planum (`looks/victi-planum/places.toml`) | `clock`, `launcher_button`, `task_item`, `tray_item`, `menu_row` (the application menu's), `panel_plate`; and VictiDE's `notification_card` (its notifications are VictiDE's) |
+
+### Making one
+
+- `victi-look new --from ID DIR` writes a derived look of `ID` (installed)
+  into `DIR`: its base and the base's version range (`>=X.Y.0, <X+1.0.0`),
+  and as comments the base's options with their defaults and its extension
+  points with their versions, parameters and room.
+- `victi-look export [-o FILE] [--id ID] [--name NAME]` packs the person's
+  own changes to the look in use as a derived look of it: the options they
+  set (`[look.options.ID]`, those the look still has), their arrangement
+  (`[look.arrangement.ID]`), victi.toml's frame palette and the wallpaper
+  they chose, if it is a picture. The accent, the scheme and the font stay
+  each person's own. A look in use that is already at the end of a chain is
+  refused; the look in use being a shell look, the export carries only its
+  options and the wallpaper.
+- Settings, Appearance, **Export my look…** does the same, into
+  `my-look.victilook` in the Documents folder.
+- `victi-look check DIR` checks a derived look against its installed base:
+  the chain, the range, its values over the base's, each component's point
+  and version.
+
+A worked example, a derived Planum with its panel at the top and a clock
+of its own: [writing-a-look.md](writing-a-look.md), §8, and its files in
+`docs/examples/planum-top/`. It is not installed: it shows how, and Planum's
+own options already do most of what it changes.
+
+### Limits
+
+- A component's room is the part's clip where the base draws one (Planum's
+  every point, VictiDE's tray item); VictiDE's clock is sized by its own
+  words, at most its `width`, and its island's glass by the island.
+- A derived look's own scenes cannot add places or items, and it cannot
+  change what the base's logic does: only how the named pieces look.
+- Compat shell looks (Vitreus) have no places and no extension points;
+  `[arrangement]` and `[components]` are refused on a derived look of one.
