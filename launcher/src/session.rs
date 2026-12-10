@@ -1471,8 +1471,7 @@ impl Session<'_> {
 
     /// Ends the login session the launcher runs in, after limen stopped
     /// while the session was locked: otherwise a session started from a
-    /// text console would leave that console's shell, logged in, on the VT
-    /// (security review).
+    /// text console would leave that console's shell, logged in, on the VT.
     fn end_login_session(&self) {
         if !self.cfg.ends_login_session() {
             log!(
