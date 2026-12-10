@@ -182,6 +182,15 @@ live = "yes"
 default = "unset (each shortcut on the keys its plugin proposes, if they are free)"
 note = "The keys you chose for plugins' shortcuts (Settings, Keyboard shortcuts, Plugins). A shortcut left out has the keys its plugin proposes; a binding of metator.toml always wins over it."
 
+[[key]]
+file = "victi.toml"
+path = "plugins.keys_off"
+type = "list of plugin ids"
+allowed = "plugin ids (lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes), each once, at most 256"
+live = "yes"
+default = "`[]` (every enabled plugin's key remaps and keyboard mode on)"
+note = "The plugins whose key remaps and keyboard mode are off, though the plugin runs (Settings, Keyboard, Plugins' keys). The panic combination, Ctrl+Alt+Shift+Escape, turns them all off for the session without writing here; turning a plugin's switch on in Settings brings its keys back."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]

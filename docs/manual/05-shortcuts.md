@@ -184,7 +184,17 @@ A plugin with the permission "can take the keyboard for a moment" may start a **
 
 A mode never starts while the screen is locked, while a password, authorization or secret prompt or a screen-sharing picker is open, while the launcher, the session menu, the window switcher or the overview is open, or while another plugin's mode is on.
 
-**Ctrl+Alt+Shift+Escape** is kept for a later release (dropping every plugin's key remaps at once; plugins cannot remap keys in this one): no shortcut can take it meanwhile.
+### A plugin's key remaps
+
+A plugin with the permission "changes what keys do" makes some keys other keys: Caps Lock as Escape, say, or H, J, K and L as arrows while a layer it switches with its own shortcut is on. Its install dialog says it in capitals and lists how many keys. The rules are of keys, not letters: they stay on the same keys whichever layout is on, and the key a rule makes types what your layout puts there (a rule making the key left of W into the key of A types a in a US layout, q in a French one). Shift, Ctrl, Alt, AltGr, Super and Num Lock are never remapped; for those, use the keyboard options in Settings, Keyboard (`ctrl:nocaps`, `caps:escape`).
+
+Remaps never apply while the screen is locked, in a password, authorization or secret prompt, in a screen-sharing picker, while the launcher, the session menu or a dialog has the keyboard, or in the window switcher and the overview: there your keys are your keys. No remap can take or make Ctrl+Alt+F1 to F12, Ctrl+Alt+Delete, Ctrl+Alt+Backspace, Super+L, Escape with a modifier, Alt+Print, or the panic combination below, and every table leaves a key that types Escape and one that types Return.
+
+Settings, Keyboard, **Plugins' keys** lists each plugin that remaps keys or has a keyboard mode, with a switch: off, the plugin keeps running without them.
+
+### The panic combination: Ctrl+Alt+Shift+Escape
+
+**Ctrl+Alt+Shift+Escape** turns off every plugin's key remaps and keyboard mode at once, for the rest of the session, whatever a plugin did to your keys: it is matched on the keys you press, before any remap. A notification names the plugins. Settings, Keyboard, Plugins' keys shows them off ("off for this session"); turn a switch on to have that plugin's keys back. No shortcut can take this combination.
 
 ## Keys that are not bindings
 
