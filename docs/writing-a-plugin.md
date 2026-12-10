@@ -374,7 +374,7 @@ victi.on("key", function(name)
 end)
 ```
 
-The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install. Remap tables are declared the same way with their grant; they are checked and shown at install, and not served at run time in this release.
+The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install.
 
 ## 5.2. A keyboard mode: walking the windows with h and l
 

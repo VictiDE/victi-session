@@ -184,7 +184,7 @@ A plugin with the permission "can take the keyboard for a moment" may start a **
 
 A mode never starts while the screen is locked, while a password, authorization or secret prompt or a screen-sharing picker is open, while the launcher, the session menu, the window switcher or the overview is open, or while another plugin's mode is on.
 
-**Ctrl+Alt+Shift+Escape** is kept for dropping every plugin's key remaps at once (plugins that remap keys are not served yet in this release; the combination is reserved so nothing can take it meanwhile).
+**Ctrl+Alt+Shift+Escape** is kept for a later release (dropping every plugin's key remaps at once; plugins cannot remap keys in this one): no shortcut can take it meanwhile.
 
 ## Keys that are not bindings
 
