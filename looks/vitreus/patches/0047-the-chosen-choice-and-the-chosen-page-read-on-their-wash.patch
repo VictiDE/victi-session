@@ -1,0 +1,61 @@
+Subject: The chosen choice and the chosen page read on their wash
+
+A picker's chosen choice (SetPick: Iris's Subtle, Normal and Vivid, the
+motion and transition pickers and the rest) sits on a wash of the accent
+at 24% with its pencil shading at 20%, its word in ink. The Settings
+sidebar's chosen page sits on the same kind of wash at 22%, its name in
+the accent. With Iris's colours from a light wallpaper the accent is
+light, and the wash lightened the dark plate under the chosen word to
+about 2.7:1; the chosen page's name, accent on accent, read at 1.9:1 to
+4:1 depending on the theme.
+
+The wash and its shading are now the accent taken halfway to the glass's
+own colour (`mix(mint, tint, 0.5)`): still the accent's hue, a step
+towards the plate it lies on, so the ink and the accent written on it
+keep their distance from it in light and dark themes alike.
+
+Files: vitreus.plm, pages/settings_panel.plm
+
+diff --git a/pages/settings_panel.plm b/pages/settings_panel.plm
+index 4e71515..4cac45b 100644
+--- a/pages/settings_panel.plm
++++ b/pages/settings_panel.plm
+@@ -122,9 +122,12 @@ part SettingsPanel {
+                 let sbt.w = (134 - 12 * clamp(abs(sb_ld - sb_tl) / 40, 0, 1)) * pu
+                 let sbt.hm = 9.5 * pu
+                 let sbt.sp = max(2.6 * pu, sbt.w / 84)
+-                box { at: sl + 75 * pu, sbt.cy; size: sbt.w, sbt.h; corner: (min(sbt.h / 2, 11 * pu)) * (1 - 0.85 * dd_k); color: mint; opacity: 22% }
+-                shader pencilhatch { at: sl + 75 * pu - sbt.w / 2 + sbt.hm, sbt.cy - sbt.h; size: sbt.w - 2 * sbt.hm, 2 * sbt.h; values: sbt.sp * 0.5, 9000, sbt.sp, sbt.h * 0.92, (0.18 + 0.25 * side_wheel.hover) * pn_wob * pu, if(side_wheel.hover > 0.02, floor(time * 5 * pn_rate), 0), 0.8 * pu, 0; colors: mint; opacity: pn_hatch * (0.2 * (1 - dd_k)); show: pn_fill_i == 0 and (dd_k < 0.998) }
+-                shader fillstyle { at: sl + 75 * pu - sbt.w / 2, sbt.cy - sbt.h; size: sbt.w, 2 * sbt.h; values: 0.1 * sbt.h, sbt.w - 0.1 * sbt.h, 0.8 * sbt.h, min(sbt.h / 2, 11 * pu) - 0.1 * sbt.h, pn_fill_i, if(side_wheel.hover > 0.02, floor(time * 5 * pn_rate), 0), (0.18 + 0.25 * side_wheel.hover) * pn_wob * pu, pu; colors: mint; opacity: pn_hatch * 0.32 * (1 - dd_k); show: pn_fill_i > 0 and dd_k < 0.998 }
++                //  (VictiDE: the wash and its shading in the accent taken halfway to the glass's colour, as SetPick's: the chosen page's name is in the accent, and on a
++                //  wash of the accent itself it read at 1.9:1 to 4:1.)
++                let sbt.wash = mix(mint, tint, 0.5)
++                box { at: sl + 75 * pu, sbt.cy; size: sbt.w, sbt.h; corner: (min(sbt.h / 2, 11 * pu)) * (1 - 0.85 * dd_k); color: sbt.wash; opacity: 22% }
++                shader pencilhatch { at: sl + 75 * pu - sbt.w / 2 + sbt.hm, sbt.cy - sbt.h; size: sbt.w - 2 * sbt.hm, 2 * sbt.h; values: sbt.sp * 0.5, 9000, sbt.sp, sbt.h * 0.92, (0.18 + 0.25 * side_wheel.hover) * pn_wob * pu, if(side_wheel.hover > 0.02, floor(time * 5 * pn_rate), 0), 0.8 * pu, 0; colors: sbt.wash; opacity: pn_hatch * (0.2 * (1 - dd_k)); show: pn_fill_i == 0 and (dd_k < 0.998) }
++                shader fillstyle { at: sl + 75 * pu - sbt.w / 2, sbt.cy - sbt.h; size: sbt.w, 2 * sbt.h; values: 0.1 * sbt.h, sbt.w - 0.1 * sbt.h, 0.8 * sbt.h, min(sbt.h / 2, 11 * pu) - 0.1 * sbt.h, pn_fill_i, if(side_wheel.hover > 0.02, floor(time * 5 * pn_rate), 0), (0.18 + 0.25 * side_wheel.hover) * pn_wob * pu, pu; colors: sbt.wash; opacity: pn_hatch * 0.32 * (1 - dd_k); show: pn_fill_i > 0 and dd_k < 0.998 }
+                 PPillOutline(sl + 75 * pu, sbt.cy, sbt.w, sbt.h, min(sbt.h / 2, 11 * pu), side_wheel.hover, 1, pu)
+                 group {
+                     opacity: 65% + 35% * (1 - clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx + set_pgvd, 0, 1))
+diff --git a/vitreus.plm b/vitreus.plm
+index ada49e2..c9a4eb9 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -4818,12 +4818,15 @@ scene Vitreus {
+         box { at: scx, scy; size: n * pitch, sh; corner: (min(sh / 2, 15 * ku)) * (1 - 0.85 * dd_k); color: ink; opacity: 5% }
+         PPillOutline(scx, scy, n * pitch, sh, min(sh / 2, 15 * ku), hot, 0.62, ku)
+         //  The thumb: the accent, pencil-shaded, in its own outline.
+-        box { from: kl, ty - th / 2; size: kq - kl, th; corner: (min(th / 2, 11 * ku)) * (1 - 0.85 * dd_k); color: mint; opacity: 24% * on }
++        //  (VictiDE: the wash and the shading in the accent taken halfway to the glass's colour, `wash`: in the accent itself they lightened a dark plate, or darkened a
++        //  light one, under the chosen word to about 2.7:1 with Iris's colours from a light wallpaper.)
++        let wash = mix(mint, tint, 0.5)
++        box { from: kl, ty - th / 2; size: kq - kl, th; corner: (min(th / 2, 11 * ku)) * (1 - 0.85 * dd_k); color: wash; opacity: 24% * on }
+ //  (The shading runs past the right of its box, which cuts it: the shader folds the columns it has left over onto the end, and they showed as a doubled line.)
+         let hm = th * 0.34
+         let hsp = max(2.6 * ku, (kq - kl) / 84)
+-        shader pencilhatch { at: kl + hm, ty - th; size: kq - kl - 2 * hm, 2 * th; values: hsp * 0.5, 9000, hsp, th * 0.92, jt, fr, 0.8 * ku, 0; colors: mint; opacity: pn_hatch * (0.2 * on * (1 - dd_k)); show: pn_fill_i == 0 and ((1 - dd_k) * on > 0.002) }
+-        shader fillstyle { at: kl, ty - th; size: kq - kl, 2 * th; values: 0.1 * th, kq - kl - 0.1 * th, 0.8 * th, min(th / 2, 11 * ku) - 0.1 * th, pn_fill_i, fr, jt, ku; colors: mint; opacity: pn_hatch * 0.32 * on * (1 - dd_k); show: pn_fill_i > 0 and (1 - dd_k) * on > 0.002 }
++        shader pencilhatch { at: kl + hm, ty - th; size: kq - kl - 2 * hm, 2 * th; values: hsp * 0.5, 9000, hsp, th * 0.92, jt, fr, 0.8 * ku, 0; colors: wash; opacity: pn_hatch * (0.2 * on * (1 - dd_k)); show: pn_fill_i == 0 and ((1 - dd_k) * on > 0.002) }
++        shader fillstyle { at: kl, ty - th; size: kq - kl, 2 * th; values: 0.1 * th, kq - kl - 0.1 * th, 0.8 * th, min(th / 2, 11 * ku) - 0.1 * th, pn_fill_i, fr, jt, ku; colors: wash; opacity: pn_hatch * 0.32 * on * (1 - dd_k); show: pn_fill_i > 0 and (1 - dd_k) * on > 0.002 }
+         PPillOutline((kl + kq) / 2, ty, kq - kl, th, min(th / 2, 11 * ku), hot, on, ku)
+     }
+ 

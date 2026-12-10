@@ -138,11 +138,15 @@ fn material_outline(p: vec2<f32>) -> f32 {
 // adaptive dim: lightness above WG_CEILING is brought down to it, so a
 // light wallpaper under the bar, the Control Center and the drawers is a
 // grey the light words read on at 4.5:1 or better, and a dark one is left
-// as it is.
+// as it is. (A 30 % grey: at 40 % the cards Vitreus lays on this glass,
+// lighter than it, came to about 3:1 under the words over a light and busy
+// wallpaper. The bodies drawn with this material say the same dim, `dim:
+// 70%` where their words are lighter than their glass, for limen's own
+// glass when it switches the material off: patch 0042.)
 const WG_FILL: f32 = 0.36;
 const WG_BLUR_CONTRAST: f32 = 0.8916;
 const WG_BLUR_BRIGHTNESS: f32 = 0.8172;
-const WG_CEILING: f32 = 0.40;
+const WG_CEILING: f32 = 0.30;
 const WG_LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
 
 fn wg_encode(c: vec3<f32>) -> vec3<f32> {
@@ -160,9 +164,12 @@ fn wg_backing(behind: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
     var e = ((wg_encode(behind) - 0.5) * WG_BLUR_CONTRAST + 0.5) * WG_BLUR_BRIGHTNESS;
     var c = wg_decode(e);
     // The dim: limen's curve (a soft minimum of the lightness and the
-    // ceiling), the colour kept.
+    // ceiling), the colour kept. Only under a dark glass (its colour under
+    // a mid grey), whose words are light: a theme with a light glass and
+    // dark words keeps what is behind as it is (as the bodies' `dim:`).
+    let a = max(tint.a, 1e-4);
     let y = dot(c, WG_LUMA);
-    if y > 0.0 {
+    if y > 0.0 && dot(tint.rgb / a, WG_LUMA) < 0.18 {
         let l = wg_encode(vec3<f32>(y)).x;
         let k = 1.0 / (WG_CEILING * WG_CEILING * WG_CEILING) - 1.0;
         let l2 = l * pow(1.0 + k * l * l * l, -1.0 / 3.0);
@@ -171,7 +178,6 @@ fn wg_backing(behind: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
     // The fill: the body's colour (premultiplied by its tint here) at
     // upstream's 36 %, and what the tint has above 22 % is the smoke's
     // black veil (35 % at full smoke), as pleamar lays it.
-    let a = max(tint.a, 1e-4);
     let smoke = clamp((tint.a - 0.22) / 0.45, 0.0, 1.0);
     e = mix(wg_encode(c), wg_encode(tint.rgb / a), WG_FILL);
     e = e * (1.0 - 0.35 * smoke);

@@ -1,0 +1,51 @@
+Subject: VictiDE's settings pages say when their rows are laid out and in place
+
+A VictiDE page in the Settings panel is drawn in 16 slots, filled by the
+logic with the rows round the part in view whenever the page is read or
+scrolled. Every path that changes the rows (the page read, a change from
+`settings watch`, a scroll, a key) lays out the whole list and fills all
+16 slots in one go, so the page is never left with rows missing; but
+from outside there was no way to tell when that had happened, and e2e
+read the slots a fixed 0.4 s after asking for a scroll, which on a busy
+machine came before the logic had answered.
+
+The logic now says it: `vd_laid` is how many rows the open page has laid
+out, and `vd_filled` the scroll the slots were last filled for. e2e
+waits on them instead of sleeping.
+
+Files: logic/victi_settings.luau, vitreus.plm
+
+diff --git a/logic/victi_settings.luau b/logic/victi_settings.luau
+index 9850c7d..3fa604c 100644
+--- a/logic/victi_settings.luau
++++ b/logic/victi_settings.luau
+@@ -147,6 +147,8 @@ return function()
+             slots[s + 1] = laid[r + 1] or EMPTY
+         end
+         model.vd_rows = slots
++        -- (VictiDE: said once the slots hold the rows round `scroll`, for whoever waits to read them: e2e)
++        fact.vd_filled = scroll
+     end
+ 
+     -- The page's cards and rows, in the panel's units (`pu`): a card for each section, its name above it.
+@@ -220,6 +222,7 @@ return function()
+         end
+         if card then card.h = y - card.y + 6; y = card.y + card.h + 14 end
+         laid = list
++        fact.vd_laid = #list
+         page_h = y + 8
+         -- (a page that got shorter: the scroll stays inside it)
+         local most = math.max(0, page_h - 480)
+diff --git a/vitreus.plm b/vitreus.plm
+index 3d262b3..ada49e2 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -683,6 +683,8 @@ scene Vitreus {
+     fact vd_disp = 1                   // Displays: this panel's own Display page is a part of it (the sidebar's thumb stays there)
+     fact vd_h = 480                    // how tall the open page is (unscaled), for its scroll
+     fact vd_scroll_to = 0
++    fact vd_laid = 0                   // (VictiDE) how many rows the open page has laid out
++    fact vd_filled = -1                // (VictiDE) the scroll the row slots were last filled for
+     prop vd_scroll = 0 ~quick
+     follow vd_scroll = vd_scroll_to
+     fact vd_ed = false                 // a value is being typed (the editor at the page's foot)
