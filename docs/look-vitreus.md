@@ -871,29 +871,132 @@ The panels' rows are Vitreus's Glass palette (ink #f5f7f5, faint
 wallpapers faint is lighter, and the run's own table has the Control
 Center at 6.7:1 or more and the launcher at 4.5:1 or more for both.
 Milkbox's panels are opaque plates: the after figures are its new ink and
-faint against the plates measured. What stays under: the bar's clock
-pill, which takes Vitreus's highlight (a light band at the top of its
-glass) over the dimmed glass; the time on it is large (3:1), its weekday
-and the window title are not. The note at the right of the launcher's
-chosen row, in faint on a mint wash.
+faint against the plates measured. What stayed under then (the bar's clock
+pill under Vitreus's highlight, the note at the right of the launcher's
+chosen row, the clock's glass digits over a light and busy wallpaper) was
+taken up by the second pass below.
 
-The clock's glass digits (large, 3:1) are the wallpaper seen through
-them, darker where it is light (`dim: 30%`) and lighter where it is dark
-(`lift: 50%`), told from it by their rim and shadow: one grey cannot
-stand out from both black and white, and a busy wallpaper stays busy
-inside them. Over a light and flat wallpaper they went from 1.02:1 to
-3.33:1, over the half and half one to 4.07:1, over the dark one from
-1.03:1 to 3.26:1; over the light and busy one, the saturated one and the
-stock light one they stay at 1.4:1 to 2.3:1. Milkbox's digits, pale
-plates, read over a dark wallpaper (9.3:1) and not over a light one.
+### Every surface, every theme (2026.12.5-26)
 
-What a software renderer cannot show: limen's blur on a graphics card is
-the same filter, but its radius and the levels of Hyprland's blur that
-scaena copies are Hyprland's defaults as documented, not measured against a
-Hyprland on the same wallpaper; and a card that switches scaena's body
-glass off for time (limen's material budget) draws the glass digits as
-blur strips, without their dim and lift (the default e2e run, at
-lavapipe's speed, says so instead of checking them).
+The second pass measured what the first did not: notifications (the popups
+and the centre), the OSDs, the tray panel and its menus, the media and
+battery popups, the power window, tooltips, context menus, the wallpaper
+picker, the overview's labels, the dashboard and Settings (Vitreus's own
+pages, the VICTIDE pages and the sidebar), the bar in its six layouts; for
+the eight Vitreus themes (Iris for Glass), each over the light and busy, the
+light and flat and the dark wallpaper (`run.py --surfaces vitreus`, with
+`VICTI_LEG_THEMES`, `VICTI_LEG_WALLPAPERS`, `VICTI_LEG_LAYOUTS` and
+`VICTI_LEG_SURFACES` to narrow it). The words are those the scene describes
+inside the surface (a zone's label where it has no texts of its own, read as
+a graphic at 3:1); their contrast is read off the screen as before; a number
+17 px tall or more is large text (3:1), other words body text (4.5:1). A
+workspace card of the overview is one zone with its words in its label: it
+is cut into cells, its words found by the pixels. What WCAG asks no contrast
+of is still listed where the scene does not say so (a disabled control, an
+illustration, a preview): the table counts it.
+
+Fixed by patches 0041 to 0048 (the table at the top has each one's
+details): the clock's digits on a smoked edge of their own (0041); the bar's
+glass keeping its dim when its material is off (0042); the words beside the
+clock, the launcher's chosen-row note, and the glass of the OSDs,
+notifications, overview and dashboard dimmed under light words (0043); the
+themes' faint, accent and off fill at 4.5:1 on their own plates (0044);
+secondary words no longer faded twice (0045); Settings' rows saying when
+they are laid out, so the test waits for them (0046); the chosen choice and
+the sidebar's chosen page on a half-accent wash (0047); the dashboard's
+speaker and sun in ink (0048). In VictiDE's own shell (victi-shell): the
+arrangement glyph on the workspaces in full ink over glass.
+
+Lowest contrast of each surface over every theme and wallpaper, before
+(2026.12.5-24) and after (2026.12.5-25 and -26: the overview, the toasts,
+the volume OSD and the dashboard with -26), and how many of its rows (one per
+theme and wallpaper, its worst words) stay under. The table row by row is
+kept with the pictures. The battery's and the media popups' words are one
+zone each over a card: they had a figure before (the whole card's), not
+after; the tooltips' words are not described. In the pictures all three
+read.
+
+| Surface | Before | After | Rows under, before → after | Lowest after |
+|---|---|---|---|---|
+| Bar (six layouts) | 1.81 | 1.90 | 43 of 57 → 31 of 57 | the clock's minutes (Cyber, light and busy; 3.4 in another run) |
+| Calendar | 1.54 | 2.34 | 27 of 27 → 20 of 27 | the light themes' days on their tinted cells |
+| Control Center, its network and Bluetooth pages, power window | 1.88 | 2.17 | 40 of 94 → 32 of 92 | the screen recorder's icon |
+| Launcher | 1.66 | 2.12 | 18 of 27 → 18 of 27 | the prefix chips' glyphs ("= calc") |
+| Notification centre | 1.46 | 2.33 | 18 of 27 → 15 of 27 | its tab icons |
+| Toasts | 2.41 | 3.36 | 10 of 20 → 0 of 22 | |
+| Volume OSD | 2.13 | 2.93 | 5 of 11 → 2 of 14 | Paper's faint on its paper |
+| Overview | 1.25 (whole cards) | 1.09 (cells, 4.5:1) | 12 of 27 → 16 of 16 | Cyber's glyph rain, the clock seen through a card; "Nothing here" in faint |
+| Dashboard | 1.16 | 1.48 | 26 of 27 → 26 of 27 | the cat (an illustration); the speaker 1.6:1 to 2.6:1 in Glass and Cyber |
+| Settings, every page | 1.26 | 1.34 | 137 of 162 → 109 of 161 | disabled segments, theme cards, thin icons |
+| Tray and its menu | 1.60 | 1.66 | 29 of 54 → 28 of 54 | the menu's last row as a whole |
+| Wallpaper picker | 3.20 | 3.20 | 0 of 20 → 0 of 21 | |
+| Desktop widgets (no clock) | 1.37 | 3.16 | 37 of 107 → 11 of 108 | small secondary words on Cyber's and Paper's plates |
+| Clock | 0.00 | 0.00 | 17 of 27 → 17 of 27 | digits not found in a picture (the minute turning); 1.1:1 to 2.5:1 otherwise |
+
+What stays under, and why:
+
+- **Thin strokes and small glyphs.** An icon drawn in a palette's ink
+  (10:1 as colours) reads at 2.4:1 to 2.9:1 off the screen when its strokes
+  are a pixel wide (Phosphor Light at 14 px: the panels' tab icons, the
+  launcher's prefix chips "= calc" and "+ packages", the calendar's month
+  arrows): the measurement takes the glyph's anti-aliased core.
+- **Disabled controls and previews**, which WCAG does not ask contrast
+  of, are left out where the scene says so; where it does not (Iris's and
+  Motion's segments when they do not apply, the Transition segments under
+  the page's bottom fade, theme and wallpaper cards) they show in the
+  table as under.
+- **Illustrations** ("Poke the cat", the dashboard's room).
+- **The calendar's days in the light themes** over its tinted day cells:
+  2.3:1 (Paper) to 3:1 (Doodle, Milkbox).
+- **The overview's "Nothing here" and window count**, in faint on the
+  card's darkened screen: 1.6:1 (UwU) to 3.6:1; lower where a cell takes
+  Cyber's glyph rain over the cards or the clock seen blurred through a
+  card (Glass over the dark wallpaper, 1.1:1).
+- **The dashboard's speaker** (also the Mute button) among the level's
+  hatching: drawn in ink (0048) it reads in the light themes, and at 1.6:1 to
+  2.6:1 in Glass and Cyber, as the accent did (1.6:1 to 2.8:1).
+- **The clock's glass digits**: 1.1:1 to 2.5:1 over the light and busy
+  wallpaper, and a picture now and then with no digits found in it (the
+  minute turning between it and the one without the clock).
+- **Paper's volume OSD**: its percentage in faint on the OSD's paper,
+  2.9:1; the other themes' read at 4:1 or more.
+- **The tray menu's last row** ("Quit") reads at 1.7:1 as a whole row: its
+  word is legible, the measurement takes the row's divider.
+
+With the material off (`VICTI_LEG_MATERIALS=off`, as a card that switches
+`waveglass` off for time): the bar's and the panels' glass keep the dim
+(the panels grey over a light wallpaper, not white), and every word of
+the panels reads over the dark wallpaper (3.8:1 or more). Over the light
+ones the words read; the tab icons and the month arrows, thin strokes on
+a lighter grey than the material's, read at 2.3:1 to 3:1, and the clock's
+glass digits at 1.3:1 (busy) and 2.2:1 (flat).
+
+#### What a graphics card could still change
+
+Every figure above is lavapipe's, with limen's material budget raised so
+the materials stay on, as a graphics card keeps them. On a real card:
+
+- **The bar's material could be switched off for time.** limen then
+  logs, once, `material shader: <name>: frames drawing it took more than
+  <N> ms of the GPU, <K> times in its last <M> frames; switched off until
+  its source changes; its regions are drawn with the built-in glass`
+  (a warning), and scaena logs `render · the compositor does not draw a
+  glass as asked: … (its built-in glass instead)`. The bar's bodies then
+  keep their `dim: 70%` (patch 0042): checked by forcing the switch-off
+  (`VICTI_LEG_MATERIALS=off`), the figures above.
+- **A body with more shapes than limen's slots** (the bar's notches and
+  frame layouts) is drawn in strips: scaena's `--check` note "with more it
+  is the compositor's built-in glass in strips (its tint, dim and lift
+  kept)"; the dim is kept there too.
+- **Blur.** limen's blur on a card is the same filter, but the radius and
+  the levels of Hyprland's blur that `waveglass.wgsl` copies are
+  Hyprland's documented defaults, not measured against a Hyprland on the
+  same wallpaper. A wider blur makes a busy wallpaper calmer behind the
+  words (better); the dim's ceiling does not depend on it.
+- **The clock's halo** (patch 0041) is a body glass with `dim: 86%`; a
+  card that has no room for it in limen's slots draws it in strips, its
+  dim kept. limen logs `material shader in use` when a body's material
+  is drawn by the card.
 
 ## Defects found in daily use (2026-12-07)
 
