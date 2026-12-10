@@ -161,8 +161,9 @@ bar scenes, to a scene that declares every one of them: `fact opt.KEY`
 for a toggle (`true`/`false`), a number, a slider and a choice (its
 value; the scene declares the choices as the fact's words, `fact
 opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
-list (the list as JSON). A style look has no options: nothing of its own
-would read them.
+list (the list as JSON), and the look's `[effects]` read them as
+`params = ["option:KEY"]`. A style look has options only with effects of
+its own: nothing else of it would read them.
 
 #### `shell`
 
