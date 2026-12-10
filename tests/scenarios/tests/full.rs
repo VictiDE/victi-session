@@ -245,6 +245,24 @@ fn assert_windows_drawn(image: &Image, state: &Value) {
 
 /// Snapshots until two pictures in a row are the same (a scene's own fade
 /// or spring has ended), at most for the scenario timeout; keeps the last.
+/// [`settle_picture`] until each region is filled with its colour (or the
+/// time is up: the caller's assertions then say what is wrong). The dock
+/// slides away once the shell is told a window covers it: on a loaded
+/// machine that can come after two pictures alike, the dock still up over
+/// the windows' corners.
+fn settle_filled(s: &mut Session, name: &str, regions: &[([i32; 4], [u8; 3])]) -> Image {
+    let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
+    loop {
+        let image = settle_picture(s, name);
+        if regions.iter().all(|(r, c)| image.is_filled(*r, *c))
+            || std::time::Instant::now() > deadline
+        {
+            return image;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 fn settle_picture(s: &mut Session, name: &str) -> Image {
     let deadline = std::time::Instant::now() + victi_scenarios::TIMEOUT;
     let mut last = std::fs::read(s.snapshot(name).path).unwrap_or_default();
@@ -431,7 +449,11 @@ fn full_session() {
             && in_frame(st, "a", tile(0))
             && in_frame(st, "b", tile(1))
     });
-    let image = settle_picture(&mut s, "02-two-windows");
+    let image = settle_filled(
+        &mut s,
+        "02-two-windows",
+        &[(framed(tile(0)), RED.1), (framed(tile(1)), GREEN.1)],
+    );
     image.assert_filled(framed(tile(0)), RED.1, "window a");
     image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_bar_picture(&image);
@@ -452,7 +474,7 @@ fn full_session() {
     });
     // The dock came up on the empty workspace and slides away under c: the
     // picture once it has gone.
-    let image = settle_picture(&mut s, "03-workspace-2");
+    let image = settle_filled(&mut s, "03-workspace-2", &[(framed(tile(0)), BLUE.1)]);
     image.assert_filled(framed(tile(0)), BLUE.1, "window c");
     let reply = s.metator(&["state"]);
     assert_eq!(reply["state"]["focus"]["app_id"], "c");
@@ -463,7 +485,11 @@ fn full_session() {
             && at(st, "b", tile(1), true)
             && window(st, "c").is_some_and(|w| w["visible"] == false)
     });
-    let image = settle_picture(&mut s, "04-workspace-1");
+    let image = settle_filled(
+        &mut s,
+        "04-workspace-1",
+        &[(framed(tile(0)), RED.1), (framed(tile(1)), GREEN.1)],
+    );
     image.assert_filled(framed(tile(0)), RED.1, "window a");
     image.assert_filled(framed(tile(1)), GREEN.1, "window b");
     assert_eq!(active_workspace(&s.metator(&["state"])), 1);

@@ -1559,21 +1559,37 @@ impl Image {
     /// is on screen; metator clips a framed window's content with rounded
     /// corners of 10 px, whose edge is blended).
     pub fn assert_filled(&self, r: [i32; 4], expected: [u8; 3], what: &str) {
+        for (px, py) in self.fill_points(r, what) {
+            self.assert_color(px, py, expected, 3, what);
+        }
+    }
+
+    /// Whether [`Self::assert_filled`] would pass.
+    pub fn is_filled(&self, r: [i32; 4], expected: [u8; 3]) -> bool {
+        self.fill_points(r, "a region").into_iter().all(|(px, py)| {
+            self.pixel(px, py)
+                .iter()
+                .zip(expected)
+                .all(|(g, e)| g.abs_diff(e) <= 3)
+        })
+    }
+
+    /// The points [`Self::assert_filled`] looks at: the corners 12 pixels
+    /// in, and the middle.
+    fn fill_points(&self, r: [i32; 4], what: &str) -> [(i32, i32); 5] {
         let [x, y, w, h] = r;
         let x0 = x.max(0) + 12;
         let y0 = y.max(0) + 12;
         let x1 = (x + w).min(self.width as i32) - 13;
         let y1 = (y + h).min(self.height as i32) - 13;
         assert!(x0 < x1 && y0 < y1, "{what}: {r:?} is not on screen");
-        for (px, py) in [
+        [
             (x0, y0),
             (x1, y0),
             (x0, y1),
             (x1, y1),
             ((x0 + x1) / 2, (y0 + y1) / 2),
-        ] {
-            self.assert_color(px, py, expected, 3, what);
-        }
+        ]
     }
 
     /// The bounding box `[x0, y0, x1, y1]` (inclusive) of the pixels in a
