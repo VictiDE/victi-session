@@ -161,7 +161,7 @@ def check_command(usage, where, words):
                 fail(where, "try.sh has no option %s" % f)
     elif prog == "just":
         recipes = {"build", "test", "clippy", "fmt-check", "check", "check-scenes", "build-test-lock", "scenario",
-                   "try", "stage-try", "install", "uninstall", "run-headless"}
+                   "try", "stage-try", "install", "uninstall", "run-headless", "look-vitreus", "package-arch"}
         r = [w for w in rest if not w.startswith("layout=") and not w.startswith("parts=")]
         if not r or r[0] not in recipes:
             fail(where, "just has no recipe %r" % (r[:1],))
