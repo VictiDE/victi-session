@@ -374,7 +374,57 @@ victi.on("key", function(name)
 end)
 ```
 
-The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install. A keyboard mode (a resize mode: h and l narrower and wider while it lasts) and remap tables are declared the same way with their grants; they are checked and shown at install, and not served at run time in this release.
+The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install. Remap tables are declared the same way with their grant; they are checked and shown at install, and not served at run time in this release.
+
+## 5.2. A keyboard mode: walking the windows with h and l
+
+With the `keyboard_mode` grant, one of its shortcuts may start a **mode**: for a moment the keys it lists are its actions, and every other shortcut rests (docs/plugins.md, §6.1). Add to the switcher of 5.1:
+
+```toml
+[[keys.actions]]
+name = "walk"
+label = "Walk the windows"
+chord = "Super+Alt+W"
+
+[permissions]
+keyboard_mode = true
+
+[permissions.why]
+keyboard_mode = "h and l move the focus while the mode lasts"
+
+[keys.mode]
+action = "walk"             # the shortcut that starts it
+label = "Walk"
+timeout = 5                 # seconds without a key
+unlisted = "end"            # any other key ends it ("swallow": ignored)
+keys = { h = "previous", l = "next", Return = "done" }
+labels = { previous = "Previous window", next = "Next window", done = "Done" }
+```
+
+and to `main.luau`:
+
+```lua
+local at = 1
+victi.on("key", function(name)
+    if name == "walk" then
+        -- Only here: in the handler of the mode's own shortcut, once.
+        victi.keys.mode(function(r)
+            if type(r) == "table" and r.error then victi.log("no mode: " .. r.error) end
+        end)
+    end
+end)
+
+victi.on("mode", function(action)
+    if action == "done" then victi.keys.leave() return end
+    at = at + (action == "next" and 1 or -1)
+    if at < 1 then at = #windows elseif at > #windows then at = 1 end
+    if windows[at] then victi.system.set("windows", { window = windows[at].id, action = "focus" }) end
+end)
+
+victi.on("mode-end", function(why) at = 1 end)
+```
+
+While the mode lasts the shell shows a panel with the plugin's name and the keys with their labels, and Esc; the plugin draws nothing of it. It hears `on("mode", name)` for a listed key, never the key itself, and `on("mode-end", why)` once: Escape (always), an unlisted key, its timeout, the lock, a password prompt, the focus going to another screen, `victi.keys.leave()`, or the plugin being turned off. `victi.keys.mode()` anywhere else (at load, in a timer, in another action's handler) is refused, and the mode does not start at the lock or over a password, polkit or secret prompt.
 
 ## 6. Packing and sharing it
 

@@ -174,6 +174,16 @@ Each `[[bindings]]` entry has three switches, written like `repeat = true` next 
 
 A plugin can propose shortcuts (its install dialog lists them: "adds keyboard shortcuts: Super+grave (Switch windows)"). They appear in Settings, Shortcuts, under **Plugins**, with the plugin's name; change or remove one there, and Reset gives back the plugin's own. A shortcut you already have always wins: a plugin's on the same keys stays unbound, and its row says which shortcut has them. A plugin never gets Escape, Ctrl+Alt+F1 to F12, Ctrl+Alt+Delete, Ctrl+Alt+BackSpace, Alt+Print, Super+L, or a plain key that types; it hears only that its action was pressed, never which keys. Its shortcuts go when you turn it off.
 
+### A plugin's keyboard mode
+
+A plugin with the permission "can take the keyboard for a moment" may start a **keyboard mode** from its own shortcut: a resize mode where H and L make a window narrower and wider, say. While it lasts a panel near the bottom of the screen names the plugin and lists the mode's keys; only those keys do something, and the plugin hears which of its actions you chose, never what you type. Your other shortcuts rest meanwhile, except Super+L (lock), the session menu and the shortcut that gets you out of a program that takes every key.
+
+- **Escape** always leaves the mode.
+- Any key the panel does not list leaves it too (unless the plugin said it ignores them), and so does a click outside the panel.
+- It ends by itself after a few seconds without a key (10 by default, never more than 60), when you lock the screen, when a password or authorization prompt appears, when you move to another screen, and when the plugin is turned off or stops.
+
+A mode never starts while the screen is locked, while a password, authorization or secret prompt or a screen-sharing picker is open, while the launcher, the session menu, the window switcher or the overview is open, or while another plugin's mode is on.
+
 **Ctrl+Alt+Shift+Escape** is kept for dropping every plugin's key remaps at once (plugins that remap keys are not served yet in this release; the combination is reserved so nothing can take it meanwhile).
 
 ## Keys that are not bindings
