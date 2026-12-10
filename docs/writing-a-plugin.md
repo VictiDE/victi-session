@@ -376,6 +376,47 @@ end)
 
 The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install.
 
+### With pictures of the windows
+
+A popup can show the windows as small live pictures: ask for `window_thumbnails` and place `kit.thumbnail{window = ID}` blocks, with the ids the `windows` read gives. The shell draws the pictures; the plugin never has them (its `victi.files`, canvas and requests cannot reach them).
+
+```toml
+[shell]
+main = "main.luau"
+provides = ["indicator", "applet"]
+
+[permissions]
+read = ["windows"]
+control = ["windows"]
+window_thumbnails = true
+
+[permissions.why]
+read = "the windows to show"
+control = "focuses the one chosen"
+window_thumbnails = "shows each window as a small picture in its popup"
+```
+
+```lua
+local kit = victi.kit
+local windows = {}
+
+local function draw()
+    local blocks = { kit.heading({ text = "Windows" }) }
+    for i, w in ipairs(windows) do
+        if i > 8 then break end -- at most 8 a popup
+        blocks[#blocks + 1] = kit.thumbnail({ window = w.id, label = w.title })
+    end
+    victi.popup(blocks)
+end
+
+victi.system.watch("windows", function(list) windows = list; draw() end)
+victi.on("action", function(id, window)
+    victi.system.set("windows", { window = window, action = "focus" })
+end)
+```
+
+A press on a picture is `action(id, window)`. The consent says it loudly ("SHOWS LIVE PICTURES OF YOUR WINDOWS…"), and while the popup is open the bar names the plugin, with a Stop the person may press. The pictures are small (320 pixels at most) and come at most four times a second, only while the popup is open. The lock, password, polkit and secret prompts, the screen-sharing pickers and windows a rule marks `secret` are blank plates with the app's icon: draw the popup so that it reads well with some of them blank. A thumbnail in a widget, more than 8 in a popup, or one without the grant is an error of the call: `victi.popup` raises it (`pcall` catches it, with why).
+
 ## 5.2. A keyboard mode: walking the windows with h and l
 
 With the `keyboard_mode` grant, one of its shortcuts may start a **mode**: for a moment the keys it lists are its actions, and every other shortcut rests (docs/plugins.md, §6.1). Add to the switcher of 5.1:
@@ -482,5 +523,6 @@ Someone else installs it with `victi-plugin install hello-1.0.0.victiplugin` (or
 - Nothing names a colour, a font or a size; icons are names from the kit's set (`victi-plugin verify` lists them when one is unknown); tones are roles.
 - Every permission has its `why`, and asks for no more than the plugin uses.
 - Its shortcuts have a modifier, a label a person understands, and do nothing surprising when pressed twice.
+- Window thumbnails only in a popup, only of windows the person would expect, and the popup still makes sense when some are blank plates.
 - Timers no faster than needed, and work stopped while nothing of it is shown (`open`/`close`).
 - It looks right in dark, light and high contrast, and at a large font: switch them in Settings while its popup is open.
