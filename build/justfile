@@ -228,6 +228,7 @@ check:
     python3 "$here/dev/set-version" --root "$root" --repo "victi-session=$here" $allow --check \
         || failed="$failed\n  versions (dev/set-version --check; dev/README.md)"
     python3 "$here/dev/test_set_version.py" || failed="$failed\n  dev/test_set_version.py"
+    python3 "$here/dev/test_remote.py" || failed="$failed\n  dev/test_remote.py"
     echo "== the manual (generated tables, examples)"
     VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
         || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"

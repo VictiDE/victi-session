@@ -341,6 +341,173 @@ metator.layout("two-columns", {
 
 After enabling it, `metator msg action set-layout two-columns` (or a key bound to it) arranges the focused workspace, and `next-layout` includes it in tiling mode. A broken layout falls back to `grid`; three failures in a row disable it, and `victi-shell msg plugin status two-columns` says why.
 
+## 5.1. A shortcut of its own: a window switcher on Super+grave
+
+A shell part may declare shortcuts (docs/plugins.md, §6.1); the plugin hears each press as its action's name, never as a key. Add to `plugin.toml`:
+
+```toml
+[[keys.actions]]
+name = "switch"
+label = "Switch windows"
+chord = "Super+grave"
+
+[permissions]
+read = ["windows"]
+control = ["windows"]
+
+[permissions.why]
+read = "the windows to switch between"
+control = "focuses the one chosen"
+```
+
+and to `main.luau`:
+
+```lua
+local windows = {}
+victi.system.watch("windows", function(list) windows = list end)
+
+victi.on("key", function(name)
+    if name ~= "switch" or #windows < 2 then return end
+    -- The window after the focused one, round.
+    local next = windows[2]
+    victi.system.set("windows", { window = next.id, action = "focus" })
+end)
+```
+
+The consent says "adds keyboard shortcuts: Super+grave (Switch windows)". If the person's window manager already uses Super+grave, theirs wins: the shortcut stays unbound and Settings, Shortcuts, Plugins says so, where they give it another key. Propose a chord with Super, Ctrl or Alt; Escape, Ctrl+Alt+F-keys, Ctrl+Alt+Delete or BackSpace, Alt+Print, Super+L and Ctrl+Alt+Shift+Escape are refused at install.
+
+### With pictures of the windows
+
+A popup can show the windows as small live pictures: ask for `window_thumbnails` and place `kit.thumbnail{window = ID}` blocks, with the ids the `windows` read gives. The shell draws the pictures; the plugin never has them (its `victi.files`, canvas and requests cannot reach them).
+
+```toml
+[shell]
+main = "main.luau"
+provides = ["indicator", "applet"]
+
+[permissions]
+read = ["windows"]
+control = ["windows"]
+window_thumbnails = true
+
+[permissions.why]
+read = "the windows to show"
+control = "focuses the one chosen"
+window_thumbnails = "shows each window as a small picture in its popup"
+```
+
+```lua
+local kit = victi.kit
+local windows = {}
+
+local function draw()
+    local blocks = { kit.heading({ text = "Windows" }) }
+    for i, w in ipairs(windows) do
+        if i > 8 then break end -- at most 8 a popup
+        blocks[#blocks + 1] = kit.thumbnail({ window = w.id, label = w.title })
+    end
+    victi.popup(blocks)
+end
+
+victi.system.watch("windows", function(list) windows = list; draw() end)
+victi.on("action", function(id, window)
+    victi.system.set("windows", { window = window, action = "focus" })
+end)
+```
+
+A press on a picture is `action(id, window)`. The consent says it loudly ("SHOWS LIVE PICTURES OF YOUR WINDOWS…"), and while the popup is open the bar names the plugin, with a Stop the person may press. The pictures are small (320 pixels at most) and come at most four times a second, only while the popup is open. The lock, password, polkit and secret prompts, the screen-sharing pickers and windows a rule marks `secret` are blank plates with the app's icon: draw the popup so that it reads well with some of them blank. A thumbnail in a widget, more than 8 in a popup, or one without the grant is an error of the call: `victi.popup` raises it (`pcall` catches it, with why).
+
+## 5.2. A keyboard mode: walking the windows with h and l
+
+With the `keyboard_mode` grant, one of its shortcuts may start a **mode**: for a moment the keys it lists are its actions, and every other shortcut rests (docs/plugins.md, §6.1). Add to the switcher of 5.1:
+
+```toml
+[[keys.actions]]
+name = "walk"
+label = "Walk the windows"
+chord = "Super+Alt+W"
+
+[permissions]
+keyboard_mode = true
+
+[permissions.why]
+keyboard_mode = "h and l move the focus while the mode lasts"
+
+[keys.mode]
+action = "walk"             # the shortcut that starts it
+label = "Walk"
+timeout = 5                 # seconds without a key
+unlisted = "end"            # any other key ends it ("swallow": ignored)
+keys = { h = "previous", l = "next", Return = "done" }
+labels = { previous = "Previous window", next = "Next window", done = "Done" }
+```
+
+and to `main.luau`:
+
+```lua
+local at = 1
+victi.on("key", function(name)
+    if name == "walk" then
+        -- Only here: in the handler of the mode's own shortcut, once.
+        victi.keys.mode(function(r)
+            if type(r) == "table" and r.error then victi.log("no mode: " .. r.error) end
+        end)
+    end
+end)
+
+victi.on("mode", function(action)
+    if action == "done" then victi.keys.leave() return end
+    at = at + (action == "next" and 1 or -1)
+    if at < 1 then at = #windows elseif at > #windows then at = 1 end
+    if windows[at] then victi.system.set("windows", { window = windows[at].id, action = "focus" }) end
+end)
+
+victi.on("mode-end", function(why) at = 1 end)
+```
+
+While the mode lasts the shell shows a panel with the plugin's name and the keys with their labels, and Esc; the plugin draws nothing of it. It hears `on("mode", name)` for a listed key, never the key itself, and `on("mode-end", why)` once: Escape (always), an unlisted key, its timeout, the lock, a password prompt, the focus going to another screen, `victi.keys.leave()`, or the plugin being turned off. `victi.keys.mode()` anywhere else (at load, in a timer, in another action's handler) is refused, and the mode does not start at the lock or over a password, polkit or secret prompt.
+
+## 5.3. Remapping keys
+
+With the `remap_keys` grant, a plugin may make keys other keys: a table in the manifest, approved with it, that limen applies to the keys before anything else sees them (docs/plugins.md, §6.1, "Key remaps"). The plugin's Luau has nothing to do with it, and cannot change it: the table works while its host is busy, and goes when it is turned off.
+
+```toml
+[permissions]
+remap_keys = true
+
+[permissions.why]
+remap_keys = "Caps Lock as Escape; h j k l as arrows while the layer is on"
+
+[[keys.actions]]
+name = "arrows"
+label = "Arrow keys on h j k l"
+chord = "Super+Alt+A"
+
+[keys.layers]
+arrows = "arrows"          # the layer, and the shortcut that switches it
+
+[[keys.remap]]
+from = "CapsLock"
+to = "Escape"
+
+[[keys.remap]]
+layer = "arrows"
+from = "h"
+to = "Left"
+
+[[keys.remap]]
+layer = "arrows"
+from = "l"
+to = "Right"
+
+[[keys.remap]]
+app = "org.example.Editor" # for that app only (a window rule's glob)
+from = "Ctrl+h"
+to = "BackSpace"
+```
+
+Name keys as a US keyboard names them (`a`, `semicolon`, `CapsLock`, `F5`, `Left`): the table is of physical keys, so it stays on the same keys in every layout, and the key it makes types what the person's layout puts there. Modifier keys and Num Lock cannot be named (those are xkb options: `ctrl:nocaps`, `caps:escape`). `victi-plugin check` refuses a table that takes a combination the session keeps, makes one of the plugin's own shortcuts, or leaves no key typing Escape or Return. The person turns it off in Settings, Keyboard, "Plugins' keys", and Ctrl+Alt+Shift+Escape turns every plugin's keys off for the session. It never applies at the lock or in a password, polkit or secret prompt.
+
 ## 6. Packing and sharing it
 
 ```sh
@@ -355,5 +522,7 @@ Someone else installs it with `victi-plugin install hello-1.0.0.victiplugin` (or
 - `victi-plugin check ID` passes; `verify` of the package passes.
 - Nothing names a colour, a font or a size; icons are names from the kit's set (`victi-plugin verify` lists them when one is unknown); tones are roles.
 - Every permission has its `why`, and asks for no more than the plugin uses.
+- Its shortcuts have a modifier, a label a person understands, and do nothing surprising when pressed twice.
+- Window thumbnails only in a popup, only of windows the person would expect, and the popup still makes sense when some are blank plates.
 - Timers no faster than needed, and work stopped while nothing of it is shown (`open`/`close`).
 - It looks right in dark, light and high contrast, and at a large font: switch them in Settings while its popup is open.

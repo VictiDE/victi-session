@@ -182,6 +182,24 @@ live = "yes"
 default = "unset (every option its default)"
 note = "`[plugins.options.ID]`: the options set for plugin ID (Settings, Plugins, under each plugin). An option left out has its default."
 
+[[key]]
+file = "victi.toml"
+path = "plugins.keys"
+type = "tables, one per plugin id, of action = shortcut"
+allowed = "`[plugins.keys.ID]`: each of the plugin's declared shortcut names, set to a chord (`Super+Alt+K`) or `\"\"` for none; keys another shortcut has, or the session keeps (Escape, Ctrl+Alt+F1 to F12, Ctrl+Alt+Delete, Ctrl+Alt+Shift+Escape, Super+L), are refused"
+live = "yes"
+default = "unset (each shortcut on the keys its plugin proposes, if they are free)"
+note = "The keys you chose for plugins' shortcuts (Settings, Keyboard shortcuts, Plugins). A shortcut left out has the keys its plugin proposes; a binding of metator.toml always wins over it."
+
+[[key]]
+file = "victi.toml"
+path = "plugins.keys_off"
+type = "list of plugin ids"
+allowed = "plugin ids (lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes), each once, at most 256"
+live = "yes"
+default = "`[]` (every enabled plugin's key remaps and keyboard mode on)"
+note = "The plugins whose key remaps and keyboard mode are off, though the plugin runs (Settings, Keyboard, Plugins' keys). The panic combination, Ctrl+Alt+Shift+Escape, turns them all off for the session without writing here; turning a plugin's switch on in Settings brings its keys back."
+
 # --------------------------------------------------------------- metator.toml
 
 [[key]]
@@ -1076,6 +1094,15 @@ allowed = "true or false"
 live = "yes, at the next update, for every window it matches"
 default = "unset"
 note = "Effects also on the windows the rule matches that place themselves (X11 tooltips and menus), which get none otherwise."
+
+[[key]]
+file = "metator.toml"
+path = "rules[].secret"
+type = "boolean"
+allowed = "true or false"
+live = "yes, at the next update, for every window it matches"
+default = "unset (the default list marks the password managers' windows)"
+note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list."
 
 [[key]]
 file = "metator.toml"
