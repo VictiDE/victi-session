@@ -1,0 +1,29 @@
+# A derived look (docs/looks.md, §11): Planum with its panel along the top,
+# the programs' titles on their buttons, and a clock of its own.
+# It carries only what it changes; Planum must be installed.
+
+[look]
+id = "planum-top"
+name = "Planum, top panel with task titles"
+version = "1.0.0"
+author = "VictiDE"
+licence = "GPL-3.0-only"
+description = "Planum with its panel at the top, the programs' titles on their buttons and the time in the highlight colour."
+kind = "derived"
+
+[base]
+id = "victi-planum"
+version = ">=1.0.0, <2.0.0"
+
+[base.options]
+position = "top"
+task_titles = true
+clock_date = true
+
+[arrangement]
+panel_end = ["tray", "status", "clock"]
+hidden = ["peek"]
+
+[components.clock]
+version = 1
+file = "components/clock.scn"

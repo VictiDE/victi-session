@@ -67,6 +67,39 @@ pub fn check_effects(
     Ok(())
 }
 
+/// A derived look against its installed base (docs/looks.md, §11): the
+/// chain found and in range, its values over its base's accepted, each
+/// component for one of the base's extension points at the version the base
+/// has (`scenes`, VictiDE's own scenes, for the points of the parts the base
+/// keeps). Its components' scenes are checked by scaena in the look's tree
+/// when it is applied.
+pub fn check_derived(dir: &Path, m: &Manifest, scenes: Option<&Path>) -> Result<(), String> {
+    use victi_config::arrange::{Owner, Table};
+    let own = Look {
+        manifest: m.clone(),
+        dir: Some(dir.to_owned()),
+        origin: Origin::User,
+        derived: None,
+    };
+    let (merged, d) = look::derived::resolve(&own, &look::find).map_err(|r| r.why)?;
+    if d.components.is_empty() {
+        return Ok(());
+    }
+    let eff = Manifest::parse(&merged)?;
+    let replaced: Vec<String> = eff.parts.keys().cloned().collect();
+    let shell = scenes
+        .map(|s| Table::load(&s.join("lib"), &Owner::Shell))
+        .transpose()?
+        .unwrap_or_default();
+    let root = d.chain.last().and_then(|c| c.2.clone());
+    let own_table = match (root, eff.look.kind) {
+        (Some(r), Kind::Parts) => Some(Table::load(&r, &Owner::Look { parts: &replaced })?),
+        _ => None,
+    };
+    let table = Table::effective(&shell, own_table.as_ref(), &replaced);
+    look::derived::check_components(&m.look.name, &d, &table)
+}
+
 /// The scenes of a look `scaena --check` must accept: (file, compat).
 pub fn scenes_of(m: &Manifest) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = m.parts.values().map(|p| (p.scene.clone(), false)).collect();
@@ -332,7 +365,7 @@ pub fn install(
         // (None: nothing to record; Some(None): approved now; Some(Some(from,
         // from_hash)): carried over, asking no more: crate docs/looks.md §4)
         let mut approve: Option<Option<(String, String)>> = None;
-        if m.look.kind != Kind::Style
+        if m.needs_approval()
             && let Some(ap) = approvals_path
         {
             let a = Approvals::load(ap);
@@ -476,7 +509,7 @@ pub fn system_copy(l: &Look) -> Option<(String, PathBuf)> {
 /// `not-approved`) and what it means. None for a style, or a look that
 /// cannot be read.
 pub fn approval_state(l: &Look, approvals: &Approvals) -> Option<(&'static str, String)> {
-    if l.manifest.look.kind == Kind::Style {
+    if !l.manifest.needs_approval() {
         return None;
     }
     let dir = l.dir.as_ref()?;

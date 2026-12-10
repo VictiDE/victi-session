@@ -157,6 +157,15 @@ note = "`[look.options.ID]`: the options set for look ID (Settings, Appearance, 
 
 [[key]]
 file = "victi.toml"
+path = "look.arrangement"
+type = "tables, one per look id, of lists of item names"
+allowed = "`[look.arrangement.ID]`: for a place of the look (its `places.toml`, chapter 4) the items it shows, in order (`bar_end = [\"clock\", \"battery\"]`), and `hidden`, the items not shown; an item is a name the look declares, `plugin:ID` (a plugin's indicator), `tray:ID` (a tray item), `spacer:N` or `separator:N` (N from 1 to 8). The recording and screen-reading indicators are never hidden"
+live = "yes"
+default = "unset (every place as the look has it)"
+note = "What the look's panel and menus show, and where (Settings, Appearance, Arrange; `victi-shell msg settings add arrange:PLACE ITEM`). A place or item the look does not have is left out with a note; the arrangement survives the look's updates. `victi-shell msg arrange reset` (or Settings' \"Arrange as it comes\") removes it. Not for a shell look (Vitreus), which arranges its own shell."
+
+[[key]]
+file = "victi.toml"
 path = "plugins.enabled"
 type = "list of strings"
 allowed = "plugin ids (lower-case letters, digits and `-` in dot-separated parts, at most 64 bytes), each once, at most 256"

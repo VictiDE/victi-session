@@ -119,7 +119,7 @@ right it holds:
   battery, the power mode. They are drawn with the icon theme's symbolic
   icons (freedesktop names, in the text colour), and with the panel's own
   glyphs only where an entry has no such icon. They are a list of data
-  built by `logic/indicators.luau` (`shell.add_indicator` appends more, and the plugins' indicators come after them: their text or their name's first letters, a press, a middle press and the wheel told to the plugin; their applets and menus are VictiDE's bar's),
+  built by `logic/indicators.luau` (`shell.add_indicator` appends more, and the plugins' indicators come after them: their text or their name's first letters, a press, a middle press and the wheel told to the plugin; a left press opening the plugin's popup at the indicator, VictiDE's on-demand `plugpop` in Planum's popup frame through `popup_flat`: plugins.md §10),
   and each opens a popup:
   - volume: "Sound out" (the output's slider, its devices), "Sound in"
     (the input's slider), then "Applications" with each program's volume;

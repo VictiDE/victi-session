@@ -319,63 +319,112 @@ fn remove_takes_only_the_persons_looks_and_never_the_active_one() {
 }
 
 #[test]
-fn an_export_round_trips() {
+fn an_export_is_a_look_made_on_the_one_in_use() {
     let t = tempfile::tempdir().unwrap();
     let data = t.path().join("data");
     let sys = t.path().join("sys");
     let conf = t.path().join("conf");
-    style_look(&sys, "victi-classic", "1.0.0");
+    let run = t.path().join("run");
+    let d = parts_look(&sys, "1.2.0", "");
+    let mut text = fs::read_to_string(d.join("look.toml")).unwrap();
+    text.push_str("[options.big]\nkind = \"toggle\"\nlabel = \"Big\"\ndefault = false\n");
+    write(&d, "look.toml", text.as_bytes());
+    write(
+        &d,
+        "places.toml",
+        b"format = 1\n[[place]]\nid = \"bar_end\"\npart = \"bar\"\nlabel = \"End\"\ntakes = [\"block\"]\ndefault = [\"clock\", \"peek\"]\n[[item]]\nid = \"clock\"\npart = \"bar\"\nlabel = \"Clock\"\nkind = \"block\"\n[[item]]\nid = \"peek\"\npart = \"bar\"\nlabel = \"Peek\"\nkind = \"block\"\n[[extension]]\nid = \"clock\"\npart = \"bar\"\nlabel = \"Clock\"\nfile = \"bar/clock.scn\"\ncomponent = \"Clock\"\ninputs = [\"w: number\"]\nversion = 2\nwidth = 100\nheight = 40\n",
+    );
+    write(&d, "bar/clock.scn", b"library C { }\n");
     fs::create_dir_all(&conf).unwrap();
     fs::write(
         conf.join("victi.toml"),
-        "[appearance]\naccent = \"#ff8800\"\nscheme = \"light\"\n[theme.palette]\nurgent = \"#ff0000\"\n[look]\nid = \"victi-classic\"\n",
+        "[appearance]\naccent = \"#ff8800\"\n[theme.palette]\nurgent = \"#ff0000\"\n[look]\nid = \"aurora-bar\"\n[look.options.aurora-bar]\nbig = true\nnothing = 3\n[look.arrangement.aurora-bar]\nhidden = [\"peek\"]\n",
     )
     .unwrap();
     with_env(
-        &[("XDG_DATA_HOME", &data), ("VICTI_LOOKS_SYSTEM", &sys)],
+        &[
+            ("XDG_DATA_HOME", &data),
+            ("VICTI_LOOKS_SYSTEM", &sys),
+            ("VICTI_DERIVED_DIR", &run),
+        ],
         || {
             let dir = t.path().join("out/mine");
             crate::export::export_to(&dir, "mine", "Mine", Some(&conf)).unwrap();
             let c = check_folder(&dir).unwrap();
             let m = &c.manifest;
-            assert_eq!(m.look.kind, victi_config::look::Kind::Style);
+            assert_eq!(m.look.kind, victi_config::look::Kind::Derived);
+            let b = m.base.as_ref().unwrap();
             assert_eq!(
-                m.style.tokens["radius_island"],
-                toml::Value::Integer(4),
-                "the active look's style"
+                (b.id.as_str(), b.version.as_str()),
+                ("aurora-bar", ">=1.2.0, <2.0.0")
+            );
+            assert_eq!(
+                b.options.get("big"),
+                Some(&toml::Value::Boolean(true)),
+                "the options the person set"
+            );
+            assert!(
+                !b.options.contains_key("nothing"),
+                "an option the look has not is left out"
             );
             assert_eq!(
                 m.style.palette["urgent"].dark(),
                 "#ff0000",
                 "the person's frame colours"
             );
-            assert_eq!(
-                m.style.palette["border_active"].dark(),
-                "#7aa2f7",
-                "the look's own"
-            );
-            assert!(
-                dir.join("shaders/open.wgsl").is_file(),
-                "its files come along"
-            );
-            assert!(
-                m.suggest
-                    .iter()
-                    .any(|s| s.key == "appearance.accent" && s.value.as_str() == Some("#ff8800"))
-            );
-            assert!(
-                m.suggest
-                    .iter()
-                    .any(|s| s.key == "appearance.scheme" && s.value.as_str() == Some("light"))
-            );
+            assert!(m.arrangement.contains_key("hidden"), "their arrangement");
+            assert!(m.suggest.is_empty(), "a derived look offers no settings");
+            assert!(c.findings.asks.lines().is_empty(), "nothing to approve");
+            // Its base's in effect, with its values over them.
+            let own = victi_config::look::Look {
+                manifest: m.clone(),
+                dir: Some(dir.clone()),
+                origin: victi_config::look::Origin::User,
+                derived: None,
+            };
+            let (merged, _) =
+                victi_config::look::derived::resolve(&own, &victi_config::look::find).unwrap();
+            let eff = victi_config::look::Manifest::parse(&merged).unwrap();
+            assert_eq!(eff.options["big"].default, toml::Value::Boolean(true));
+            assert!(eff.parts.contains_key("bar"));
+            check_derived(&dir, m, None).unwrap();
             // Packed, verified and installed elsewhere, it is the same look.
             let file = t.path().join("mine.victilook");
             crate::archive::pack(&dir, &file).unwrap();
             let mut no = |_: &Verified, _: &BTreeSet<String>| Consent::No;
             install(&file, &data.join("victi/looks"), false, None, &mut no).unwrap();
             let back = victi_config::look::find("mine").unwrap();
-            assert_eq!(back.manifest.style, m.style);
-            assert_eq!(back.manifest.suggest, m.suggest);
+            assert_eq!(back.manifest.base, m.base);
+
+            // `new --from`: an empty one, with what it may set said.
+            let fresh = t.path().join("out/fresh");
+            crate::export::new_from(&fresh, "aurora-bar", "fresh", "Fresh", None).unwrap();
+            let text = fs::read_to_string(fresh.join("look.toml")).unwrap();
+            assert!(
+                text.contains("kind = \"derived\"") && text.contains("#   big = false"),
+                "{text}"
+            );
+            assert!(
+                text.contains("clock (version 2): Clock(w: number)"),
+                "{text}"
+            );
+            check_folder(&fresh).unwrap();
+            assert!(
+                crate::export::new_from(&fresh, "aurora-bar", "fresh", "Fresh", None).is_err(),
+                "not over a look"
+            );
+            // A component for another version of its point: said.
+            let mut text = fs::read_to_string(fresh.join("look.toml")).unwrap();
+            text.push_str("[components.clock]\nversion = 1\nfile = \"c/clock.scn\"\n");
+            write(&fresh, "look.toml", text.as_bytes());
+            write(&fresh, "c/clock.scn", b"library Mine { }\n");
+            let c = check_folder(&fresh).unwrap();
+            assert!(
+                c.findings.asks.lines().contains("component clock"),
+                "a component is approved"
+            );
+            let e = check_derived(&fresh, &c.manifest, None).unwrap_err();
+            assert!(e.contains("version 1") && e.contains("version 2"), "{e}");
         },
     );
 }
@@ -610,4 +659,49 @@ fn a_part_is_checked_beside_the_shell_s_lib() {
         !dir.join("lib").exists(),
         "the look's folder is left as it was"
     );
+}
+
+#[test]
+fn a_looks_places_are_checked_and_may_not_weaken_what_victide_protects() {
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("src");
+    let d = parts_look(&src, "1.0.0", "");
+    let table = "format = 1\n\
+        [[place]]\nid = \"panel_end\"\npart = \"bar\"\nlabel = \"End\"\ntakes = [\"indicator\"]\ndefault = [\"capture\", \"clock\"]\n\
+        [[item]]\nid = \"capture\"\npart = \"bar\"\nlabel = \"Screen sharing\"\nkind = \"indicator\"\n\
+        [[item]]\nid = \"clock\"\npart = \"bar\"\nlabel = \"Clock\"\nkind = \"indicator\"\n";
+    write(&d, "places.toml", table.as_bytes());
+    check_folder(&d).expect("a parts look's places");
+    let pkg = t.path().join("bar.victilook");
+    packed(&d, &pkg);
+    verify(&pkg, None).expect("its package verifies");
+    // The recording indicator made hideable: refused.
+    write(
+        &d,
+        "places.toml",
+        table
+            .replace(
+                "kind = \"indicator\"\n[[item]]\nid = \"clock\"",
+                "kind = \"indicator\"\nhideable = true\n[[item]]\nid = \"clock\"",
+            )
+            .as_bytes(),
+    );
+    let e = check_folder(&d).unwrap_err();
+    assert!(e.contains("capture"), "{e}");
+    // A place of a part the look does not replace: refused.
+    write(
+        &d,
+        "places.toml",
+        table
+            .replace(
+                "part = \"bar\"\nlabel = \"End\"",
+                "part = \"dock\"\nlabel = \"End\"",
+            )
+            .as_bytes(),
+    );
+    assert!(check_folder(&d).is_err());
+    // A style look carries none.
+    let s = style_look(&src, "aurora", "1.0.0");
+    write(&s, "places.toml", table.as_bytes());
+    assert!(check_folder(&s).unwrap_err().contains("places.toml"));
 }

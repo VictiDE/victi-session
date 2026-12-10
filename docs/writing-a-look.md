@@ -324,6 +324,109 @@ victi-look verify dusk-1.0.0.victilook
 
 A package is a zstd-compressed tar with `files.sha256` (and its minisign signature, if signed). It holds files and folders only: no links, no programs (except a shell look's `bin/`), no install scripts. People who trust your key put your `minisign.pub` in `~/.config/victi/look-keys/`.
 
+## 8. A look made on another
+
+A **derived** look starts from a look that is installed, its base, and
+carries only what it changes (looks.md, §11). The base is never copied:
+when it is updated, yours follows it. The example in
+`docs/examples/planum-top/` is Planum with its panel along the top, the
+programs' titles on their buttons, and a clock drawn its own way.
+
+Start from the base:
+
+```sh
+victi-look new --from victi-planum ~/.local/share/victi/looks/planum-top \
+    --name "Planum, top panel with task titles"
+```
+
+`look.toml` then names its base and the base's versions it is for, and
+lists as comments Planum's options and its extension points. Set the
+options' defaults, and a default arrangement of the panel (the names are
+Planum's places and items, `victi-shell msg arrange` lists them):
+
+```toml
+[look]
+id = "planum-top"
+name = "Planum, top panel with task titles"
+version = "1.0.0"
+kind = "derived"
+
+[base]
+id = "victi-planum"
+version = ">=1.0.0, <2.0.0"
+
+[base.options]
+position = "top"
+task_titles = true
+clock_date = true
+
+[arrangement]
+panel_end = ["tray", "status", "clock"]
+hidden = ["peek"]                         # no desktop strip at the end
+```
+
+That much is a look with nothing to approve, like a style. Values of
+`[style.tokens]`, `[style.colors]`, a `[style] wallpaper`, a face or
+`[effects]` go in the same file, as in §2 to §5.
+
+**A piece drawn your own way.** An extension point is a file of the base's
+tree that holds one component, alone; `new --from` listed them with their
+version, parameters and room. Planum's clock is version 1 of `clock`,
+`PanelClock(w, h, time, date, two, hover, press, open, ink)` in
+`bar/ext/clock.scn`. Copy that file into your look, keep the library's name
+and the component's parameters, and draw it otherwise:
+
+```
+language 0.9
+
+library PlanumClock {
+    component PanelClock(w: number, h: number, time: text, date: text, two: bool, hover: number, press: number, open: number, ink: color) {
+        size: w, h
+        Veil(w, h, hover, press, open, pl_radius_sm)
+        box { from: 4, h - 3; size: w - 8, 2; corner: 1; color: pl_hl; opacity: if(open > 0.5, 100%, 0%) }
+        column {
+            at: w / 2, h / 2
+            anchor: center middle
+            align: center
+            gap: 0
+            text time { size: if(two, size_body, size_body * 1.1); weight: weight_medium; family: font; color: pl_hl; tabular: true }
+            text date { size: size_small; weight: weight_regular; family: font; color: fg_2; show: two }
+        }
+    }
+}
+```
+
+and name it, with the version of the point it was written for:
+
+```toml
+[components.clock]
+version = 1
+file = "components/clock.scn"
+```
+
+It may use what the base's own file uses (`Veil`, `pl_hl`, the shell's
+tokens); it has no logic, no zones of its own matter (the panel keeps the
+clock's zone and its calendar), and what it draws past its room is cut. A
+look with a component asks once to be approved for it ("draws its base's
+clock its own way").
+
+Check it against the installed base, with scaena for the scenes, then try
+it as any look:
+
+```sh
+victi-look check ~/.local/share/victi/looks/planum-top --scaena scaena
+victi-shell msg look apply planum-top
+```
+
+When Planum changes what it hands its clock it bumps the point's version;
+your look is then refused with what to do, Planum is applied in its place,
+and the person is told once. Make a package of yours for the new version.
+
+**Your own changes, as a look.** `victi-look export -o mine.victilook`
+(or Settings, Appearance, **Export my look…**) writes what you set on the
+look in use —its options, your arrangement of its places, your frame
+colours, your wallpaper— as a derived look of it, ready to share.
+
 ## Parts and shells
 
 A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar.scn"`, the scene named as the shell's own: `bar.scn`, `dock.scn`, `launcher.scn`…), each declaring the services and programs its scenes use and whether it reaches the network. The lock, the login screen, the polkit dialog, the network dialog and the portal's pickers are never replaced. A `shell` look runs a whole pleamar shell in compatibility mode (`[shell] entry`, `satellites`, `autostart`, its `bin/` on its own PATH). Both are listed with what they ask before anyone installs or applies them: ask for what you need and say why. A shell that replaces a part VictiDE's own bindings talk to (`victi-shell msg launcher toggle`, `osd volume up`…) says what answers those orders in `[shell.msg]` (looks.md §1); `looks/vitreus/` in victi-session is a whole example.
