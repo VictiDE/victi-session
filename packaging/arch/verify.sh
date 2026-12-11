@@ -173,7 +173,7 @@ done
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).
-scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player plugpop portal settings"
+scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player plugpop welcome portal settings"
 # Which package each scene directory must be in.
 owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
 for s in $scene_dirs; do
@@ -309,6 +309,17 @@ if [ -f "$a" ]; then
     [ -f "$root/usr/share/icons/hicolor/scalable/apps/$i.svg" ] && echo "  Icon=$i: hicolor/scalable/apps/$i.svg" || bad "icon $i"
 else
     bad "no usr/share/applications/victi-settings.desktop"
+fi
+# The launcher's "Welcome tour": in victi-shell, opening the tour again.
+a=$root/usr/share/applications/victi-welcome.desktop
+if [ -f "$a" ]; then
+    if command -v desktop-file-validate >/dev/null; then
+        v=$(desktop-file-validate "$a" 2>&1)
+        [ -z "$v" ] && echo "  victi-welcome.desktop: valid" || { echo "$v"; bad "victi-welcome.desktop"; }
+    fi
+    grep -q '^Exec=victi-shell msg welcome open$' "$a" && echo "  victi-welcome.desktop Exec: victi-shell msg welcome open" || bad "victi-welcome.desktop Exec"
+else
+    bad "no usr/share/applications/victi-welcome.desktop"
 fi
 d=$root/usr/share/wayland-sessions/victi.desktop
 if command -v desktop-file-validate >/dev/null; then
