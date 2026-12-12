@@ -145,6 +145,8 @@ The full list:
 | `widgets [toggle]`, `widgets edit`, `widgets done` | The desktop widgets' edit mode, on every monitor |
 | `widgets add TYPE [OUTPUT]` | A widget (`clock`, `calendar`, `media`, `system`… chapter 6.9) on that monitor, else the one the pointer is on, at the first free place; answers its id |
 | `widgets remove ID`, `widgets move ID X Y`, `widgets size ID [s\|m\|l\|xl]`, `widgets set ID KEY VALUE` | Remove a widget; move it (it lands as a drag does: on the grid, lined up with its neighbours); its next size, or the one named; an option (`widgets set clock-1 seconds on`) |
+| `widgets duplicate ID`, `widgets output ID next\|*\|OUTPUT`, `widgets resize ID W H` | A copy beside it (answers its id); onto the next monitor, every monitor (`*`) or the one named; a free size in pixels, where the look sizes widgets freely (Vitrum) |
+| `widgets undo`, `widgets redo`, `widgets cancel` | In the edit mode: a change back, again, or all of them back and the edit mode off |
 | `widgets list`, `widgets on\|off` | Every widget as a line of JSON, with the monitor it is on now; show or hide them all (`[widgets] enabled`) |
 | `night-light on\|off\|toggle` | The night light, for the moment: on until the next morning time of `[night_light]`, off until the next evening time (with `schedule = "manual"`, until `[night_light]` is edited). Answers with the state |
 | `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |

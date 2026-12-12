@@ -238,6 +238,25 @@ still waits for `[widgets.weather]` to be turned on. `victi-look check`
 refuses such a look; a catalogue that goes bad after it was installed is
 named once in the log, and the shell draws VictiDE's own types.
 
+**Free sizes and the edit session.** A catalogue that starts with
+`free_size = true` has its widgets sized freely: the scene asks
+`resize ID W H` (`wid.req`), the shell keeps the width and height on the
+item as `w` and `h` (120×80 to 4096, and within the output) and gives it
+the size class that size falls in (S under 248 both ways, M under 248
+high, L under 424 wide, else XL; of those the type comes in, the
+nearest), so the type still knows which layout to draw; `wid.layout` gives
+each widget's own `w` and `h`. Without it a widget is its class's size,
+and a `w` and `h` left in `shell.toml` are kept but not used. A widget's
+`output` may be `"*"`: the same widget on every monitor (`every` in
+`wid.layout`). The edit mode is a session the shell keeps in memory:
+`undo` and `redo` step through what was changed since it began (64 steps),
+`cancel` puts the widgets back as they were and ends it, `done` keeps them.
+A look's widgets scene may also ask `add TYPE X Y` (a card let go on the
+desktop), `duplicate ID` and `output ID *|next|here|NAME`, and is told
+`wid.outputs` (JSON: each output's `name`, and `here` for its own),
+`wid.can_undo` and `wid.can_redo`. These change only `[[widgets.item]]`,
+and adding or copying stops at 256 widgets.
+
 #### Options
 
 A `parts` or `shell` look may have options of its own, in the schema
