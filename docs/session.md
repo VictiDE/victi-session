@@ -88,12 +88,12 @@ Without the channel (an older limen, or `--no-launcher-channel`) the launcher sa
 ## Start-up order
 
 1. limen. The launcher refuses to start if something already accepts connections on its socket (and, without the channel, the WM socket), and fails if limen is not installed. It asks `limen --help` whether limen takes the launcher channel, makes the channel, and listens on its request socket. It waits until the client socket accepts a connection (without the channel: and the WM socket exists, without connecting to that one) (30 s at most; if limen exits first, or the time runs out, the session fails and nothing else starts), then for limen's start-up lines on its standard output (`WAYLAND_DISPLAY=`, `LIMEN_WM_DISPLAY=` (empty with the channel), and `DISPLAY=:N` when limen serves X11; 2 s at most).
-2. The session's variables into the systemd user manager (`systemctl --user import-environment`) and the D-Bus activation environment (`dbus-update-activation-environment`). A missing tool is skipped with a line. Then the password store PAM opened at login (`--keyring`, below, "The keyring"), its variables given to the parts and imported the same way.
+2. The session's variables into the systemd user manager (`systemctl --user import-environment`) and the D-Bus activation environment (`dbus-update-activation-environment`); without systemd, into D-Bus activation only. A missing tool is skipped with a line. Every call to the init system or the login manager is victi-init's ([init-systems.md](init-systems.md)). Then the password store PAM opened at login (`--keyring`, below, "The keyring"), its variables given to the parts and imported the same way.
 3. metator, and its socket answering.
 4. victi-shell, then victi-lock, then victi-portal.
-5. `systemctl --user start --no-block victi-session.target`: user services and autostart (below).
+5. `systemctl --user start --no-block victi-session.target`: user services and autostart (below). Without systemd the launcher starts the XDG autostart entries itself (below, "Without systemd").
 
-Steps 2 and 5 are left out with `--no-env-import` (nested trials and tests, which must not touch the user manager, nor the keyring, of the desktop they run in).
+Before step 1, without systemd, when no session bus answers, the launcher runs itself again under `dbus-run-session` (once), so the parts have a bus. Steps 2 and 5, and that, are left out with `--no-env-import` (nested trials and tests, which must not touch the user manager, nor the keyring, of the desktop they run in).
 
 ### The keyring
 
@@ -155,7 +155,7 @@ It does not matter which death the launcher sees first. limen stopping drops its
 
 limen's state file (`state-file` in its features; its path is the `LIMEN_STATE_FILE=` line limen prints at start) holds `locked` or `unlocked`, written at every lock and unlock and left in place when limen ends, however it ends: after a crash or a kill it is limen's own last word, which the launcher reads before it decides; either it or the note saying locked is enough (`limens_state_file_decides_a_locked_end`).
 
-This is done with the DRM backend (a console, or a display manager, which then shows its greeter; nothing changes for `data/victi.desktop`). It is not done nested or headless, where `XDG_SESSION_ID` is that of the desktop around it, which must never be ended (`--on-locked-exit end-login-session|return|auto` overrides; the tests force it with a fake `loginctl` first on `PATH`). Without `XDG_SESSION_ID` the launcher asks logind which session its own process belongs to (`GetSessionByPID`, through `busctl`); only if that finds none can it not end the session, and it says so.
+This is done with the DRM backend (a console, or a display manager, which then shows its greeter; nothing changes for `data/victi.desktop`). It is not done nested or headless, where `XDG_SESSION_ID` is that of the desktop around it, which must never be ended (`--on-locked-exit end-login-session|return|auto` overrides; the tests force it with a fake `loginctl` first on `PATH`). Without `XDG_SESSION_ID` the launcher asks the login manager which session its own process belongs to (`GetSessionByPID`, through `busctl`, or `dbus-send` where systemd's tools are missing); only if that finds none can it not end the session, and it says so. Without a login manager (seatd alone) the session cannot be ended either, and the log says why.
 
 From a console, start the session with `exec`, so that no shell is left behind it at all, whatever happens to limen:
 
@@ -172,6 +172,10 @@ A display manager (`data/victi.desktop`) is better still: its session ends with 
 - `BindsTo=graphical-session.target` and `Before=` it: user units that are `PartOf=`/`WantedBy=graphical-session.target` start with the session and stop with it (graphical-session.target has `StopWhenUnneeded=yes`, so it goes when the target stops). `victi-portal.service` from victi-portal is one; PipeWire's and polkit agents' are others.
 - `Wants=xdg-desktop-autostart.target`: systemd's `systemd-xdg-autostart-generator` turns `~/.config/autostart/*.desktop` and `/etc/xdg/autostart/*.desktop` into units under that target; their `OnlyShowIn=`/`NotShowIn=` are checked against the imported `XDG_CURRENT_DESKTOP`. This is the XDG autostart of VictiDE; there is no other.
 - `Wants=graphical-session-pre.target`, `After=` it.
+
+### Without systemd
+
+`victi-session` finds at start whether systemd is the init system (victi-init's detection; `--init`/`VICTI_INIT` overrides it and is passed to every part). When it is not (runit, OpenRC, s6, dinit, with elogind or seatd), the launcher is the session's only supervisor, as it always was for the parts: the variables go to D-Bus activation only, there is no target, and after the parts the launcher starts the XDG autostart entries itself (`$XDG_CONFIG_HOME/autostart`, then each `$XDG_CONFIG_DIRS/autostart`: a person's file hides the system's of the same name; `Hidden`, `OnlyShowIn`/`NotShowIn` against `XDG_CURRENT_DESKTOP`, `TryExec`, `X-GNOME-Autostart-enabled=false` are honoured), each once, in a process group of its own, and stops them before the parts. Its log says `init system: elogind (...)` and each entry it starts. What each system supports is in [init-systems.md](init-systems.md). Tests: `without_a_service_manager_the_launcher_runs_the_autostart_itself`, `without_a_service_manager_or_a_bus_the_launcher_starts_a_bus`, `without_a_login_manager_a_locked_end_says_why`.
 
 The launcher runs the parts itself rather than as units: the lock rule needs the lock program's output, limen's `DISPLAY` has to reach the others before they start, and the same binary runs nested and in tests without a user manager. Turning parts into units under the target remains possible (open question below).
 

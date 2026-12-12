@@ -171,6 +171,7 @@ Vitreus is third-party work: a shell written by natepayn3 for pleamar, under the
 | [docs/trying.md](docs/trying.md) | seeing the desktop: as a window, and on a console |
 | [docs/architecture.md](docs/architecture.md) | the design of the whole desktop, as a decision record |
 | [docs/session.md](docs/session.md) | this repository: the launcher, start order, restarts, the lock rule |
+| [docs/init-systems.md](docs/init-systems.md) | systemd and other init systems: victi-init, what each supports, packaging without systemd |
 | [docs/looks.md](docs/looks.md) | looks and the `.victilook` format |
 | [docs/writing-a-look.md](docs/writing-a-look.md) | making a look |
 | [docs/look-vitreus.md](docs/look-vitreus.md) | Vitreus as a look: what is packaged and how it compares with the original |

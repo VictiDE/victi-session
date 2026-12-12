@@ -90,11 +90,12 @@ the MIT-licensed limen-protocols.
 
 Features, so that each part pays only for what it uses:
 
-- no features: the detection, the session services, environment export,
-  ending a login session, the power commands for scenes, application
-  scopes and service hints. Standard library and `libc` only. The session
-  launcher, which depends on nothing else, uses only this.
-- `login1`: the login manager over D-Bus, with `zbus` 5, the D-Bus crate
+- without features (`default-features = false`): the detection, the
+  session services, environment export, ending a login session, the power
+  commands for scenes, application scopes and service hints. Standard
+  library and `libc` only. The session launcher, which depends on nothing
+  else, uses only this.
+- `login1` (the default): the login manager over D-Bus, with `zbus` 5, the D-Bus crate
   every part already uses (the same version and default features, so
   nothing new is built). Blocking types for victi-shell and scaena, which
   use `zbus::blocking`, and async types for victi-portal, which uses
@@ -129,80 +130,106 @@ tests.
 
 Capabilities, not systemd's concepts. Errors say what is not available and
 why, in a sentence a person can act on; a capability that is missing is
-never a silent no-op.
+never a silent no-op. Where a system gave its own words (a D-Bus error, a
+bus that cannot be reached), the error carries them unchanged, so a part's
+log reads as it always did.
 
 ```rust
-// Detection
+// Detection (detect.rs)
+pub const INIT_VAR: &str = "VICTI_INIT";
 pub enum Backend { Systemd, Elogind, Seatd, Fake }
-pub struct System { pub backend: Backend, /* why it was chosen */ }
 impl System {
-    pub fn detect() -> System;               // VICTI_INIT, then the probes
-    pub fn has_service_manager(&self) -> bool;
-    pub fn has_login_manager(&self) -> bool; // false: seatd
+    pub fn detect() -> System;                       // VICTI_INIT, then /run/systemd/system
+    pub fn probe(var: Option<&str>, systemd_is_init: bool) -> System;
+    pub fn new(backend: Backend) -> System;          // as if VICTI_INIT named it
+    pub fn backend(&self) -> Backend;
+    pub fn has_service_manager(&self) -> bool;       // systemd's user manager
+    pub fn has_login_manager(&self) -> bool;         // false under seatd
+    pub fn describe(&self) -> String;                // for a log line
+    pub fn note(&self) -> Option<&str>;              // an unknown VICTI_INIT
 }
 
-// How a command is run: the caller's way (its environment, timeout, log).
+pub enum Error {
+    NotAvailable(String),          // this system has no such thing; the sentence says so
+    NoBus(String),                 // the system bus cannot be reached (its words)
+    NoLoginManager(String),        // nobody answers for the login manager
+    Call { text: String, method: Option<(String, String)> }, // an error answer
+}
+impl Error { pub fn described(&self) -> String; pub fn is_not_available(&self) -> bool; }
+
+// How a command is run: the caller's way (environment, time allowed, log).
 pub trait Run {
     fn run(&self, program: &str, args: &[&str]) -> bool;
     fn output(&self, program: &str, args: &[&str]) -> Option<String>;
+    fn spawn(&self, argv: &[String]) -> std::io::Result<std::process::Child>; // autostart
 }
+pub struct Tools { pub timeout: Duration }        // a plain Run
 
-// The services of the session beside VictiDE's own parts (victi-session).
-pub struct SessionServices { /* backend */ }
+// The session's services beside VictiDE's own parts (services.rs).
 impl SessionServices {
     pub fn new(system: &System) -> Self;
-    /// The session's variables to the service manager and D-Bus activation.
     pub fn export_environment(&mut self, run: &dyn Run, names: &[&str]);
-    /// Session-bound user services and XDG autostart.
-    pub fn start(&mut self, run: &dyn Run, env: &[(String, String)]) -> bool;
-    pub fn stop(&mut self, run: &dyn Run, grace: Duration);
-    /// Takes the exported variables back out at the end.
+    pub fn start(&mut self, run: &dyn Run, desktops: &str) -> (bool, Vec<String>);
+    pub fn stop(&mut self, run: &dyn Run, grace: Duration) -> Vec<String>;
     pub fn withdraw_environment(&mut self, run: &dyn Run);
-    /// Whether the launcher has to provide a session bus itself.
     pub fn needs_own_bus(&self) -> bool;
 }
 
-// The login session (victi-session's locked exit).
+// The login session through commands, for the launcher (session.rs).
 pub fn end_login_session(system: &System, run: &dyn Run, id: &str) -> Result<(), Error>;
-pub fn login_session_of_pid(system: &System, run: &dyn Run, pid: u32) -> Option<String>;
+pub fn login_session_of(system: &System, run: &dyn Run, pid: u32) -> Result<SessionOf, Error>;
 
-// Scenes' session commands (scaena): what to run for an action.
+// Commands a program starts and does not wait for (commands.rs).
 pub enum Action { Lock, Logout, Suspend, Hibernate, Reboot, PowerOff }
 pub fn action_command(system: &System, action: Action, session: Option<&str>, user: &str)
     -> Result<Vec<String>, Error>;
+pub fn app_scope(system: &System, launcher: &str, app_id: &str, name: &str) -> Vec<String>;
+pub enum Service { Bluetooth, NetworkManager }
+impl ServiceTool { pub fn detect(system: &System) -> ServiceTool; } // systemd, runit, OpenRC, dinit, s6
+pub fn enable_service_hint(tool: ServiceTool, service: Service) -> String;
 
-// Application scopes (scaena): the words to put before a launch.
-pub fn app_scope(system: &System, app_id: &str, name: &str) -> Vec<String>;
-
-// A sentence telling how to start a system service on this system.
-pub fn enable_service_hint(service: Service) -> String;
-
-// With feature `login1`, blocking (zbus::blocking) ...
+// The login manager over D-Bus (feature login1, the default), blocking.
 pub enum Bus { System, Address(String) }
-pub struct Power;        // can(Action) -> Ability, request(Action, interactive), inhibitors()
-pub struct Inhibitor;    // take(What, who, why, Mode) -> Inhibition (drop releases)
-pub struct Sleep;        // subscribe() -> events of "going to sleep" and "back"
-pub struct LoginSession; // find(Which), id(), locked_hint(), set_locked_hint(), lock_requests()
-// ... and async (zbus on async-io) for victi-portal
-pub mod nonblocking { pub struct LoginSession; pub async fn inhibit(...); }
-
-pub enum Ability { Yes, Challenge, No, NotApplicable, Other(String) }
-pub enum Error {
-    NotAvailable(&'static str), // the backend has no such capability (seatd)
-    NoBus(String),              // the system bus cannot be reached
-    Call(CallError),            // the login manager answered with an error
+impl Manager {
+    pub fn connect(system: &System, bus: &Bus) -> Result<Manager, Error>;
+    pub fn on(conn: zbus::blocking::Connection) -> Result<Manager, Error>;
+    pub fn fake(fake: Arc<Fake>) -> Manager;
+    pub fn can(&self, action: Action) -> Result<Ability, Error>;
+    pub fn request(&self, action: Action, interactive: bool) -> Result<(), Error>;
+    pub fn inhibitors(&self) -> Result<Vec<Inhibitor>, Error>;
+    pub fn inhibit(&self, what: &str, who: &str, why: &str, mode: Mode) -> Result<OwnedFd, Error>;
+    pub fn sleep_signals(&self) -> Result<SleepSignals, Error>;  // Iterator<Item = bool>
+    pub fn session(&self, which: &Which) -> Result<LoginSession, Error>;
 }
+impl LoginSession {
+    pub fn id(&self) -> Result<String, Error>;
+    pub fn locked_hint(&self) -> Result<bool, Error>;
+    pub fn set_locked_hint(&self, locked: bool) -> Result<(), Error>;
+    pub fn requests(&self) -> Result<Requests, Error>;          // Iterator<Item = Request>
+}
+pub enum Ability { Yes, Challenge, No, NotApplicable, Other(String) }
+pub fn this_session() -> Which;                                  // XDG_SESSION_ID, else this pid
+
+// ... and async, for an executor on async-io (login1::nonblocking).
+pub async fn connect(system: &System, bus: &Bus) -> Result<zbus::Connection, Error>;
+pub async fn session_path(conn: &zbus::Connection, id: Option<&str>) -> Result<OwnedObjectPath, Error>;
+pub async fn locked_hint(conn: &zbus::Connection, path: &str) -> Result<bool, Error>;
+pub async fn locked_hint_change(conn: &zbus::Connection, path: &str, known: bool) -> Result<(), Error>;
+pub async fn inhibit(system: &System, bus: &Bus, what: &str, who: &str, why: &str, mode: Mode)
+    -> Result<zbus::zvariant::OwnedFd, Error>;
 ```
 
-Every `login1` type has a constructor for its fake, used by the parts' unit
-tests (`Power::fake(...)`, `LoginSession::fake(...)`), and the D-Bus
-implementations are tested against the fake logind services the parts'
-end-to-end tests already run on private buses.
+`Fake` is a login manager in memory: its `FakeState` says what each action
+may do and holds the inhibitors, the lock hint and what was asked;
+`prepare_for_sleep` and `ask` send the signals. The supervisor's tests of
+the session menu use it. The D-Bus implementation is tested against a fake
+login manager on a private bus (`init/tests/login1.rs`), and the parts'
+end-to-end tests keep running theirs.
 
 The blocking types run calls on the caller's thread, as the parts did; the
 parts keep their own threads around them where a slow bus must not hold a
 screen (the lock's hint thread, the greeter's power thread). The async
-types are for an executor on `async-io`, as victi-portal's.
+functions are for an executor on `async-io`, as victi-portal's.
 
 ## The backends
 
@@ -214,13 +241,13 @@ types are for an executor on `async-io`, as victi-portal's.
 | Session-bound user services | `victi-session.target` (`graphical-session.target`) | the launcher's XDG autostart | the same | recorded |
 | XDG autostart | `systemd-xdg-autostart-generator` | the launcher: `~/.config/autostart`, `/etc/xdg/autostart` (`OnlyShowIn`, `NotShowIn`, `Hidden`, `TryExec`), started once, stopped with the session | the same | recorded |
 | Application scopes | `systemd-run --user --scope` | none: `setsid` | none | none |
-| Power (can, request, inhibitors) | logind | elogind | not available | scripted |
-| Scenes' session commands | `systemctl suspend/reboot/poweroff`, `loginctl lock-session/terminate-…` | `loginctl suspend/hibernate/reboot/poweroff/lock-session/terminate-…` (elogind's `loginctl`) | lock and logout through VictiDE; power not available | recorded |
+| Power (can, request, inhibitors) | logind | elogind | not available | in memory (`Fake`) |
+| Scenes' session commands | `systemctl suspend/hibernate/reboot/poweroff`, `loginctl lock-session/terminate-…` | `loginctl suspend/hibernate/reboot/poweroff/lock-session/terminate-…` (elogind's `loginctl`) | not available | systemd's commands |
 | Inhibitors | logind | elogind | not available | in memory |
-| Lock before sleep | logind's delay inhibitor | elogind's | not available | scripted |
-| `LockedHint`, `Lock` signal | logind | elogind | not available: the portal cannot tell a locked session | scripted |
-| Ending the login session after a locked exit | `loginctl terminate-session` | the same (elogind's) | not available (start the session with `exec`) | recorded |
-| Finding the login session without `XDG_SESSION_ID` | `busctl` | `busctl`, else `dbus-send` | not available | scripted |
+| Lock before sleep | logind's delay inhibitor | elogind's | not available | in memory (`Fake`) |
+| `LockedHint`, `Lock` signal | logind | elogind | not available: the portal cannot tell a locked session | in memory (`Fake`) |
+| Ending the login session after a locked exit | `loginctl terminate-session` | the same (elogind's) | not available, said in the log (start the session with `exec`) | nothing run |
+| Finding the login session without `XDG_SESSION_ID` | `busctl` | `busctl`, else `dbus-send` | not available | no answer |
 | polkit agent | `unix-session` | `unix-session` | not registered: polkit has no session to tie it to | — |
 | Hint to start a system service | `systemctl enable --now NAME` | runit `ln -s /etc/sv/NAME /var/service`; OpenRC `rc-update add NAME`; dinit `dinitctl enable NAME`; s6 `s6-rc -u change NAME`; else in words | the same | — |
 | Seat and devices (limen) | libseat (logind) | libseat (elogind) | libseat (seatd) | — |
@@ -239,14 +266,18 @@ units stay.
 
 ## The check
 
-`build/check-init-calls.sh`, run by `just check` (and on its own: `just
-check-init-calls`), searches every repository of the working set for
-`systemctl`, `loginctl`, `systemd-run`, `busctl`, `org.freedesktop.login1`,
-`org.freedesktop.systemd1` in code, data and scripts, and for crates that
-link libsystemd in every `Cargo.lock`. It fails on any hit outside
-`victi-config/init/` and outside the exceptions in
-`build/init-calls.allow`, each a path with the reason it is allowed (the
-list above). Documentation (`*.md`) is not searched.
+`build/check-init-calls.sh ROOT`, run by `just check` (and on its own:
+`just check-init-calls`), searches every repository of the working set for
+`systemctl`, `loginctl`, `systemd-run`, `busctl`, `org.freedesktop.login1`
+and `org.freedesktop.systemd1` in code, data and scripts (tracked and new
+files), and every `Cargo.lock` for crates that link libsystemd. It fails on
+any hit outside `victi-config/init/src` and `init/tests` that
+`build/init-calls.allow` does not allow. Each line there is
+`PATH|TEXT|REASON`: a file, or a directory ending in `/`; `*` for every hit
+in it, or text the line must contain (so a message that names a command for
+a person is allowed, and a new call in the same file is not); and why
+(the list above). Documentation (`*.md`) is not searched. `NAME=PATH`
+arguments put a checkout in a repository's place.
 
 ## Adding a backend
 
@@ -275,8 +306,16 @@ What a package for Void Linux (and alike) needs, from VictiDE's side:
 - **`XDG_RUNTIME_DIR`.** elogind's `pam_elogind` makes it. With seatd alone
   it must come from PAM (`pam_rundir`, or `dumb_runtime_dir`); the launcher
   needs it.
+- **Building.** Nothing changes: the parts build as on any distribution
+  (`just build`, `just install PREFIX`; victi-settings with its own
+  `install.sh`), and every part finds the system at run time, so one build
+  serves every init system. victi-init comes with the victi-config sources
+  (`victi-config/init/`); it has no lock of its own, so its tests (`cargo
+  test` in that folder, `just test`) need one seeded as the Arch recipe
+  does (`packaging/arch/update-locks.sh` seeds it from victi-portal's).
 - **Do not ship** `/usr/lib/systemd/user/victi-session.target` and
-  `victi-portal.service`: nothing reads them. Keep
+  `victi-portal.service`, which `just install` puts there: nothing reads
+  them. Keep
   `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.victi.service`
   (dbus-daemon ignores its `SystemdService=` line and uses `Exec=`).
 - **Login screen.** The example `greeter/data/greetd-config.toml` uses
@@ -288,8 +327,15 @@ What a package for Void Linux (and alike) needs, from VictiDE's side:
   `sysusers.d` and `tmpfiles.d` files say; make them with the
   distribution's own means (xbps-src: `system_accounts`, `make_dirs`).
 - **Autostart.** The launcher runs `~/.config/autostart` and
-  `/etc/xdg/autostart` itself; a distribution's PipeWire autostart entry
-  (`/etc/xdg/autostart/pipewire.desktop`) then starts with the session.
+  `/etc/xdg/autostart` itself, so the way a distribution without a user
+  service manager starts PipeWire for a session (on Void, a link to
+  `/usr/share/applications/pipewire.desktop` in either folder) works for
+  VictiDE as for any desktop.
 - **Debugging.** `victi-session --init seatd` (or `VICTI_INIT=seatd`)
-  shows what a system without a login manager gets; every part's log says
-  which backend it uses when it first needs one.
+  shows what a system without a login manager gets; `--init` sets
+  `VICTI_INIT` for every part. The launcher's log names the backend when it
+  is not systemd or was set (`init system: elogind (...)`), and every
+  capability that is not available says so where it is used.
+- **Licence.** victi-init is MIT; a package whose programs compile it in
+  (victi-session's launcher; scaena and every part built on it already
+  list MIT for limen-protocols) lists MIT beside its own licence.

@@ -60,7 +60,7 @@ The packages (`install-victi.sh`; `yay -S victi`, `victi-git` or `victi-bin` onc
 
 **To run a session**
 
-- Linux with systemd (logind) or seatd, a user D-Bus session, and `systemd --user` (the session target, the portal unit; the launcher works without them but without the portal's activation and autostart).
+- Linux with systemd, or another init system (runit, OpenRC, s6, dinit) with elogind or seatd. With systemd, its user manager gives the session target, the portal unit and autostart; without it the launcher starts a session bus when none answers and runs the XDG autostart entries itself, and what needs a login manager (power, lock before sleep, the lock hint) needs elogind. One build serves all: every part finds the system at run time, through victi-init. What a package for such a system ships: [docs/init-systems.md](../docs/init-systems.md), "For packagers of systems without systemd".
 - A Vulkan 1.3 driver with dma-buf and DRM-format-modifier support and the Vulkan loader (Mesa radv/anv/nvk, or NVIDIA proprietary; lavapipe for headless runs and tests); Mesa EGL/GLES (scaena's fall-back for cards whose Vulkan driver names no modifiers); libgbm.
 - libwayland, libxkbcommon, libinput, libseat; PAM (`pam_unix` through the `login` service for the lock).
 - PipeWire (screen sharing in the portal), WirePlumber and a PulseAudio-compatible server with `wpctl` and `pactl` (the bar's volume).
