@@ -4,15 +4,20 @@
 #   bash install-victi.sh [OPTIONS]        (bash install-victi.sh --help)
 #
 # Attached to every release (vX.Y.Z) of https://github.com/VictiDE/victi-session next to
-# the packages and SHA256SUMS; this copy installs the release named in `release_version`
-# below. Run it as yourself, not as root: it checks the system, downloads the release's
-# packages over HTTPS into a private temporary directory, checks every one against
-# SHA256SUMS and only then runs `sudo pacman -U` with all of them, one transaction. It
-# changes nothing else: no display manager, no service, no settings of anyone's.
+# the packages, SHA256SUMS and its signature SHA256SUMS.sig; this copy installs the release
+# named in `release_version` below and carries VictiDE's release key (`release_key` below).
+# Run it as yourself, not as root: it checks the system, downloads SHA256SUMS and its
+# signature over HTTPS into a private temporary directory, checks the signature with gpgv
+# against the release key it carries (in a keyring of its own: never yours, never a key
+# server), then downloads the packages, checks every one against SHA256SUMS and only then
+# runs `sudo pacman -U` with all of them, one transaction. It changes nothing else: no
+# display manager, no service, no settings of anyone's, no keyring (pacman's included).
 #
-# In victi-session: packaging/arch/install-victi.sh. packaging/release.md says how a release's
-# files are put together (packaging/arch/release-assets.sh) and the manual's chapter 3 how to
-# use this; packaging/arch/test-install-victi.sh tests it.
+# In victi-session: packaging/arch/install-victi.sh, where the release key is left empty:
+# packaging/arch/release-assets.sh writes it into the copy it attaches to a release, from
+# packaging/keys/. packaging/release.md says how a release's files are put together and
+# signed, the manual's chapter 3 how to use this; packaging/arch/test-install-victi.sh
+# tests it.
 
 # Run by sh, not bash: say so before anything bash-only is read.
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -46,34 +51,52 @@ need_download_mib=256
 need_install_mib=512
 # The most a downloaded file may be.
 max_sums_bytes=65536
+max_sig_bytes=16384
 max_package_bytes=536870912
+
+# VictiDE's release key, the OpenPGP key that signs every release's SHA256SUMS (and its
+# packages, for pacman, and this installer): its fingerprint, and the key itself (the public
+# part, base64 of its binary form). Both are empty in the repository; release-assets.sh fills
+# them in the copy it attaches to a release, from packaging/keys/victide-release.asc, and a
+# copy without them installs nothing unless told --no-verify-signature (--help).
+release_key_fingerprint=
+release_key='
+'
 
 me='install-victi'
 
 usage() {
+    local key="This copy carries no release key: it installs only with --dir PATH
+--no-verify-signature (it is not the copy attached to a release)."
+    [[ -n $release_key_fingerprint ]] &&
+        key="This copy checks with VictiDE's release key, fingerprint
+  $release_key_fingerprint"
     cat <<EOF
 Install VictiDE $release_version on Arch Linux from its GitHub release.
 
   bash install-victi.sh [OPTIONS]
 
 Run it as yourself, not as root. It checks the system, downloads the release's
-packages and SHA256SUMS from
+SHA256SUMS and SHA256SUMS.sig from
   $releases/vVERSION/
-over HTTPS into a private temporary directory, checks every package against
-SHA256SUMS, and then runs, through sudo, one command:
+over HTTPS into a private temporary directory, checks the signature against
+VictiDE's release key, which this file carries (with gpgv, in a keyring of its
+own), then downloads the packages, checks every one against SHA256SUMS, and
+runs, through sudo, one command:
   sudo pacman -U -- PACKAGES...
 All packages are installed in that one transaction; pacman fetches what they
 depend on from your distribution's repositories and asks its own questions.
-Nothing else is changed: no display manager, service or setting of anyone's.
+Nothing else is changed: no display manager, service, setting or keyring of
+anyone's.
 
 Options:
   --version X.Y.Z   install that release instead of $release_version
   --dir PATH        install from files already downloaded into PATH (the
-                    packages and SHA256SUMS of the release; no download); with
-                    --download-only, the directory to save them in
+                    packages, SHA256SUMS and SHA256SUMS.sig of the release; no
+                    download); with --download-only, the directory to save them in
   --download-only   download and check the files, save them (into --dir PATH,
                     default ./victi-VERSION) and install nothing; works on any
-                    system with bash, curl and sha256sum
+                    system with bash, curl, sha256sum, base64 and gpgv
   --no-greeter      leave out victi-greeter, the login screen for greetd
                     (it is upgraded all the same when it is installed)
   --dry-run         do every check (and the download), show what would be
@@ -82,15 +105,24 @@ Options:
   --uninstall       remove VictiDE's packages (pacman -R); your settings in
                     ~/.config/victi stay
   --list-packages   print the packages of the release (NAME PKGVER ARCH) and stop
-  --verify DIR      check the release files in DIR as an install would, and
-                    stop (for the release procedure; needs nothing of the system)
+  --verify DIR      check the release files in DIR as an install would (and the
+                    signatures of the packages and of install-victi.sh beside
+                    them), and stop (for the release procedure)
+  --no-verify-signature
+                    with --dir or --verify only: do NOT check SHA256SUMS.sig.
+                    For packages you built and put together yourself
+                    (release-assets.sh --unsigned); never for a download
   -h, --help        this text
 
-What the check proves: the packages are the files the release page lists in
-SHA256SUMS, unchanged and complete. Both come from the same release on GitHub,
-so it guards against broken or partial downloads and mixed versions, not
-against someone who can change the release itself. The packages are not
-signed.
+$key
+
+What the check proves: SHA256SUMS was signed with VictiDE's release key and
+the packages are the files it lists, unchanged and complete. It finds a broken,
+partial or mixed download, and files changed or replaced on their way or on a
+mirror. It cannot find a release page whose installer was replaced too, since
+this file brings the key: compare the fingerprint above with the one published
+in victi-session's README, the manual (chapter 3) and the VictiDE organisation's
+profile on GitHub.
 EOF
 }
 
@@ -116,6 +148,7 @@ no_greeter=0
 action=install
 verify_dir=
 version_given=0
+no_verify=0
 
 while (($# > 0)); do
     case $1 in
@@ -141,6 +174,7 @@ while (($# > 0)); do
         --dry-run) dry_run=1; shift ;;
         --yes) yes=1; shift ;;
         --uninstall) action=uninstall; shift ;;
+        --no-verify-signature) no_verify=1; shift ;;
         --list-packages) action=list; shift ;;
         -h | --help)
             usage
@@ -151,13 +185,16 @@ while (($# > 0)); do
 done
 
 if [[ $action == uninstall ]]; then
-    if ((download_only || no_greeter || version_given)) || [[ -n $dir ]]; then
+    if ((download_only || no_greeter || version_given || no_verify)) || [[ -n $dir ]]; then
         usage_error "--uninstall takes only --dry-run and --yes"
     fi
 elif [[ $action == verify ]]; then
     if ((download_only || dry_run || yes || no_greeter)) || [[ -n $dir ]]; then
-        usage_error "--verify takes only --version"
+        usage_error "--verify takes only --version and --no-verify-signature"
     fi
+elif [[ $action == install ]] && ((no_verify)) && [[ -z $dir || $download_only == 1 ]]; then
+    # A download has nothing else that says whose files they are.
+    usage_error "--no-verify-signature only with --dir PATH (files you made yourself), never for a download"
 fi
 
 # VictiDE's versions: X.Y.Z, or X.Y.Z-PRE (PRE lower-case letters, digits and dots,
@@ -210,9 +247,17 @@ looks_like_ours() { # looks_like_ours FILE
 
 # The tools this script runs; pacman and sudo are checked where they are needed.
 need_tools() {
-    local t missing=()
-    for t in "$@"; do command -v -- "$t" >/dev/null 2>&1 || missing+=("$t"); done
-    ((${#missing[@]} == 0)) || die "needs ${missing[*]}, which is not installed (sudo pacman -S --needed ${missing[*]})"
+    local t missing=() pkgs=()
+    for t in "$@"; do
+        command -v -- "$t" >/dev/null 2>&1 && continue
+        missing+=("$t")
+        case $t in
+            gpgv) pkgs+=(gnupg) ;;
+            sha256sum | base64 | mktemp | df | cp | mkdir | rm) pkgs+=(coreutils) ;;
+            *) pkgs+=("$t") ;;
+        esac
+    done
+    ((${#missing[@]} == 0)) || die "needs ${missing[*]}, which is not installed (sudo pacman -S --needed ${pkgs[*]})"
 }
 
 declare -A sum_of=()   # file name -> sha256, from SHA256SUMS
@@ -300,13 +345,127 @@ check_no_extra() { # check_no_extra DIR
     ((bad == 0)) || die "$1 holds packages of VictiDE beside this release's: keep only one release's files there"
 }
 
+# ---- the signature ----
+
+# Where the files go before they are checked and installed: a new directory of our own
+# (mktemp -d: mode 0700, a name nobody could have prepared), removed on exit.
+work=
+make_work() {
+    work=$(mktemp -d "${TMPDIR:-/tmp}/victi-install.XXXXXXXXXX") || die "cannot make a temporary directory"
+    trap 'rm -rf -- "$work"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    [[ -d $work && ! -L $work && -O $work ]] || die "the temporary directory $work is not ours"
+}
+
+# Said whenever a signature is not checked, so that it is never missed.
+warn_unverified() {
+    note "******************************************************************************"
+    note "--no-verify-signature: the signature of SHA256SUMS is NOT checked. Nothing shows"
+    note "that these files are VictiDE's release; only that the packages match the"
+    note "SHA256SUMS beside them. Right only for packages you built and put together"
+    note "yourself (release-assets.sh --unsigned)."
+    note "******************************************************************************"
+}
+
+# Without a release key there is nothing to check a signature with.
+need_release_key() {
+    [[ -n $release_key_fingerprint ]] && return 0
+    die "this copy of install-victi.sh carries no release key, so it cannot check a release's signature: use the install-victi.sh attached to the release (manual, chapter 3). For packages you built yourself: --dir PATH --no-verify-signature"
+}
+
+# A keyring of the release key alone, for gpgv, in our temporary directory: never the
+# user's keyrings or pacman's, nothing from a key server. gpgv reads binary keys only.
+keyring=
+release_keyring() {
+    [[ -n $keyring ]] && return 0
+    mkdir -m 700 -- "$work/gnupg"
+    base64 -d <<<"$release_key" >"$work/gnupg/release-key.gpg" 2>/dev/null && [[ -s $work/gnupg/release-key.gpg ]] ||
+        die "the release key in this installer is damaged: download install-victi.sh again"
+    keyring=$work/gnupg/release-key.gpg
+}
+
+# FILE.sig is a good signature of FILE by the release key, or this fails with what is wrong.
+# gpgv says what it found on its status lines (gnupg's doc/DETAILS); its exit code alone
+# is not enough: it is 0 for a good signature by an expired key.
+check_signature() { # check_signature FILE.sig FILE
+    local sig=$1 file=$2 name=${2##*/} rc=0 f good=0 bad=0 expired=0 revoked=0 nodata=0
+    local other='' errsig='' primary='' when='' why
+    release_keyring
+    gpgv --homedir "$work/gnupg" --keyring "$keyring" --status-fd 3 -- "$sig" "$file" \
+        3>"$work/gpgv.status" >"$work/gpgv.log" 2>&1 || rc=$?
+    while read -r -a f; do
+        [[ ${f[0]:-} == '[GNUPG:]' ]] || continue
+        case ${f[1]:-} in
+            GOODSIG) good=$((good + 1)) ;;
+            # VALIDSIG FPR DATE TIME EXPIRES VERSION 0 PKALGO HASHALGO CLASS PRIMARY-FPR
+            VALIDSIG) primary=${f[11]:-${f[2]:-}} ;;
+            BADSIG) bad=1 ;;
+            EXPKEYSIG) expired=1 ;;
+            KEYEXPIRED) when=${f[2]:-} ;;
+            REVKEYSIG) revoked=1 ;;
+            # ERRSIG KEYID PKALGO HASHALGO CLASS TIME RC FPR; RC 9: no such key in the keyring
+            ERRSIG) if [[ ${f[7]:-} == 9 ]]; then other=${f[8]:-${f[2]:-}}; else errsig="code ${f[7]:-?}"; fi ;;
+            NODATA) nodata=1 ;;
+        esac
+    done <"$work/gpgv.status"
+    if ((bad)); then
+        die "BAD signature of $name: it is not the file VictiDE's release key signed (changed, damaged or replaced): nothing was installed"
+    elif ((nodata)); then
+        die "${sig##*/} is no OpenPGP signature: nothing was installed"
+    elif [[ -n $other ]]; then
+        die "${sig##*/} is signed by another key ($other), not by VictiDE's release key $release_key_fingerprint: these are not the release's files, or this installer is not the one of this release: nothing was installed"
+    elif ((revoked)); then
+        die "${sig##*/} is signed by VictiDE's release key $release_key_fingerprint, which is revoked: do not install these files; the releases page and README say what replaced it: nothing was installed"
+    elif ((expired)); then
+        [[ $when =~ ^[0-9]+$ ]] && printf -v when ' on %(%Y-%m-%d)T' "$when"
+        die "${sig##*/} is signed by VictiDE's release key $release_key_fingerprint, whose copy in this installer expired${when}: download the newest install-victi.sh (it carries the key renewed or the one that replaced it), compare its fingerprint (manual, chapter 3) and run that: nothing was installed"
+    elif ((rc != 0 || good != 1)) || [[ -n $errsig || $primary != "$release_key_fingerprint" ]]; then
+        why=
+        while IFS= read -r f; do [[ -n $f ]] && why=$f; done <"$work/gpgv.log"
+        die "the signature of $name could not be verified (gpgv exit $rc${errsig:+, $errsig}${why:+: $why}): nothing was installed"
+    fi
+}
+
+# DIR/SHA256SUMS.sig is a good signature of DIR/SHA256SUMS by the release key; SHOWN names
+# the directory in messages.
+check_sums_signature() { # check_sums_signature DIR SHOWN
+    local sig=$1/SHA256SUMS.sig
+    [[ -f $1/SHA256SUMS && ! -L $1/SHA256SUMS ]] || die "no SHA256SUMS in $2"
+    [[ -f $sig && ! -L $sig ]] ||
+        die "no SHA256SUMS.sig in $2: SHA256SUMS is not signed, so nothing shows these are VictiDE's release files: nothing was installed (every release has it; a set put together with release-assets.sh --unsigned is for trials only)"
+    check_signature "$sig" "$1/SHA256SUMS"
+}
+
 if [[ $action == verify ]]; then
-    need_tools sha256sum
+    need_tools sha256sum mktemp rm
+    ((no_verify)) || need_release_key
+    ((no_verify)) || need_tools gpgv base64 mkdir
     [[ -d $verify_dir ]] || die "no directory $verify_dir"
-    read_sums "$verify_dir"
+    make_work
+    if ((no_verify)); then
+        warn_unverified
+        read_sums "$verify_dir"
+    else
+        check_sums_signature "$verify_dir" "$verify_dir"
+        read_sums "$verify_dir"
+    fi
     check_no_extra "$verify_dir"
     check_sums "$verify_dir"
-    say "$verify_dir: VictiDE $version, package release $pkgrel: all ${#packages[@]} packages match SHA256SUMS"
+    if ((no_verify)); then
+        say "$verify_dir: VictiDE $version, package release $pkgrel: all ${#packages[@]} packages match SHA256SUMS (signatures NOT checked)"
+        exit 0
+    fi
+    # The other signatures a release carries, where they are: the packages' (for pacman) and
+    # the installer's.
+    signed=(SHA256SUMS)
+    for f in "${file_of[@]}" install-victi.sh; do
+        [[ -e $verify_dir/$f.sig ]] || continue
+        [[ -f $verify_dir/$f ]] || die "$verify_dir has $f.sig but no $f"
+        check_signature "$verify_dir/$f.sig" "$verify_dir/$f"
+        signed+=("$f")
+    done
+    say "$verify_dir: VictiDE $version, package release $pkgrel: all ${#packages[@]} packages match SHA256SUMS; ${#signed[@]} signatures by the release key $release_key_fingerprint are good (SHA256SUMS and $((${#signed[@]} - 1)) more)"
     exit 0
 fi
 
@@ -437,25 +596,28 @@ fi
 if [[ -z $dir || $download_only == 1 ]] && [[ $version == *-* ]]; then
     die "$version is a development version, which has no release to download: --version X.Y.Z for a release, or --dir with packages you built"
 fi
+((no_verify)) || need_release_key
+((no_verify)) || need_tools gpgv base64 mkdir
 
-# Where the files go before they are checked and installed: a new directory of our own
-# (mktemp -d: mode 0700, a name nobody could have prepared), removed on exit.
-work=$(mktemp -d "${TMPDIR:-/tmp}/victi-install.XXXXXXXXXX") || die "cannot make a temporary directory"
-cleanup() { rm -rf -- "$work"; }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-[[ -d $work && ! -L $work && -O $work ]] || die "the temporary directory $work is not ours"
+make_work
 need_space "$work" "$need_download_mib" "the download"
 
 if [[ -n $dir && $download_only == 0 ]]; then
     # From files already downloaded: copies into our own directory, then checked there, so
-    # what pacman installs is what was checked.
+    # what pacman installs is what was checked. The packages' own .sig files are not copied:
+    # pacman would check them against its keyring (manual, chapter 3).
     [[ -d $dir ]] || die "no directory $dir"
     say "VictiDE $version from $dir"
-    read_sums "$dir"
-    check_no_extra "$dir"
+    [[ -f $dir/SHA256SUMS && ! -L $dir/SHA256SUMS ]] || die "no SHA256SUMS in $dir"
     cp -- "$dir/SHA256SUMS" "$work/SHA256SUMS"
+    if ((no_verify)); then
+        warn_unverified
+    else
+        [[ -f $dir/SHA256SUMS.sig && ! -L $dir/SHA256SUMS.sig ]] && cp -- "$dir/SHA256SUMS.sig" "$work/SHA256SUMS.sig"
+        check_sums_signature "$work" "$dir"
+    fi
+    read_sums "$work"
+    check_no_extra "$dir"
     for p in "${packages[@]}"; do
         f=${file_of[$p]}
         [[ -f $dir/$f ]] || die "missing: $dir/$f (listed in SHA256SUMS)"
@@ -463,31 +625,34 @@ if [[ -n $dir && $download_only == 0 ]]; then
     done
 else
     base=$releases/$tag
-    fetch() { # fetch FILE MAXBYTES
+    fetch() { # fetch FILE MAXBYTES [WHY]: WHY, what is said when it cannot be downloaded
         local progress=(--silent --show-error)
-        [[ $1 != SHA256SUMS && -t 2 ]] && progress=(--progress-bar)
+        [[ $1 == *.pkg.tar.zst && -t 2 ]] && progress=(--progress-bar)
         say "  $base/$1"
         curl --proto =https --proto-redir =https --tlsv1.2 --fail --location "${progress[@]}" \
             --retry 2 --connect-timeout 30 --max-filesize "$2" --output "$work/$1" "$base/$1" ||
-            die "could not download $base/$1 (is there a release $tag? the network?): nothing was installed"
+            die "could not download $base/$1 (${3:-is there a release $tag? the network?}): nothing was installed"
     }
     say "VictiDE $version from $base/"
     fetch SHA256SUMS "$max_sums_bytes"
+    fetch SHA256SUMS.sig "$max_sig_bytes" "every release has it; without it nothing shows the files are VictiDE's"
+    check_sums_signature "$work" "$base"
     read_sums "$work"
     for p in "${packages[@]}"; do fetch "${file_of[$p]}" "$max_package_bytes"; done
 fi
+((no_verify)) || say "SHA256SUMS is signed by VictiDE's release key $release_key_fingerprint."
 check_sums "$work"
 say "All ${#packages[@]} packages match SHA256SUMS (package release $pkgrel)."
 
 if ((download_only)); then
     dest=${dir:-victi-$version}
     if ((dry_run)); then
-        say "Would save SHA256SUMS and the packages in $dest"
+        say "Would save SHA256SUMS, SHA256SUMS.sig and the packages in $dest"
         say "(dry run: nothing was saved)"
         exit 0
     fi
     mkdir -p -- "$dest"
-    files=(SHA256SUMS)
+    files=(SHA256SUMS SHA256SUMS.sig)
     for p in "${packages[@]}"; do files+=("${file_of[$p]}"); done
     for f in "${files[@]}"; do
         [[ ! -e $dest/$f && ! -L $dest/$f ]] || die "$dest/$f exists already: nothing was saved (choose another --dir)"
