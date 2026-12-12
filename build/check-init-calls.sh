@@ -24,16 +24,30 @@ where() {
     if [ "$name" = victi-session ]; then echo "$here"; else echo "$root/$name"; fi
 }
 
+# search DIR: PATH:LINE:TEXT of every hit in code, data and scripts, then
+# every Cargo.lock entry of a crate that links libsystemd. In a git checkout
+# tracked and new files alike (not what .gitignore leaves out); in a copy
+# without .git (a build host's) every file but build output.
+search() {
+    if git -C "$1" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+        git -C "$1" grep -n -I -E --untracked "$pattern" -- . ':!*.md' ':!*Cargo.lock'
+        git -C "$1" grep -n -E --untracked "$crates" -- '*Cargo.lock' | sed 's|$| (links libsystemd)|'
+    else
+        set -- "$1" --exclude-dir='target*' --exclude-dir=.git --exclude-dir=.work
+        (cd "$1" && shift && grep -r -n -I -E "$@" --exclude='*.md' --exclude=Cargo.lock "$pattern" . \
+            | sed 's|^\./||')
+        (cd "$1" && shift && grep -r -n -E "$@" --include=Cargo.lock "$crates" . \
+            | sed 's|^\./||;s|$| (links libsystemd)|')
+    fi
+}
+
 hits=$(mktemp)
 trap 'rm -f "$hits"' EXIT
 for name in limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-settings victi-session; do
     dir=$(where "$@")
     [ -d "$dir" ] || { echo "check-init-calls: no $name at $dir: not searched"; continue; }
-    # Tracked and new files alike; the crate itself is the one place allowed.
-    git -C "$dir" grep -n -I -E --untracked "$pattern" -- . ':!*.md' ':!*Cargo.lock' \
-        | sed "s|^|$name/|" | grep -v -E '^victi-config/init/(src|tests)/' >> "$hits" || true
-    git -C "$dir" grep -n -E --untracked "$crates" -- '*Cargo.lock' \
-        | sed "s|^|$name/|;s|\$| (links libsystemd)|" >> "$hits" || true
+    # The crate itself is the one place allowed.
+    search "$dir" | sed "s|^|$name/|" | grep -v -E '^victi-config/init/(src|tests)/' >> "$hits" || true
 done
 
 # An allow line: PATH|TEXT|REASON. PATH is a file, or a directory ending in
