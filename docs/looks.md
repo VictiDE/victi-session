@@ -60,7 +60,7 @@ why = "Classic's strip sits at the bottom of the screen."
 | Kind | What it may carry | What it may replace | Logic it may run |
 |---|---|---|---|
 | **style** | `[style.*]` (tokens, glass, colour roles for dark and light, metator's frame palette, limen's springs and animation shaders, the icon font), previews, a wallpaper, `[[suggest]]`, a lock and login **face** | nothing: the shell's own scenes run, restyled | **none** (checked, below) |
-| **parts** | all of style, and its own scenes for named parts of the shell (`[parts.NAME]`) | `bar`, `dock`, `launcher`, `notifications`, `osd`, `session` (the session menu), `widgets`, `player`, `wallpaper`, `clipboard`, `screenshot` | its scenes' Luau, with the permissions each declares (§4) |
+| **parts** | all of style, its own scenes for named parts of the shell (`[parts.NAME]`), and a library its parts share (`lib/look/`) | `bar`, `dock`, `launcher`, `notifications`, `osd`, `session` (the session menu), `widgets`, `player`, `wallpaper`, `clipboard`, `screenshot` | its scenes' Luau, with the permissions each declares (§4) |
 | **shell** | all of style, and a whole foreign shell run in pleamar compatibility mode (`[shell]`): entry scenes, satellites, an autostart list, its `bin/` | every replaceable part at once (it says which of VictiDE's stay: `keep`) | its scenes and its own programs in `bin/`, with your rights |
 | **derived** | `[base]` (an installed look and a version range), and only what it changes over it: style values, the base's options' defaults, a default arrangement, faces, effects, a wallpaper, its own drawing of the base's named extension points (§11) | nothing of its own: the base's parts, with its components in place of the base's | **none**; its components are scenes without logic, approved like a parts look's |
 
@@ -123,6 +123,18 @@ scene declares it:
   output.
 
 Planum's panel is built this way (§7).
+
+**A library of its own.** What several parts of a look share (its tokens,
+its colours, its components) goes in the look's `lib/look/` folder. The
+shell puts it at the same place in the look's tree, inside its own `lib/`,
+so a part imports it as `../lib/look/NAME.scn` beside `../lib/tokens.scn`,
+and every tuned copy the supervisor makes of a part (which copies `lib/`)
+carries it (victi-config's `look::LIBRARY`). Its scenes declare no
+permissions and its Luau's programs are asked like a part's (`look::scan`:
+a library that declares permissions is refused); a scene in it (a gallery
+of its pieces) is checked in the tree like a part's. A parts look names at
+least one part or has a library: one whose parts are being written runs
+VictiDE's parts, restyled, around its library (Vitrum, §7).
 
 #### Options
 
@@ -326,7 +338,7 @@ The supervisor runs, instead of every replaceable part not in `keep`: `victi-hyp
 
 - System: `/usr/share/victi/looks/ID/` (packages; `$XDG_DATA_DIRS/victi/looks/ID/`). User: `~/.local/share/victi/looks/ID/` (`$XDG_DATA_HOME`). The user's folder wins for the same id, except for VictiDE's reserved ids, which only the system folder may hold.
 - **The default look is `victi`**, a style with nothing in it: VictiDE's look as the shell's files have it. "No look" and the default look are the same code path: a style whose overrides are empty. A missing `[look]` table or `id` means `victi`; a `victi` look that is not installed (a build tree) is the same empty style.
-- Shipped: three come with VictiDE, `victi`, `victi-classic` and `victi-planum` (Planum, a desktop in the classic manner; §7), in the `victi-shell` package; and `vitreus`, Vitreus by its author (natepayn3, MIT) with VictiDE's patches, in the `victi-session` package (made by `looks/vitreus/build.sh`: [look-vitreus.md](look-vitreus.md)). Installing a package only lists its looks: none is applied by installation, and one that runs logic asks each person before it first runs (§4).
+- Shipped: four come with VictiDE, `victi`, `victi-classic`, `victi-planum` (Planum, a desktop in the classic manner) and `victi-vitrum` (Vitrum, a glass desktop; §7), in the `victi-shell` package; and `vitreus`, Vitreus by its author (natepayn3, MIT) with VictiDE's patches, in the `victi-session` package (made by `looks/vitreus/build.sh`: [look-vitreus.md](look-vitreus.md)). Installing a package only lists its looks: none is applied by installation, and one that runs logic asks each person before it first runs (§4).
 - **The person's own tweaks stay theirs.** The accent, the scheme, the font and its size, high contrast, reduced motion (victi.toml `[appearance]`), the bar's modules and every other key of shell.toml, metator.toml and limen.toml stay in their files and lie **over** the look: a look never edits them except through a `[[suggest]]` the person accepted. A frame colour set in victi.toml `[theme.palette]` wins over the look's; a shader set in limen.toml `[motion.shaders]` wins over the look's. Changing or updating the look leaves them as they are.
 
 ## 3. Applying a look
@@ -434,7 +446,7 @@ Appearance → **Look** (first on the page; found by "look", "theme", "setup", "
 
 ## 7. The looks VictiDE ships
 
-Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and Planum (`victi-planum`), a desktop in the classic manner.
+Four come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`), Planum (`victi-planum`), a desktop in the classic manner, and Vitrum (`victi-vitrum`), a glass desktop.
 
 - **`victi`** (VictiDE): the shell's own look. Empty style, no face: the lock's and the login screen's own layout is the built-in face every face falls back to. A preview of each scheme.
 - **`victi-classic`** (Victi Classic): the same parts, set differently through tokens and the layout preset alone: the bar as one strip of glass along the edge (`bar_strip`), islands flush with it and squarer (`radius_island` 4, `island_gap` 2), denser glass (islands, sheets and the dock tinted more and dimmed less), smaller panel radii, quicker springs, a cooler frame palette; and a face for the lock and one for the login screen (the time and date small in the top left corner, the battery or the machine's name top right, the person and the zone low on a band of shade, bottom left; the login card in the left third). Style only: it installs and applies without a question.
@@ -458,6 +470,15 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
 
   It runs logic, so it asks before it is first applied. See
   [look-planum.md](look-planum.md).
+- **`victi-vitrum`** (Vitrum): the design of vitrum (the vitrum-shell project,
+  a glass desktop shell for niri by the same author, GPL-3.0) carried over
+  whole as a `parts` look: floating islands of glass coloured by the
+  wallpaper and lit from within, a dock, search, a control centre, desktop
+  widgets, faces for the lock and the login screen. Its parts are written
+  one by one in victi-shell's `looks/victi-vitrum/`, around its library
+  (`lib/look/`); a part not written yet is VictiDE's own in its style. How
+  it is laid out, and how a part is added and checked: that folder's
+  `README.md`. It runs logic, so it asks before it is first applied.
 - The previews of the first two (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied, a window and the calendar open).
 
 ## 8. Tests
