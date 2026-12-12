@@ -163,8 +163,10 @@ Every name the Arch recipe depends on (`makedepends`, `checkdepends`, each packa
 | - | build | (bundled) | `libzstd-devel` | zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG |
 | - | check | (Arch: the build host's) | `dbus` | not in Void's base-chroot: dbus-daemon: victi-portal's tests start a private bus |
 | - | check | (Arch: the build host's) | `procps-ng` | not in Void's base-chroot: ps: a test of the shell's supervisor reads a program's session with it |
-| - | check | (Arch: the build host's) | `dejavu-fonts-ttf` | not in Void's base-chroot: DejaVu Sans Mono, which scaena's text tests lay out with |
-| - | check | (Arch: the build host's) | `noto-fonts-ttf` | not in Void's base-chroot: Noto Sans, the system's sans of scaena's text tests (their measures are Noto's) |
+| - | check | (Arch: the build host's) | `ttf-opensans` | not in Void's base-chroot: Open Sans, pleamar's own sans: scaena's text tests are measured with it |
+| - | check | (Arch: the build host's) | `noto-fonts-ttf` | not in Void's base-chroot: Noto Sans Mono, pleamar's own monospace |
+| - | check | (Arch: the build host's) | `dejavu-fonts-ttf` | not in Void's base-chroot: DejaVu Sans Mono, which scaena's text tests also lay out with |
+| - | check | (Arch: the build host's) | `adwaita-icon-theme` | not in Void's base-chroot: a cursor theme for limen's cursor tests (XCURSOR_THEME=Adwaita in do_check) |
 <!-- end of the dependency table -->
 
 **The gaps**:

@@ -135,8 +135,10 @@ CHECK = {
 CHECK_EXTRA = {
     "dbus": "dbus-daemon: victi-portal's tests start a private bus",
     "procps-ng": "ps: a test of the shell's supervisor reads a program's session with it",
-    "dejavu-fonts-ttf": "DejaVu Sans Mono, which scaena's text tests lay out with",
-    "noto-fonts-ttf": "Noto Sans, the system's sans of scaena's text tests (their measures are Noto's)",
+    "ttf-opensans": "Open Sans, pleamar's own sans: scaena's text tests are measured with it",
+    "noto-fonts-ttf": "Noto Sans Mono, pleamar's own monospace",
+    "dejavu-fonts-ttf": "DejaVu Sans Mono, which scaena's text tests also lay out with",
+    "adwaita-icon-theme": "a cursor theme for limen's cursor tests (XCURSOR_THEME=Adwaita in do_check)",
 }
 # Void's short_desc: at most 72 characters, no article first, no full stop.
 DESC = {

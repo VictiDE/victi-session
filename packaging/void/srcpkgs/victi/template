@@ -29,8 +29,8 @@ depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  victi-shell-${version}_${revision} dbus foot font-inter pipewire polkit
  vulkan-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
  xwayland-satellite"
-checkdepends="mesa-vulkan-lavapipe vulkan-loader dbus procps-ng
- dejavu-fonts-ttf noto-fonts-ttf"
+checkdepends="mesa-vulkan-lavapipe vulkan-loader dbus procps-ng ttf-opensans
+ noto-fonts-ttf dejavu-fonts-ttf adwaita-icon-theme"
 short_desc="Wayland desktop environment: compositor, window manager, shell, session"
 maintainer="VictiDE packaging <packaging@victide.invalid>"
 license="GPL-3.0-only"
@@ -209,6 +209,12 @@ do_build() {
 do_check() {
 	_rust_env
 	export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+	# limen's cursor tests draw from a cursor theme; Void has no "default" one
+	# unless a theme is chosen.
+	export XCURSOR_THEME=Adwaita
+	# limen's Xwayland tests take an X display in /tmp/.X11-unix, which Void
+	# makes at boot (runit's core services) and the build chroot does not have.
+	[ -d /tmp/.X11-unix ] || install -d -m 1777 /tmp/.X11-unix
 	# victi-lock's tests of the system's real PAM type a wrong password for the
 	# builder: made to skip (packaging/aur/README.md, "The build").
 	export VICTI_LOCK_PAM_SERVICE=victi-xbps-no-such-service
