@@ -15,14 +15,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 tree=$(cd "$1" && pwd)
 target=x86_64-unknown-linux-gnu
 mkdir -p "$here/locks"
-# limen-protocols (a library, tested by the packages' check()) and victi-config (a program) have no
-# lock of their own: they are seeded from limen's and metator's, last so those are final.
-for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-session/look victi-settings limen-protocols victi-config; do
+# limen-protocols and victi-init (libraries, tested by the packages' check()) and victi-config
+# (a program) have no lock of their own: they are seeded from limen's, victi-portal's and
+# metator's, last so those are final.
+for c in limen metator scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr victi-session/look victi-settings limen-protocols victi-config/init victi-config; do
     n=$(echo "$c" | tr / -)
     lock=$tree/$c/Cargo.lock
-    if { [ "$c" = victi-config ] || [ "$c" = limen-protocols ]; } && [ ! -f "$lock" ]; then
+    if { [ "$c" = victi-config ] || [ "$c" = limen-protocols ] || [ "$c" = victi-config/init ]; } && [ ! -f "$lock" ]; then
         # The same crates as the other parts, at the versions their locks pin.
-        from=metator; [ "$c" = limen-protocols ] && from=limen
+        from=metator; [ "$c" = limen-protocols ] && from=limen; [ "$c" = victi-config/init ] && from=victi-portal
         if [ -f "$here/locks/$from.lock" ]; then cp "$here/locks/$from.lock" "$lock"; else cp "$tree/$from/Cargo.lock" "$lock"; fi
         (cd "$tree/$c" && cargo fetch --target "$target")
         cp "$lock" "$here/locks/$n.lock"
