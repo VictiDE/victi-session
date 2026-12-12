@@ -24,9 +24,12 @@ names=$(bash -c 'source "$1" >/dev/null 2>&1; echo "${pkgname[@]}"' _ "$recipe")
 for n in $names; do
     mkdir -p "$work/arch/$n"
     (
+        # The recipe's package functions read these.
+        # shellcheck disable=SC2034
         srcdir=$wrksrc pkgdir=$work/arch/$n pkgname=$n
         # shellcheck disable=SC1090
         source "$recipe" >/dev/null
+        # shellcheck disable=SC2034
         pkgname=$n
         cd "$wrksrc"
         "package_$n" >/dev/null
