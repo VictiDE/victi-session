@@ -29,7 +29,8 @@ depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  victi-shell-${version}_${revision} dbus foot font-inter pipewire polkit
  vulkan-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
  xwayland-satellite"
-checkdepends="mesa-vulkan-lavapipe vulkan-loader"
+checkdepends="mesa-vulkan-lavapipe vulkan-loader dbus procps-ng
+ dejavu-fonts-ttf"
 short_desc="Wayland desktop environment: compositor, window manager, shell, session"
 maintainer="VictiDE packaging <packaging@victide.invalid>"
 license="GPL-3.0-only"

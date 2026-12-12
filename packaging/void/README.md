@@ -161,6 +161,9 @@ Every name the Arch recipe depends on (`makedepends`, `checkdepends`, each packa
 | - | build | (Arch: base-devel, base) | `pkg-config` | not in Void's base-chroot: the -sys crates find their libraries with it |
 | - | build | (Arch: base-devel, base) | `tar` | not in Void's base-chroot: GNU tar: looks/vitreus/build.sh copies the look's tree with --exclude-from |
 | - | build | (bundled) | `libzstd-devel` | zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG |
+| - | check | (Arch: the build host's) | `dbus` | not in Void's base-chroot: dbus-daemon: victi-portal's tests start a private bus |
+| - | check | (Arch: the build host's) | `procps-ng` | not in Void's base-chroot: ps: a test of the shell's supervisor reads a program's session with it |
+| - | check | (Arch: the build host's) | `dejavu-fonts-ttf` | not in Void's base-chroot: fonts: scaena's text tests lay out with the system's sans and DejaVu Sans Mono |
 <!-- end of the dependency table -->
 
 **The gaps**:

@@ -131,6 +131,12 @@ CHECK = {
     "vulkan-swrast": (["mesa-vulkan-lavapipe"], "renamed: lavapipe"),
     "vulkan-icd-loader": (["vulkan-loader"], "renamed"),
 }
+# What the tests need that an Arch build host has anyway and Void's build chroot does not.
+CHECK_EXTRA = {
+    "dbus": "dbus-daemon: victi-portal's tests start a private bus",
+    "procps-ng": "ps: a test of the shell's supervisor reads a program's session with it",
+    "dejavu-fonts-ttf": "fonts: scaena's text tests lay out with the system's sans and DejaVu Sans Mono",
+}
 # Void's short_desc: at most 72 characters, no article first, no full stop.
 DESC = {
     "victi": "Wayland desktop environment: compositor, window manager, shell, session",
@@ -303,6 +309,7 @@ def render(source, funcs, split_body, version_plain, version_void, vitreus, chec
             problems.append("PKGBUILD checkdepends %s: packaging/void/xbps.py's CHECK does not know it" % d)
             continue
         check += CHECK[d][0]
+    check += [c for c in CHECK_EXTRA if c not in check]
     depends = run_deps(words(meta["depends"]), problems, META)
     dep_lines = [
         wrap("hostmakedepends", sorted(set(host))),
@@ -395,6 +402,8 @@ def table(source, funcs, split_body):
         rows.append("| - | build | (Arch: base-devel, base) | `%s` | not in Void's base-chroot: %s |" % (h, why))
     for t, why in TARGET_EXTRA.items():
         rows.append("| - | build | (bundled) | `%s` | %s |" % (t, why))
+    for c, why in CHECK_EXTRA.items():
+        rows.append("| - | check | (Arch: the build host's) | `%s` | not in Void's base-chroot: %s |" % (c, why))
     return "\n".join(rows)
 
 
