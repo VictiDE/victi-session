@@ -192,12 +192,16 @@ Enabling a service on Void is a link: `ln -s /etc/sv/NAME /var/service/` (as roo
 
 **Other display managers** find `/usr/share/wayland-sessions/victi.desktop` (`Exec=victi-session`). From a text console: `dbus-run-session victi-session`.
 
-**What waits for the init layer.** victi-session starts the parts, then asks systemd's user manager to start `victi-session.target` (which pulls in `graphical-session.target` and XDG autostart) and imports the session's environment into it (`systemctl --user import-environment`, and `dbus-update-activation-environment`, which works on Void). On Void `systemctl` is not found: the launcher logs it and goes on, the session runs, the portal is started by D-Bus activation from its service file. What is missing without systemd: XDG autostart (`~/.config/autostart`, `/etc/xdg/autostart`: systemd's generator starts those elsewhere), user units bound to the graphical session (there are none on Void), and Arch's `systemd-cat` logging. Moving every use of systemd and logind behind one layer with interchangeable backends is in progress separately; the Void packages are prepared for it as follows, and change once it lands:
+**What waits for the init layer.** Today victi-session starts the parts, then asks systemd's user manager to start `victi-session.target` (which pulls in `graphical-session.target` and XDG autostart) and imports the session's environment into it (`systemctl --user import-environment`, and `dbus-update-activation-environment`, which works on Void). On Void `systemctl` is not found: the launcher logs it and goes on, the session runs, the portal is started by D-Bus activation from its service file. What is missing without systemd: XDG autostart (`~/.config/autostart`, `/etc/xdg/autostart`), the session bus (no user manager makes one: start the session under `dbus-run-session`), ending the login session when limen stops while locked (`loginctl`), and Arch's `systemd-cat` logging. Power actions, the lock's hint and lock before sleep use logind's D-Bus API, which elogind provides.
 
-- the systemd user units are already left out here, so a systemd-less backend needs no packaging change to drop them;
+Every use of systemd and logind is being moved behind one crate, `victi-init`, with a backend per system (systemd, elogind, seatd alone). With it the launcher runs XDG autostart itself, starts a session bus when none answers, and asks elogind's `loginctl` where Arch asks systemd's. The Void packages are prepared for it and change little once it lands:
+
+- the systemd user units, sysusers and tmpfiles files are already left out, and the greeter's user and directories already come from Void's means (`_greeter`, `make_dirs`): what that layer asks of a package for a system without systemd;
 - the D-Bus activation of the portal already works without systemd;
-- a backend for "no service manager" (or runit's per-user services) decides how autostart entries and the session's end are handled; the template then gains nothing but, perhaps, a dependency (e.g. `dbus` is there already; `elogind` or `turnstile` if that backend needs one);
-- the greeter's logging (`systemd-cat` on Arch) becomes whatever that layer offers for logs; until then the Void example sends nothing to a log.
+- `dbus-run-session` in front of `victi-session` (README.voidlinux) becomes unnecessary; the session entry `victi.desktop` stays as it is;
+- PipeWire can then start with the session from an autostart entry (Void's handbook: link `/usr/share/applications/pipewire.desktop` into `/etc/xdg/autostart/`);
+- the dependencies stay: `dbus` is one already; elogind stays a recommendation (`INSTALL.msg`), since seatd alone is a supported, smaller choice;
+- the greeter's example already has no `systemd-cat`.
 
 None of this has been run on Void: there was no Void session to run it in (below, "What was tested").
 
