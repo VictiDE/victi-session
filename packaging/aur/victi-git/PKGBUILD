@@ -195,6 +195,11 @@ check() {
     # or user namespace). A service that does not exist makes them skip; the lock's own logic
     # is tested with its stand-in authenticator.
     export VICTI_LOCK_PAM_SERVICE=victi-pkgbuild-no-such-service
+    # What a developer's shell may hold for the tests that need a compositor or a graphics
+    # card: with LIMEN_BIN or VICTI_LIMEN set, those ran here on limen's headless backend
+    # beside the build, and with LIMEN_TEST_GPU on the builder's card; VICTI_TEST_STRICT
+    # makes their skips failures. None of them is for a package build.
+    unset LIMEN_BIN VICTI_LIMEN LIMEN_TEST_GPU LIMEN_TEST_REQUIRE_GPU VICTI_TEST_STRICT
     # A private runtime directory: tests open sockets there.
     export XDG_RUNTIME_DIR=$srcdir/runtime
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"

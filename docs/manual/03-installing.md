@@ -4,7 +4,7 @@ On Arch Linux, a release is installed from its packages with the installer attac
 
 ## From a release, on Arch Linux
 
-Every release of VictiDE (`vX.Y.Z`, [the releases of victi-session](https://github.com/VictiDE/victi-session/releases)) carries the Arch Linux packages (x86_64), their `SHA256SUMS`, and `install-victi.sh`, which installs exactly that release. Download it and run it as yourself, not as root:
+Every release of VictiDE (`vX.Y.Z`, [the releases of victi-session](https://github.com/VictiDE/victi-session/releases)) carries the Arch Linux packages (x86_64), their `SHA256SUMS`, signatures by VictiDE's release key (`SHA256SUMS.sig`, one `.sig` for each package and one for the installer), the key itself (`victide-release.asc`), and `install-victi.sh`, which installs exactly that release. Download it and run it as yourself, not as root:
 
 ```
 curl -fLO https://github.com/VictiDE/victi-session/releases/latest/download/install-victi.sh
@@ -14,9 +14,9 @@ bash install-victi.sh
 
 It is a file you can read before you run it, and it never pipes anything from the network into a shell. What it does, in order, stopping with a message and having changed nothing when a step fails:
 
-1. Checks the system: Arch Linux or a distribution built on it (`ID` or `ID_LIKE` in `/etc/os-release`), x86_64, pacman, not run as root, the tools it uses (`curl`, `sha256sum`, ...), free space.
-2. Downloads `SHA256SUMS` and the eleven packages over HTTPS from the release into a new private temporary directory (removed when it ends). `SHA256SUMS` must list exactly the release's packages, one build of each.
-3. Checks every package against `SHA256SUMS` and refuses a changed, missing or extra one.
+1. Checks the system: Arch Linux or a distribution built on it (`ID` or `ID_LIKE` in `/etc/os-release`), x86_64, pacman, not run as root, the tools it uses (`curl`, `sha256sum`, `gpgv`, ...), free space.
+2. Downloads `SHA256SUMS` and `SHA256SUMS.sig` over HTTPS from the release into a new private temporary directory (removed when it ends) and checks the signature with `gpgv` against the release key the installer carries, in a keyring it makes for that alone in its temporary directory: never your keyring or pacman's, and no key server. A missing signature, a bad one, one by another key, an expired or revoked key, or no `gpgv`: it stops there, before it reads a line of `SHA256SUMS`.
+3. Downloads the eleven packages; `SHA256SUMS` must list exactly the release's packages, one build of each. Checks every package against `SHA256SUMS` and refuses a changed, missing or extra one.
 4. Lists what it will install, what is installed now, and the questions pacman will ask, then says it is going to use sudo and runs one command as root: `sudo pacman -U -- PACKAGES...`. All packages are one transaction, so the parts are never of two versions; pacman takes what they depend on from your distribution's repositories and asks before it changes anything. It never forces (`--overwrite`, `--nodeps`).
 5. Prints what is left to do: log out and in after an upgrade, how to start the session, the login screen.
 
@@ -27,14 +27,48 @@ It does not touch display managers, services or anyone's settings. Arch Linux is
 | `--dry-run` | every check and the download, then the command it would run; changes nothing, needs no root |
 | `--version X.Y.Z` | another release |
 | `--download-only [--dir PATH]` | download and check, save the files (in `./victi-X.Y.Z` by default), install nothing |
-| `--dir PATH` | install from files downloaded before (no download of VictiDE's files; pacman may still fetch dependencies) |
+| `--dir PATH` | install from files downloaded before (no download of VictiDE's files; pacman may still fetch dependencies); `SHA256SUMS.sig` must be there too |
+| `--no-verify-signature` | with `--dir` only: do not check `SHA256SUMS.sig`, and say so in large letters. For packages you built and put together yourself (`release-assets.sh --unsigned`), which nothing else could vouch for; a download is never installed without its signature |
 | `--no-greeter` | leave out `victi-greeter`, the login screen (upgraded all the same when it is installed) |
 | `--yes` | pacman does not ask (`--noconfirm`) |
 | `--uninstall` | remove VictiDE's packages (`sudo pacman -R`); your settings in `~/.config/victi/` stay, and so do the packages pacman installed for them (`pacman -Qdt` lists those nothing needs any more) |
 
 **Upgrades.** The same command installs a newer release over an older one. From 0.2.4 and older, whose meta package was `victide`: pacman asks `victi and victide are in conflict. Remove victide? [y/N]`, answer y; nothing else is removed. With packages of the `victi-git` or `victi-bin` recipes installed, it asks the same for each of them. `--yes` cannot answer those (pacman's `--noconfirm` takes "no"), so the installer refuses `--yes` while they are installed. With `--yes`, pacman also picks the first provider of a choice it would ask about, such as the Vulkan driver: install yours first.
 
-**What the check proves.** That the packages are those the release's `SHA256SUMS` lists, unchanged and complete: it finds a broken, partial or mixed download. `SHA256SUMS` comes from the same release page, over HTTPS from GitHub, so it is no proof against someone who could change the release itself. The packages are not signed.
+**What the check proves, and what it does not.** That `SHA256SUMS` was signed with VictiDE's release key and that the packages are the files it lists, unchanged and complete. It finds a broken, partial or mixed download, and files changed or replaced anywhere between the signing and your machine: on a mirror or cache, on the way, or some of a release's files swapped on the release page. It is no proof against someone who can replace the release page's installer too: the installer brings the key that checks the files beside it. Two things close that gap:
+
+- **Compare the fingerprint.** `bash install-victi.sh --help` prints the fingerprint of the key it carries. The same fingerprint is published in victi-session's README, in this chapter, and on the VictiDE organisation's profile on GitHub (github.com/VictiDE). They are all on GitHub, so someone who controls VictiDE's account there could change them all; what they do give is a second look from a different place, and a fingerprint you can keep and compare again later, from a copy of this manual, an installed package (`/usr/share/doc/victi-session/manual/`) or someone who checked before you.
+
+  Release key fingerprint: `03CDAD9102B2D4D4F5C47D937DCFBB8B37631045`
+
+- **Continuity.** Every release is signed with the same key, and so is its installer (`install-victi.sh.sig`). Once you have checked a release, you can check the next installer with the key you already have, before you run it:
+
+  ```
+  gpg --import victide-release.asc                   # once; the file you checked before
+  curl -fLO https://github.com/VictiDE/victi-session/releases/latest/download/install-victi.sh
+  curl -fLO https://github.com/VictiDE/victi-session/releases/latest/download/install-victi.sh.sig
+  gpg --verify install-victi.sh.sig install-victi.sh  # "Good signature from VictiDE release ..."
+  ```
+  When the key is replaced (it expires, or is lost), the release that brings the new one says so in its notes, and the new key is signed with the old one: `gpg --check-signatures NEW-FINGERPRINT` shows that certification once both are imported.
+
+**Checking by hand**, without the installer: download the files of a release into a directory, then
+
+```
+gpg --show-keys victide-release.asc       # the fingerprint: compare it, as above
+gpg --import victide-release.asc
+gpg --verify SHA256SUMS.sig SHA256SUMS    # "Good signature" from VictiDE's release key
+sha256sum -c SHA256SUMS                   # every package: OK
+```
+
+**pacman can check the packages itself.** Each package has its own signature beside it (`PACKAGE.pkg.tar.zst.sig`, made the way `makepkg --sign` makes them). pacman checks a file's signature when `FILE.sig` lies beside it, against its own keyring, which holds only the keys you or your distribution put there. To have it check VictiDE's packages, add the release key to that keyring once, as root, after comparing its fingerprint:
+
+```
+sudo pacman-key --add victide-release.asc
+sudo pacman-key --lsign-key FINGERPRINT   # the release key fingerprint above
+sudo pacman -U ./*.pkg.tar.zst            # in the directory of the packages and their .sig files
+```
+
+Know what that means: pacman then accepts packages signed with this key from any repository or file, as it does for your distribution's packagers. `sudo pacman-key --delete FINGERPRINT` takes it away again. Without the key in pacman's keyring, a `.sig` beside a package makes pacman refuse it (or offer to look the key up on a key server), so `install-victi.sh` never puts them there: it checks the release with the signature of `SHA256SUMS`, and it never touches pacman's keyring.
 
 The login screen, `victi-greeter`, is installed but not enabled: pacman prints its steps (greetd) when it is first installed, and "The login screen" below says more.
 
