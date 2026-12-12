@@ -229,7 +229,7 @@ A swipe's direction is decided after the fingers have moved 16 px and stays. If 
 
 ## Hot corners
 
-A **hot corner** runs something when you rest the mouse pointer in a corner of a monitor: the overview, the launcher, any action a shortcut can run. None is set up by default. Settings, Windows, "Hot corners" sets them (each of the four corners: an action from a list, or a command of your own, its delay, and whether it works over a fullscreen window), or `metator.toml`:
+A **hot corner** runs something when you rest the mouse pointer in a corner of a monitor: the overview, the launcher, any action a shortcut can run. One is set up by default: the top-left corner opens the overview (Settings, Windows, Overview, "Hot corner"; `[overview] hot_corner`). The others you set up yourself. Settings, Windows, "Hot corners" sets them (each of the four corners: an action from a list, or a command of your own, its delay, and whether it works over a fullscreen window), or `metator.toml`:
 
 ```toml metator.toml
 [[hot_corners.corner]]
@@ -243,7 +243,7 @@ command = ["victi-shell", "msg", "launcher", "toggle"]
 ```
 
 - **Rest, not touch.** The corner runs when the pointer has stayed in it for a moment (200 ms; `[hot_corners] delay`, or `delay` on one corner), and once: rest there as long as you like, nothing more happens. Move away and come back to run it again.
-- **Not by accident.** Nothing runs while you hold a mouse button (dragging a file or a window into the corner), while a menu or the launcher has the pointer, while a game has locked or confined the pointer, at the lock screen, or while the switcher or a window's menu is open. Something that happens while the pointer waits in the corner cancels it until you leave and come back.
+- **Not by accident.** Nothing runs while you hold a mouse button (dragging a file or a window into the corner), while a menu or the launcher has the pointer, while a game has locked or confined the pointer, at the lock screen, or while the switcher or a window's menu is open. Something that happens while the pointer waits in the corner cancels it until you leave and come back. The pointer starts in the top-left corner when the session starts: a corner it is in then (or when the window manager starts again) runs nothing until you leave and come back.
 - **Games and films.** Over a fullscreen window a corner does nothing, so a game that needs the corner of the screen keeps it. `in_fullscreen = true` on a corner makes it work there too.
 - **Between two monitors.** Where two monitors meet (side by side: the right corners of the left monitor touch the left corners of the right one), the pointer crosses the corner on its way to the other monitor, so those corners do nothing unless the corner says `inner = true`. With it, the corner is the last column of pixels before the other monitor: stop the pointer there, just under the top edge (or above the bottom edge), and wait. Crossing over at any normal speed runs nothing. The outer corners (the far left and far right ones) are the easy ones: push the pointer into them.
 - **One monitor or all.** A corner runs on every monitor unless it says `on_output = "DP-1"`; a monitor's own entry wins over one for every monitor.
@@ -251,19 +251,34 @@ command = ["victi-shell", "msg", "launcher", "toggle"]
 
 ## The overview
 
-`Super+Tab` shows the windows of the focused monitor's shown workspace (at most 24, minimized ones too) as live, scaled copies on a grid. The desktop behind them is blurred and darkened, and the bar hides. At the bottom a strip shows the workspaces.
+The overview shows **every workspace at once**. The whole screen zooms out: each workspace shrinks to half its size (Settings, Windows, Overview, "Zoom"), and they stand one below the other with a gap between them, the one you were on in the middle and the empty one at the end too, each with its number (or its name) above it. Behind them is your wallpaper, blurred and darkened a little so the workspaces stand out. The bar stays as it is, at full size, and you can use it.
+
+Open it with `Super+Tab`, by resting the pointer in the **top-left corner** of a monitor, with a **four-finger swipe up** on a touchpad, or from a shell look's own button (Vitreus's overview button opens this one). The swipe follows your fingers: lift them past half way, or flick, and it opens; less, and it springs back. Leave it with `Super+Tab` again, `Escape`, `Return`, by typing, by clicking, from the corner again or with a four-finger swipe down.
+
+What you see are the windows themselves, live, exactly where they are: a video keeps playing, a terminal keeps scrolling. In the scrolling layout a workspace is its whole row of columns, and the columns that were off the screen are there beside it, past the edges.
 
 | Do this | What happens |
 |---|---|
-| Arrow keys | Move the selection |
-| `Return`, or a click | Pick the window: leave the overview and focus it |
-| `Escape`, or a click on nothing | Leave. If you have typed a filter, the first `Escape` clears it |
-| `1` to `9`, or a click on the strip | Show that workspace, without leaving |
-| Drag a window (more than 8 px) onto a workspace of the strip | Move the window there. Let go anywhere else and it goes back. The shipped scene does not light the workspace you are over |
-| Type | Filter the grid to windows whose title or app id contains what you typed (case ignored). While you type, digits and space are text. The shipped overview scene does not show what you have typed; the grid just shrinks |
-| Middle click on a window, or `Delete` | Ask the window to close |
+| `Left`, `Right` | The window beside the focused one (in the scrolling layout the next column, which the row scrolls to) |
+| `Up`, `Down` | The window above or below, then the workspace above or below |
+| `Home`, `End` | The first or last column |
+| Your own shortcuts (`Super+Up`, `Super+Shift+Down`, ...) | Work as outside: the overview shows what they did |
+| The mouse wheel, or two fingers up and down | The workspace above or below |
+| Sideways: a wheel tilted, two fingers left and right | Along the row of the workspace |
+| Click a window | Focus it and leave |
+| Click an empty part of a workspace | Show that workspace and leave |
+| Click between or beside the workspaces | Leave |
+| Drag a window (more than 8 px) onto another workspace | Move it there, where you let go: between two columns, or in a column, where the accent bar shows; a floating window lands where you let go of it |
+| Drag a window within its own workspace | Move it to another place in its layout, as the accent bar shows; a floating window to the place you let go of it |
+| Drag a window into the gap between two workspaces | A new workspace there, with the window. Not with fixed workspaces (`[fixed_workspaces]`), where there are no new ones |
+| `Escape`, `Return`, `Space`, or any text | Leave |
 
-With reduced motion the windows jump to the grid and back.
+The overview looks like the look you use: VictiDE's own has frosted glass panels and an accent ring round the focused window; Planum has flat panels with square corners and solid labels; a shell look's has its own colours and corners. The darkening and the blur are the look's, unless Settings, Windows, Overview, "Dim and blur" is set to your own, with "Backdrop dim" and "Backdrop blur" (0 leaves the wallpaper as it is). With no wallpaper, or "Wallpaper behind" off, a plain colour of the light or dark scheme is behind.
+
+- **In every mode.** Tiling and stacking show the same overview. Between workspaces you can drag any window. Within a workspace: a tiled window goes to the place in its layout the bar shows (in the scrolling layout, a column or a place in one; in a tiling layout, a place in its order); a floating or stacking window to the point you let it go.
+- **What is not shown.** Minimized windows and the scratchpad's stay hidden (the switcher and the dock bring them back). A secret or protected window (a password prompt) is shown just as it is on the screen; nothing takes a picture of any window, so nothing new can read one.
+- **Motion.** With reduced motion (Settings, Accessibility) the windows jump and the overview fades in and out; with animations off it is there at once. While the screen is locked nothing opens it, and locking closes it.
+- **The dock's "Show All Windows".** One program's windows on a grid, as before: arrow keys and `Return` pick, `Escape` leaves, typing filters.
 
 ## The switcher
 
@@ -578,7 +593,7 @@ What VictiDE can say to a screen reader and what it cannot.
 - **Keyboard and looks.** Everything can be reached from the keyboard, focus is drawn, and large text, high contrast and reduced motion are settings (recipes 8 and 9; the login screen has a menu for them).
 - **What describes itself over AT-SPI** (the Linux accessibility bus), with roles and names for what can be read or pressed:
   - the shell's scenes: the bar, the launcher, the notifications and the others it runs;
-  - metator's: window frames (named "frame of" the window's title, with the title bar, Close, Maximize and Minimize buttons and the resize edges, which can be pressed through the bus), the window menu, the switcher and the overview. They are on the bus only while an assistive technology is listening;
+  - metator's: window frames (named "frame of" the window's title, with the title bar, Close, Maximize and Minimize buttons and the resize edges, which can be pressed through the bus), the window menu, the switcher and the overview (the windows on each monitor by title, the workspaces by name, the focus moving with the arrows). They are on the bus only while an assistive technology is listening;
   - the lock screen, as described above (never the password, never how much of it is typed);
   - the login screen, as the window "Login" of `victi-greeter` (the users, the bar's buttons, the menus, PAM's questions and messages, never a hidden answer);
   - the portal's dialogs (the picker, the area selection, the colour picker and the Access dialog), with the focus following;

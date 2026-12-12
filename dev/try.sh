@@ -305,7 +305,7 @@ VictiDE opens as a window of this desktop$several.
   Super+Shift+Page_Up/Down     the window to the workspace above / below
   Super+Space            scrolling, tiling, stacking  Super+F         float the window
   Super+M                maximize                 Super+Shift+F       fullscreen
-  Super+Tab              overview (arrows and Enter or a click; Escape leaves)
+  Super+Tab              overview (arrows, a click or a drag; Escape leaves)
   Alt+Tab, Alt+Shift+Tab switch windows (let Alt go to pick)
   Super+left drag        move a window            Super+right drag    resize it$more_keys
   Leave: close the window, or Ctrl+C here.

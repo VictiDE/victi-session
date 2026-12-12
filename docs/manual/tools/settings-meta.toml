@@ -573,11 +573,67 @@ note = "What a window asking for attention gets. `focus`: always focus it and sh
 
 [[key]]
 file = "metator.toml"
+path = "overview.zoom"
+type = "number"
+allowed = "0.2 to 0.8"
+live = "yes"
+note = "How large a workspace is drawn in the overview, as a part of its monitor: 0.5 is half its width and height (chapter 4, \"The overview\")."
+
+[[key]]
+file = "metator.toml"
+path = "overview.wallpaper"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "The monitor's wallpaper behind the zoomed-out workspaces, blurred and darkened as below. `false`, or no wallpaper at all: a plain fill of the scheme's background."
+
+[[key]]
+file = "metator.toml"
+path = "overview.backdrop"
+type = "string"
+allowed = "\"look\" or \"own\""
+live = "yes"
+note = "Whose dim and blur the wallpaper behind the overview gets: the applied look's (its `ov_backdrop_dim` and `ov_backdrop_blur`; VictiDE's own darkens by 30 % and blurs by 16 px, Planum 40 % and 24 px), or `backdrop_dim` and `backdrop_blur` below."
+
+[[key]]
+file = "metator.toml"
+path = "overview.backdrop_dim"
+type = "integer"
+allowed = "0 to 90, percent"
+live = "yes"
+note = "With `backdrop = \"own\"`: how much darker the wallpaper behind the overview is. 0 leaves it as it is."
+
+[[key]]
+file = "metator.toml"
+path = "overview.backdrop_blur"
+type = "integer"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+note = "With `backdrop = \"own\"`: how much the wallpaper behind the overview is blurred. 0 leaves it sharp."
+
+[[key]]
+file = "metator.toml"
+path = "overview.hot_corner"
+type = "string"
+allowed = "\"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\" or \"none\""
+live = "yes"
+note = "The corner of every monitor that opens and closes the overview when the pointer rests in it, as a `[[hot_corners.corner]]` with `toggle-overview` would (the outer corners only; `[hot_corners] delay` and `enabled` apply). An entry of your own for the same corner takes its place."
+
+[[key]]
+file = "metator.toml"
+path = "overview.gesture_fingers"
+type = "string"
+allowed = "\"three\", \"four\" or \"off\""
+live = "yes"
+note = "The touchpad swipe up that opens the overview (down closes it). It follows the fingers; let go past half way, or flick, and it opens. `\"three\"`: a vertical three-finger swipe then opens the overview instead of switching workspaces."
+
+[[key]]
+file = "metator.toml"
 path = "hot_corners.enabled"
 type = "boolean"
 allowed = "true or false"
 live = "yes"
-note = "Every hot corner on, or off without losing the list. No corner is configured by default: add a `[[hot_corners.corner]]` for each (chapter 4, \"Hot corners\")."
+note = "Every hot corner on, or off without losing the list. The only corner configured by default is the overview's, top left (`[overview] hot_corner`): add a `[[hot_corners.corner]]` for each other (chapter 4, \"Hot corners\")."
 
 [[key]]
 file = "metator.toml"

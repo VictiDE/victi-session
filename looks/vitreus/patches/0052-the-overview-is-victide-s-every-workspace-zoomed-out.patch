@@ -1,0 +1,32 @@
+Subject: The overview is VictiDE's, every workspace zoomed out
+
+Vitreus's overview button (before the bar's workspace marks), its
+launcher's "Workspace overview" and Super+Tab opened its own overview:
+five cards of the focused monitor's workspaces with a picture of each
+window, taken through the thumbnails service. VictiDE has an overview
+of its own in its window manager: every workspace of each monitor
+zoomed out over the wallpaper, the windows in it live and where they
+are, moved with the keys, the wheel or a drag, entered also from the hot
+corner or with a swipe. Two overviews were one too many.
+
+As a VictiDE look the three now toggle VictiDE's, through the dispatcher
+VictiDE's Hyprland layer gives overview plugins (`hyprctl dispatch
+overview:toggle`). Vitreus's own overview is left as it was for
+Hyprland and niri.
+
+Files: vitreus.luau
+
+diff --git a/vitreus.luau b/vitreus.luau
+index 0896f67..b4d912f 100644
+--- a/vitreus.luau
++++ b/vitreus.luau
+@@ -10212,6 +10212,9 @@ end)()
+         -- niri has an overview of its own, and pleamar-wm too (Super+Tab): the button and the launcher toggle that one. (niri was taken for
+         -- pleamar-wm, and the order went to a window-manager scene that is not there.)
+         if on_niri then run("niri", { "msg", "action", "toggle-overview" }, function() end) return end
++        -- (VictiDE: the overview is metator's, every workspace of each monitor zoomed out over the wallpaper; the button, the launcher's
++        -- entry and Super+Tab toggle it, through the dispatcher VictiDE's Hyprland layer gives overview plugins)
++        if on_victide then run("hyprctl", { "dispatch", "overview:toggle" }, function() end) return end
+         if not on_hyprland then
+             wm_get("overview", function(v) wm_say("fact overview " .. (v == 1 and "false" or "true")) end)
+             return
