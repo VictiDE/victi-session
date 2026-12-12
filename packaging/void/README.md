@@ -163,7 +163,8 @@ Every name the Arch recipe depends on (`makedepends`, `checkdepends`, each packa
 | - | build | (bundled) | `libzstd-devel` | zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG |
 | - | check | (Arch: the build host's) | `dbus` | not in Void's base-chroot: dbus-daemon: victi-portal's tests start a private bus |
 | - | check | (Arch: the build host's) | `procps-ng` | not in Void's base-chroot: ps: a test of the shell's supervisor reads a program's session with it |
-| - | check | (Arch: the build host's) | `dejavu-fonts-ttf` | not in Void's base-chroot: fonts: scaena's text tests lay out with the system's sans and DejaVu Sans Mono |
+| - | check | (Arch: the build host's) | `dejavu-fonts-ttf` | not in Void's base-chroot: DejaVu Sans Mono, which scaena's text tests lay out with |
+| - | check | (Arch: the build host's) | `noto-fonts-ttf` | not in Void's base-chroot: Noto Sans, the system's sans of scaena's text tests (their measures are Noto's) |
 <!-- end of the dependency table -->
 
 **The gaps**:

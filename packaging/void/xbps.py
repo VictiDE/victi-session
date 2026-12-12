@@ -135,7 +135,8 @@ CHECK = {
 CHECK_EXTRA = {
     "dbus": "dbus-daemon: victi-portal's tests start a private bus",
     "procps-ng": "ps: a test of the shell's supervisor reads a program's session with it",
-    "dejavu-fonts-ttf": "fonts: scaena's text tests lay out with the system's sans and DejaVu Sans Mono",
+    "dejavu-fonts-ttf": "DejaVu Sans Mono, which scaena's text tests lay out with",
+    "noto-fonts-ttf": "Noto Sans, the system's sans of scaena's text tests (their measures are Noto's)",
 }
 # Void's short_desc: at most 72 characters, no article first, no full stop.
 DESC = {

@@ -30,7 +30,7 @@ depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  vulkan-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
  xwayland-satellite"
 checkdepends="mesa-vulkan-lavapipe vulkan-loader dbus procps-ng
- dejavu-fonts-ttf"
+ dejavu-fonts-ttf noto-fonts-ttf"
 short_desc="Wayland desktop environment: compositor, window manager, shell, session"
 maintainer="VictiDE packaging <packaging@victide.invalid>"
 license="GPL-3.0-only"
@@ -217,16 +217,18 @@ do_check() {
 	mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 	python3 "$wrksrc/victi-session/dev/set-version" --root "$wrksrc" --check
 	local c failed target=$CARGO_TARGET_DIR
+	# --no-fail-fast: every test program of a part runs, so that the log names
+	# every failure at once.
 	for c in ${_check_crates}; do
 		export CARGO_TARGET_DIR=$target
 		[ "$c" = victi-session/launcher ] && export CARGO_TARGET_DIR="$wrksrc/target-launcher"
 		# limen's idle tests count wake-ups in ten seconds: a measure of the
 		# machine's load as much as of limen, not for a build host.
 		if [ "$c" = limen ]; then
-			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 --skip idle::) ||
+			(cd "$wrksrc/$c" && cargo test --release --frozen --no-fail-fast -- --test-threads 4 --skip idle::) ||
 				failed+=" $c"
 		else
-			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4) || failed+=" $c"
+			(cd "$wrksrc/$c" && cargo test --release --frozen --no-fail-fast -- --test-threads 4) || failed+=" $c"
 		fi
 	done
 	export CARGO_TARGET_DIR=$target
