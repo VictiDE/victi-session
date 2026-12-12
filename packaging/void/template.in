@@ -11,12 +11,12 @@
 pkgname=victi
 @@VERSION@@
 revision=1
+@@TAG@@
 @@VITREUS@@
 archs="x86_64"
 create_wrksrc=yes
 build_helper="rust"
 @@DEPENDS@@
-maintainer="VictiDE packaging <packaging@victide.invalid>"
 homepage="https://github.com/VictiDE/victi-session"
 changelog="https://raw.githubusercontent.com/VictiDE/victi-session/main/packaging/CHANGELOG.md"
 @@SOURCES@@
@@ -131,13 +131,18 @@ do_check() {
 	export XDG_RUNTIME_DIR="$wrksrc/runtime"
 	mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 	python3 "$wrksrc/victi-session/dev/set-version" --root "$wrksrc" --check
-	local c failed= target=$CARGO_TARGET_DIR skip
+	local c failed target=$CARGO_TARGET_DIR
 	for c in ${_check_crates}; do
 		export CARGO_TARGET_DIR=$target
 		[ "$c" = victi-session/launcher ] && export CARGO_TARGET_DIR="$wrksrc/target-launcher"
-		skip=
-		[ "$c" = limen ] && skip="--skip idle::"
-		(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 $skip) || failed+=" $c"
+		# limen's idle tests count wake-ups in ten seconds: a measure of the
+		# machine's load as much as of limen, not for a build host.
+		if [ "$c" = limen ]; then
+			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 --skip idle::) ||
+				failed+=" $c"
+		else
+			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4) || failed+=" $c"
+		fi
 	done
 	export CARGO_TARGET_DIR=$target
 	SCAENA=$target/release/scaena sh "$wrksrc/victi-shell/tests/check.sh" || failed+=" scenes"

@@ -5,7 +5,8 @@ licences and dependencies. The Void template (srcpkgs/victi/template) is rendere
 packaging/void/template.in, which holds what is Void's own (the phases, the helpers), with
 the lines below put in from the PKGBUILD:
 
-  @@VERSION@@   version (XBPS's form of VERSION, dev/set-version) and _version (the tag's)
+  @@VERSION@@   version (XBPS's form of VERSION, dev/set-version)
+  @@TAG@@       _version (VERSION as the tags have it)
   @@VITREUS@@   _vitreus_commit, _vitreus_version, _vitreus_recipe (as in the PKGBUILD)
   @@DEPENDS@@   hostmakedepends, makedepends, checkdepends (the PKGBUILD's makedepends and
                 checkdepends through BUILD and CHECK), the main package's depends,
@@ -298,9 +299,10 @@ def render(source, funcs, split_body, version_plain, version_void, vitreus, chec
     dep_lines = [
         wrap("hostmakedepends", sorted(set(host))),
         wrap("makedepends", sorted(set(target))),
-        wrap("checkdepends", check),
         wrap("depends", depends),
+        wrap("checkdepends", check),
         'short_desc="%s"' % DESC[META],
+        'maintainer="VictiDE packaging <packaging@victide.invalid>"',
         'license="%s"' % spdx(words(meta["license"])),
     ]
     dep_lines += [l.lstrip("\t") for l in opt_comments(words(meta.get("optdepends", ["o=()"])), problems, META)]
@@ -327,7 +329,8 @@ def render(source, funcs, split_body, version_plain, version_void, vitreus, chec
     ])
     text = open(TEMPLATE_IN).read()
     for key, value in (
-        ("VERSION", "version=%s\n_version=%s" % (version_void, version_plain)),
+        ("VERSION", "version=%s" % version_void),
+        ("TAG", "_version=%s" % version_plain),
         ("VITREUS", "\n".join("%s=%s" % kv for kv in vitreus.items())),
         ("DEPENDS", "\n".join(dep_lines)),
         ("SOURCES", sources),

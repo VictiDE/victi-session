@@ -10,8 +10,8 @@
 # never this file. packaging/void/README.md says how to build it.
 pkgname=victi
 version=0.3.0pre.dev
-_version=0.3.0-dev
 revision=1
+_version=0.3.0-dev
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
 _vitreus_version=2026.12.5-28
 _vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
@@ -22,7 +22,6 @@ hostmakedepends="cargo clang just pkg-config python3"
 makedepends="eudev-libudev-devel fontconfig-devel libdrm-devel libgbm-devel
  libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel pam-devel
  pipewire-devel wayland-devel"
-checkdepends="mesa-vulkan-lavapipe vulkan-loader"
 depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  metator-${version}_${revision} scaena-${version}_${revision}
  victi-config-${version}_${revision} victi-portal-${version}_${revision}
@@ -30,14 +29,15 @@ depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  victi-shell-${version}_${revision} dbus foot font-inter pipewire polkit
  vulkan-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
  xwayland-satellite"
+checkdepends="mesa-vulkan-lavapipe vulkan-loader"
 short_desc="Wayland desktop environment: compositor, window manager, shell, session"
+maintainer="VictiDE packaging <packaging@victide.invalid>"
 license="GPL-3.0-only"
 # optional: victi-greeter (victi-greeter): login screen (greetd; set up by hand)
 # optional: NetworkManager (networkmanager): network module of the bar
 # optional: brightnessctl (brightnessctl): brightness
 # optional: power-profiles-daemon (power-profiles-daemon): power profile
 # optional: upower (upower): battery module of the bar
-maintainer="VictiDE packaging <packaging@victide.invalid>"
 homepage="https://github.com/VictiDE/victi-session"
 changelog="https://raw.githubusercontent.com/VictiDE/victi-session/main/packaging/CHANGELOG.md"
 _repos="limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session victi-settings"
@@ -215,13 +215,18 @@ do_check() {
 	export XDG_RUNTIME_DIR="$wrksrc/runtime"
 	mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 	python3 "$wrksrc/victi-session/dev/set-version" --root "$wrksrc" --check
-	local c failed= target=$CARGO_TARGET_DIR skip
+	local c failed target=$CARGO_TARGET_DIR
 	for c in ${_check_crates}; do
 		export CARGO_TARGET_DIR=$target
 		[ "$c" = victi-session/launcher ] && export CARGO_TARGET_DIR="$wrksrc/target-launcher"
-		skip=
-		[ "$c" = limen ] && skip="--skip idle::"
-		(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 $skip) || failed+=" $c"
+		# limen's idle tests count wake-ups in ten seconds: a measure of the
+		# machine's load as much as of limen, not for a build host.
+		if [ "$c" = limen ]; then
+			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 --skip idle::) ||
+				failed+=" $c"
+		else
+			(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4) || failed+=" $c"
+		fi
 	done
 	export CARGO_TARGET_DIR=$target
 	SCAENA=$target/release/scaena sh "$wrksrc/victi-shell/tests/check.sh" || failed+=" scenes"
