@@ -35,6 +35,12 @@ NAME=PATH):
   - packaging/CHANGELOG.md: its first `## ` heading is `## Unreleased` for a
     pre-release and `## X.Y.Z (DATE)` for a release (setting a release turns
     Unreleased into that heading, dated today);
+  - the release key's fingerprint, in every document that prints it (README.md,
+    the manual's chapter 3, packaging/release.md, packaging/keys/README.md: a
+    line with "Release key fingerprint: `...`"): the one in
+    packaging/keys/victide-release.fpr, or `none yet` while packaging/keys/
+    holds no key. The key file must be the public key that fingerprint names,
+    alone; --check fails for a release (no -PRE) with no key in the tree;
 --check also checks what makes the versions true at run time: every program
 crate has victi-session's launcher/src/victi_version.rs and launcher/build.rs,
 byte for byte (and every crate with a program is one set-version knows), and
@@ -43,7 +49,9 @@ tag's tarball). See dev/README.md.
 """
 
 import argparse
+import base64
 import datetime
+import hashlib
 import os
 import re
 import subprocess
@@ -397,6 +405,164 @@ def changelog_edits(tree, version, problems, today=None):
     return []
 
 
+# ── the release key ───────────────────────────────────────────────────────
+
+# packaging/release.md, "The release key". The key file is `gpg --armor --export` of the
+# public key; the fingerprint file is its 40 hexadecimal digits, upper case, on one line.
+KEY_DIR = os.path.join("packaging", "keys")
+KEY_FILE = "victide-release.asc"
+FPR_FILE = "victide-release.fpr"
+NO_KEY = "none yet"
+FINGERPRINT_DOCS = [
+    "README.md",
+    os.path.join("docs", "manual", "03-installing.md"),
+    os.path.join("packaging", "release.md"),
+    os.path.join("packaging", "keys", "README.md"),
+]
+FPR_LINE = re.compile(r"^(.*[Rr]elease key fingerprint: `)([^`]*)(`.*)$")
+FPR_RE = re.compile(r"^[0-9A-F]{40}$")
+FPR_TOKEN = re.compile(r"(?<![0-9A-Za-z])[0-9A-F]{40}(?![0-9A-Za-z])")
+
+
+class KeyFileError(Exception):
+    pass
+
+
+def crc24(data):
+    crc = 0xB704CE
+    for b in data:
+        crc ^= b << 16
+        for _ in range(8):
+            crc <<= 1
+            if crc & 0x1000000:
+                crc ^= 0x1864CFB
+    return crc & 0xFFFFFF
+
+
+def dearmor(text):
+    """The bytes of the ASCII-armored OpenPGP public key blocks in TEXT (RFC 4880, 6.2)."""
+    lines = [l.strip() for l in text.splitlines()]
+    data, i = b"", 0
+    while "-----BEGIN PGP PUBLIC KEY BLOCK-----" in lines[i:]:
+        start = lines.index("-----BEGIN PGP PUBLIC KEY BLOCK-----", i)
+        try:
+            end = lines.index("-----END PGP PUBLIC KEY BLOCK-----", start)
+        except ValueError:
+            raise KeyFileError("a PUBLIC KEY BLOCK without its END line")
+        body = lines[start + 1 : end]
+        while body and ":" in body[0]:  # armor headers (Comment: ..., Version: ...)
+            body.pop(0)
+        crc = body.pop() if body and body[-1].startswith("=") else None
+        block = base64.b64decode("".join(l for l in body if l), validate=True)
+        if crc is not None and int.from_bytes(base64.b64decode(crc[1:]), "big") != crc24(block):
+            raise KeyFileError("its armor checksum is wrong (damaged)")
+        data += block
+        i = end + 1
+    if not i:
+        raise KeyFileError("no PUBLIC KEY BLOCK in it (`gpg --armor --export`)")
+    return data
+
+
+def packets(data):
+    """(tag, body) of every OpenPGP packet in DATA."""
+    i = 0
+    while i < len(data):
+        b = data[i]
+        if not b & 0x80:
+            raise KeyFileError("not OpenPGP data")
+        if b & 0x40:  # new format
+            tag = b & 0x3F
+            l1 = data[i + 1]
+            if l1 < 192:
+                n, i = l1, i + 2
+            elif l1 < 224:
+                n, i = ((l1 - 192) << 8) + data[i + 2] + 192, i + 3
+            elif l1 == 255:
+                n, i = int.from_bytes(data[i + 2 : i + 6], "big"), i + 6
+            else:
+                raise KeyFileError("partial lengths, which no key uses")
+        else:  # old format
+            tag = (b >> 2) & 0x0F
+            kind = b & 3
+            if kind == 3:
+                raise KeyFileError("an indeterminate length, which no key uses")
+            size = (1, 2, 4)[kind]
+            n, i = int.from_bytes(data[i + 1 : i + 1 + size], "big"), i + 1 + size
+        if i + n > len(data):
+            raise KeyFileError("cut short")
+        yield tag, data[i : i + n]
+        i += n
+
+
+def key_fingerprint(text):
+    """The fingerprint of the one public key in an armored key file."""
+    if "PRIVATE KEY BLOCK" in text:
+        raise KeyFileError("it holds a PRIVATE key: take it out of the tree at once and never commit it")
+    try:
+        found = list(packets(dearmor(text)))
+    except (ValueError, IndexError) as e:
+        raise KeyFileError("not a key gpg wrote (%s)" % e)
+    if any(tag in (5, 7) for tag, _ in found):
+        raise KeyFileError("it holds secret key material: take it out of the tree at once and never commit it")
+    keys = [body for tag, body in found if tag == 6]
+    if len(keys) != 1:
+        raise KeyFileError("it holds %d keys, not the one release key" % len(keys))
+    body = keys[0]
+    if not body or body[0] != 4:
+        raise KeyFileError("a version %s key; the release key is a version 4 key (gpg's default)" % (body[0] if body else "?"))
+    return hashlib.sha1(b"\x99" + len(body).to_bytes(2, "big") + body).hexdigest().upper()
+
+
+def release_key(tree):
+    """(fingerprint or None, problems) of packaging/keys/."""
+    d = os.path.join(tree.session, KEY_DIR)
+    key, fpr = os.path.join(d, KEY_FILE), os.path.join(d, FPR_FILE)
+    has_key, has_fpr = os.path.exists(key), os.path.exists(fpr)
+    if not has_key and not has_fpr:
+        return None, []
+    if not has_key or not has_fpr:
+        there, missing = (key, fpr) if has_key else (fpr, key)
+        return None, [Problem(missing, "missing, but %s is there: both or neither (packaging/keys/README.md)" % there)]
+    with open(fpr) as f:
+        named = f.read().strip()
+    if not FPR_RE.match(named):
+        return None, [Problem(fpr, "not a fingerprint: 40 hexadecimal digits, upper case, one line")]
+    with open(key, errors="replace") as f:
+        text = f.read()
+    try:
+        actual = key_fingerprint(text)
+    except KeyFileError as e:
+        return None, [Problem(key, str(e))]
+    if actual != named:
+        return None, [Problem(key, "is the key %s, but %s says %s: they must name the same key" % (actual, fpr, named))]
+    return named, []
+
+
+def fingerprint_edits(tree, fpr, problems):
+    """Every document's "Release key fingerprint: `...`" lines, and no other fingerprint there."""
+    value = fpr or NO_KEY
+    edits = []
+    for rel in FINGERPRINT_DOCS:
+        path = os.path.join(tree.session, rel)
+        edits += regex_edits(path, value, [(FPR_LINE, "release key fingerprint", plain)], problems)
+        if not os.path.isfile(path):
+            continue
+        for i, line in enumerate(read_lines(path)):
+            for token in FPR_TOKEN.findall(line):
+                if token != fpr:
+                    problems.append(Problem(path, "line %d prints %s, which is not the release key's fingerprint (%s)" % (i + 1, token, fpr or "no key in the tree")))
+    return edits
+
+
+def release_key_problems(tree, version):
+    """A release is signed: no release without the key in the tree."""
+    fpr, _ = release_key(tree)
+    d = os.path.join(tree.session, KEY_DIR)
+    if is_release(version) and fpr is None and not os.path.exists(os.path.join(d, KEY_FILE)):
+        return [Problem(os.path.join(d, KEY_FILE), "no release key in the tree: %s is a release, and a release is signed with it (packaging/release.md, \"The release key\")" % version)]
+    return []
+
+
 # ── what makes the versions true at run time ──────────────────────────────
 
 
@@ -515,6 +681,9 @@ def gather(tree, version, today=None):
         edits += lock_edits(lock, version, ours)
     edits += packaging_edits(tree, version, problems)
     edits += changelog_edits(tree, version, problems, today)
+    fpr, key_problems = release_key(tree)
+    problems += key_problems
+    edits += fingerprint_edits(tree, fpr, problems)
     return edits, problems
 
 
@@ -587,6 +756,7 @@ def main(argv=None):
             return 1
         edits, problems = gather(tree, version)
         problems += shared_problems(tree)
+        problems += release_key_problems(tree, version)
         if a.release:
             problems += release_problems(tree, version)
         wrong = [e for e in edits if e.wrong()]

@@ -3,8 +3,10 @@
     python3 dev/test_set_version.py      (also part of `just check`)
 """
 
+import base64
 import contextlib
 import datetime
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
@@ -112,6 +114,37 @@ release_version=0.1.0
 
 ARCHIVAL = "node: $Format:%H$\n"
 
+# A document that prints the release key's fingerprint (README.md, the manual, ...).
+FPR_DOC = """# Installing
+
+Release key fingerprint: `none yet`
+"""
+
+
+def packet(tag, body):
+    """An OpenPGP packet, new format."""
+    if len(body) < 192:
+        head = bytes([len(body)])
+    else:
+        n = len(body) - 192
+        head = bytes([(n >> 8) + 192, n & 0xFF])
+    return bytes([0xC0 | tag]) + head + body
+
+
+def armor(data, kind="PUBLIC KEY BLOCK"):
+    b = base64.b64encode(data).decode()
+    crc = base64.b64encode(sv.crc24(data).to_bytes(3, "big")).decode()
+    lines = [b[i : i + 64] for i in range(0, len(b), 64)]
+    return "-----BEGIN PGP %s-----\n\n%s\n=%s\n-----END PGP %s-----\n" % (kind, "\n".join(lines), crc, kind)
+
+
+def fake_key(version=4):
+    """A key file shaped like gpg's export (key, user id, signature); random, not a key.
+    Returns (armored text, its fingerprint)."""
+    body = bytes([version]) + (1700000000).to_bytes(4, "big") + bytes([22]) + os.urandom(40)
+    data = packet(6, body) + packet(13, b"VictiDE test") + packet(2, os.urandom(80))
+    return armor(data), hashlib.sha1(b"\x99" + len(body).to_bytes(2, "big") + body).hexdigest().upper()
+
 
 class Fixture:
     def __init__(self):
@@ -155,6 +188,8 @@ class Fixture:
         self.write("victi-session/packaging/nix/flake.nix", FLAKE)
         self.write("victi-session/packaging/arch/install-victi.sh", INSTALLER)
         self.write("victi-session/packaging/CHANGELOG.md", CHANGELOG)
+        for doc in sv.FINGERPRINT_DOCS:
+            self.write(os.path.join("victi-session", doc), FPR_DOC)
         for repo in ["victi-shell", "victi-portal", "victi-settings"]:
             os.makedirs(os.path.join(self.root, repo), exist_ok=True)
         for repo, rel in sv.PROGRAMS:
@@ -321,6 +356,114 @@ class SetVersion(unittest.TestCase):
         self.assertEqual([os.path.basename(p.path) for p in problems], ["metator"], [p.what for p in problems])
         self.assertIn("not at the tag v0.3.0", problems[0].what)
         self.assertTrue(any("not a release" in p.what for p in sv.release_problems(self.f.tree(), "0.3.0-dev")))
+
+
+class ReleaseKey(unittest.TestCase):
+    def setUp(self):
+        self.f = Fixture().build()
+        self.keys = "victi-session/packaging/keys/"
+
+    def tearDown(self):
+        self.f.close()
+
+    def put_key(self, text, fpr):
+        self.f.write(self.keys + sv.KEY_FILE, text)
+        self.f.write(self.keys + sv.FPR_FILE, fpr + "\n")
+
+    def problems(self):
+        _, problems = sv.gather(self.f.tree(), "0.3.0-dev")
+        return [p.what for p in problems]
+
+    def test_without_a_key_a_pre_release_checks_and_a_release_does_not(self):
+        self.assertEqual(self.f.run("0.3.0-dev")[0], 0)
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.f.read("victi-session/README.md"), FPR_DOC)
+        self.assertEqual(self.f.run("0.3.0")[0], 0, "setting a release works without the key")
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no release key in the tree: 0.3.0 is a release", out)
+
+    def test_the_key_and_its_fingerprint_go_into_every_document(self):
+        text, fpr = fake_key()
+        self.put_key(text, fpr)
+        self.assertEqual(sv.key_fingerprint(text), fpr)
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("release key fingerprint says"), len(sv.FINGERPRINT_DOCS), out)
+        self.assertEqual(self.f.run("0.3.0")[0], 0)
+        for doc in sv.FINGERPRINT_DOCS:
+            self.assertIn("Release key fingerprint: `%s`\n" % fpr, self.f.read(os.path.join("victi-session", doc)))
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 0, out)
+        # Armor headers, as other tools write them, change nothing.
+        self.put_key(text.replace("-----\n\n", "-----\nComment: VictiDE\n\n", 1), fpr)
+        self.assertEqual(self.problems(), [])
+        # Taken away again: the documents must say so.
+        os.remove(os.path.join(self.f.root, self.keys + sv.KEY_FILE))
+        os.remove(os.path.join(self.f.root, self.keys + sv.FPR_FILE))
+        self.assertEqual(self.f.run("--check")[0], 1)
+
+    def test_every_way_the_key_files_can_be_wrong(self):
+        text, fpr = fake_key()
+        other_text, other = fake_key()
+        cases = [
+            ((text, other), "is the key %s, but" % fpr),
+            ((text, fpr.lower()), "not a fingerprint"),
+            ((text + other_text, fpr), "holds 2 keys"),
+            ((armor(b"\x00garbage"), fpr), "not OpenPGP data"),
+            ((text.replace("-----END", "", 1), fpr), "without its END line"),
+            ((fake_key(version=5)[0], fpr), "a version 5 key"),
+            ((armor(b"x", "PRIVATE KEY BLOCK"), fpr), "PRIVATE key"),
+            ((armor(packet(5, b"\x04secret")), fpr), "secret key material"),
+            (("just text\n", fpr), "no PUBLIC KEY BLOCK"),
+        ]
+        for (key, named), want in cases:
+            self.put_key(key, named)
+            whats = self.problems()
+            self.assertTrue(any(want in w for w in whats), (want, whats))
+        # A damaged armor: its checksum no longer holds.
+        lines = text.splitlines()
+        body = lines[2]
+        lines[2] = body[:10] + ("A" if body[10] != "A" else "B") + body[11:]
+        self.put_key("\n".join(lines) + "\n", fpr)
+        self.assertTrue(any("checksum is wrong" in w for w in self.problems()), self.problems())
+        # One file without the other.
+        os.remove(os.path.join(self.f.root, self.keys + sv.FPR_FILE))
+        self.f.write(self.keys + sv.KEY_FILE, text)
+        self.assertTrue(any("both or neither" in w for w in self.problems()), self.problems())
+
+    def test_no_other_fingerprint_in_the_documents(self):
+        text, fpr = fake_key()
+        self.put_key(text, fpr)
+        self.assertEqual(self.f.run("0.3.0-dev")[0], 0)
+        self.f.write("victi-session/packaging/release.md", FPR_DOC.replace("none yet", fpr) + "\nOld: " + "AB" * 20 + "\n")
+        self.assertTrue(any("prints " + "AB" * 20 for w in self.problems() for _ in [0] if ("AB" * 20) in w), self.problems())
+        # Git's commit hashes (lower case) are no fingerprints.
+        self.f.write("victi-session/packaging/release.md", FPR_DOC.replace("none yet", fpr) + "\ncommit " + "ab" * 20 + "\n")
+        self.assertEqual(self.problems(), [])
+
+    @unittest.skipUnless(shutil.which("gpg"), "gpg is not installed: the fingerprint is not compared with gpg's")
+    def test_the_fingerprint_is_the_one_gpg_gives(self):
+        # A throw-away key in a GNUPGHOME of its own under /tmp (gpg-agent's socket path must
+        # be short), removed with its agent at the end.
+        home = tempfile.mkdtemp(prefix="victi-gpg-", dir="/tmp")
+        try:
+            def gpg(*args, **kw):
+                return subprocess.run(["gpg", "--homedir", home, "--batch"] + list(args), capture_output=True, check=True, **kw)
+
+            gpg("--passphrase", "", "--quick-gen-key", "VictiDE test key", "ed25519", "sign", "1y")
+            listing = gpg("--with-colons", "--list-keys").stdout.decode()
+            fpr = [l.split(":")[9] for l in listing.splitlines() if l.startswith("fpr:")][0]
+            for opts in ([], ["--export-options", "export-minimal"]):
+                text = gpg("--armor", "--export", *opts, fpr).stdout.decode()
+                self.assertEqual(sv.key_fingerprint(text), fpr)
+            secret = gpg("--pinentry-mode", "loopback", "--passphrase", "", "--armor", "--export-secret-keys", fpr).stdout.decode()
+            with self.assertRaises(sv.KeyFileError):
+                sv.key_fingerprint(secret)
+        finally:
+            subprocess.run(["gpgconf", "--homedir", home, "--kill", "gpg-agent"], capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
 
 
 if __name__ == "__main__":

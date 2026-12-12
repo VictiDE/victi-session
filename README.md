@@ -87,7 +87,11 @@ bash install-victi.sh --dry-run   # checks, downloads, shows the one pacman comm
 bash install-victi.sh             # as yourself: it asks sudo for that one `pacman -U`
 ```
 
-It checks the system, downloads the release's packages over HTTPS, checks every one against the release's `SHA256SUMS` and installs them all in one `pacman -U` transaction (the parts must all be the same version); pacman brings what they depend on from your repositories and asks its own questions. It configures nothing: `victi-greeter` (the login screen for greetd) is installed but not enabled (`--no-greeter` leaves it out). Then choose "VictiDE" in your display manager, or run `exec victi-session` on a text console. `--help` has the rest: another release, files downloaded before (`--dir`), `--uninstall`. The checksums find broken or mixed downloads; they come from the same release page as the packages, which are not signed. [Manual, chapter 3](docs/manual/03-installing.md).
+It checks the system, downloads the release's `SHA256SUMS` over HTTPS and checks its signature (`SHA256SUMS.sig`) with `gpgv` against VictiDE's release key, which it carries, then downloads the packages, checks every one against `SHA256SUMS` and installs them all in one `pacman -U` transaction (the parts must all be the same version); pacman brings what they depend on from your repositories and asks its own questions. It configures nothing: `victi-greeter` (the login screen for greetd) is installed but not enabled (`--no-greeter` leaves it out). Then choose "VictiDE" in your display manager, or run `exec victi-session` on a text console. `--help` has the rest: another release, files downloaded before (`--dir`), `--uninstall`. [Manual, chapter 3](docs/manual/03-installing.md).
+
+Every release is signed with VictiDE's release key (OpenPGP): `SHA256SUMS`, each package (for pacman, once the key is in its keyring) and the installer. The signature finds files changed or replaced after they were signed, on a mirror or on the way; since the installer brings the key, compare the fingerprint it prints (`bash install-victi.sh --help`) with this one, and keep the key to check the next release's installer (the manual has the commands, and what this proves and what not).
+
+Release key fingerprint: `none yet`
 
 With the Arch recipe instead, built on your machine from the release tags:
 
