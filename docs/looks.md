@@ -290,8 +290,12 @@ task_titles = true
 
 An option left out, or one whose value does not fit its schema, has the
 look's default. Each look keeps its own values, so changing the look
-leaves them for the next time. The supervisor tells them to the look's
-bar scenes, each scene those it declares: `fact opt.KEY`
+leaves them for the next time. The supervisor tells them to every scene
+of the look (any part: the bar, the dock, the wallpaper, the launcher…),
+each scene those it declares, in its own file or in a file it takes in
+with `include "PATH"` (followed through what that includes; `import` is
+not, as it brings components): so an option the parts share is declared
+once, in a shared file such as `lib/look/colours.scn`. `fact opt.KEY`
 for a toggle (`true`/`false`), a number, a slider and a choice (its
 value; the scene declares the choices as the fact's words, `fact
 opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
