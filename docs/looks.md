@@ -160,7 +160,7 @@ scene need not declare the word in its own `permissions`.
 | Word | Part | The scene asks | The shell |
 |---|---|---|---|
 | `shell.commands` | launcher | `text cmd.req "SEQ run WORDS…"` · `"SEQ terminal WORDS…"` | runs the words as typed in the person's shell (`SHELL -c WORDS`), with their rights and nothing added: on their own, loose from the shell, or in the launcher's terminal, held open after they end. Said in the approval as "CAN RUN ANY COMMAND WITH YOUR RIGHTS" |
-| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser |
+| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser, with the engine of the look's option `launcher_web_search` |
 | `shell.ssh` | launcher | declares `text ssh.hosts`; `text ssh.req "SEQ connect NAME"` | tells the host names of `~/.ssh/config` (names only, patterns left out) as a JSON list, again each time the launcher shows; connects to one of them in a terminal |
 | `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history) |
 | `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
@@ -170,6 +170,25 @@ true) or within 3 seconds after it hid, as it closes on the Enter that
 sends them; one that comes while it is hidden is not taken. `SEQ` is any
 word that changes from one request to the next, so the same words asked
 twice are two requests.
+
+The web search's engine is the look's option `[options.launcher_web_search]`,
+a `choice` among the names the shell knows: `google`, `duckduckgo`,
+`bing`, `startpage`, `brave`, `ecosia`. The look gives only the name; the
+address is the shell's own, and a name it does not know (or no option)
+is Google's. For example:
+
+```toml
+[options.launcher_web_search]
+kind = "choice"
+label = "Web search"
+choices = [{ value = "google", label = "Google" }, { value = "duckduckgo", label = "DuckDuckGo" }, { value = "bing", label = "Bing" }, { value = "startpage", label = "Startpage" }, { value = "brave", label = "Brave Search" }, { value = "ecosia", label = "Ecosia" }]
+default = "google"
+```
+
+While the session is locked the shell does nothing a part asks of it:
+the launcher's `cmd.req`, `web.req` and `ssh.req`, the screenshot part's
+`shot.req`, and the clipboard's and the files' previews are refused, not
+kept for later.
 
 Planum's panel is built this way (§7).
 
