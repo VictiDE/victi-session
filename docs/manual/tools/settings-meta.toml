@@ -1102,7 +1102,7 @@ type = "boolean"
 allowed = "true or false"
 live = "yes, at the next update, for every window it matches"
 default = "unset (the default list marks the password managers' windows)"
-note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list."
+note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list."
 
 [[key]]
 file = "metator.toml"

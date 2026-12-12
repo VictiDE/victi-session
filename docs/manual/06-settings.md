@@ -150,7 +150,7 @@ metator msg state | jq '.state.windows[] | {app_id, title}'
 - **Every matching rule applies, in the order written,** and a later one overrides what an earlier one set. Keys a rule does not mention leave the window alone.
 - Rules apply **once**, at open. A rule you add does not move windows that are already open; a window whose title changes later (a browser tab) is not matched again.
 - A dialog (a window with a parent) opens on its parent's workspace, whatever a rule says.
-- `secret = true` is the exception to "once": it applies to every window it matches, at once. A secret window is never shown to a plugin (its window thumbnail is a blank plate with the app's icon). The default rules mark the common password managers secret; Settings, Window rules, lists them with a "Secret" switch.
+- `secret = true` is the exception to "once": it applies to every window it matches, at once. A secret window is never shown to a plugin (its window thumbnail is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear). The default rules mark the common password managers secret; Settings, Window rules, lists them with a "Secret" switch.
 
 The rule keys are in section 6.7.
 
@@ -464,7 +464,7 @@ position = "centre"
 | `shader` | string | unset | a path to a WGSL file (`~` is your home folder); empty: none | yes, at the next update, for every window it matches | A window shader for the window, over `[effects] shader` (see `[effects] shader`). |
 | `shader_animated` | boolean | unset | true or false | yes, at the next update, for every window it matches | The rule's shader uses its time. |
 | `override_redirect` | boolean | unset | true or false | yes, at the next update, for every window it matches | Effects also on the windows the rule matches that place themselves (X11 tooltips and menus), which get none otherwise. |
-| `secret` | boolean | unset (the default list marks the password managers' windows) | true or false | yes, at the next update, for every window it matches | Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list. |
+| `secret` | boolean | unset (the default list marks the password managers' windows) | true or false | yes, at the next update, for every window it matches | Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list. |
 
 #### `[rules[].tint]`
 

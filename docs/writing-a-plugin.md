@@ -417,6 +417,36 @@ end)
 
 A press on a picture is `action(id, window)`. The consent says it loudly ("SHOWS LIVE PICTURES OF YOUR WINDOWS…"), and while the popup is open the bar names the plugin, with a Stop the person may press. The pictures are small (320 pixels at most) and come at most four times a second, only while the popup is open. The lock, password, polkit and secret prompts, the screen-sharing pickers and windows a rule marks `secret` are blank plates with the app's icon: draw the popup so that it reads well with some of them blank. A thumbnail in a widget, more than 8 in a popup, or one without the grant is an error of the call: `victi.popup` raises it (`pcall` catches it, with why).
 
+### With the screen's colours
+
+With `screen_colour`, a plugin hears each monitor as a few average colours, at most 8 × 8 cells and ten times a second: enough for a light behind the monitor that follows the picture. It is numbers only, and the kit has no colours, so they leave through another grant: here a program of `run` that sets the light (the name is an example; use the program your light comes with).
+
+```toml
+[permissions]
+screen_colour = true
+run = ["ambient-light"]
+
+[permissions.why]
+screen_colour = "sets the light behind the monitor to the screen's colours"
+run = "the program that sets the light"
+```
+
+```lua
+-- 2 × 2 cells, twice a second: the light's four corners.
+victi.screen.watch({ size = 2, rate = 2 }, function(output, cells)
+    if output == nil or cells == nil then
+        return -- refused (cells.error says why), or the output went
+    end
+    local args = { "ambient-light", output }
+    for _, c in ipairs(cells) do
+        args[#args + 1] = string.format("%02x%02x%02x", c.r, c.g, c.b)
+    end
+    victi.run(args, function() end)
+end)
+```
+
+The consent says it loudly ("SEES YOUR SCREEN'S COLOURS…", with what that can tell: docs/plugins.md, §6.4), and while it is served the bar names the plugin, with a Stop the person may press. Ask for the smallest grid and the slowest rate that do the job: a size past 8 or a rate past 10 is an error of the call. It hears values when they change, never for a screen at rest; nothing while the screen is locked (the last values stand); windows marked secret, password and polkit prompts and the screen-sharing pickers count as grey. `victi.screen.unwatch()` stops it, for instance while the light is off.
+
 ## 5.2. A keyboard mode: walking the windows with h and l
 
 With the `keyboard_mode` grant, one of its shortcuts may start a **mode**: for a moment the keys it lists are its actions, and every other shortcut rests (docs/plugins.md, §6.1). Add to the switcher of 5.1:
@@ -524,5 +554,6 @@ Someone else installs it with `victi-plugin install hello-1.0.0.victiplugin` (or
 - Every permission has its `why`, and asks for no more than the plugin uses.
 - Its shortcuts have a modifier, a label a person understands, and do nothing surprising when pressed twice.
 - Window thumbnails only in a popup, only of windows the person would expect, and the popup still makes sense when some are blank plates.
+- The screen's colours only while they are used, at the smallest grid and the slowest rate that do the job.
 - Timers no faster than needed, and work stopped while nothing of it is shown (`open`/`close`).
 - It looks right in dark, light and high contrast, and at a large font: switch them in Settings while its popup is open.
