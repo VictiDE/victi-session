@@ -7,7 +7,7 @@ The lock, the login screen, the polkit dialog, the network and Bluetooth
 secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: what it holds, how to make the
-  look). The look: `vitreus-2026.12.5-26.victilook`, from upstream commit
+  look). The look: `vitreus-2026.12.5-27.victilook`, from upstream commit
   `cd0eeef` (2026-12-05).
 - Where it ships: inside the `victi-session` package (Vitreus by its
   author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
@@ -255,6 +255,10 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0048 | The dashboard's speaker and sun read on their level: drawn in ink, not the accent, on the volume and brightness sliders' accent wash (the speaker, also the Mute button, read at 1.5:1 to 2.6:1); muted, the speaker is faint as before | pages/dashboard.plm |
 | 0050 | Workspaces as VictiDE has them: with dynamic workspaces (the default) each copy of the bar shows its own output's workspaces in order, the empty one at the end as the last mark (the + left out), the shown one and urgent ones marked, a click and the wheel acting on that output; the overview, the wallpaper per workspace, the window marks and moving a window by place on the focused output; the Workspaces page's choice of ten fixed or as needed (`fixed_workspaces`, read and watched through `victi-shell msg settings`); fixed workspaces as before | vitreus.plm, vitreus.luau, pages/bar_glass.plm, pages/bar_icons.plm, pages/workspaces.plm, logic/victi_settings.luau, logic/victi_workspaces.luau (new), logic/ws_marks.luau, logic/ws_wallpaper.luau |
 | 0051 | Every page of VictiDE's in the settings sidebar has a glyph: the Plugins page (icon "plugin") a plug of its own, and a page whose icon has none here a generic one (a square with a dot), never none; the logic says how many rows have a glyph and how many the generic one (`vd_glyphs`, `vd_generic`), which e2e `--look-vitreus` checks against the pages the settings interface lists | vitreus.plm, pages/settings_panel.plm, logic/victi_settings.luau |
+| 0056 | The clock's digits are frosted on a wider smoked edge: each glass digit, the colon's dots and the bar frosted (`frost: 300%`), lifted to 84% and on a smoked edge 12 px wide instead of 8; in Glass they read at 1.5:1 to 3.7:1 over a light and busy wallpaper (by the time shown), now 4.8:1 to 5.6:1 over the six test wallpapers |
+| 0057 | The dashboard's speaker and sun lie on a disc of the accent, drawn in the colour on the accent (`onmint`), where the theme's words are lighter than its glass, as the power button's plug; muted, the off fill and the speaker faint. In Glass 2.3:1 to 2.6:1 before, 8:1 or better now |
+| 0058 | The launcher's chosen note reads on its row's wash: the chosen row's wash is the accent halfway to the glass's colour (as 0047); in Glass the note read at 4.6:1 over a light and busy wallpaper, now 5.3:1 or better |
+| 0059 | The tray menu's row under the pointer reads on its plate: where the words are lighter than the glass, no veil of ink and no wash of the accent under the pointer (the bar, the dot and the label stepping in mark it); in Glass "Quit" under the pointer read at 2.6:1 to 3.1:1, now 5:1 or better |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -954,14 +958,24 @@ What stays under, and why:
   card (Glass over the dark wallpaper, 1.1:1).
 - **The dashboard's speaker** (also the Mute button) among the level's
   hatching: drawn in ink (0048) it reads in the light themes, and at 1.6:1 to
-  2.6:1 in Glass and Cyber, as the accent did (1.6:1 to 2.8:1).
+  2.6:1 in Cyber, as the accent did (1.6:1 to 2.8:1). In Glass it lies on a
+  disc of the accent (0057), 8:1 or better.
 - **The clock's glass digits**: 1.1:1 to 2.5:1 over the light and busy
-  wallpaper, and a picture now and then with no digits found in it (the
-  minute turning between it and the one without the clock).
+  wallpaper in the other themes, and a picture now and then with no digits
+  found in it (the minute turning between it and the one without the
+  clock). In Glass, frosted on a wider edge (0056), 4.8:1 or better.
 - **Paper's volume OSD**: its percentage in faint on the OSD's paper,
   2.9:1; the other themes' read at 4:1 or more.
 - **The tray menu's last row** ("Quit") reads at 1.7:1 as a whole row: its
-  word is legible, the measurement takes the row's divider.
+  word is legible, the measurement takes the row's divider. Measured as a
+  word, in Glass, it reads at 5:1 or better, at rest and under the pointer
+  (0059).
+
+In Glass, `--legibility` and `--look-vitreus` also measure four places on
+their own, over each wallpaper they use, and fail under the threshold
+whether strict or not: the clock's digits (3:1), the dashboard's speaker
+(3:1), the note on the launcher's chosen row (4.5:1) and the tray menu's
+"Quit", at rest and under the pointer (4.5:1).
 
 With the material off (`VICTI_LEG_MATERIALS=off`, as a card that switches
 `waveglass` off for time): the bar's and the panels' glass keep the dim

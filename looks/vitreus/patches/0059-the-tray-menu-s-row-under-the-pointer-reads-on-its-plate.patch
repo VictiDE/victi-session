@@ -1,0 +1,34 @@
+Subject: The tray menu's row under the pointer reads on its plate
+
+A row of a tray app's menu under the pointer takes a veil of ink (6%)
+and a wash of the accent (15%), a bar growing at its left edge, a dot
+and its label stepping in. In the Glass theme, with its colours from a
+light wallpaper, the veil and the wash lightened the plate under the
+label just where it is about to be clicked: "Quit", the last item of
+the test's menu, read at 6:1 to 7.3:1 at rest and, under the pointer, at
+2.6:1 over a light and busy wallpaper and 3.1:1 over a dark one.
+
+Where the theme's words are lighter than its glass, the row under the
+pointer now takes neither: the bar, the dot and the label stepping in
+mark it, and its label reads as at rest, 5:1 or better. Themes with dark
+words keep the veil and the wash.
+
+Files: vitreus.plm
+
+diff --git a/vitreus.plm b/vitreus.plm
+index b0ea5ed..7c7c670 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -5977,8 +5977,10 @@ scene Vitreus {
+         zone box touch { from: 0, 0; size: 288 * cu, 28 * cu; corner: 9 * cu; cursor: pointer; active: r.enabled and not r.sep }
+         //  Under the pointer a row lights in the accent: a soft wash over the usual veil, a bar growing from the left edge, a dot where the check goes, the label stepping
+         //  in and the arrow leaning; on the UwU a little star twinkles at the right. All of it is the theme's own colour and corner, so each look keeps its own.
+-        box { from: 0, 0; size: 288 * cu, 28 * cu; corner: 9 * cu * (1 - 0.73 * sq); color: ink; opacity: if(r.sep, 0%, 6% * touch.hover) }
+-        box { from: 0, 0; size: 288 * cu, 28 * cu; corner: 9 * cu * (1 - 0.73 * sq); color: mint; opacity: if(r.sep, 0%, 15% * touch.hover) }
++        //  (VictiDE: where the words are lighter than the glass, the row under the pointer is marked by the bar at its edge, the dot and its label stepping in, without the
++        //  veil of ink and the wash of the accent, which lightened the plate under the label: with the colours of a light wallpaper it read at 2.6:1 there.)
++        box { from: 0, 0; size: 288 * cu, 28 * cu; corner: 9 * cu * (1 - 0.73 * sq); color: ink; opacity: if(r.sep or luminance(ink) > luminance(tint), 0%, 6% * touch.hover) }
++        box { from: 0, 0; size: 288 * cu, 28 * cu; corner: 9 * cu * (1 - 0.73 * sq); color: mint; opacity: if(r.sep or luminance(ink) > luminance(tint), 0%, 15% * touch.hover) }
+         box { at: 2.5 * cu, 14 * cu; size: 3 * cu, 16 * cu * touch.hover; corner: 1.5 * cu * (1 - 0.8 * sq); color: mint; opacity: if(r.sep, 0%, 100%) }
+         ellipse { at: 15 * cu, 14 * cu; radius: 2.2 * cu * touch.hover; color: mint; opacity: if(r.checked or r.sep, 0%, 100%) }
+         //  A separator is a line with a small diamond of the accent in the middle.
