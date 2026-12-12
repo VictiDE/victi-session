@@ -7,7 +7,7 @@ The lock, the login screen, the polkit dialog, the network and Bluetooth
 secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: what it holds, how to make the
-  look). The look: `vitreus-2026.12.5-26.victilook`, from upstream commit
+  look). The look: `vitreus-2026.12.5-27.victilook`, from upstream commit
   `cd0eeef` (2026-12-05).
 - Where it ships: inside the `victi-session` package (Vitreus by its
   author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
