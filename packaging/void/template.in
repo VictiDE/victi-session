@@ -1,0 +1,224 @@
+# Template file for 'victi'
+#
+# VictiDE, a Wayland desktop environment, from the release tags of its nine
+# repositories. They build against each other by relative path, so this is one
+# source tree, one build, split into the same packages as the Arch recipe; the
+# main package `victi` depends on all of them but the login screen.
+#
+# Generated from victi-session's packaging/void/template.in and
+# packaging/aur/victi/PKGBUILD by packaging/aur/generate.py: edit those two,
+# never this file. packaging/void/README.md says how to build it.
+pkgname=victi
+@@VERSION@@
+revision=1
+@@VITREUS@@
+archs="x86_64"
+create_wrksrc=yes
+build_helper="rust"
+@@DEPENDS@@
+maintainer="VictiDE packaging <packaging@victide.invalid>"
+homepage="https://github.com/VictiDE/victi-session"
+changelog="https://raw.githubusercontent.com/VictiDE/victi-session/main/packaging/CHANGELOG.md"
+@@SOURCES@@
+# build/justfile installs the programs from target/release: a native build only.
+nocross="build/justfile takes the programs from target/release"
+# check: the unit and integration tests of every part, about 40 minutes on four
+# cores, rendering with lavapipe in process (packaging/aur/README.md, "The build").
+make_check=extended
+
+# What is built where: the programs' cargo directories in the side-by-side tree.
+@@CRATES@@
+
+# Every part's commit (from the tag tarball's .git_archival.txt): REPO COMMIT lines.
+_revisions() {
+	local r v
+	for r in ${_repos}; do
+		v=$(sed -n 's/^node: \([0-9a-f]\{40\}\)$/\1/p' "$wrksrc/$r/.git_archival.txt" 2>/dev/null)
+		echo "$r ${v:-unknown}"
+	done
+}
+
+_rust_env() {
+	# One target directory for all parts: build/justfile's `install` finds the
+	# binaries there.
+	export CARGO_TARGET_DIR="$wrksrc/target"
+	# No build paths in the binaries: the sources are /build, the crate cache /cargo.
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$wrksrc=/build --remap-path-prefix=$CARGO_HOME=/cargo"
+	export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$wrksrc=/build -ffile-prefix-map=$CARGO_HOME=/cargo"
+	export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$wrksrc=/build -ffile-prefix-map=$CARGO_HOME=/cargo"
+	# Every crate was fetched in do_configure: build, check and install run offline.
+	export VICTI_CARGO_FLAGS=--frozen
+	# The commit each program reports in --version (the packages' REVISION files too).
+	export VICTI_REVISIONS="$wrksrc/REVISIONS"
+}
+
+# The nine trees side by side, as the parts expect them (../limen-protocols), and
+# Vitreus's source beside them.
+post_extract() {
+	local r
+	for r in ${_repos}; do
+		mkdir -p "$wrksrc/$r"
+		vsrcextract -C "$wrksrc/$r" "$r-${_version}.tar.gz"
+	done
+	mkdir -p "$wrksrc/Vitreus"
+	vsrcextract -C "$wrksrc/Vitreus" "Vitreus-${_vitreus_commit}.tar.gz"
+}
+
+# One value of a TOML file of the look's recipe: _look_field KEY FILE.
+_look_field() {
+	sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$wrksrc/victi-session/looks/vitreus/$2" | head -n 1
+}
+# The sha256 of the look's recipe (generate.py's look_recipe_digest).
+_look_recipe() {
+	(cd "$wrksrc/victi-session/looks/vitreus" && find . -type f ! -path ./README.md -print \
+		| LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -d' ' -f1)
+}
+
+# The one phase with network: the locks put in place and every crate fetched, so
+# that the build, the tests and the install need none (--frozen).
+do_configure() {
+	local c n pin version locks="$wrksrc/victi-session/packaging/arch/locks"
+	_revisions > "$wrksrc/REVISIONS"
+	for c in ${_crates} limen-protocols; do
+		n=${c//\//-}
+		if [ -f "$locks/$n.lock" ]; then
+			cp "$locks/$n.lock" "$wrksrc/$c/Cargo.lock"
+		fi
+		(cd "$wrksrc/$c" && cargo fetch --locked --target "$RUST_TARGET") ||
+			msg_error "$c: Cargo.lock does not hold (packaging/arch/update-locks.sh)\n"
+	done
+	# The look's pin, version and recipe are those this template records.
+	pin=$(_look_field commit upstream.toml)
+	version=$(_look_field version look.toml)
+	[ "$pin" = "${_vitreus_commit}" ] && [ "$version" = "${_vitreus_version}" ] ||
+		msg_error "Vitreus: the template has ${_vitreus_commit}, look ${_vitreus_version}; looks/vitreus pins $pin, look $version\n"
+	[ "$(_look_recipe)" = "${_vitreus_recipe}" ] ||
+		msg_error "Vitreus: looks/vitreus is not the recipe of look ${_vitreus_version} the template records\n"
+}
+
+do_build() {
+	_rust_env
+	cd "$wrksrc/victi-session"
+	just layout=side build
+	# victi-settings is not one of the justfile's parts: built here, in the same
+	# target directory, and installed by its own install.sh, which takes the
+	# binary from victi-settings/target/release.
+	(cd "$wrksrc/victi-settings" && cargo build --release --frozen)
+	install -Dm755 "$CARGO_TARGET_DIR/release/victi-settings" \
+		"$wrksrc/victi-settings/target/release/victi-settings"
+	# The look `vitreus`, made from the source fetched beside the trees
+	# (looks/vitreus/build.sh refuses a tree whose sha256 is not upstream.toml's
+	# and runs nothing of upstream's), then verified.
+	rm -rf "$wrksrc/look-tmp" "$CARGO_TARGET_DIR/release/vitreus.victilook"
+	mkdir -p "$wrksrc/look-tmp"
+	TMPDIR="$wrksrc/look-tmp" just layout=side look-vitreus "$wrksrc/Vitreus"
+	# Third-party notices, per program.
+	local c
+	mkdir -p "$wrksrc/notices"
+	for c in ${_crates}; do
+		python3 "$wrksrc/victi-session/packaging/third-party-notices.py" --crate "$wrksrc/$c" \
+			> "$wrksrc/notices/${c//\//-}.txt"
+	done
+}
+
+do_check() {
+	_rust_env
+	export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+	# victi-lock's tests of the system's real PAM type a wrong password for the
+	# builder: made to skip (packaging/aur/README.md, "The build").
+	export VICTI_LOCK_PAM_SERVICE=victi-xbps-no-such-service
+	unset LIMEN_BIN VICTI_LIMEN LIMEN_TEST_GPU LIMEN_TEST_REQUIRE_GPU VICTI_TEST_STRICT
+	export XDG_RUNTIME_DIR="$wrksrc/runtime"
+	mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+	python3 "$wrksrc/victi-session/dev/set-version" --root "$wrksrc" --check
+	local c failed= target=$CARGO_TARGET_DIR skip
+	for c in ${_check_crates}; do
+		export CARGO_TARGET_DIR=$target
+		[ "$c" = victi-session/launcher ] && export CARGO_TARGET_DIR="$wrksrc/target-launcher"
+		skip=
+		[ "$c" = limen ] && skip="--skip idle::"
+		(cd "$wrksrc/$c" && cargo test --release --frozen -- --test-threads 4 $skip) || failed+=" $c"
+	done
+	export CARGO_TARGET_DIR=$target
+	SCAENA=$target/release/scaena sh "$wrksrc/victi-shell/tests/check.sh" || failed+=" scenes"
+	[ -z "$failed" ] || msg_error "tests failed in:$failed\n"
+}
+
+# The staging tree: what `just install /usr` and victi-settings' install.sh put
+# where. The packages take their files from it; the main package keeps only the
+# record of what every part was built from.
+do_install() {
+	_rust_env
+	rm -rf "$wrksrc/stage"
+	cd "$wrksrc/victi-session"
+	TMPDIR="$wrksrc/look-tmp" DESTDIR="$wrksrc/stage" just layout=side install /usr
+	# The manifest lists the installed system's paths (for `just uninstall`);
+	# XBPS keeps its own list.
+	rm "$wrksrc/stage/usr/share/victi/install-manifest"
+	sh "$wrksrc/victi-settings/install.sh" --prefix /usr --destdir "$wrksrc/stage"
+	[ -f "$wrksrc/stage/usr/share/victi/looks/vitreus/look.toml" ] ||
+		msg_error "the look vitreus was not staged\n"
+	# greetd's configuration as an example, for Void's greetd (its user, no journal).
+	install -m644 "${FILESDIR}/greetd-config.toml" \
+		"$wrksrc/stage/usr/share/victi/greeter/greetd-config.toml"
+	vmkdir usr/share/doc/victi
+	{ cat "$wrksrc/REVISIONS"; echo "victi ${version}_${revision}"; } \
+		> "$DESTDIR/usr/share/doc/victi/REVISIONS"
+	chmod 644 "$DESTDIR/usr/share/doc/victi/REVISIONS"
+	vdoc "${FILESDIR}/README.voidlinux"
+}
+
+# What Void has no use for: systemd's user units (the session target, the portal's
+# unit; D-Bus starts the portal by its service file) and the sysusers and
+# tmpfiles lines (victi-greeter makes its user's directories with make_dirs).
+_void_leaves_out() {
+	case "$1" in
+	usr/lib/systemd/*|usr/lib/sysusers.d/*|usr/lib/tmpfiles.d/*) return 0 ;;
+	esac
+	return 1
+}
+# Take files out of the staging tree (paths relative to it) into $PKGDESTDIR.
+_take() {
+	local f
+	for f in "$@"; do
+		[ -e "$wrksrc/stage/$f" ] || msg_error "missing in staging: $f\n"
+		if _void_leaves_out "$f"; then
+			msg_normal "$pkgver: left out on Void: /$f\n"
+			continue
+		fi
+		install -d "$PKGDESTDIR/$(dirname "$f")"
+		cp -dR --preserve=mode,timestamps,links "$wrksrc/stage/$f" "$PKGDESTDIR/$f"
+	done
+}
+# The licence of a part and the third-party notices of its programs, into
+# /usr/share/licenses/$pkgname: _legal PKG REPO [PROGRAM...].
+_legal() {
+	local repo=$2 n
+	shift 2
+	vlicense "$wrksrc/$repo/LICENSE"
+	if [ -f "$wrksrc/$repo/THIRD-PARTY.md" ]; then
+		vlicense "$wrksrc/$repo/THIRD-PARTY.md"
+	fi
+	for n in "$@"; do
+		vlicense "$wrksrc/notices/$n.txt" "THIRD-PARTY-$n.txt"
+	done
+}
+# README, the documents for users and the REVISION record: _docs PKG REPO.
+_docs() {
+	install -Dm644 "$wrksrc/$2/README.md" "$PKGDESTDIR/usr/share/doc/$1/README.md"
+	local d
+	for d in ${_user_docs}; do
+		[[ $d == "$2"/* ]] || continue
+		install -Dm644 "$wrksrc/$2/docs/${d#"$2"/}" "$PKGDESTDIR/usr/share/doc/$1/${d#"$2"/}" ||
+			msg_error "missing document: $d\n"
+	done
+	_revision "$1" "$2"
+}
+# /usr/share/doc/PKG/REVISION: which commit of which repository it was built from.
+_revision() {
+	install -d "$PKGDESTDIR/usr/share/doc/$1"
+	printf '%s %s\nvicti %s_%s\n' "$2" "$(awk -v r="$2" '$1 == r { print $2 }' "$wrksrc/REVISIONS")" \
+		"$version" "$revision" > "$PKGDESTDIR/usr/share/doc/$1/REVISION"
+}
+
+@@PACKAGES@@

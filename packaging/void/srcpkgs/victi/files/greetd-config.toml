@@ -1,0 +1,37 @@
+# /etc/greetd/config.toml for VictiDE's login screen, on Void Linux.
+#
+# An example: the package installs it as /usr/share/victi/greeter/greetd-config.toml
+# and never into /etc/greetd. Read /usr/share/doc/victi-greeter/README.voidlinux first.
+#
+# greetd starts `default_session.command` as `default_session.user` on the VT
+# below, through `/bin/sh -c "exec COMMAND"`. victi-greeter-session runs limen
+# on DRM in kiosk mode with the login screen as its only client. Once a user
+# has logged in, greetd starts the session they chose on the same VT; when it
+# ends, the login screen again. greetd itself is runit's service
+# (/etc/sv/greetd): when the login screen exits without a login, greetd exits
+# and runit starts it again.
+#
+# The environment of the login screen (`env`):
+# - LIBSEAT_BACKEND=logind: limen takes the seat from elogind, which greetd's
+#   PAM session registered (/etc/pam.d/greetd includes system-local-login,
+#   which has pam_elogind). Without elogind, with seatd's service enabled:
+#   LIBSEAT_BACKEND=seatd, and the user _greeter in the group _seatd
+#   (`usermod -aG _seatd _greeter`).
+# - XDG_CACHE_HOME: the GPU driver's and fontconfig's caches; _greeter's home
+#   is not for them (the package makes this directory, make_dirs).
+#
+# The options of victi-greeter (after `--`):
+# - --login-shell: the session runs through the user's login shell, so what
+#   their shell's profile sets (PATH, ...) is in the session.
+# Others: `victi-greeter --help`. The login screen's output goes to its VT
+# (no journal on Void); `/usr/bin/logger -t victi-greeter` can take it to
+# syslog where socklog-void runs.
+
+[terminal]
+# The VT the login screen and the sessions are on. Void runs agetty on tty1 to
+# tty6 by default; 7 is free. Make sure nothing else uses the one chosen.
+vt = 7
+
+[default_session]
+command = "/usr/bin/env LIBSEAT_BACKEND=logind XDG_CACHE_HOME=/var/lib/victi-greeter/cache /usr/bin/victi-greeter-session -- --login-shell"
+user = "_greeter"
