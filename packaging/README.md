@@ -4,9 +4,10 @@ VictiDE is nine repositories (`limen`, `limen-protocols`, `metator`, `scaena`, `
 
 | What | Where |
 |---|---|
+| Arch Linux: the installer attached to every release, and the script that puts a release's files together | [arch/install-victi.sh](arch/install-victi.sh), [arch/release-assets.sh](arch/release-assets.sh) |
 | Arch Linux / AUR: the recipes `victi` (tag tarballs), `victi-git`, `victi-bin`, sums, checks | [aur/](aur/) |
 | Arch Linux: local builds of the recipe, verification, smoke test, lock files | [arch/](arch/) |
-| The release workflow (a file, not active): packages for `victi-bin` | [ci/release.yml](ci/release.yml) |
+| The release workflow (a file, not active): the packages and the release's files | [ci/release.yml](ci/release.yml) |
 | Licences, third-party notices, assets' provenance | [licences/](licences/) |
 | Fedora: spec skeleton (not built) | [fedora/victide.spec](fedora/victide.spec) |
 | Nix: flake skeleton (not tested) | [nix/flake.nix](nix/flake.nix) |
@@ -27,13 +28,15 @@ just package-arch -s              # makepkg's own options pass through: -s insta
 
 Packages (one `pkgbase=victi`): `limen`, `limen-protocols` (the protocol XML, MIT), `metator`, `scaena` (BSD-3-Clause), `victi-shell` (supervisor, scenes, the wallpapers in `/usr/share/victi/wallpapers`, `victi-lock`, `/etc/pam.d/victi-lock`), `victi-greeter` (the greetd login screen: `victi-greeter`, `victi-greeter-session`, its scene, sysusers/tmpfiles snippets, the greetd config as an example in `/usr/share/victi/greeter/`; optional, not in the meta package's dependencies, and it enables and configures nothing: its install message prints the steps), `victi-portal`, `victi-config` (`/usr/share/victi/defaults`), `victi-session` (launcher, `victi.desktop`, `victi-session.target`, the compat folder), `victi-settings` (the settings window: binary, `scenes/settings/`, desktop entry, icon) and the meta package `victi` (called `victide` up to 0.2.4; it replaces that one), which depends on all of them and on what a session needs (xwayland-satellite, foot, Inter, PipeWire, portals, polkit, a Vulkan driver). Files are exactly what `just install /usr` (and victi-settings's `install.sh`) put there, taken from a staging tree; victi-shell takes its own scene directories, victi-portal its dialogs' `scenes/portal/`, victi-settings `scenes/settings/`. The packages add licences and third-party notices (`/usr/share/licenses/PKG`), READMEs, docs and `/usr/share/doc/PKG/REVISION` (the commit built, from the tarball's `.git_archival.txt`; `victi` has `REVISIONS` of all in `/usr/share/doc/victi/`, and a link to it where 0.2.4 had it, `/usr/share/doc/victide/REVISIONS`). The version is victi-session's `VERSION` (`pkgver` its pacman form, `0.3.0dev` for `0.3.0-dev`; ../dev/README.md): `check()` runs `dev/set-version --check` and fails when a crate, a lock file or the recipe says another, and every program's `--version` names the commit of its package's `REVISION` (the build reads them from `$srcdir/REVISIONS`, `VICTI_REVISIONS`), which `verify.sh` checks. Every dependency between VictiDE packages is on the same version (`limen=$pkgver`): limen and metator speak a protocol that changes between versions, so they are installed and upgraded together. `victi-git` and `victi-bin` build the same packages as `NAME-git` and `NAME-bin`.
 
+**How people install them**: from the GitHub release of victi-session, which carries the packages, `SHA256SUMS` and `arch/install-victi.sh` stamped with the release's version. The installer checks the system (Arch-family, x86_64, pacman, not root), downloads the packages into a private temporary directory, checks every one against `SHA256SUMS` and installs them all with one `sudo pacman -U` (the manual's chapter 3; `--dry-run`, `--dir`, `--download-only`, `--uninstall`). `arch/release-assets.sh PKGDIR OUTDIR` puts exactly those files together from a build, with the installer's own list of packages and its own check (release.md, section D); `arch/test-install-victi.sh` tests both without root or network (in `just check`). VictiDE is not in the AUR yet: the recipes in `aur/` stay ready for it.
+
 Checking a build, without installing anything: `arch/verify.sh DIR` (no file in two packages, no host paths in files, desktop files, units, D-Bus service and PAM file valid, scenes where the programs look and in the right package, same-version dependencies, REVISION files, `namcap`), and the smoke test `arch/smoke-test.sh ROOT`, which runs the whole session from the extracted packages on limen's headless backend: the bar, a tiled `foot` with a frame, the launcher, the screenshot tool, victi-settings, metator's socket, `victi-config check` of the defaults.
 
 Lock files: `prepare()` fetches every crate with `--locked` so that `build()` and `check()` run offline (`--frozen`). `arch/locks/` holds a `Cargo.lock` for each program whose own is missing (`victi-config`, `limen-protocols`), written by `arch/update-locks.sh`; a part whose own lock no longer holds for the others' mains is fixed in that part's repository (release.md, step 2).
 
-### Looks from the AUR
+### Looks in the packages
 
-`yay -S victi` (or `victi-git`, `victi-bin`) installs every look the packages carry into `/usr/share/victi/looks/ID/`, where Settings > Appearance > Look and `victi-look list` find them:
+The packages (`install-victi.sh`; `yay -S victi`, `victi-git` or `victi-bin` once VictiDE is in the AUR) install every look they carry into `/usr/share/victi/looks/ID/`, where Settings > Appearance > Look and `victi-look list` find them:
 
 | Look | Package | What it is |
 |---|---|---|
@@ -112,4 +115,4 @@ Not buildable from the distribution's archive today, for these reasons:
 
 ## Releases
 
-[release.md](release.md): the version scheme, the release procedure (version, tags, sums, AUR, victi-bin), yanking a release, upgrading from 0.2.4. `make-source-tarball.sh` still makes one tarball of all nine trees (`victide-X.Y.Z.tar.zst`), the alternative source for the recipe (aur/README.md, "Sources").
+[release.md](release.md): the version scheme, the release procedure (version, tags, sums, the GitHub release and its installer, the AUR later, victi-bin), yanking a release, upgrading from 0.2.4. `make-source-tarball.sh` still makes one tarball of all nine trees (`victide-X.Y.Z.tar.zst`), the alternative source for the recipe (aur/README.md, "Sources").

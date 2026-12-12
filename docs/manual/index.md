@@ -8,7 +8,7 @@ VictiDE is a young project. Chapter 1 lists, plainly, what works and what does n
 
 1. [What VictiDE is](01-what-is-victide.md): the parts, what works today, what does not, the hardware it was tested on.
 2. [Trying it](02-trying.md): as a window inside your current desktop, then on a console. How to get out when something goes wrong.
-3. [Installing](03-installing.md): building and installing from source, the session entry for a display manager, the login screen, packages and the upgrade rule.
+3. [Installing](03-installing.md): from a release on Arch Linux with its installer, building and installing from source, the session entry for a display manager, the login screen, packages and the upgrade rule.
 4. [The desktop](04-desktop.md): the welcome tour, windows, tiling and stacking, layouts, frames, workspaces, touchpad gestures, the overview, keyboard layouts, the bar, notifications, the launcher, the lock, authorisation dialogs, passwords and the keyring, screenshots, the clipboard history, the player, the session menu, the wallpaper, the night light, accessibility.
 5. [Keyboard shortcuts](05-shortcuts.md): every default key, generated from the default files.
 6. [Settings reference](06-settings.md): every file, table and key, with type, default, allowed values and whether a change applies live; the Settings app.

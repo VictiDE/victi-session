@@ -29,7 +29,9 @@ NAME=PATH):
     [[package]] entries of our own crates (no `source`; vendored crates are
     not ours), edited as text;
   - packaging/aur/victi/PKGBUILD and victi-bin/PKGBUILD (_version, pkgver),
-    fedora/victide.spec (vd_version, rpm_version), nix/flake.nix (version);
+    fedora/victide.spec (vd_version, rpm_version), nix/flake.nix (version),
+    arch/install-victi.sh (release_version: the release the installer attached
+    to a GitHub release installs);
   - packaging/CHANGELOG.md: its first `## ` heading is `## Unreleased` for a
     pre-release and `## X.Y.Z (DATE)` for a release (setting a release turns
     Unreleased into that heading, dated today);
@@ -358,6 +360,13 @@ def packaging_edits(tree, version, problems):
         os.path.join(pk, "nix", "flake.nix"),
         version,
         [(re.compile(r'^(\s*version = ")([^"]*)(";.*)$'), "version", plain)],
+        problems,
+    )
+    # The installer attached to the release (packaging/release.md): the release it installs.
+    edits += regex_edits(
+        os.path.join(pk, "arch", "install-victi.sh"),
+        version,
+        [(re.compile(r"^(release_version=)(\S+)()$"), "release_version", plain)],
         problems,
     )
     return edits

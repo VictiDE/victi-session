@@ -12,7 +12,7 @@ secret dialog and the portal's pickers stay VictiDE's.
 - Where it ships: inside the `victi-session` package (Vitreus by its
   author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
   it is listed, never applied by the installation, and asks each person
-  before its first start (packaging/README.md, "Looks from the AUR"). The
+  before its first start (packaging/README.md, "Looks in the packages"). The
   same `.victilook` can be installed by hand (`victi-look install`).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
