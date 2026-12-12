@@ -9,12 +9,14 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-27"
+version = "2026.12.5-29"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
 kind = "shell"
-previews = ["previews/bar.png", "previews/settings.png", "previews/controls.png"]
+# The first is its cover (Settings' card, the welcome tour's): the bar with
+# its control centre melted out of it, which says the most of what it is.
+previews = ["previews/controls.png", "previews/settings.png", "previews/bar.png"]
 
 [requires]
 victide = ">=0.3.0"
@@ -170,7 +172,7 @@ why = "Vitreus's wallpaper picker. In place of VictiDE's bar focus."
 file = "metator.toml"
 key = "bindings"
 value = { chord = "Super+Tab", action = "spawn", command = ["scaena", "--say", "vitreus", "emit ov_toggle"] }
-why = "Vitreus's overview of the workspaces. In place of metator's overview."
+why = "The overview from Vitreus's keybinds page: VictiDE's overview, as its bar button opens it (patch 0052)."
 
 [[suggest]]
 file = "metator.toml"
@@ -202,3 +204,11 @@ why = "Vitreus's screen recording, started and stopped."
 border_active = { dark = "#9ed6bd", light = "#6cbc9c" }
 border_inactive = { dark = "#3a4048", light = "#c2c7cc" }
 surface = { dark = "#1b2127", light = "#f5f7f5" }
+
+# VictiDE's overview (metator's: every workspace zoomed out over the
+# wallpaper Vitreus draws), in Vitreus's shapes: a workspace's panel with
+# the corners of its cards (12 of its units of 1.5525 px), the ring round
+# the focused window with those of its windows (22) plus the ring's gap.
+[style.tokens]
+ov_tile_radius = 19
+ov_ring_radius = 26

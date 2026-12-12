@@ -23,7 +23,7 @@ Each directory is what its AUR repository holds: `PKGBUILD`, `.SRCINFO` and `vic
 
 ## Names
 
-Checked on 2026-12-06, read-only: the AUR's RPC (`/rpc/v5/info` for every name below with no suffix, `-git` and `-bin`, and `/rpc/v5/search?by=provides` for each) knows none of `victi victide limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings`, and the official repositories (`pacman -Si`) have none of them. No clash. Look again just before the first push (release.md, step 12).
+Checked on 2026-12-06, read-only: the AUR's RPC (`/rpc/v5/info` for every name below with no suffix, `-git` and `-bin`, and `/rpc/v5/search?by=provides` for each) knows none of `victi victide limen limen-protocols metator scaena victi-shell victi-greeter victi-portal victi-config victi-session victi-settings`, and the official repositories (`pacman -Si`) have none of them. No clash. Look again just before the first push (release.md, step 15).
 
 ## Sources and their sums
 

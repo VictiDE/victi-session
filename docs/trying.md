@@ -64,7 +64,7 @@ Your desktop keeps its own shortcuts until you grab the input:
 | Super+F | float the focused window (tiling mode) |
 | Super+M | maximize |
 | Super+Shift+F | fullscreen |
-| Super+Tab | the overview: arrows and Enter or a click pick a window, 1 .. 9 show a workspace, Escape leaves |
+| Super+Tab | the overview: every workspace zoomed out; arrows move, a click picks a window, a drag moves one, Escape leaves |
 | Alt+Tab, Alt+Shift+Tab | the window switcher; letting Alt go focuses the selected window |
 | Super+N | the notification centre |
 | Super+B | the bar from the keyboard (arrows, Enter, Escape) |

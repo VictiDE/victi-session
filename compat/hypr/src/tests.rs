@@ -2000,3 +2000,36 @@ fn a_launch_says_where_only_for_a_minute() {
     assert!(!launch_fresh("", "100000", at(100_000)));
     assert!(!launch_fresh("DP-1", "later", at(100_000)));
 }
+
+#[test]
+fn overview_plugins_dispatchers_open_metator_s_overview() {
+    let w = |v: &[&str]| parse_dispatch(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(w(&["hyprexpo:expo", "toggle"]), Dispatch::Overview(None));
+    assert_eq!(w(&["hyprexpo:expo"]), Dispatch::Overview(None));
+    assert_eq!(w(&["hyprexpo:expo", "on"]), Dispatch::Overview(Some(true)));
+    assert_eq!(
+        w(&["hyprexpo:expo", "disable"]),
+        Dispatch::Overview(Some(false))
+    );
+    assert_eq!(w(&["overview:toggle"]), Dispatch::Overview(None));
+    assert_eq!(w(&["overview:open"]), Dispatch::Overview(Some(true)));
+    assert_eq!(w(&["overview:close"]), Dispatch::Overview(Some(false)));
+    assert_eq!(w(&["hl.dsp.overview()"]), Dispatch::Overview(None));
+    assert_eq!(
+        w(&[r#"hl.dsp.expo({ action = "off" })"#]),
+        Dispatch::Overview(Some(false))
+    );
+
+    // Toggled; opened or closed only when it is not so already.
+    let mut f = Fake {
+        state: json!({ "overlays": { "overview": { "open": false } } }),
+        ..Fake::default()
+    };
+    assert!(run(&mut f, &["dispatch", "hyprexpo:expo", "toggle"]).ok);
+    assert!(run(&mut f, &["dispatch", "overview:close"]).ok);
+    assert_eq!(f.actions, vec!["toggle-overview"]);
+    f.state = json!({ "overlays": { "overview": { "open": true } } });
+    assert!(run(&mut f, &["dispatch", "overview:open"]).ok);
+    assert!(run(&mut f, &["dispatch", "overview:close"]).ok);
+    assert_eq!(f.actions, vec!["toggle-overview", "toggle-overview"]);
+}

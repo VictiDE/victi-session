@@ -2,8 +2,8 @@
 #
 #   just build                       release build of every part
 #   just check                       fmt and clippy (every part but scaena), tests in every
-#                                    part and limen-protocols, the scenes, and one version
-#                                    everywhere (dev/set-version --check)
+#                                    part and limen-protocols, the scenes, one version
+#                                    everywhere (dev/set-version --check), the release installer
 #   just try                         the whole session as a window of the desktop you are in
 #   just scenario                    the end-to-end scenarios against the built binaries
 #   just soak MINUTES                a seeded random walk of the whole session for MINUTES,
@@ -231,6 +231,8 @@ check:
         || failed="$failed\n  versions (dev/set-version --check; dev/README.md)"
     python3 "$here/dev/test_set_version.py" || failed="$failed\n  dev/test_set_version.py"
     python3 "$here/dev/test_remote.py" || failed="$failed\n  dev/test_remote.py"
+    echo "== the release installer (packaging/arch/test-install-victi.sh: no root, no network)"
+    bash "$here/packaging/arch/test-install-victi.sh" || failed="$failed\n  packaging/arch/test-install-victi.sh"
     echo "== the manual (generated tables, examples)"
     VICTI_CONFIG="$(bin_path config)" sh "$here/docs/manual/tools/check.sh" "$root" \
         || failed="$failed\n  manual (docs/manual/tools/check.sh; needs just build for victi-config)"
@@ -463,6 +465,8 @@ install prefix:
     put 644 "$here/look/data/victi-plugin.xml" "$dest/share/mime/packages/victi-plugin.xml"
     put 644 "$here/look/data/victi-plugin-install.desktop" "$dest/share/applications/victi-plugin-install.desktop"
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
+    # The launcher's "Welcome tour": opens the shell's welcome tour again.
+    put 644 "$root/victi-shell/supervisor/data/victi-welcome.desktop" "$dest/share/applications/victi-welcome.desktop"
     for f in $(default_files); do
         put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
     done
