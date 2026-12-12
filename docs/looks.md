@@ -121,6 +121,55 @@ scene declares it:
     (`notifications dnd`, `notifications clear`).
 - A wallpaper that declares `text wall.output` is told the name of its
   output.
+- Any part's scene that declares `text out.names` is told every
+  output's name (a JSON list), again when they change.
+- A launcher that declares `text wm.windows` is told every window
+  (`id`, `app_id`, `title`, `output`, `ws`, `focused`, `minimized`,
+  `urgent`), the most recently focused first; one that declares `text
+  launcher.query` is told the words of `victi-shell msg launcher open
+  OUTPUT|current WORDS…` before it opens.
+- A launcher that declares `text files.preview` may ask `files.req "SEQ
+  preview GEN N"` for a found file: its kind, size and first 4 KiB of
+  text, or a small picture the shell made of it, never its path.
+- A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
+  whole text comes back as `text clip.preview {"id","text","chars"}`.
+- Any part's scene that declares `text out.primary` or `text
+  out.focused` is told the primary output's name or the focused one's.
+- Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
+  osd.bar` are told where the bar is, as the on-screen display is.
+- A dock that declares `fact dock.focused` is told whether its output has
+  the focus (true when that is not known).
+- A screenshot scene that declares them is told `text shot.folder`
+  (where screenshots are saved), `text shot.videos` (where recordings go:
+  the Videos folder's `Recordings`) and `text shot.scratch` (a folder of
+  the shell's for a picture made only to be copied), each made, again at
+  every freeze; its `shot.req` may also ask `SEQ freeze region|window`.
+- `victi-shell msg NAME EVENT NUMBER WORDS…` says `text msg.words WORDS`
+  before the event (a scene that takes words declares it), and
+  `bar@current` (or `dock@current`, `bar@OUTPUT`) reaches only that
+  output's bar: a timer started once, not once a monitor.
+
+**What the shell does for a part.** Some things a part may not do itself
+(run a typed command line, read a file of the person's) the shell does
+for it, when the part names the word for it among its `services` in
+look.toml. The part's scene only asks, through a text the shell follows;
+the approval says each word in plain words (victi-config's
+`look::SHELL_SERVICES`); a word the shell does not know is refused. The
+scene need not declare the word in its own `permissions`.
+
+| Word | Part | The scene asks | The shell |
+|---|---|---|---|
+| `shell.commands` | launcher | `text cmd.req "SEQ run WORDS…"` · `"SEQ terminal WORDS…"` | runs the words as typed in the person's shell (`SHELL -c WORDS`), with their rights and nothing added: on their own, loose from the shell, or in the launcher's terminal, held open after they end. Said in the approval as "CAN RUN ANY COMMAND WITH YOUR RIGHTS" |
+| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser |
+| `shell.ssh` | launcher | declares `text ssh.hosts`; `text ssh.req "SEQ connect NAME"` | tells the host names of `~/.ssh/config` (names only, patterns left out) as a JSON list, again each time the launcher shows; connects to one of them in a terminal |
+| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history) |
+| `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
+
+The launcher's requests are taken only while it shows (its `fact shown`
+true) or within 3 seconds after it hid, as it closes on the Enter that
+sends them; one that comes while it is hidden is not taken. `SEQ` is any
+word that changes from one request to the next, so the same words asked
+twice are two requests.
 
 Planum's panel is built this way (§7).
 
@@ -392,6 +441,7 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - the programs its logic runs, found by scanning the Luau for `run("…")` and `spawn("…")` and the scenes' `run:` lines, and, for a shell look, every file of `bin/` ("this look runs its own programs with your rights");
   - **network use**: what the manifest says (`network = true` and its `why`) and what the scan finds: a program known to reach the network (`curl`, `wget`, `aria2c`, `nc`, `ncat`, `ssh`, `scp`, `rsync`, `git`, `http`, `xh`, `yt-dlp`) run by the logic or named in a `bin/` file. A look that says `network = false` and runs one is refused ("says it does not use the network but runs curl"). An interpreter run bare (`sh`, `bash`, `python3`, `lua`, `node`, `perl`) is listed as "can run anything you can".
   - services that are never granted to a look: `polkit*`, `netagent*`, `auth`, `pairing`, and a `say:` aimed at `victi-lock` or the hosts.
+  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, §1 "What the shell does for a part"), each said in plain words; a `shell.` word the shell does not know is refused.
 - **Approvals** are kept in `$XDG_STATE_HOME/victi/look-approvals.toml`, one entry per look id, with the version and content hash (SHA-256 over every file's path, executable bit and SHA-256, in path order) approved and the permissions approved, as lines: `service PART NAME`, `run PROGRAM`, `bin bin/FILE`, `network`, `settings` (a shell that changes VictiDE's settings), `optional PROGRAM` (`[shell.optional]`), `run ?` (its logic runs a program whose name is worked out as it runs). An approval is of the look's files: as long as they are the same files (the same hash), it stands whatever a newer VictiDE reads in them (an update of VictiDE that reads the same commands otherwise, as 0.3.0-rc.4 did, does not take it back).
 - **Other files of an approved look: one rule** (victi-config's `Approvals::standing`), applied alike by `victi-look`, the supervisor and Settings, whatever brought them: an upgrade or a downgrade of its package (the system folder), a new `.victilook` installed over it, the person's copy edited (the user folder).
   - **No more** means: every line the look asks now was among the lines approved. A program, service, own program or optional program added (or renamed: the new name is one added), the network or settings access newly asked, a program named as it runs newly found: more. Fewer of anything: not more. The version does not count, so a downgrade is held to the same rule.
