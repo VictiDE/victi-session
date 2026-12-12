@@ -119,7 +119,10 @@ BUILD = {
     "wayland": ("target", ["wayland-devel"], "-devel"),
 }
 # What Arch's base-devel gives every build and Void's base-chroot does not.
-HOST_EXTRA = ["pkg-config"]
+HOST_EXTRA = {
+    "pkg-config": "the -sys crates find their libraries with it",
+    "tar": "GNU tar: looks/vitreus/build.sh copies the look's tree with --exclude-from",
+}
 # Libraries that crates build from their own copy on Arch, and that Void's rust build
 # helper makes them take from the system (common/build-helper/rust.sh exports
 # ZSTD_SYS_USE_PKG_CONFIG=1): zstd-sys, for the .victilook archives of victi-session's look tool.
@@ -388,7 +391,8 @@ def table(source, funcs, split_body):
             void, note = RUN.get(name, ([], "?"))
         rows.append("| `%s` | %s | %s | %s | %s |" % (
             name, kind, ", ".join(uses[(kind, name)]), " ".join("`%s`" % v for v in void) or "-", note))
-    rows.append("| - | build | (base-devel) | %s | Void's base-chroot has no pkg-config |" % " ".join("`%s`" % h for h in HOST_EXTRA))
+    for h, why in HOST_EXTRA.items():
+        rows.append("| - | build | (Arch: base-devel, base) | `%s` | not in Void's base-chroot: %s |" % (h, why))
     for t, why in TARGET_EXTRA.items():
         rows.append("| - | build | (bundled) | `%s` | %s |" % (t, why))
     return "\n".join(rows)

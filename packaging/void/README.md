@@ -158,7 +158,8 @@ Every name the Arch recipe depends on (`makedepends`, `checkdepends`, each packa
 | `xkeyboard-config` | run | victi-settings | `xkeyboard-config` | same |
 | `xwayland-satellite` | run | limen (optional), victi | `xwayland-satellite` | same |
 | `yt-dlp` | run | victi-session (optional) | `yt-dlp` | same |
-| - | build | (base-devel) | `pkg-config` | Void's base-chroot has no pkg-config |
+| - | build | (Arch: base-devel, base) | `pkg-config` | not in Void's base-chroot: the -sys crates find their libraries with it |
+| - | build | (Arch: base-devel, base) | `tar` | not in Void's base-chroot: GNU tar: looks/vitreus/build.sh copies the look's tree with --exclude-from |
 | - | build | (bundled) | `libzstd-devel` | zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG |
 <!-- end of the dependency table -->
 

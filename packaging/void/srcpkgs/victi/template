@@ -18,7 +18,7 @@ _vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
 archs="x86_64"
 create_wrksrc=yes
 build_helper="rust"
-hostmakedepends="cargo clang just pkg-config python3"
+hostmakedepends="cargo clang just pkg-config python3 tar"
 makedepends="eudev-libudev-devel fontconfig-devel libdrm-devel libgbm-devel
  libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel libzstd-devel
  pam-devel pipewire-devel wayland-devel"
