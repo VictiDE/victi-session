@@ -204,6 +204,59 @@ of its pieces) is checked in the tree like a part's. A parts look names at
 least one part or has a library: one whose parts are being written runs
 VictiDE's parts, restyled, around its library (Vitrum, §7).
 
+**The widgets' catalogue.** A `widgets` part draws VictiDE's own types of
+widget (clock, calendar, media and the rest) unless it says otherwise: a
+`catalogue.toml` beside its scene lists the types it draws instead, and
+while the look is applied the shell's gallery, its sizes, its options and
+the data each type is given come from that list. Without the file, or with
+a part that does not replace `widgets`, VictiDE's own table is used as
+before.
+
+```toml
+[[type]]
+name = "worldclock"            # what shell.toml calls it: 1–32 of a-z 0-9 _ -, from a letter
+title = "World clocks"         # what the gallery calls it (48 characters at most)
+glyph = "globe"                # the look's own name for its gallery glyph (optional)
+category = "time"              # the gallery's group (optional)
+sizes = ["s", "m", "l"]        # of s (160×160), m (336×160), l (336×336), xl (512×336)
+default = "m"                  # one of sizes
+data = ["clock"]               # data parts it listens to (below)
+internet = false               # it shows what the shell fetches (the weather)
+options = [
+  { key = "zones", kind = "list", label = "Time zones", default = ["UTC"] },
+  { key = "hours", kind = "choice", default = "auto",
+    choices = [{ value = "auto" }, { value = "24", label = "24-hour" }] },
+  { key = "seconds", kind = "bool", default = false, needs = "seconds" },
+  { key = "count", kind = "number", default = 4, min = 2, max = 8, step = 1 },
+  { key = "label", kind = "text", default = "", length = 40 },
+]
+```
+
+An option is `bool`, `number` (`min`, `max`, `step`), `choice` (2 to 16
+`choices`, values without spaces), `text` (`length`, 200 unless said, 2000
+at most) or `list` (64 entries of 200 characters at most); `hidden = true`
+keeps it in the widget's options but out of the form (a to-do's items); a
+`bool` with `needs = "PART"` has the type listen to one more data part
+while it is on (a clock's seconds). A widget's options are kept in
+`shell.toml` with its place, as VictiDE's own are, and come to the scene in
+`wid.layout` by their keys; `wid.gallery` lists each type with its glyph,
+category, sizes and the options' form.
+
+The data parts, and the services each needs: `clock` and `seconds`
+(`clock`), `media` (`media`, `media.*`), `audio` (`audio`, `audio.*`),
+`spectrum` (`audio.spectrum`), `battery`, `network`, `network_control`
+(`network.wifi`), `bluetooth`, `bluetooth_control` (`bluetooth.power`),
+`apps` (`apps`, `apps.launch`), `system` and `disks` (`system`),
+`processes` (`system.processes`), `files` (`files`, `files.write`), and
+`updates` (none). The file is the look's, so it is read as untrusted: an
+unknown key, a type or option past its bounds (64 types, 16 options, 8 data
+parts, 64 KiB), a data part the shell does not have, or one whose services
+`[parts.widgets] services` does not already declare is refused, so a
+catalogue never widens what the look was approved for; `internet = true`
+still waits for `[widgets.weather]` to be turned on. `victi-look check`
+refuses such a look; a catalogue that goes bad after it was installed is
+named once in the log, and the shell draws VictiDE's own types.
+
 #### Options
 
 A `parts` or `shell` look may have options of its own, in the schema
