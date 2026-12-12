@@ -128,9 +128,12 @@ scene declares it:
   `urgent`), the most recently focused first; one that declares `text
   launcher.query` is told the words of `victi-shell msg launcher open
   OUTPUT|current WORDS…` before it opens.
-- A launcher that declares `text files.preview` may ask `files.req "SEQ
-  preview GEN N"` for a found file: its kind, size and first 4 KiB of
-  text, or a small picture the shell made of it, never its path.
+- A launcher whose look names `shell.previews` and that declares `text
+  files.preview` may ask `files.req "SEQ preview GEN N"` for a file the
+  index found: its kind, size and first 4 KiB of text, or a small picture
+  the shell made of it, never its path. A typed path's completion, a
+  hidden file or one in a hidden folder, and anything under /proc, /sys,
+  /run or /dev are `refused`.
 - A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
   whole text comes back as `text clip.preview {"id","text","chars"}`.
 - Any part's scene that declares `text out.primary` or `text
@@ -162,12 +165,24 @@ scene need not declare the word in its own `permissions`.
 | `shell.commands` | launcher | `text cmd.req "SEQ run WORDS…"` · `"SEQ terminal WORDS…"` | runs the words as typed in the person's shell (`SHELL -c WORDS`), with their rights and nothing added: on their own, loose from the shell, or in the launcher's terminal, held open after they end. Said in the approval as "CAN RUN ANY COMMAND WITH YOUR RIGHTS" |
 | `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser, with the engine of the look's option `launcher_web_search` |
 | `shell.ssh` | launcher | declares `text ssh.hosts`; `text ssh.req "SEQ connect NAME"` | tells the host names of `~/.ssh/config` (names only, patterns left out) as a JSON list, again each time the launcher shows; connects to one of them in a terminal |
-| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history) |
+| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history), in the minute after a screenshot began; never from a folder that is `/`, the home folder or above it |
+| `shell.freeze` | screenshot | `text shot.req "SEQ freeze region\|window"` | begins a screenshot, as `victi-shell msg screenshot` does: the screen frozen, and the part sees all of it. Said in the approval as "CAN TAKE PICTURES OF YOUR SCREEN at any time" |
 | `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
+| `shell.previews` | launcher | declares `text files.preview`; `text files.req "SEQ preview GEN N"` | reads the start of a found file (4 KiB of text, or a small picture) and tells it; never hidden or system files, never a typed path's completion |
 
-The launcher's requests are taken only while it shows (its `fact shown`
-true) or within 3 seconds after it hid, as it closes on the Enter that
-sends them; one that comes while it is hidden is not taken. `SEQ` is any
+The launcher's requests are taken only while the shell has it open (it
+delivered an order that opens it, and the scene then said `fact shown
+true`) or within 3 seconds after it hid, as it closes on the Enter that
+sends them; one that comes while it is closed is not taken. The look's
+own parts can open it, so the approval says what these words can do at
+any time: `shell.commands` "CAN RUN ANY COMMAND WITH YOUR RIGHTS, at any
+time, without showing it", `shell.web` "opens web searches of its
+choosing", `shell.ssh` "opens a terminal connected to any of these
+hosts", `shell.copy` "puts text and pictures from your screenshot and
+recording folders on the clipboard, replacing what you copied". None of
+them, nor a freeze, a notification or a preview, is done while the
+session is locked, and a screenshot part's requests are one of a kind at
+a time, at most 6 of a kind in 10 seconds. `SEQ` is any
 word that changes from one request to the next, so the same words asked
 twice are two requests.
 
@@ -517,7 +532,7 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - the programs its logic runs, found by scanning the Luau for `run("…")` and `spawn("…")` and the scenes' `run:` lines, and, for a shell look, every file of `bin/` ("this look runs its own programs with your rights");
   - **network use**: what the manifest says (`network = true` and its `why`) and what the scan finds: a program known to reach the network (`curl`, `wget`, `aria2c`, `nc`, `ncat`, `ssh`, `scp`, `rsync`, `git`, `http`, `xh`, `yt-dlp`) run by the logic or named in a `bin/` file. A look that says `network = false` and runs one is refused ("says it does not use the network but runs curl"). An interpreter run bare (`sh`, `bash`, `python3`, `lua`, `node`, `perl`) is listed as "can run anything you can".
   - services that are never granted to a look: `polkit*`, `netagent*`, `auth`, `pairing`, and a `say:` aimed at `victi-lock` or the hosts.
-  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, §1 "What the shell does for a part"), each said in plain words; a `shell.` word the shell does not know is refused.
+  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, §1 "What the shell does for a part"), each said in plain words, as much as it can do and not only what it is there for; a `shell.` word the shell does not know is refused.
 - **Approvals** are kept in `$XDG_STATE_HOME/victi/look-approvals.toml`, one entry per look id, with the version and content hash (SHA-256 over every file's path, executable bit and SHA-256, in path order) approved and the permissions approved, as lines: `service PART NAME`, `run PROGRAM`, `bin bin/FILE`, `network`, `settings` (a shell that changes VictiDE's settings), `optional PROGRAM` (`[shell.optional]`), `run ?` (its logic runs a program whose name is worked out as it runs). An approval is of the look's files: as long as they are the same files (the same hash), it stands whatever a newer VictiDE reads in them (an update of VictiDE that reads the same commands otherwise, as 0.3.0-rc.4 did, does not take it back).
 - **Other files of an approved look: one rule** (victi-config's `Approvals::standing`), applied alike by `victi-look`, the supervisor and Settings, whatever brought them: an upgrade or a downgrade of its package (the system folder), a new `.victilook` installed over it, the person's copy edited (the user folder).
   - **No more** means: every line the look asks now was among the lines approved. A program, service, own program or optional program added (or renamed: the new name is one added), the network or settings access newly asked, a program named as it runs newly found: more. Fewer of anything: not more. The version does not count, so a downgrade is held to the same rule.
