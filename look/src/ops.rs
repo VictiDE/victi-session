@@ -129,11 +129,16 @@ pub fn check_scenes(
     scaena: &Path,
     scenes: Option<&Path>,
 ) -> Result<(), String> {
+    let library = library_scenes(dir);
     let tree = match scenes {
-        Some(s) if !m.parts.is_empty() => Some(part_tree(dir, m, s)?),
+        Some(s) if !m.parts.is_empty() || dir.join(look::LIBRARY).is_dir() => {
+            Some(part_tree(dir, m, s)?)
+        }
         _ => None,
     };
-    for (scene, compat) in scenes_of(m) {
+    let mut all = scenes_of(m);
+    all.extend(library.into_iter().map(|s| (s, false)));
+    for (scene, compat) in all {
         let mut cmd = std::process::Command::new(scaena);
         if compat {
             cmd.args(["--compat", "pleamar"]);
@@ -161,8 +166,33 @@ pub fn check_scenes(
     Ok(())
 }
 
+/// The scenes of a parts look's own library (`look::LIBRARY`, a gallery
+/// of its pieces): checked in the look's tree like its parts.
+fn library_scenes(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.join(look::LIBRARY)];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "scn" || x == "plm")
+                && fs::read_to_string(&p).is_ok_and(|t| t.lines().any(|l| l.starts_with("scene ")))
+                && let Ok(rel) = p.strip_prefix(dir)
+            {
+                out.push(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// A temporary tree as the shell runs a parts look: each part's top folder
-/// copied, and `lib` the shell's own (a link).
+/// copied, and `lib` the shell's own (a link; a folder of links to its
+/// files when the look keeps a library of its own, copied into it at
+/// `look::LIBRARY`, as the shell puts it).
 fn part_tree(dir: &Path, m: &Manifest, scenes: &Path) -> Result<tempfile::TempDir, String> {
     let t = tempfile::Builder::new()
         .prefix("victi-look-tree-")
@@ -172,7 +202,19 @@ fn part_tree(dir: &Path, m: &Manifest, scenes: &Path) -> Result<tempfile::TempDi
         .join("lib")
         .canonicalize()
         .map_err(|e| format!("{}/lib: {e}", scenes.display()))?;
-    std::os::unix::fs::symlink(lib, t.path().join("lib")).map_err(|e| e.to_string())?;
+    let library = dir.join(look::LIBRARY);
+    if library.is_dir() {
+        let to = t.path().join("lib");
+        fs::create_dir(&to).map_err(|e| e.to_string())?;
+        for e in fs::read_dir(&lib).map_err(|e| format!("{}: {e}", lib.display()))? {
+            let e = e.map_err(|e| e.to_string())?;
+            std::os::unix::fs::symlink(e.path(), to.join(e.file_name()))
+                .map_err(|e| e.to_string())?;
+        }
+        copy_tree(&library, &t.path().join(look::LIBRARY))?;
+    } else {
+        std::os::unix::fs::symlink(lib, t.path().join("lib")).map_err(|e| e.to_string())?;
+    }
     let mut tops = BTreeSet::new();
     for p in m.parts.values() {
         if let Some(top) = Path::new(&p.scene).components().next() {
