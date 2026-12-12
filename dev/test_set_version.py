@@ -88,6 +88,13 @@ SPEC = """%global vd_version 0.1.0
 Version:        %{rpm_version}
 """
 
+VOID_TEMPLATE = """# Template file for 'victi'
+pkgname=victi
+version=0.1.0
+revision=1
+_version=0.1.0
+"""
+
 FLAKE = """{
   outputs = { self }:
     let
@@ -186,6 +193,7 @@ class Fixture:
         self.write("victi-session/packaging/arch/locks/metator.lock", '[[package]]\nname = "metator"\nversion = "0.1.0"\n\n[[package]]\nname = "scaena"\nversion = "0.7.31"\n')
         self.write("victi-session/packaging/fedora/victide.spec", SPEC)
         self.write("victi-session/packaging/nix/flake.nix", FLAKE)
+        self.write("victi-session/packaging/void/srcpkgs/victi/template", VOID_TEMPLATE)
         self.write("victi-session/packaging/arch/install-victi.sh", INSTALLER)
         self.write("victi-session/packaging/CHANGELOG.md", CHANGELOG)
         for doc in sv.FINGERPRINT_DOCS:
@@ -230,6 +238,11 @@ class SetVersion(unittest.TestCase):
         self.assertEqual(sv.arch_version("0.3.0-dev"), "0.3.0dev")
         self.assertEqual(sv.arch_version("0.3.0"), "0.3.0")
         self.assertEqual(sv.rpm_version("0.3.0-dev"), "0.3.0~dev")
+        # XBPS: alpha, beta, pre and rc sort before the release, other letters after it.
+        self.assertEqual(sv.void_version("0.3.0-dev"), "0.3.0pre.dev")
+        self.assertEqual(sv.void_version("0.3.0-rc.1"), "0.3.0rc.1")
+        self.assertEqual(sv.void_version("0.3.0-alpha2"), "0.3.0alpha2")
+        self.assertEqual(sv.void_version("0.3.0"), "0.3.0")
         self.assertEqual(sv.tag_name("0.3.0"), "v0.3.0")
 
     def test_setting_writes_every_place_and_check_is_clean_after(self):
@@ -260,6 +273,8 @@ class SetVersion(unittest.TestCase):
         spec_ = self.f.read("victi-session/packaging/fedora/victide.spec")
         self.assertIn("%global vd_version 0.3.0-dev\n%global rpm_version 0.3.0~dev\n", spec_)
         self.assertIn('version = "0.3.0-dev";', self.f.read("victi-session/packaging/nix/flake.nix"))
+        self.assertIn("version=0.3.0pre.dev\nrevision=1\n_version=0.3.0-dev\n",
+                      self.f.read("victi-session/packaging/void/srcpkgs/victi/template"))
         self.assertIn("\nrelease_version=0.3.0-dev\n", self.f.read("victi-session/packaging/arch/install-victi.sh"))
         self.assertEqual(self.f.read("victi-session/VERSION"), "0.3.0-dev\n")
         self.assertEqual(self.f.read("victi-session/packaging/CHANGELOG.md"), CHANGELOG)
