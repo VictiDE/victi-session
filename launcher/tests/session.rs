@@ -2483,3 +2483,172 @@ fn limen_stopping_while_locked_ends_the_login_session() {
     assert_eq!(h.wait_exit().code(), Some(1));
     assert!(h.lines_with("loginctl").is_empty());
 }
+
+/// Without systemd (`--init elogind`, as on a system with another init): no
+/// user manager is asked anything, D-Bus activation still gets the
+/// session's variables, the launcher starts the XDG autostart entries
+/// itself after the parts (one turned off by the person's own copy, one for
+/// another desktop) and stops them before the parts.
+#[test]
+fn without_a_service_manager_the_launcher_runs_the_autostart_itself() {
+    let mut h = Harness::new().with_bus();
+    h.services(&["limen", "metator", "victi-shell", "autostarted"]);
+    h.fake("systemctl", r#"echo "systemctl $*" >> "$LOG""#);
+    h.fake(
+        "dbus-update-activation-environment",
+        r#"echo "dbus $*" >> "$LOG""#,
+    );
+    let user = h.dir.join("config/autostart");
+    let system = h.dir.join("xdg/autostart");
+    fs::create_dir_all(&user).unwrap();
+    fs::create_dir_all(&system).unwrap();
+    let entry = |dir: &Path, name: &str, body: &str| {
+        fs::write(
+            dir.join(name),
+            format!("[Desktop Entry]\nType=Application\nName={name}\n{body}\n"),
+        )
+        .unwrap();
+    };
+    entry(&system, "a.desktop", "Exec=autostarted %U");
+    entry(&system, "off.desktop", "Exec=autostarted off");
+    entry(&user, "off.desktop", "Exec=autostarted off\nHidden=true");
+    entry(
+        &system,
+        "kde.desktop",
+        "Exec=autostarted kde\nOnlyShowIn=KDE;",
+    );
+    h.serve_sockets();
+    let config = h.dir.join("config");
+    let xdg = h.dir.join("xdg");
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--only",
+            "limen,metator,shell",
+            "--init",
+            "elogind",
+            "--keyring",
+            "none",
+        ],
+        &[
+            ("XDG_CONFIG_HOME", config.to_str().unwrap()),
+            ("XDG_CONFIG_DIRS", xdg.to_str().unwrap()),
+        ],
+    );
+    h.wait_for("the autostart", |h| {
+        !h.lines_with("start autostarted").is_empty()
+    });
+    let lines = h.lines();
+    assert!(h.lines_with("systemctl").is_empty(), "{lines:#?}");
+    assert_eq!(h.lines_with("start autostarted").len(), 1, "{lines:#?}");
+    assert!(
+        index_of(&lines, "start victi-shell") < index_of(&lines, "start autostarted"),
+        "{lines:#?}"
+    );
+    assert!(
+        lines[index_of(&lines, "dbus")].starts_with("dbus WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    );
+    let stderr = h.stderr();
+    assert!(
+        stderr.contains("init system: elogind (set by VICTI_INIT)"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("autostart: started autostarted ("),
+        "{stderr}"
+    );
+
+    assert!(h.terminate().success());
+    let lines = h.lines();
+    assert!(
+        index_of(&lines, "stop autostarted") < index_of(&lines, "stop victi-shell"),
+        "{lines:#?}"
+    );
+    assert!(h.lines_with("systemctl").is_empty(), "{lines:#?}");
+    h.assert_nothing_left();
+}
+
+/// Without systemd and without a session bus, the launcher runs itself
+/// again under `dbus-run-session`, once; the parts never see the marker.
+#[test]
+fn without_a_service_manager_or_a_bus_the_launcher_starts_a_bus() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator"]);
+    h.fake(
+        "dbus-run-session",
+        r#"echo "dbus-run-session $*" >> "$LOG"; shift; exec "$@""#,
+    );
+    h.fake("dbus-update-activation-environment", "true");
+    h.serve_sockets();
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--only",
+            "limen,metator",
+            "--init",
+            "seatd",
+            "--keyring",
+            "none",
+        ],
+        &[],
+    );
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    let runs = h.lines_with("dbus-run-session");
+    assert_eq!(runs.len(), 1, "{:?}", h.lines());
+    assert!(runs[0].contains("victi-session --socket"), "{runs:?}");
+    let stderr = h.stderr();
+    assert!(
+        stderr.contains("starting one (dbus-run-session)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("going on without one"), "{stderr}");
+    assert!(h.terminate().success());
+    h.assert_nothing_left();
+}
+
+/// With no login manager (`--init seatd`) a locked end cannot end the login
+/// session, and says why; nothing is run for it.
+#[test]
+fn without_a_login_manager_a_locked_end_says_why() {
+    let mut h = Harness::new();
+    h.fake(
+        "limen",
+        &format!(
+            r#"{}
+echo WAYLAND_DISPLAY=sock-test; echo LIMEN_WM_DISPLAY=sock-test-wm
+trap 'echo "stop limen" >> "$LOG"; exit 0' TERM
+while [ ! -e "$DIR/limen-exit" ]; do sleep 0.05; done
+exit 3"#,
+            start_line("limen")
+        ),
+    );
+    h.fake("loginctl", r#"echo "loginctl $*" >> "$LOG""#);
+    h.services(&["metator"]);
+    h.serve_sockets();
+    h.launch(
+        &[
+            "--backend",
+            "headless",
+            "--no-env-import",
+            "--only",
+            "limen,metator",
+            "--on-locked-exit",
+            "end-login-session",
+            "--init",
+            "seatd",
+        ],
+        &[("XDG_SESSION_ID", "c11")],
+    );
+    h.wait_for("metator", |h| !h.lines_with("start metator").is_empty());
+    fs::write(h.dir.join("limen-exit"), "").unwrap();
+    h.wait_exit();
+    assert!(h.lines_with("loginctl").is_empty(), "{:?}", h.lines());
+    assert!(
+        h.stderr()
+            .contains("could not end login session c11 (Ending the login session is not available"),
+        "{}",
+        h.stderr()
+    );
+}
