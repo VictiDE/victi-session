@@ -463,6 +463,8 @@ install prefix:
     put 644 "$here/look/data/victi-plugin.xml" "$dest/share/mime/packages/victi-plugin.xml"
     put 644 "$here/look/data/victi-plugin-install.desktop" "$dest/share/applications/victi-plugin-install.desktop"
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
+    # The launcher's "Welcome tour": opens the shell's welcome tour again.
+    put 644 "$root/victi-shell/supervisor/data/victi-welcome.desktop" "$dest/share/applications/victi-welcome.desktop"
     for f in $(default_files); do
         put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
     done

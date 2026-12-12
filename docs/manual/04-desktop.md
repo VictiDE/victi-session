@@ -2,6 +2,22 @@
 
 This chapter describes what you see and do. Every key named here is in chapter 5, with its action name and the modes it works in. Where a behaviour can be changed, the setting is named and chapter 6 describes it.
 
+## The first login: the welcome tour
+
+The first time you log in, a short tour opens over the desktop once the bar is up: a glass sheet of six pages, about a minute in all. Each page shows one thing in a picture drawn with the desktop's own glass: how windows scroll, tile or stack and how workspaces stack (and lets you pick the mode), how the launcher opens programs, how to choose a look, light or dark and an accent, where in Settings the widgets, the night light and plugins wait, and the three keys worth remembering. The keys it names are your own bindings, read from `metator.toml`.
+
+It changes nothing unless you press something, and everything it changes it changes as Settings would, with an **Undo** beside it: the window mode, the scheme and the accent go through the same interface as Settings; a look is applied with its usual trial (it turns back by itself if one of its parts keeps failing) and **Go back** returns to the look before. Its look cards are the looks installed, as Settings, Appearance lists them (VictiDE's own first; the first four, the rest in Settings), a shell look such as Vitreus among them: its card says whose project it is and that it replaces the whole shell. A look that runs logic and that you have not approved asks first, in Settings' usual dialog (what it asks, **Cancel** or **Allow and apply**); the tour steps aside for it and comes back once you have answered, with the look you chose on trial or the one you had. The tour never approves a look itself. Under a shell look the tour stays in VictiDE's own style, so changing to Vitreus and back from the tour keeps it open.
+
+Use it with the keyboard: Left and Right (or Page Up and Page Down) turn the pages (they stop at the last one, which ends with its own button or Enter), Tab and Shift+Tab walk the controls, Enter or Space presses the one with the ring (Enter alone presses the page's main button), Escape skips. On the first two pages Escape asks once before skipping. With a pointer, press the buttons or the dots, or swipe across the sheet. While you try the launcher on the third page the tour steps aside, so the launcher gets your keys; it comes back when the launcher closes (under a look with a launcher of its own, press the tour or its **Back to the tour** button).
+
+It shows on the screen that has the focus, never while the session is locked and never over a full-screen window (it waits until both have ended). Once you finish or skip it, it does not show by itself again; a session that ended while it was open shows it again next time. To see it again:
+
+- the launcher's **Welcome tour**;
+- Settings, About, **Welcome tour**: **Open the tour**;
+- `victi-shell msg welcome open` (and `close`, `status`, which says whether it is open and whether it was finished, and `reset`, after which the next login shows it again).
+
+To keep it from showing by itself, for example on a machine you set up for someone else who needs no introduction, turn off **Show the welcome tour on the first login** on the same About page, or write `show = false` under `[welcome]` in `shell.toml`. The tour's words are in English for now.
+
 ## Windows: three modes
 
 VictiDE has **one switch for the whole system**, with three positions:

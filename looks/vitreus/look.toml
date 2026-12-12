@@ -9,12 +9,14 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-26"
+version = "2026.12.5-27"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
 kind = "shell"
-previews = ["previews/bar.png", "previews/settings.png", "previews/controls.png"]
+# The first is its cover (Settings' card, the welcome tour's): the bar with
+# its control centre melted out of it, which says the most of what it is.
+previews = ["previews/controls.png", "previews/settings.png", "previews/bar.png"]
 
 [requires]
 victide = ">=0.3.0"
