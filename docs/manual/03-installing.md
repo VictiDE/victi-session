@@ -39,7 +39,7 @@ It does not touch display managers, services or anyone's settings. Arch Linux is
 
 - **Compare the fingerprint.** `bash install-victi.sh --help` prints the fingerprint of the key it carries. The same fingerprint is published in victi-session's README, in this chapter, and on the VictiDE organisation's profile on GitHub (github.com/VictiDE). They are all on GitHub, so someone who controls VictiDE's account there could change them all; what they do give is a second look from a different place, and a fingerprint you can keep and compare again later, from a copy of this manual, an installed package (`/usr/share/doc/victi-session/manual/`) or someone who checked before you.
 
-  Release key fingerprint: `none yet`
+  Release key fingerprint: `03CDAD9102B2D4D4F5C47D937DCFBB8B37631045`
 
 - **Continuity.** Every release is signed with the same key, and so is its installer (`install-victi.sh.sig`). Once you have checked a release, you can check the next installer with the key you already have, before you run it:
 

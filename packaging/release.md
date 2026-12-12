@@ -142,7 +142,7 @@ The recipes in `packaging/aur/` are kept current (sums, `.SRCINFO`, checks) for 
 
 One OpenPGP key signs every release (section D): an ed25519 key that only signs, with an expiry, made and kept by the maintainer on their own machine, never on a server or in CI. Its public part is `packaging/keys/victide-release.asc` and its fingerprint `packaging/keys/victide-release.fpr` (`packaging/keys/README.md`); nothing else in the tree is the key.
 
-Release key fingerprint: `none yet`
+Release key fingerprint: `03CDAD9102B2D4D4F5C47D937DCFBB8B37631045`
 
 ### Making it (once)
 

@@ -7,7 +7,7 @@ Every release of VictiDE is signed with one OpenPGP key, the **release key**: th
 | `victide-release.asc` | the public key, exactly as `gpg --armor --export --export-options export-minimal FINGERPRINT` writes it: one key, its user id and self-signatures, nothing secret |
 | `victide-release.fpr` | its fingerprint: 40 hexadecimal digits, upper case, on one line |
 
-Release key fingerprint: `none yet`
+Release key fingerprint: `03CDAD9102B2D4D4F5C47D937DCFBB8B37631045`
 
 **Nothing here is secret, and nothing secret ever goes here.** The private key stays with the maintainer, offline when it is not signing (`packaging/release.md`, "The release key").
 

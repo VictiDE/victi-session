@@ -91,7 +91,7 @@ It checks the system, downloads the release's `SHA256SUMS` over HTTPS and checks
 
 Every release is signed with VictiDE's release key (OpenPGP): `SHA256SUMS`, each package (for pacman, once the key is in its keyring) and the installer. The signature finds files changed or replaced after they were signed, on a mirror or on the way; since the installer brings the key, compare the fingerprint it prints (`bash install-victi.sh --help`) with this one, and keep the key to check the next release's installer (the manual has the commands, and what this proves and what not).
 
-Release key fingerprint: `none yet`
+Release key fingerprint: `03CDAD9102B2D4D4F5C47D937DCFBB8B37631045`
 
 With the Arch recipe instead, built on your machine from the release tags:
 
