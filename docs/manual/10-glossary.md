@@ -30,7 +30,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **free window**: A window that has its own size and place instead of a slot in a layout: every window in stacking mode, and floating windows in scrolling and tiling mode.
 
-**gesture**: A swipe of three or four fingers on a touchpad, which metator uses to move the strip, switch workspaces and open the overview. Fixed, not configurable. Chapter 4.
+**gesture**: A swipe of three or four fingers on a touchpad, which metator uses to move the strip, switch workspaces and open the overview. Only the overview's can be changed. Chapter 4.
 
 **glass**: The blurred, tinted, refracting look of the bar, cards and frames. Drawn by limen. See *material*.
 
@@ -40,7 +40,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **high contrast**: A setting that makes glass opaque and text full strength.
 
-**layer, layer surface**: A surface that is not a window but sits on a fixed layer of the screen, such as the bar (top layer) or notifications (overlay). Its protocol is layer-shell. metator hides the top layer under a fullscreen window that covers its monitor (one that has the focus) and under the overview.
+**layer, layer surface**: A surface that is not a window but sits on a fixed layer of the screen, such as the bar (top layer) or notifications (overlay). Its protocol is layer-shell. metator hides the top layer under a fullscreen window that covers its monitor (one that has the focus); the overview shows it again.
 
 **keyboard layout**: A set of letters on the keys (`us`, `ru`), from `[input.keyboard] layout` of `limen.toml`. Not the same as a *layout* of tiled windows. `switch-layout` and the bar's `EN`/`RU` label are about this one. Chapter 4.
 
@@ -74,7 +74,7 @@ The project's names, and the words they use for things. Where a word has a techn
 
 **primary output**: The monitor where things go that belong to no monitor yet; set with `primary = true` in `[[output]]`, else the one at the origin of the layout.
 
-**overview**: The screen that shows every window of a workspace scaled on a grid. `Super+Tab`.
+**overview**: Every workspace of each monitor zoomed out, one below the other, over the wallpaper, with its windows live where they are. `Super+Tab`, the top-left corner, or four fingers up.
 
 **pattern**: A glob or a `/regular expression/` used in rules.
 

@@ -7,12 +7,12 @@ The lock, the login screen, the polkit dialog, the network and Bluetooth
 secret dialog and the portal's pickers stay VictiDE's.
 
 - The recipe: `looks/vitreus/` (README: what it holds, how to make the
-  look). The look: `vitreus-2026.12.5-27.victilook`, from upstream commit
+  look). The look: `vitreus-2026.12.5-28.victilook`, from upstream commit
   `cd0eeef` (2026-12-05).
 - Where it ships: inside the `victi-session` package (Vitreus by its
   author, with VictiDE's patches), in `/usr/share/victi/looks/vitreus/`;
   it is listed, never applied by the installation, and asks each person
-  before its first start (packaging/README.md, "Looks from the AUR"). The
+  before its first start (packaging/README.md, "Looks in the packages"). The
   same `.victilook` can be installed by hand (`victi-look install`).
 - The mechanism: [looks.md](looks.md) §1 (`shell`), §9.
 - The compatibility layer: scaena's `victi/compat.md`, `victi-hypr`
@@ -255,6 +255,7 @@ Each in `looks/vitreus/patches/`, with what it changes and why at its top:
 | 0048 | The dashboard's speaker and sun read on their level: drawn in ink, not the accent, on the volume and brightness sliders' accent wash (the speaker, also the Mute button, read at 1.5:1 to 2.6:1); muted, the speaker is faint as before | pages/dashboard.plm |
 | 0050 | Workspaces as VictiDE has them: with dynamic workspaces (the default) each copy of the bar shows its own output's workspaces in order, the empty one at the end as the last mark (the + left out), the shown one and urgent ones marked, a click and the wheel acting on that output; the overview, the wallpaper per workspace, the window marks and moving a window by place on the focused output; the Workspaces page's choice of ten fixed or as needed (`fixed_workspaces`, read and watched through `victi-shell msg settings`); fixed workspaces as before | vitreus.plm, vitreus.luau, pages/bar_glass.plm, pages/bar_icons.plm, pages/workspaces.plm, logic/victi_settings.luau, logic/victi_workspaces.luau (new), logic/ws_marks.luau, logic/ws_wallpaper.luau |
 | 0051 | Every page of VictiDE's in the settings sidebar has a glyph: the Plugins page (icon "plugin") a plug of its own, and a page whose icon has none here a generic one (a square with a dot), never none; the logic says how many rows have a glyph and how many the generic one (`vd_glyphs`, `vd_generic`), which e2e `--look-vitreus` checks against the pages the settings interface lists | vitreus.plm, pages/settings_panel.plm, logic/victi_settings.luau |
+| 0052 | The overview is VictiDE's: the bar's overview button, the launcher's "Workspace overview" and Super+Tab toggle metator's overview (every workspace zoomed out over the wallpaper) through `hyprctl dispatch overview:toggle`, which victi-hypr turns into `toggle-overview`; Vitreus's own overview stays for Hyprland and niri | vitreus.luau |
 
 Left out of the package (build.sh lists them with why): `install.sh`,
 `dev/`, `udev/`, `*/integrate.sh`, `peekrun/make_sprites.py` (installers
@@ -295,9 +296,16 @@ workspace on that output, the wheel the next or the one before on that
 output. A mark per workspace up to ten: an output with more shows the
 first ten. Fixed: as Vitreus had it (numbers 1 to 10, global).
 
-**The rest.** The overview (Super+Tab) shows the focused output's first
-five workspaces, and moves a window to one by its place there (beyond the
-last: the empty one). The wallpaper per workspace is kept by place on the
+**The overview** (patch 0052) is VictiDE's: its bar button, its
+launcher's "Workspace overview" and Super+Tab toggle metator's overview
+(every workspace of each monitor zoomed out over the wallpaper Vitreus
+draws, see the manual's desktop chapter) through `hyprctl dispatch
+overview:toggle`, which `victi-hypr` turns into `toggle-overview`. The hot
+corner and the four-finger swipe up are metator's own. Vitreus's own
+overview (five cards with a picture of each window) stays for Hyprland and
+niri.
+
+**The rest.** The wallpaper per workspace is kept by place on the
 focused output, wrapping at ten (place 11 has place 1's picture), or by
 name for a named workspace; by number with fixed workspaces. The window
 switcher (Alt+Tab) is metator's, by window, the same in both modes.

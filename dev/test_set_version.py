@@ -105,6 +105,11 @@ CHANGELOG = """# VictiDE changelog
 - old things
 """
 
+INSTALLER = """#!/usr/bin/env bash
+# The release this script installs by default; dev/set-version writes it.
+release_version=0.1.0
+"""
+
 ARCHIVAL = "node: $Format:%H$\n"
 
 
@@ -148,6 +153,7 @@ class Fixture:
         self.write("victi-session/packaging/arch/locks/metator.lock", '[[package]]\nname = "metator"\nversion = "0.1.0"\n\n[[package]]\nname = "scaena"\nversion = "0.7.31"\n')
         self.write("victi-session/packaging/fedora/victide.spec", SPEC)
         self.write("victi-session/packaging/nix/flake.nix", FLAKE)
+        self.write("victi-session/packaging/arch/install-victi.sh", INSTALLER)
         self.write("victi-session/packaging/CHANGELOG.md", CHANGELOG)
         for repo in ["victi-shell", "victi-portal", "victi-settings"]:
             os.makedirs(os.path.join(self.root, repo), exist_ok=True)
@@ -219,6 +225,7 @@ class SetVersion(unittest.TestCase):
         spec_ = self.f.read("victi-session/packaging/fedora/victide.spec")
         self.assertIn("%global vd_version 0.3.0-dev\n%global rpm_version 0.3.0~dev\n", spec_)
         self.assertIn('version = "0.3.0-dev";', self.f.read("victi-session/packaging/nix/flake.nix"))
+        self.assertIn("\nrelease_version=0.3.0-dev\n", self.f.read("victi-session/packaging/arch/install-victi.sh"))
         self.assertEqual(self.f.read("victi-session/VERSION"), "0.3.0-dev\n")
         self.assertEqual(self.f.read("victi-session/packaging/CHANGELOG.md"), CHANGELOG)
         code, out = self.f.run("--check")
@@ -233,6 +240,7 @@ class SetVersion(unittest.TestCase):
         self.assertEqual(self.f.run("0.3.0-dev")[0], 0)
         self.f.write("limen/Cargo.lock", LIMEN_LOCK)
         self.f.write("victi-session/packaging/aur/victi-bin/PKGBUILD", PKGBUILD)
+        self.f.write("victi-session/packaging/arch/install-victi.sh", INSTALLER)
         code, out = self.f.run("--check")
         self.assertEqual(code, 1, out)
         self.assertIn("lock entry limen says 'version = \"0.1.0\"', VERSION 0.3.0-dev", out)
@@ -241,7 +249,8 @@ class SetVersion(unittest.TestCase):
         self.assertNotIn("smithay-client-toolkit", out)
         self.assertIn("victi-bin/PKGBUILD:2: _version", out)
         self.assertIn("victi-bin/PKGBUILD:3: pkgver", out)
-        self.assertIn("5 place(s) disagree", out)
+        self.assertIn("arch/install-victi.sh:3: release_version says 'release_version=0.1.0'", out)
+        self.assertIn("6 place(s) disagree", out)
 
     def test_a_release_dates_the_changelog_and_a_pre_release_opens_unreleased(self):
         today = datetime.date(2026, 12, 24)
@@ -250,6 +259,7 @@ class SetVersion(unittest.TestCase):
         sv.apply(edits)
         self.assertIn("## 0.3.0 (2026-12-24)\n\n- new things", self.f.read("victi-session/packaging/CHANGELOG.md"))
         self.assertIn("pkgver=0.3.0\n", self.f.read("victi-session/packaging/aur/victi/PKGBUILD"))
+        self.assertIn("\nrelease_version=0.3.0\n", self.f.read("victi-session/packaging/arch/install-victi.sh"))
         edits, problems = sv.gather(self.f.tree(), "0.3.1-dev")
         sv.apply(edits)
         self.assertIn("## Unreleased\n\n## 0.3.0 (2026-12-24)", self.f.read("victi-session/packaging/CHANGELOG.md"))

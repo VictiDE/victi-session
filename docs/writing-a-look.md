@@ -51,6 +51,8 @@ surface_0 = { dark = "#1e1814", light = "#fffaf4" }
 border_active = { dark = "#e0a458", light = "#a3651e" }
 ```
 
+The overview (every workspace zoomed out over the wallpaper) has tokens of its own, `ov_*`: its panels' corners, light, hairline and shadow, the ring round the focused window, solid or glass labels, and how much the wallpaper behind is darkened and blurred (docs/looks.md lists them). Its labels must read at 4.5:1 over a light and a dark wallpaper: victi-shell's `tests/e2e/run.py --legibility` measures them.
+
 What a style cannot do, on purpose: change an expression (`fg = if(…)` is not settable; its plain parts `fg_dark`, `fg_light` are), make high contrast less legible (its colours are separate), or add logic of any kind. The accent, the font and the text size are the person's (victi.toml): offer them as suggestions instead.
 
 ## 3. Window animations and the icon font

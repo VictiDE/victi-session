@@ -564,6 +564,10 @@ pub enum Dispatch {
     ToggleFloating,
     Exit,
     Dpms(bool),
+    /// An overview plugin's dispatcher (hyprexpo's `hyprexpo:expo`,
+    /// Hyprspace's `overview:toggle`/`open`/`close`): metator's overview,
+    /// toggled (`None`), opened or closed.
+    Overview(Option<bool>),
     Unknown(String),
 }
 
@@ -745,6 +749,9 @@ pub fn parse_dispatch(args: &[String]) -> Dispatch {
                 field("action").as_deref(),
                 Some("disable") | Some("off")
             )),
+            "overview" | "overview.toggle" | "expo" | "expo.toggle" => {
+                Dispatch::Overview(overview_how(field("action").as_deref().unwrap_or("toggle")))
+            }
             _ => Dispatch::Unknown(joined),
         };
     }
@@ -769,7 +776,25 @@ pub fn parse_dispatch(args: &[String]) -> Dispatch {
         "togglefloating" => Dispatch::ToggleFloating,
         "exit" => Dispatch::Exit,
         "dpms" => Dispatch::Dpms(!arg.starts_with("off")),
+        // The overview plugins' own dispatchers: hyprexpo's (`hyprexpo:expo
+        // toggle|on|off`, `enable`/`disable` in older ones) and Hyprspace's.
+        "hyprexpo:expo" => {
+            Dispatch::Overview(overview_how(if arg.is_empty() { "toggle" } else { arg }))
+        }
+        "overview:toggle" => Dispatch::Overview(None),
+        "overview:open" => Dispatch::Overview(Some(true)),
+        "overview:close" => Dispatch::Overview(Some(false)),
         _ => Dispatch::Unknown(args.join(" ")),
+    }
+}
+
+/// An overview dispatcher's word: open (`on`, `enable`, `open`, `show`),
+/// close (`off`, `disable`, `close`, `hide`), else toggle.
+fn overview_how(word: &str) -> Option<bool> {
+    match word.trim().trim_matches('"') {
+        "on" | "enable" | "open" | "show" | "true" => Some(true),
+        "off" | "disable" | "close" | "hide" | "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -1064,6 +1089,19 @@ fn dispatch(args: &[String], d: &mut dyn Desktop) -> Reply {
         Dispatch::Dpms(_) => Reply::not_yet(
             "dpms: monitors are turned off by VictiDE's lock ([lock] monitors_off_after in shell.toml)",
         ),
+        // metator's overview: every workspace zoomed out. Open or closed as
+        // asked: toggled only when it is not already so.
+        Dispatch::Overview(how) => {
+            let open = d
+                .state()
+                .ok()
+                .and_then(|s| s["overlays"]["overview"]["open"].as_bool())
+                .unwrap_or(false);
+            match how {
+                Some(want) if want == open => Reply::ok("ok\n"),
+                _ => act(d, &["toggle-overview"]),
+            }
+        }
         Dispatch::Unknown(what) => Reply::not_yet(&format!("dispatch {what}")),
     }
 }

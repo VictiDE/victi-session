@@ -79,23 +79,25 @@ In this repository: `launcher/` (the `victi-session` program), `look/` (`victi-l
 
 ## Install
 
-On Arch Linux, from the AUR. Three recipes build the same packages: `victi` (from the release tags), `victi-git` (the tips of `main`) and `victi-bin` (the release's prebuilt packages).
+On Arch Linux (or a distribution built on it), x86_64, from the packages of the [latest release](https://github.com/VictiDE/victi-session/releases/latest), with its installer:
 
 ```
-yay -S victi          # the meta package: builds and installs every part
-paru -S victi         # the same with paru
+curl -fLO https://github.com/VictiDE/victi-session/releases/latest/download/install-victi.sh
+bash install-victi.sh --dry-run   # checks, downloads, shows the one pacman command; installs nothing
+bash install-victi.sh             # as yourself: it asks sudo for that one `pacman -U`
 ```
 
-Without an AUR helper:
+It checks the system, downloads the release's packages over HTTPS, checks every one against the release's `SHA256SUMS` and installs them all in one `pacman -U` transaction (the parts must all be the same version); pacman brings what they depend on from your repositories and asks its own questions. It configures nothing: `victi-greeter` (the login screen for greetd) is installed but not enabled (`--no-greeter` leaves it out). Then choose "VictiDE" in your display manager, or run `exec victi-session` on a text console. `--help` has the rest: another release, files downloaded before (`--dir`), `--uninstall`. The checksums find broken or mixed downloads; they come from the same release page as the packages, which are not signed. [Manual, chapter 3](docs/manual/03-installing.md).
+
+With the Arch recipe instead, built on your machine from the release tags:
 
 ```
-git clone https://aur.archlinux.org/victi.git
-cd victi
-makepkg -s
-sudo pacman -U *.pkg.tar.zst      # every package in one transaction
+git clone --branch vX.Y.Z https://github.com/VictiDE/victi-session.git
+cd victi-session/packaging/aur/victi
+makepkg -si                       # builds, checks and installs every package in one transaction
 ```
 
-The parts must all be the same version, so install and upgrade them together. `victi-greeter` (the login screen for greetd) is optional and needs setting up by hand; leave its package out of the last command if you do not want it. Then choose "VictiDE" in your display manager, or run `exec victi-session` on a text console.
+VictiDE is not in the AUR yet; once it is, `yay -S victi` (or `paru -S victi`) will do the same, and `victi-git` and `victi-bin` will follow `main` and the release's packages.
 
 From source:
 
@@ -155,7 +157,7 @@ victi-look install FILE.victilook   # lists what the look asks for, then install
 victi-shell msg look apply ID       # or Settings, Appearance, Look
 ```
 
-Vitreus is third-party work: a shell written by natepayn3 for pleamar, under the MIT licence (<https://github.com/natepayn3/Vitreus>). VictiDE's repositories do not contain its code: what is here, in `looks/vitreus/`, is a pin of upstream's commit, VictiDE's patches, a few added files and a build recipe (`build.sh`) that makes the look from upstream's tree. The `victi-session` package ships the look so made (Vitreus by its author, with VictiDE's patches) in `/usr/share/victi/looks/vitreus/`, with Vitreus's licence and authorship kept apart from VictiDE's; installing the package only lists it: it is never applied by installation, and asks each person before it first runs (packaging/README.md, "Looks from the AUR"). It runs under scaena's pleamar compatibility mode, with `victi-hypr` answering the `hyprctl` calls it makes. See [docs/look-vitreus.md](docs/look-vitreus.md).
+Vitreus is third-party work: a shell written by natepayn3 for pleamar, under the MIT licence (<https://github.com/natepayn3/Vitreus>). VictiDE's repositories do not contain its code: what is here, in `looks/vitreus/`, is a pin of upstream's commit, VictiDE's patches, a few added files and a build recipe (`build.sh`) that makes the look from upstream's tree. The `victi-session` package ships the look so made (Vitreus by its author, with VictiDE's patches) in `/usr/share/victi/looks/vitreus/`, with Vitreus's licence and authorship kept apart from VictiDE's; installing the package only lists it: it is never applied by installation, and asks each person before it first runs (packaging/README.md, "Looks in the packages"). It runs under scaena's pleamar compatibility mode, with `victi-hypr` answering the `hyprctl` calls it makes. See [docs/look-vitreus.md](docs/look-vitreus.md).
 
 ## Documentation
 

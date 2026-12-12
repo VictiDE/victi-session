@@ -1,5 +1,6 @@
 # Release workflow of VictiDE: the Arch packages of a tag, built in an Arch Linux container
-# and attached to a DRAFT GitHub release of victi-session, for victi-bin.
+# and attached to a DRAFT GitHub release of victi-session with the installer that installs
+# them (install-victi.sh); victi-bin takes them from there too.
 #
 # NOT ACTIVE. It lives in packaging/ci/ on purpose: it runs only once the maintainer moves it to
 # .github/workflows/release.yml in victi-session (packaging/release.md, "Release workflow").
@@ -15,8 +16,11 @@
 #      offline after prepare(), with Arch's stock makepkg.conf (x86-64 baseline, no
 #      -march=native) and SOURCE_DATE_EPOCH = the tag's commit time;
 #   3. runs packaging/arch/verify.sh and namcap on the packages;
-#   4. attaches the packages, SHA256SUMS, the recipe's source sums and PROVENANCE.txt to a
-#      draft release vX.Y.Z of victi-session. Publishing the release is the maintainer's step.
+#   4. puts the release's files together with packaging/arch/release-assets.sh (the packages,
+#      SHA256SUMS, the installer install-victi.sh stamped with this version, checked with the
+#      installer's own --verify) and attaches them, the recipe's source sums and
+#      PROVENANCE.txt to a draft release vX.Y.Z of victi-session. Publishing the release is
+#      the maintainer's step.
 #
 # Baseline of the binaries: built on Arch Linux as of the run (the container is updated
 # with pacman -Syu first): they need that day's glibc or newer, and Arch's other
@@ -137,11 +141,15 @@ jobs:
           namcap /work/pkg/PKGBUILD | tee /work/out/namcap.txt
           for p in /work/out/*.pkg.tar.zst; do namcap "$p"; done | tee -a /work/out/namcap.txt
 
-      - name: Checksums and provenance
+      - name: The release's files (release-assets.sh), checksums and provenance
         run: |
           set -eu
+          # The packages, SHA256SUMS and the installer, exactly as install-victi.sh expects
+          # them; it fails unless the installer is stamped with this tag's version.
+          runuser -u builder -- bash /work/side/victi-session/packaging/arch/release-assets.sh \
+            --version "${TAG#v}" /work/out /work/release
+          cp /work/out/verify.txt /work/out/namcap.txt /work/out/source-sha256sums.txt /work/release/
           cd /work/out
-          sha256sum *.pkg.tar.zst > SHA256SUMS
           {
             echo "VictiDE $TAG, Arch Linux packages"
             echo
@@ -160,16 +168,16 @@ jobs:
             echo "  RUSTFLAGS: $(. /etc/makepkg.conf; for f in /etc/makepkg.conf.d/*.conf; do . "$f"; done; echo "$RUSTFLAGS")"
             echo
             echo "Files (sha256): see SHA256SUMS; the source recipe's sums: source-sha256sums.txt"
+            echo "Install: bash install-victi.sh (packaging/arch/install-victi.sh; the manual, chapter 3)"
             echo "Checks: verify.txt (packaging/arch/verify.sh), namcap.txt"
-          } > PROVENANCE.txt
-          rm SOURCE_DATE_EPOCH
-          cat PROVENANCE.txt SHA256SUMS
+          } > /work/release/PROVENANCE.txt
+          cat /work/release/PROVENANCE.txt /work/release/SHA256SUMS
 
       - name: Keep the files for the release job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: victi-${{ env.TAG }}
-          path: /work/out/
+          path: /work/release/
           if-no-files-found: error
           retention-days: 30
 
@@ -190,9 +198,9 @@ jobs:
           set -eu
           cd out
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber *.pkg.tar.zst SHA256SUMS PROVENANCE.txt source-sha256sums.txt verify.txt namcap.txt
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber *.pkg.tar.zst SHA256SUMS install-victi.sh PROVENANCE.txt source-sha256sums.txt verify.txt namcap.txt
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
               --title "VictiDE ${TAG#v}" --notes-file PROVENANCE.txt \
-              *.pkg.tar.zst SHA256SUMS PROVENANCE.txt source-sha256sums.txt verify.txt namcap.txt
+              *.pkg.tar.zst SHA256SUMS install-victi.sh PROVENANCE.txt source-sha256sums.txt verify.txt namcap.txt
           fi
