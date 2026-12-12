@@ -2481,6 +2481,14 @@ note = "The shell's own polkit authentication agent: the dialog that asks for a 
 
 [[key]]
 file = "shell.toml"
+path = "welcome.show"
+type = "boolean"
+allowed = "true or false"
+live = "yes (for the next session start)"
+note = "The welcome tour shows by itself on the first login, once: it is not shown again after it was finished or skipped (the marker `$XDG_STATE_HOME/victi-shell/welcome-done`). Off: never by itself; the launcher's \"Welcome tour\", Settings' About page and `victi-shell msg welcome open` still open it (chapter 4, \"The first login: the welcome tour\")."
+
+[[key]]
+file = "shell.toml"
 path = "network.agent"
 type = "boolean"
 allowed = "true or false"

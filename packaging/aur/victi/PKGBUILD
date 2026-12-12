@@ -51,8 +51,8 @@ unset _r
 # (the look's recipe, looks/vitreus/). The three lines are written by generate.py from
 # those files, never by hand; prepare() fails when the sources say otherwise.
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
-_vitreus_version=2026.12.5-27
-_vitreus_recipe=fe0e38455c4bbc0209bfb0afb5c50d9160f316c6af11d8f4e69ef9f4fc344b52
+_vitreus_version=2026.12.5-28
+_vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
 source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus_commit")
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
 # The last is Vitreus's: a git source is named by its commit, and build() checks the sha256
@@ -401,6 +401,8 @@ package_victi-shell() {
     done
     # The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
     _take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
+    # The launcher's "Welcome tour" (victi-shell msg welcome open).
+    _take usr/share/applications/victi-welcome.desktop
     # The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
     # victi-planum: docs/looks.md in victi-session). A new one beside them needs no line here.
     for d in "$srcdir"/victi-shell/looks/*/; do
