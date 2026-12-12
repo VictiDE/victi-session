@@ -20,8 +20,8 @@ create_wrksrc=yes
 build_helper="rust"
 hostmakedepends="cargo clang just pkg-config python3"
 makedepends="eudev-libudev-devel fontconfig-devel libdrm-devel libgbm-devel
- libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel pam-devel
- pipewire-devel wayland-devel"
+ libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel libzstd-devel
+ pam-devel pipewire-devel wayland-devel"
 depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
  metator-${version}_${revision} scaena-${version}_${revision}
  victi-config-${version}_${revision} victi-portal-${version}_${revision}

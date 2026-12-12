@@ -120,6 +120,10 @@ BUILD = {
 }
 # What Arch's base-devel gives every build and Void's base-chroot does not.
 HOST_EXTRA = ["pkg-config"]
+# Libraries that crates build from their own copy on Arch, and that Void's rust build
+# helper makes them take from the system (common/build-helper/rust.sh exports
+# ZSTD_SYS_USE_PKG_CONFIG=1): zstd-sys, for the .victilook archives of victi-session's look tool.
+TARGET_EXTRA = {"libzstd-devel": "zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG"}
 CHECK = {
     "vulkan-swrast": (["mesa-vulkan-lavapipe"], "renamed: lavapipe"),
     "vulkan-icd-loader": (["vulkan-loader"], "renamed"),
@@ -289,6 +293,7 @@ def render(source, funcs, split_body, version_plain, version_void, vitreus, chec
         role, void, _ = BUILD[d]
         (host if role == "host" else target if role == "target" else notes).extend(void)
     host += [h for h in HOST_EXTRA if h not in host]
+    target += [t for t in TARGET_EXTRA if t not in target]
     check = []
     for d in array(source, "checkdepends"):
         if d not in CHECK:
@@ -384,6 +389,8 @@ def table(source, funcs, split_body):
         rows.append("| `%s` | %s | %s | %s | %s |" % (
             name, kind, ", ".join(uses[(kind, name)]), " ".join("`%s`" % v for v in void) or "-", note))
     rows.append("| - | build | (base-devel) | %s | Void's base-chroot has no pkg-config |" % " ".join("`%s`" % h for h in HOST_EXTRA))
+    for t, why in TARGET_EXTRA.items():
+        rows.append("| - | build | (bundled) | `%s` | %s |" % (t, why))
     return "\n".join(rows)
 
 

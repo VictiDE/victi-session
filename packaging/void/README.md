@@ -159,6 +159,7 @@ Every name the Arch recipe depends on (`makedepends`, `checkdepends`, each packa
 | `xwayland-satellite` | run | limen (optional), victi | `xwayland-satellite` | same |
 | `yt-dlp` | run | victi-session (optional) | `yt-dlp` | same |
 | - | build | (base-devel) | `pkg-config` | Void's base-chroot has no pkg-config |
+| - | build | (bundled) | `libzstd-devel` | zstd-sys (look tool): Void's rust helper sets ZSTD_SYS_USE_PKG_CONFIG |
 <!-- end of the dependency table -->
 
 **The gaps**:

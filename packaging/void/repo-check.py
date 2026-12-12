@@ -59,6 +59,8 @@ def main():
             named.setdefault(v, []).append("build " + arch_name)
     for h in xbps.HOST_EXTRA:
         named.setdefault(h, []).append("build (base-devel)")
+    for t in xbps.TARGET_EXTRA:
+        named.setdefault(t, []).append("build (bundled on Arch)")
     for arch_name, (void, _) in xbps.CHECK.items():
         for v in void:
             named.setdefault(v, []).append("check " + arch_name)
