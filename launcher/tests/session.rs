@@ -2543,13 +2543,18 @@ fn without_a_service_manager_the_launcher_runs_the_autostart_itself() {
     assert!(h.lines_with("systemctl").is_empty(), "{lines:#?}");
     assert_eq!(h.lines_with("start autostarted").len(), 1, "{lines:#?}");
     assert!(
-        index_of(&lines, "start victi-shell") < index_of(&lines, "start autostarted"),
-        "{lines:#?}"
-    );
-    assert!(
         lines[index_of(&lines, "dbus")].starts_with("dbus WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
     );
     let stderr = h.stderr();
+    // After the parts, in the launcher's own order (the fakes' lines are
+    // written when each process gets to run, in any order).
+    let shell = stderr
+        .find("started victi-shell (pid")
+        .expect("the shell started");
+    let autostart = stderr
+        .find("autostart: started autostarted (")
+        .expect("the autostart");
+    assert!(shell < autostart, "{stderr}");
     assert!(
         stderr.contains("init system: elogind (set by VICTI_INIT)"),
         "{stderr}"
