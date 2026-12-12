@@ -83,6 +83,7 @@ On Arch Linux, from the AUR. Three recipes build the same packages: `victi` (fro
 
 ```
 yay -S victi          # the meta package: builds and installs every part
+paru -S victi         # the same with paru
 ```
 
 Without an AUR helper:
