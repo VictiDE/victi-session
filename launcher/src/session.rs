@@ -1583,7 +1583,7 @@ impl Session<'_> {
 
     /// The login session the launcher runs in: `XDG_SESSION_ID`, else the
     /// one logind says this process belongs to (`GetSessionByPID`, through
-    /// `busctl`), for a launcher started without the variable (`env -i`, a
+    /// victi-init), for a launcher started without the variable (`env -i`, a
     /// wrapper that clears the environment, `su`).
     fn login_session(&self) -> Option<String> {
         if let Some(id) = &self.cfg.session_id {
