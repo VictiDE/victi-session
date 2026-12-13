@@ -160,14 +160,18 @@ below.
   (its screenshots), the volume, microphone and brightness keys
   (`wpctl`/`brightnessctl`, Vitreus shows the change). Super+L stays
   `victi-lock`.
-- **Vitreus's own chords** are not suggested: a look's suggested key binding
-  moves windows, the focus or the view only and never runs a program
-  (victi-config `suggest::WINDOW_ACTIONS`), so they are listed in its
-  look.toml for the person to bind in Settings, Shortcuts (each a command
-  `scaena --say vitreus emit …`): Super+C (controls), Super+B (wallpaper
-  picker), Super+Tab (overview), Super+Shift+D (dashboard), Super+A /
-  Super+Ctrl+A (screenshots), Super+Shift+A (recording). Its launcher and
-  settings come through VictiDE's own keys (`[shell.msg]`). Not
+- **Vitreus's own chords**: a look's suggested key binding moves windows,
+  the focus or the view, or gives the shell one of its orders word for word,
+  and never runs another program (victi-config `suggest::WINDOW_ACTIONS`,
+  `suggest::KEY_ORDERS`). Two are offered for consent, one at a time:
+  Super+Tab (the overview, `toggle-overview`) and Super+A (a region's
+  screenshot, `victi-shell msg screenshot region`, which the shell hands to
+  Vitreus through `[shell.msg]`). The rest are listed in its look.toml for
+  the person to bind in Settings, Shortcuts (each a command `scaena --say
+  vitreus emit …`): Super+C (controls), Super+B (wallpaper picker),
+  Super+Shift+D (dashboard), Super+Ctrl+A (the whole screen; the shell has
+  no order for it), Super+Shift+A (recording). Its launcher and settings
+  come through VictiDE's own keys (`[shell.msg]`). Not
   offered: Super+D (Vitreus's "show desktop": VictiDE's launcher key, which
   already opens Vitreus's launcher), Super+E (Files: a program of the look's
   `bin/`, not on the session's PATH; Files opens from the launcher), Caps Lock

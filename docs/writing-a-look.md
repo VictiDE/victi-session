@@ -138,7 +138,7 @@ Each is offered after the look is applied, one at a time, said in words of what 
 
 A look suggests only how things look and where they sit: the keys written in victi-config's table `look::suggest::SUGGESTIBLE` (looks.md §1 says which). Anything else, a key added to a settings file since included, refuses the look when it is installed; ask for a key to be added to the table if your look needs it.
 
-A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's). It may only move the focus, the view, windows, columns and workspaces, or change the layout (`suggest::WINDOW_ACTIONS`); never `spawn`, so never a key that opens a part of your look: list those in your README for the person to bind.
+A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's). It may only move the focus, the view, windows, columns and workspaces, or change the layout (`suggest::WINDOW_ACTIONS`), or give the shell one of its orders word for word (`action = "spawn"`, `command = ["victi-shell", "msg", "launcher", "toggle"]`, an order of `suggest::KEY_ORDERS`; a shell look answers it through `[shell.msg]`). It never runs another program, so a key that opens a part of your look the shell has no order for is the person's to bind: list those in your README. The hot corners (`hot_corners.corner`) follow the same rule.
 
 ```toml
 [[suggest]]

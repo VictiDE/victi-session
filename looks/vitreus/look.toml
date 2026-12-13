@@ -156,15 +156,26 @@ wp_span = "Wallpaper"
 # (each monitor's own list in the dynamic model).
 fixed_workspaces = "Workspaces"
 
-# Vitreus's own chords are not suggested: a look's key binding moves
-# windows, the focus or the view only, and never runs a program, so a key
-# that opens a part of the look is the person's to bind (Settings,
-# Shortcuts, a command such as scaena --say vitreus emit controls_toggle):
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+Tab", action = "toggle-overview" }
+why = "The overview from Vitreus's keybinds page: VictiDE's overview, as its bar button opens it."
+
+[[suggest]]
+file = "metator.toml"
+key = "bindings"
+value = { chord = "Super+A", action = "spawn", command = ["victi-shell", "msg", "screenshot", "region"] }
+why = "Vitreus's screenshot of a region (Print does it too): the shell hands the order to Vitreus."
+
+# Vitreus's other chords are not suggested: a look's key binding moves
+# windows, the focus or the view, or gives the shell one of its orders,
+# and never runs another program, so a key that opens a part of the look
+# the shell has no order for is the person's to bind (Settings, Shortcuts,
+# a command such as scaena --say vitreus emit controls_toggle):
 #   Super+C            emit controls_toggle   the control centre
 #   Super+B            emit wp_picker_toggle  the wallpaper picker
-#   Super+Tab          emit ov_toggle         the overview
 #   Super+Shift+D      emit dash_toggle       the dashboard
-#   Super+A            emit shot 0            a screenshot of a region
 #   Super+Ctrl+A       emit shot 1            a screenshot of the screen
 #   Super+Shift+A      emit rec_toggle        recording, started and stopped
 
