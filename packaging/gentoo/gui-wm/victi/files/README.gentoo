@@ -1,0 +1,70 @@
+VictiDE on Gentoo
+=================
+
+These ebuilds are NEW and little tested: they are built in a Gentoo root
+file system and a headless session was started there, but no session has yet
+run on a Gentoo installation. victi-session's packaging/gentoo/README.md
+says what was tested.
+
+USE flags
+---------
+
+    elogind   OpenRC (or another init) with elogind: seat, sessions, power
+    systemd   systemd with its logind; VictiDE's user units are installed
+
+At most one. With neither, seatd alone gives limen its seat: no power
+actions in the session menu, no lock before sleep, no polkit agent.
+One build of the programs serves every init system (they find it at run
+time); the flags choose dependencies and files.
+
+What a session needs from the system
+------------------------------------
+
+VictiDE supervises only its own parts (compositor, window manager, shell,
+lock, portal). Everything else is the system's.
+
+OpenRC with elogind (as root):
+
+    rc-update add dbus default        # the system bus
+    rc-update add elogind boot        # seat, sessions, XDG_RUNTIME_DIR, power
+    # polkit is started over D-Bus when asked (VictiDE is its agent)
+    rc-update add NetworkManager default    # optional: the bar's network
+    rc-update add bluetooth default         # optional
+
+sys-auth/pambase with USE=elogind puts pam_elogind into the login stack,
+which makes XDG_RUNTIME_DIR (/run/user/UID) at login; the session cannot
+start without it. With seatd alone (`rc-update add seatd default`, your user
+in the group seat) something else must make it (sys-auth/pam_rundir is not
+in Gentoo's tree; a line in your shell's profile can).
+
+No OpenRC service of VictiDE's is needed and the packages ship none:
+victi-session starts and keeps the parts itself. Without systemd's user
+manager it also starts a session bus when none answers, exports the
+session's environment to D-Bus activation, and runs the XDG autostart
+entries (~/.config/autostart, /etc/xdg/autostart) itself, where PipeWire's
+entries are (media-video/pipewire: see its own notes on OpenRC, gentoo-pipewire-launcher).
+The portal (xdg-desktop-portal and VictiDE's backend) is started by D-Bus
+activation.
+
+systemd: nothing to enable for the session; logind and the user manager are
+there. USE=systemd installs victi-session.target and victi-portal.service
+for the user manager.
+
+A Vulkan 1.3 driver with dma-buf: media-libs/mesa with USE=vulkan and your
+VIDEO_CARDS (radeonsi, intel, nouveau with nvk, ...), or
+x11-drivers/nvidia-drivers. VIDEO_CARDS=lavapipe (software) serves limen's
+headless backend only.
+
+Not in Gentoo's tree, in the GURU overlay (eselect repository enable guru):
+gui-apps/xwayland-satellite (X11 programs), media-fonts/inter (the typeface
+the shell is drawn in; without it fontconfig chooses, a serif face on a
+bare system),
+app-misc/brightnessctl, app-misc/cliphist, gui-apps/awww.
+
+Starting a session
+------------------
+
+From a display manager: /usr/share/wayland-sessions/victi.desktop (the
+session "VictiDE", Exec=victi-session). From greetd: any greeter that lists
+wayland-sessions, or VictiDE's own (gui-apps/victi-greeter). From a text
+console, logged in: `victi-session`.

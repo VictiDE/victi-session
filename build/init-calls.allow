@@ -43,6 +43,7 @@ victi-session/packaging/aur/|*|the Arch packages (systemd distribution)
 victi-session/build/check-init-calls.sh|*|this check
 victi-session/build/init-calls.allow|*|this list
 victi-session/packaging/void/|*|the Void packaging names what Void lacks and what replaces it
+victi-session/packaging/gentoo/|*|the Gentoo packaging names the commands of OpenRC and of systemd for the person who installs
 victi-config/src/look/manifest.rs|systemd-run|a name in the list of programs a look's part may not run
 victi-config/src/look/scan.rs|*|names in the list of programs the approval warns about
 victi-config/src/look/tests.rs|systemd-run|a run entry the look check must refuse

@@ -39,6 +39,13 @@ The Void template (../void/srcpkgs/victi/template) is made from victi/PKGBUILD a
 ../void/template.in by ../void/xbps.py (its head says what comes from where), and the
 dependency table of ../void/README.md with it; --check compares both.
 
+The Gentoo overlay (../gentoo/: an ebuild of every package, for git and for the tag
+tarballs, and each metadata.xml) is made from victi/PKGBUILD by ../gentoo/gentoo.py (its
+head says what comes from where), and the dependency table of ../gentoo/README.md with
+it; --check compares them all, and an ebuild of another version than VERSION's is removed
+(dev/set-version renames them). The CRATES lists inside the ebuilds are kept as they are:
+`../gentoo/gentoo.py crates` writes them from the lock files.
+
 Each recipe's .SRCINFO (what the AUR reads) follows its PKGBUILD. Where makepkg is
 installed it is `makepkg --printsrcinfo`, written here and compared by --check. Without
 makepkg nothing is written, and both forms compare what can be read without running the
@@ -59,6 +66,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "void"))
 import xbps  # noqa: E402  (packaging/void/xbps.py)
+sys.path.insert(0, os.path.join(HERE, "..", "gentoo"))
+import gentoo as gentoo_overlay  # noqa: E402  (packaging/gentoo/gentoo.py)
 COMMON = "# ---- common to victi and victi-git"
 MARKER = "# ---- generated from ../victi/PKGBUILD by ../generate.py: edit that file, not below ----"
 META = ("pkgdesc", "arch", "license", "depends", "optdepends", "backup", "install",
@@ -425,6 +434,47 @@ def void(source, values, check):
     return problems
 
 
+def gentoo(source, values, check):
+    """The Gentoo overlay's ebuilds, metadata and the README's dependency table, from
+    victi/PKGBUILD: [problems]."""
+    sv = set_version()
+    version = open(os.path.join(HERE, "..", "..", "VERSION")).read().strip()
+    g = gentoo_overlay
+    _, funcs = functions(source)
+    files, problems = g.render(source, funcs, split_body, xbps, sv.gentoo_version(version), version, values)
+    if problems:
+        return problems
+    for rel, text in sorted(files.items()):
+        path = os.path.join(g.HERE, rel)
+        old = open(path).read() if os.path.exists(path) else ""
+        if old != text:
+            if check:
+                problems.append("%s: not what generate.py makes from victi/PKGBUILD and gentoo.py" % path)
+            else:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "w").write(text)
+                print("wrote", path)
+    for rel in g.generated_files():
+        if rel not in files:
+            path = os.path.join(g.HERE, rel)
+            if check:
+                problems.append("%s: an ebuild of no package or version generate.py makes" % path)
+            else:
+                os.remove(path)
+                print("removed", path)
+    readme = open(g.README).read() if os.path.exists(g.README) else ""
+    new = g.readme_with_table(readme, g.table(source, funcs, split_body, xbps))
+    if new is None:
+        problems.append("%s: no dependency table markers" % g.README)
+    elif new != readme:
+        if check:
+            problems.append("%s: the dependency table is not what generate.py makes" % g.README)
+        else:
+            open(g.README, "w").write(new)
+            print("wrote", g.README)
+    return problems
+
+
 def names_in(path):
     text = open(path).read()
     m = re.search(r"^pkgname=\(([^)]*)\)", text, re.M)
@@ -477,6 +527,7 @@ def main():
             else:
                 shutil.copyfile(install, dest)
     stale += void(source, values, check)
+    stale += gentoo(source, values, check)
     # Last, with the three recipes as they now are: each one's .SRCINFO.
     for variant in ("victi", "victi-git", "victi-bin"):
         stale += srcinfo(variant, check)
