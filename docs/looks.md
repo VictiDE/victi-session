@@ -81,7 +81,7 @@ Every value of a style is a literal, written into the shell's design system:
 - `[style.fonts] icons`: a TrueType or OpenType file with Phosphor's code points, used for the shell's glyphs.
 - `[style] wallpaper = "wallpapers/x.png"`: a picture the look suggests; offered as a `[[suggest]]` of `wallpaper.path`.
 - Material files (`materials/*.wgsl`, limen's `limen_materials_v1` version 5 interface) are carried and checked (`scaena --check` of a probe scene that declares them); the shell's glass draws them where a part names them (a `parts` look's own scenes). The shell's own glass has no material hooks yet.
-- `[[suggest]]`: a key of `victi.toml`, `shell.toml`, `metator.toml` or `limen.toml` with a value. **Never applied by itself**: Settings lists them one by one, each with its `why` and the value it would replace, and writes the ones the person ticks (the same validation as any edit; undo works).
+- `[[suggest]]`: a key of `victi.toml`, `shell.toml`, `metator.toml` or `limen.toml` with a value. **Never applied by itself**: Settings lists them one by one, each with its `why` and the value it would replace, and writes the ones the person ticks (the same validation as any edit; undo works). Never `[effects] shadow_cast` of metator.toml (the mark round a window being shared), nor a table that holds it: a look could suggest an invisible mark, so the look is refused when it is checked (victi-config `suggest::NOT_SUGGESTED`). Whether the screen is being captured is shown by the shell whatever the look (§1, what a bar that declares `fact screen.shared` is told).
 - **One window rule** at a time: `[[suggest]] file = "metator.toml", key = "rules", value = { title = "Picture-in-Picture", floating = true, size = [480, 270], position = { corner = "bottom-right", x = 24, y = 24 }, all_workspaces = true }`. Settings adds it to the person's `[[rules]]` (after the default ones, which keep the password managers secret), marked `look = "ID"`, and asks in words: "A window rule. windows titled Picture-in-Picture: float, 480 × 270, 24, 24 px in from the bottom right corner, on every workspace". The value is one rule, never the list, and says only which windows (`app_id`, `title`: a name or a glob with at least three letters of its own, never a regular expression, never an app id of a password, polkit or secret prompt or a portal picker) and how they are placed and shown: `floating`, `size` (at least 160 × 90), `position` (`"centre"`, or at most 256 px in from a corner), `workspace` (1 to 10), `all_workspaces`, `column_width`, `opacity` and `inactive_opacity` (at least 0.6), `corner`. Anything else (`secret`, a shader, `fullscreen`, `always_on_top`, `focus`, `output`, `dim`, blur, tint…) is refused when the look is checked (victi-config `suggest::RULE_KEYS`, `suggest::suggested_rule`). A rule marked as a look's never applies to a prompt, whatever its title (metator), and goes when another look is applied (`look revert`, the trial turned back, any other look): the supervisor takes the rules marked with another look's id out of metator.toml.
 - `[lock] face`, `[greeter] face` (with `anchor`, `size`, `motion`): a scene for everything around the lock's password field or the login card, **bindings only**, drawn in a sandboxed worker process below the program's own zone (§3, "Faces"): no logic, no service, no input, no file but its own pictures and the shell's `lib/`, shaders through a subset; it is told a fixed set of read-only values. The guide and a complete example: [writing-a-look.md](writing-a-look.md), §5.
 
@@ -109,6 +109,18 @@ scene declares it:
 - A bar that declares `text notif.list` gets the latest notifications as
   JSON (at most eight, newest first: `id`, `app`, `title`, `body`, `icon`,
   `ago`), as the notifications' scene says them, for a list of its own.
+- A bar that declares `fact screen.shared` is told whether the screen or a
+  window is being captured (limen's count of every capture, whoever takes
+  it; it stays true a few seconds after one ends), and with
+  `fact screen.shared_outputs` and `fact screen.shared_windows` how many of
+  each. A bar that declares it is trusted to show it, as VictiDE's,
+  Planum's and Vitrum's do, and the shell's own mark keeps off its output
+  while it runs. A bar that does not, a look without a bar on an output, a
+  bar that is not running or one hidden under a full-screen window: there
+  the shell shows its own mark, a dot in the top right corner on the
+  overlay layer, drawn above every surface of a look's and in the look's
+  colours. No look can hide it (victi-shell's docs/architecture.md, "The
+  screen being captured").
 - Every bar gets the plugins' indicators (`text plugins.bar`, JSON) and may
   send a press to one (`plugin press KEY BUTTON`, `plugin scroll KEY D`).
 - Its `shell.req` requests may also:

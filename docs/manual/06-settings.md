@@ -445,7 +445,7 @@ position = "centre"
 | `shadow_spread` | number | `0` | 0 to 64, logical pixels | yes | How much the shadow's shape is grown before it is blurred. |
 | `shadow_focused` | table | unset | `radius` (0 to 128), `offset` ([x, y]), `opacity` (0 to 1), `spread` (0 to 64), `color`; each optional | yes | The focused window's shadow: what it sets takes the place of the plain shadow's values (and of `shadow_active`'s growth). |
 | `shadow_free` | table | unset | as `shadow_focused` | yes | A free window's shadow (floating, or any window in stacking mode) while it does not have the focus. |
-| `shadow_cast` | table | unset: no mark | as `shadow_focused` | yes | The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none. |
+| `shadow_cast` | table | unset: no mark | as `shadow_focused` | yes | The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none. Yours to set: a look may not suggest it. |
 | `inactive_dim` | number | `0` | 0.0 to 1.0 | yes | How much windows without the focus are dimmed towards `dim_color`; 0 is off. |
 | `dim_color` | string | unset | "#rrggbb" | yes | The dim's colour; the palette's `surface` when unset. |
 | `fullscreen` | boolean | `false` | true or false | yes | Effects on full-screen windows too. Off, a full-screen window is shown as it is (and may be scanned out directly). |
@@ -993,7 +993,7 @@ scene = "/usr/share/victi/widgets.scn"
 | `screenshot_dir` | string | `$XDG_PICTURES_DIR/Screenshots`, else `~/Pictures/Screenshots` | Where screenshots are written. A leading `~` is the home directory. |
 | `max_framerate` | integer | 60 | The highest frame rate a stream offers (1 to 1000). |
 | `dmabuf` | boolean | true | Offer dmabufs to PipeWire consumers. |
-| `indicator` | string | `victi-shell msg bar capture` | A command the portal runs with `on` or `off` when a program starts or stops capturing the screen (it switches the bar's capture mark). `""` runs nothing. |
+| `indicator` | string | `victi-shell msg bar capture` | A command the portal runs with `on` or `off` when a program starts or stops capturing the screen. The capture mark does not depend on it (the compositor counts every capture); it only adds to it. `""` runs nothing. |
 | `wallpaper` | string | `victi-shell msg wallpaper set` | The command the portal runs when a program sets the wallpaper, with the picture's path and `background`, `lockscreen` or `both`. The default sets the desktop wallpaper for `background` and `both` and refuses `lockscreen`. Its exit status is the answer to the program. |
 | `access` | string | `"ask"` | `"ask"` shows the Access dialog; `"deny"` refuses without asking. `"grant"` is allowed only together with `unattended`. |
 | `unattended` | boolean | false | **Ask nobody.** Any program can then capture the screen without you knowing. Only for kiosks and tests. |

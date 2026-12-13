@@ -173,7 +173,7 @@ done
 
 echo "== scenes where the programs look (PREFIX/share/victi/scenes, PREFIX = the binary's)"
 # Every scene directory the packages must have (each with a line here; a new one too).
-scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player plugpop welcome portal settings"
+scene_dirs="wm bar dock lib notifications launcher lock greeter wallpaper osd session screenshot clipboard widgets polkit netagent player plugpop welcome privacy portal settings"
 # Which package each scene directory must be in.
 owner_of() { case "$1" in greeter) echo victi-greeter ;; portal) echo victi-portal ;; settings) echo victi-settings ;; *) echo victi-shell ;; esac; }
 for s in $scene_dirs; do
@@ -198,7 +198,7 @@ done
 # The scenes a scene directory includes from folders of its own (widgets/data), the parts' scenes,
 # and the icon font with its licence beside it (the licence also in the licences' folder).
 for f in portal/picker.scn portal/access.scn settings/settings.scn settings/icons.scn lib/theme.scn \
-         widgets/widgets.scn widgets/data/clock.scn widgets/lib/frame.scn polkit/polkit.scn netagent/netagent.scn \
+         widgets/widgets.scn widgets/data/clock.scn widgets/lib/frame.scn polkit/polkit.scn netagent/netagent.scn privacy/privacy.scn \
          player/player.scn lib/fonts/Phosphor-Light.ttf lib/fonts/Phosphor-Light.LICENSE.txt; do
     [ -f "$root/usr/share/victi/scenes/$f" ] || bad "scenes/$f"
 done

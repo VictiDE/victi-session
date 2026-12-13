@@ -126,7 +126,7 @@ The full list:
 |---|---|
 | `launcher toggle`, `launcher open`, `launcher close` | The launcher |
 | `bar focus` | Put the keyboard on the bar of the focused output |
-| `bar capture on`, `bar capture off` | The capture mark of the bar |
+| `bar capture on`, `bar capture off` | A program says it captures the screen: the capture mark on, and back. It never hides a capture the compositor counts. |
 | `notifications dnd [on\|off\|toggle]` | Do not disturb |
 | `notifications centre` | Open or close the notification centre |
 | `notifications clear` | Dismiss every notification |

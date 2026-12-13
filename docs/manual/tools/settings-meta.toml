@@ -951,7 +951,7 @@ type = "table"
 allowed = "as `shadow_focused`"
 live = "yes"
 default = "unset: no mark"
-note = "The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none."
+note = "The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none. Yours to set: a look may not suggest it."
 
 [[key]]
 file = "metator.toml"
