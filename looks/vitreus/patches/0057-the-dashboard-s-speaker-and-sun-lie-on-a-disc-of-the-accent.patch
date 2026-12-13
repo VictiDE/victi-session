@@ -1,0 +1,37 @@
+Subject: The dashboard's speaker and sun lie on a disc of the accent
+
+The dashboard's volume and brightness sliders draw the speaker and the
+sun at their foot, on the level's piece: a wash of the accent with the
+pencil's hatching in it. Patch 0048 drew them in ink. In the Glass theme,
+whose colours are the wallpaper's (Iris), the accent of a light or a dark
+wallpaper is a light pastel, and the ink on its wash, among its hatching,
+read at 2.6:1 over a light and busy wallpaper and 2.3:1 over a dark one.
+The speaker is also the Mute button.
+
+Where the theme's words are lighter than its glass, the speaker and the
+sun now lie on a disc of the accent, as the power button's plug beside
+them does, and are drawn in the colour that sits on the accent
+(`onmint`); muted, the disc is the off fill and the speaker faint, as
+before. They read at 8:1 or better. Themes with dark words keep them in
+ink on the wash, where they read.
+
+Files: pages/dashboard.plm
+
+diff --git a/pages/dashboard.plm b/pages/dashboard.plm
+index 3802139..4dfefb4 100644
+--- a/pages/dashboard.plm
++++ b/pages/dashboard.plm
+@@ -1104,8 +1104,11 @@ part Dashboard {
+                     text number(dV.lv * 100, 0, "%") { at: dV.l + dV.w / 2, dE.t + 30; anchor: center; size: 20; weight: 600; family: "Space Grotesk"; color: ink; opacity: 0.5 + 0.5 * dV.on; show: dV.on }
+                     text "No backlight" { at: dV.l + dV.w / 2, dE.t + 30; anchor: center; size: 11.5; width: dV.w - 16; lines: 2; align: center; family: "Space Grotesk"; color: faint; show: not dV.on }
+                     //  The speaker (one wave above 0 %, two above 50 %, crossed out when muted) or the sun (its rays longer the brighter), in pencil: the power tile's plug's size, in ink (the accent on the level's accent wash read under 3:1), boiling under the pointer.
+-                    group { show: v == 0; GSpeaker(dV.l + dV.w / 2, dE.t + dE.h - 32, if(dV.lv > 0.5, 2, if(dV.lv > 0.004, 1, 0)), if(audio.muted, 1, 0), 34 / 24, if(audio.muted, faint, ink), 0.45 + 0.55 * dV.on, if(dsh_mute.hover, floor(time * 8 * pn_rate), 0)) }
+-                    group { show: v == 1; GSun(dV.l + dV.w / 2, dE.t + dE.h - 32, clamp(dV.lv, 0, 1), 34 / 24, ink, 0.45 + 0.55 * dV.on, if(dsh_sl.$v.hover, floor(time * 8 * pn_rate), 0)) }
++                    //  (VictiDE: with light words on a dark glass, they lie on a disc of the accent and are drawn in the colour that sits on it, as the power button's plug is: on the level's
++                    //  accent wash and its hatching, in the colours of a light or a dark wallpaper, ink read at 2.3:1 to 2.6:1. Muted, the disc is the off fill and the speaker faint.)
++                    ellipse { at: dV.l + dV.w / 2, dE.t + dE.h - 32; radius: 20; color: if(v == 0 and audio.muted, off, mint); opacity: if(luminance(ink) > luminance(tint), 0.9, 0) * (0.45 + 0.55 * dV.on) }
++                    group { show: v == 0; GSpeaker(dV.l + dV.w / 2, dE.t + dE.h - 32, if(dV.lv > 0.5, 2, if(dV.lv > 0.004, 1, 0)), if(audio.muted, 1, 0), 34 / 24, if(audio.muted, faint, if(luminance(ink) > luminance(tint), onmint, ink)), 0.45 + 0.55 * dV.on, if(dsh_mute.hover, floor(time * 8 * pn_rate), 0)) }
++                    group { show: v == 1; GSun(dV.l + dV.w / 2, dE.t + dE.h - 32, clamp(dV.lv, 0, 1), 34 / 24, if(luminance(ink) > luminance(tint), onmint, ink), 0.45 + 0.55 * dV.on, if(dsh_sl.$v.hover, floor(time * 8 * pn_rate), 0)) }
+                 }
+                 zone box dsh_sl.$v { from: dV.l, dE.t; size: dV.w, dE.h; corner: dV.k; cursor: ns_resize; active: dash_open and dV.on > 0.5; label: pick(v, "Volume", "Brightness"); role: slider; value: dV.lv }
+             }

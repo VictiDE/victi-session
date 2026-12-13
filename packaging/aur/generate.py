@@ -35,6 +35,10 @@ records it all the same, for a change that leaves the package as it was (a comme
 --check also holds the optdepends "for the Vitreus look" of package_victi-session to
 look.toml's [shell.optional], by the table PROGRAM_PACKAGE below.
 
+The Void template (../void/srcpkgs/victi/template) is made from victi/PKGBUILD and
+../void/template.in by ../void/xbps.py (its head says what comes from where), and the
+dependency table of ../void/README.md with it; --check compares both.
+
 Each recipe's .SRCINFO (what the AUR reads) follows its PKGBUILD. Where makepkg is
 installed it is `makepkg --printsrcinfo`, written here and compared by --check. Without
 makepkg nothing is written, and both forms compare what can be read without running the
@@ -53,6 +57,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "void"))
+import xbps  # noqa: E402  (packaging/void/xbps.py)
 COMMON = "# ---- common to victi and victi-git"
 MARKER = "# ---- generated from ../victi/PKGBUILD by ../generate.py: edit that file, not below ----"
 META = ("pkgdesc", "arch", "license", "depends", "optdepends", "backup", "install",
@@ -379,6 +385,46 @@ def srcinfo(variant, check):
             for p in srcinfo_differences(open(os.path.join(folder, "PKGBUILD")).read(), old)]
 
 
+def set_version():
+    """dev/set-version as a module: its forms of VERSION."""
+    import types
+    path = os.path.join(HERE, "..", "..", "dev", "set-version")
+    module = types.ModuleType("set_version")
+    code = open(path).read().replace('if __name__ == "__main__":', "if False:")
+    exec(compile(code, path, "exec"), module.__dict__)
+    return module
+
+
+def void(source, values, check):
+    """The Void template and the README's dependency table, from victi/PKGBUILD: [problems]."""
+    sv = set_version()
+    version = open(os.path.join(HERE, "..", "..", "VERSION")).read().strip()
+    _, funcs = functions(source)
+    text, problems = xbps.render(source, funcs, split_body, version, sv.void_version(version),
+                                 values, xbps.current_checksum())
+    old = open(xbps.TEMPLATE).read() if os.path.exists(xbps.TEMPLATE) else ""
+    if old != text:
+        if check:
+            problems.append("%s: not what generate.py makes from victi/PKGBUILD and template.in" % xbps.TEMPLATE)
+        else:
+            os.makedirs(os.path.dirname(xbps.TEMPLATE), exist_ok=True)
+            open(xbps.TEMPLATE, "w").write(text)
+            print("wrote", xbps.TEMPLATE)
+    readme = open(xbps.README).read()
+    new = xbps.readme_with_table(readme, xbps.table(source, funcs, split_body))
+    if new is None:
+        problems.append("%s: no dependency table markers" % xbps.README)
+    elif new != readme:
+        if check:
+            problems.append("%s: the dependency table is not what generate.py makes" % xbps.README)
+        else:
+            open(xbps.README, "w").write(new)
+            print("wrote", xbps.README)
+    if re.search(r'^checksum="[^"]*\b0{64}\b', text, re.M):
+        print("note: %s has no sums yet (packaging/aur/update-sums.sh --void)" % xbps.TEMPLATE, file=sys.stderr)
+    return problems
+
+
 def names_in(path):
     text = open(path).read()
     m = re.search(r"^pkgname=\(([^)]*)\)", text, re.M)
@@ -430,6 +476,7 @@ def main():
                 stale.append("%s: differs from victi's" % dest)
             else:
                 shutil.copyfile(install, dest)
+    stale += void(source, values, check)
     # Last, with the three recipes as they now are: each one's .SRCINFO.
     for variant in ("victi", "victi-git", "victi-bin"):
         stale += srcinfo(variant, check)

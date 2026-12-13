@@ -81,13 +81,13 @@ prepare() {
     # What each part is built from, for --version (VICTI_REVISIONS) and the packages' REVISION files.
     _revisions > "$srcdir/REVISIONS"
     # Cargo.lock of a part is what it builds with; where a part has none (victi-config,
-    # limen-protocols) or its own does not hold for the other parts at this version, the lock
+    # limen-protocols, victi-config/init) or its own does not hold for the other parts at this version, the lock
     # in victi-session's packaging/arch/locks/ (update-locks.sh) replaces it. Then every
     # crate is fetched here, so that build() and check() need no network (--frozen).
     export RUSTUP_TOOLCHAIN=stable
     local c n target locks=$srcdir/victi-session/packaging/arch/locks
     target=$(rustc -vV | sed -n 's/^host: //p')
-    for c in "${_crates[@]}" limen-protocols; do
+    for c in "${_crates[@]}" limen-protocols victi-config/init; do
         n=${c//\//-}
         # (victi-git: only where the part has no lock of its own.)
         if [[ -f $locks/$n.lock ]] && { (( ! _lock_may_float )) || [[ ! -f $c/Cargo.lock ]]; }; then
@@ -177,7 +177,7 @@ _vitreus_look() {
 # end-to-end scenarios of victi-session (the whole session on limen's headless backend,
 # `just scenario`) and every repository's tests/e2e need a running session and are not run
 # here. `makepkg --nocheck` (or !check in makepkg.conf) skips all of it.
-_check_crates=(limen-protocols victi-config limen metator scaena victi-shell/supervisor victi-shell/lock
+_check_crates=(limen-protocols victi-config victi-config/init limen metator scaena victi-shell/supervisor victi-shell/lock
                victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr
                victi-session/look victi-settings)
 

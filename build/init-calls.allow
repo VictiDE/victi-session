@@ -1,0 +1,45 @@
+# build/check-init-calls.sh: the hits that are not a part talking to the init
+# system or the login manager. One per line: PATH|TEXT|REASON, PATH a file or
+# a directory ending in /, TEXT `*` (every hit in PATH) or text the line must
+# contain. Keep the reason.
+
+# Text for people: the command a person would use, named in a message or help.
+limen/src/backend/drm/input.rs|`loginctl session-status`|an error message names a command to check the seat with
+victi-shell/lock/src/logind.rs|`loginctl lock-session` will not lock|a message says what is lost without a login manager
+victi-shell/lock/src/logind.rs|(loginctl unlock-session): ignored|a message names the request that is ignored
+victi-shell/lock/src/logind.rs|contains("loginctl lock-session")|the test of that message
+victi-shell/lock/src/main.rs|(loginctl lock-session). The Unlock signal|the help names the command that locks
+scaena/src/compat.rs|or `loginctl lock-session`|a message names the commands that lock
+scaena/src/compat.rs|contains("loginctl lock-session")|the test of that message
+
+# Comments and tests that speak of the commands, calling nothing.
+limen/tests/lock/main.rs|*|a comment names the command that asks for a lock
+victi-shell/lock/tests/e2e.rs|*|drives the lock through a fake login manager on a private bus
+victi-shell/tests/e2e/run.py|*|checks that a look's scripts never run these (fakes that log)
+victi-shell/lock/tests/fake_logind.py|*|a fake login manager for tests
+victi-shell/greeter/tests/fake_logind.py|*|a fake login manager for tests
+victi-shell/tests/e2e/fake_login1.py|*|a fake login manager for tests
+victi-portal/tests/common/logind.rs|*|a fake login manager for tests
+victi-session/tests/scenarios/|*|end-to-end tests: a fake login manager and fake tools, busctl to look at buses
+victi-session/tests/soak/|*|long runs of the session: busctl to look at the session bus
+victi-session/launcher/tests/session.rs|*|fakes of the tools on PATH, to check what victi-init runs through the launcher
+
+# Names, not calls.
+victi-shell/supervisor/src/quit.rs|"systemd-run",|a wrapper's process name, looked through to find the program
+victi-config/src/plugin/manifest.rs|"systemd-run"|a wrapper a plugin may not run
+victi-config/tests/features.rs|*|a settings file whose lock command is a person's choice
+victi-config/tests/files/good-shell-features.toml|*|the same settings file
+
+# Other programs' commands, read and replaced, never run.
+victi-session/compat/hypr/src/|*|Hyprland configurations' power and logout commands, recognised and turned into VictiDE's session orders
+victi-session/looks/vitreus/look.toml|*|the programs the Vitreus look's own scripts may run (its permission list)
+victi-session/looks/vitreus/patches/|*|patches that replace the Vitreus shell's own calls with VictiDE's session
+
+# Tools for people and packaging for systemd distributions.
+limen/tools/drm-first-run.sh|*|a diagnostic script a person runs on a console
+victi-session/packaging/greetd/|*|scripts to check, try and switch to greetd on systemd distributions
+victi-session/packaging/arch/|*|the Arch installer and checks (systemd distribution)
+victi-session/packaging/aur/|*|the Arch packages (systemd distribution)
+victi-session/build/check-init-calls.sh|*|this check
+victi-session/build/init-calls.allow|*|this list
+victi-session/packaging/void/|*|the Void packaging names what Void lacks and what replaces it

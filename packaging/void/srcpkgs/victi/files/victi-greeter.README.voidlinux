@@ -1,0 +1,39 @@
+victi-greeter on Void Linux
+===========================
+
+victi-greeter is VictiDE's login screen, a greeter for greetd. Installing it
+enables and configures nothing. Untested on Void so far.
+
+1. Read /usr/share/victi/greeter/greetd-config.toml (the example) and, as root:
+
+       cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
+       install -m644 /usr/share/victi/greeter/greetd-config.toml /etc/greetd/config.toml
+
+   It uses VT 7 (Void's agetty services take tty1 to tty6) and greetd's user
+   on Void, _greeter (greetd's package makes it, in the group video). The
+   package made /var/lib/victi-greeter (the greeter's memory and caches) and
+   /var/lib/victi-greeter-public (where sessions publish their wallpaper for
+   the login screen) for that user.
+
+2. D-Bus and elogind running (the login screen asks elogind for its seat and
+   for suspend, restart and power off):
+
+       ln -s /etc/sv/dbus /var/service/
+       ln -s /etc/sv/elogind /var/service/
+
+   With seatd instead: LIBSEAT_BACKEND=seatd in the example's command,
+   `ln -s /etc/sv/seatd /var/service/`, `usermod -aG _seatd _greeter`; the
+   power buttons are then not offered.
+
+3. Make greetd the display manager. This ends the current one's sessions: log
+   out first, and do it from a text console.
+
+       rm /var/service/<your-display-manager>      # if there is one
+       ln -s /etc/sv/greetd /var/service/
+
+   The way back: `rm /var/service/greetd` and link your display manager's
+   service again.
+
+Logs: greetd's own go through its log service (vlogger; read with socklog-void
+or `svlogtail`); the login screen's output goes to its VT. The keyboard
+layouts of the login screen: [input.keyboard] in /etc/victi/limen.toml.

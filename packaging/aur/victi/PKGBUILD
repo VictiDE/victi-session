@@ -51,8 +51,8 @@ unset _r
 # (the look's recipe, looks/vitreus/). The three lines are written by generate.py from
 # those files, never by hand; prepare() fails when the sources say otherwise.
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
-_vitreus_version=2026.12.5-28
-_vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
+_vitreus_version=2026.12.5-29
+_vitreus_recipe=972aeefc49d99f4de81a74dfd27eec716daae0f94aab863c094ce984895fe063
 source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus_commit")
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
 # The last is Vitreus's: a git source is named by its commit, and build() checks the sha256
@@ -110,13 +110,13 @@ prepare() {
     # What each part is built from, for --version (VICTI_REVISIONS) and the packages' REVISION files.
     _revisions > "$srcdir/REVISIONS"
     # Cargo.lock of a part is what it builds with; where a part has none (victi-config,
-    # limen-protocols) or its own does not hold for the other parts at this version, the lock
+    # limen-protocols, victi-config/init) or its own does not hold for the other parts at this version, the lock
     # in victi-session's packaging/arch/locks/ (update-locks.sh) replaces it. Then every
     # crate is fetched here, so that build() and check() need no network (--frozen).
     export RUSTUP_TOOLCHAIN=stable
     local c n target locks=$srcdir/victi-session/packaging/arch/locks
     target=$(rustc -vV | sed -n 's/^host: //p')
-    for c in "${_crates[@]}" limen-protocols; do
+    for c in "${_crates[@]}" limen-protocols victi-config/init; do
         n=${c//\//-}
         # (victi-git: only where the part has no lock of its own.)
         if [[ -f $locks/$n.lock ]] && { (( ! _lock_may_float )) || [[ ! -f $c/Cargo.lock ]]; }; then
@@ -206,7 +206,7 @@ _vitreus_look() {
 # end-to-end scenarios of victi-session (the whole session on limen's headless backend,
 # `just scenario`) and every repository's tests/e2e need a running session and are not run
 # here. `makepkg --nocheck` (or !check in makepkg.conf) skips all of it.
-_check_crates=(limen-protocols victi-config limen metator scaena victi-shell/supervisor victi-shell/lock
+_check_crates=(limen-protocols victi-config victi-config/init limen metator scaena victi-shell/supervisor victi-shell/lock
                victi-shell/greeter victi-portal victi-session/launcher victi-session/compat/hypr
                victi-session/look victi-settings)
 
