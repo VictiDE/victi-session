@@ -268,6 +268,14 @@ note = "The widths `cycle-column-width` goes through, as fractions of the usable
 
 [[key]]
 file = "metator.toml"
+path = "columns.height_presets"
+type = "list of numbers"
+allowed = "1 to 8 heights, each 0.1 to 1.0, each larger than the one before"
+live = "yes"
+note = "The heights `cycle-window-height` gives the focused window in its column, as fractions of the column's height."
+
+[[key]]
+file = "metator.toml"
 path = "layout.default"
 type = "string"
 allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\", from older files: master-stack, and scrolling at start)"
@@ -573,6 +581,14 @@ note = "What a window asking for attention gets. `focus`: always focus it and sh
 
 [[key]]
 file = "metator.toml"
+path = "focus.workspace_back_and_forth"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`focus-workspace N` on the workspace already shown goes back to the one shown before."
+
+[[key]]
+file = "metator.toml"
 path = "overview.zoom"
 type = "number"
 allowed = "0.2 to 0.8"
@@ -829,6 +845,15 @@ note = "Every window's corners cut round (drawn only: clicks in a corner still r
 
 [[key]]
 file = "metator.toml"
+path = "effects.corner_radius_free"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+default = "unset: as `corner_radius`"
+note = "The corner radius of a free window (floating, or any window in stacking mode)."
+
+[[key]]
+file = "metator.toml"
 path = "effects.shadow"
 type = "boolean"
 allowed = "true or false"
@@ -875,6 +900,41 @@ type = "number"
 allowed = "1.0 to 2.0"
 live = "yes"
 note = "The focused window's shadow is this much larger and darker."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_spread"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+note = "How much the shadow's shape is grown before it is blurred."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_focused"
+type = "table"
+allowed = "`radius` (0 to 128), `offset` ([x, y]), `opacity` (0 to 1), `spread` (0 to 64), `color`; each optional"
+live = "yes"
+default = "unset"
+note = "The focused window's shadow: what it sets takes the place of the plain shadow's values (and of `shadow_active`'s growth)."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_free"
+type = "table"
+allowed = "as `shadow_focused`"
+live = "yes"
+default = "unset"
+note = "A free window's shadow (floating, or any window in stacking mode) while it does not have the focus."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_cast"
+type = "table"
+allowed = "as `shadow_focused`"
+live = "yes"
+default = "unset: no mark"
+note = "The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none."
 
 [[key]]
 file = "metator.toml"
@@ -974,8 +1034,8 @@ note = "The size of the free geometry: used while the window floats or in stacki
 [[key]]
 file = "metator.toml"
 path = "rules[].position"
-type = "string or list of two integers"
-allowed = "\"centre\" (or \"center\"), or `[x, y]` from the top-left corner of the usable area"
+type = "string, list of two integers, or table"
+allowed = "\"centre\" (or \"center\"), `[x, y]` from the top-left corner of the usable area, or `{ corner = \"bottom-right\", x = 24, y = 24 }`: that corner of the window `x` and `y` pixels in from the same corner of the usable area (`top-left`, `top-right`, `bottom-left`, `bottom-right`), kept inside it"
 live = "yes, for windows that open afterwards"
 default = "unset"
 note = "Where the free geometry sits."
@@ -1153,12 +1213,21 @@ note = "Effects also on the windows the rule matches that place themselves (X11 
 
 [[key]]
 file = "metator.toml"
+path = "rules[].look"
+type = "string"
+allowed = "a look's id"
+live = "yes, at the next update"
+default = "unset"
+note = "Written by Settings on a rule a look suggested and you accepted: such a rule never applies to a password, polkit or secret prompt or a screen-sharing picker, and it is taken out of the file when another look is applied. Delete the key to keep the rule as your own."
+
+[[key]]
+file = "metator.toml"
 path = "rules[].secret"
 type = "boolean"
 allowed = "true or false"
 live = "yes, at the next update, for every window it matches"
 default = "unset (the default list marks the password managers' windows)"
-note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list."
+note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. In screenshots, recordings and screen sharing it is a plain grey plate (limen.toml `[capture] hide_secret`). Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager are secret unless a rule says `secret = false` for them, also when a `[[rules]]` of your own replaced the default list."
 
 [[key]]
 file = "metator.toml"
@@ -1210,7 +1279,23 @@ path = "frames.tiled"
 type = "string"
 allowed = "\"border\", \"title\" or \"none\""
 live = "yes"
-note = "What the frame of a tiled window shows: the border only, border and title bar, or nothing. Floating windows and every window in stacking mode always get border and title bar."
+note = "What the frame of a tiled window shows: the border only, border and title bar, or nothing."
+
+[[key]]
+file = "metator.toml"
+path = "frames.free"
+type = "string"
+allowed = "\"title\", \"border\" or \"none\""
+live = "yes"
+note = "What the frame of a free window (floating, or any window in stacking mode) shows: border and title bar, the border only, or nothing (moved with Super and a drag; its menu with the `window-menu` action)."
+
+[[key]]
+file = "metator.toml"
+path = "switcher.windows"
+type = "string"
+allowed = "\"workspace\" or \"all\""
+live = "yes"
+note = "The windows Alt+Tab lists: the focused output's shown workspace's, or every window on every workspace and output (choosing one on another workspace shows it); the one focused last first."
 
 [[key]]
 file = "metator.toml"
@@ -1720,6 +1805,14 @@ type = "string"
 allowed = "not empty; a program name or path"
 live = "at start"
 note = "The program that serves X11 clients."
+
+[[key]]
+file = "limen.toml"
+path = "capture.hide_secret"
+type = "boolean"
+allowed = "true or false"
+live = "yes, from the next frame"
+note = "Secret windows (the password managers, password and polkit prompts, and windows a rule marks `secret`) are a plain grey plate in every screenshot, recording and screen share, of the whole screen or of the window; on the screen they stay as they are. `false` shows them in captures too. Settings, Privacy."
 
 # ------------------------------------------------------------------ shell.toml
 
