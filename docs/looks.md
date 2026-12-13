@@ -137,7 +137,10 @@ scene declares it:
 - A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
   whole text comes back as `text clip.preview {"id","text","chars"}`.
 - Any part's scene that declares `text out.primary` or `text
-  out.focused` is told the primary output's name or the focused one's.
+  out.focused` is told the primary output's name or the focused one's;
+  a bar, dock, wallpaper or widgets scene that declares `text out.mine`
+  is told its own output's name, to compare with them (a tray kept on the
+  primary output only, a panel that follows the focus).
 - Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
   osd.bar` are told where the bar is, as the on-screen display is.
 - A bar, or a look's widgets, that declares `text lyrics.data` and `fact
