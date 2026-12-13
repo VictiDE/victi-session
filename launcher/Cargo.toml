@@ -8,3 +8,6 @@ publish = false
 
 [dependencies]
 libc = "0.2"
+# The one place calls to the init system and the login manager are made
+# (victi-config's init/; without features: standard library and libc).
+victi-init = { path = "../../victi-config/init", default-features = false }

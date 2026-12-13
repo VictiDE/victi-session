@@ -11,9 +11,10 @@ usage: victi-session [options]
 
 Starts the VictiDE session: limen, then metator, victi-shell, victi-lock --daemon
 and victi-portal (screen casts, screenshots and the Settings portal), keeps them
-running, and starts victi-session.target in the
-systemd user manager. The session ends when limen exits or when victi-session
-gets SIGTERM, SIGINT or SIGHUP.
+running, and starts the session's services: victi-session.target in the
+systemd user manager, or without one the XDG autostart entries itself. The
+session ends when limen exits or when victi-session gets SIGTERM, SIGINT or
+SIGHUP.
 
 Programs. Each is found as: the option, else the environment variable in
 brackets, else the program of that name next to this launcher, else its name
@@ -46,9 +47,9 @@ Session:
   --on-locked-exit auto|end-login-session|return
                                  when limen stops while the session is locked (its exit
                                  status 3, or a crash while the lock was held): end the
-                                 login session (loginctl terminate-session
-                                 $XDG_SESSION_ID, or without it the session logind
-                                 says the launcher is in) so that no logged-in console
+                                 login session ($XDG_SESSION_ID, or without it the
+                                 session the login manager says the launcher is in,
+                                 through logind or elogind) so that no logged-in console
                                  is left behind, or just return; auto ends it with the
                                  drm backend and returns otherwise (default: auto)
   --size WxH                     output size, passed to limen when given
@@ -77,9 +78,15 @@ Session:
                                  gets --xwayland, starts xwayland-satellite unless its
                                  limen.toml says [xwayland] enabled = false, and prints
                                  DISPLAY=:N, which the parts and the user manager get)
-  --no-env-import                do not touch the systemd user manager or the D-Bus
-                                 activation environment: no environment import, no
-                                 victi-session.target and no keyring
+  --no-env-import                do not touch the user manager or the D-Bus activation
+                                 environment: no environment import, no
+                                 victi-session.target or autostart, no session bus of
+                                 its own and no keyring
+  --init auto|systemd|elogind|seatd|fake
+                                 how the system's init and login manager are reached,
+                                 for every part of the session (default: auto: systemd
+                                 when it is the init system, else the session's own
+                                 supervision with elogind if it answers)  [VICTI_INIT]
   --keyring gnome|kwallet|none   the password store (Secret Service) the session starts
                                  once PAM has opened it with the login password: gnome
                                  runs gnome-keyring-daemon --start (the daemon PAM's
@@ -176,7 +183,7 @@ impl PartId {
 /// (victi-lock, for one, reads `VICTI_SHELL` as the shell's directory, not as
 /// a program). `VICTI_SCENES` is then set again for the parts, to the scene
 /// directory the session uses.
-pub const LAUNCHER_VARS: [&str; 14] = [
+pub const LAUNCHER_VARS: [&str; 15] = [
     "VICTI_LIMEN",
     "VICTI_METATOR",
     "VICTI_SHELL",
@@ -191,7 +198,12 @@ pub const LAUNCHER_VARS: [&str; 14] = [
     "VICTI_DEV_ROOT",
     "VICTI_KEYRING",
     "VICTI_KEYRING_COMPONENTS",
+    OWN_BUS_VAR,
 ];
+
+/// Set by the launcher when it runs itself again under `dbus-run-session`,
+/// so that it does so once.
+pub const OWN_BUS_VAR: &str = "VICTI_SESSION_OWN_BUS";
 
 /// What happens when limen stops while the session is locked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,6 +277,8 @@ pub struct Config {
     pub lock_args: Vec<String>,
     pub only: Option<Vec<PartId>>,
     pub env_import: bool,
+    /// `--init`/`VICTI_INIT`: the backend of victi-init, for every part.
+    pub init: Option<String>,
     /// Ask limen for X11 (`--xwayland`).
     pub xwayland: bool,
     pub policy: Policy,
@@ -342,6 +356,7 @@ impl Config {
             lock_args: Vec::new(),
             only: None,
             env_import: true,
+            init: e("VICTI_INIT"),
             xwayland: true,
             policy: Policy::default(),
             grace: Duration::from_secs(5),
@@ -416,6 +431,15 @@ impl Config {
                     c.only = Some(ids);
                 }
                 "--no-env-import" => c.env_import = false,
+                "--init" => {
+                    let v = value("--init")?;
+                    if v != "auto" && victi_init::Backend::from_name(&v).is_none() {
+                        return Err(format!(
+                            "--init: unknown {v:?} (auto, systemd, elogind, seatd, fake)"
+                        ));
+                    }
+                    c.init = Some(v);
+                }
                 "--keyring" => {
                     let v = value("--keyring")?;
                     c.keyring = Keyring::parse(&v).ok_or(format!(

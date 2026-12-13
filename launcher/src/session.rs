@@ -9,6 +9,7 @@
 //! connections may be the window manager or lock the session.
 
 use std::{
+    cell::RefCell,
     collections::VecDeque,
     io::{BufRead, BufReader, Read, Write},
     os::{
@@ -25,8 +26,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use victi_init::{
+    INIT_VAR, System,
+    services::SessionServices,
+    session::{SessionOf, end_login_session, login_session_of},
+};
+
 use crate::{
-    config::{Config, LAUNCHER_VARS, PartId},
+    config::{Config, LAUNCHER_VARS, OWN_BUS_VAR, PartId},
     find::Finder,
     keyring::{self, Keyring},
     request::{self, Requests},
@@ -59,9 +66,6 @@ const LIMEN_GOING: Duration = Duration::from_secs(2);
 
 /// The launcher's own process id, given to every part.
 pub const SESSION_PID_VAR: &str = "VICTI_SESSION_PID";
-
-/// The systemd user unit that stands for a running session.
-pub const TARGET: &str = "victi-session.target";
 
 /// The variables that describe the session to the user manager and D-Bus
 /// (`VICTI_SESSION_PID` too: a D-Bus-activated part, the portal, then
@@ -183,9 +187,10 @@ struct Session<'a> {
     programs_dir: Option<PathBuf>,
     /// `victi-config`, if found, for that directory.
     victi_config: Option<PathBuf>,
-    /// Variables imported into the user manager, to be unset at the end.
-    imported: Vec<String>,
-    target_started: bool,
+    /// The init system and login manager, as victi-init found them.
+    system: System,
+    /// The session's services beside the parts, and its exported variables.
+    services: RefCell<SessionServices>,
     /// The launcher's end of limen's launcher channel, when it is used.
     channel: Option<UnixStream>,
     /// limen's end, until limen is started with it.
@@ -225,6 +230,17 @@ pub fn run(cfg: &Config) -> u8 {
         }
     }
     let metator_socket = metator_socket(&cfg.socket, runtime_dir.as_deref());
+    let system = System::probe(
+        cfg.init.as_deref(),
+        Path::new("/run/systemd/system").is_dir(),
+    );
+    if let Some(note) = system.note() {
+        log!("{note}");
+    }
+    // On systemd, as always: nothing to say.
+    if system.forced() || !system.has_service_manager() {
+        log!("init system: {}", system.describe());
+    }
     let mut s = Session {
         cfg,
         env: session_env(std::env::var_os("QT_QPA_PLATFORMTHEME").is_some_and(|v| !v.is_empty())),
@@ -245,8 +261,8 @@ pub fn run(cfg: &Config) -> u8 {
         metator_socket,
         programs_dir: None,
         victi_config: finder.tool("victi-config", "victi-config/target/release/victi-config"),
-        imported: Vec::new(),
-        target_started: false,
+        services: RefCell::new(SessionServices::new(&system)),
+        system,
         channel: None,
         limen_end: None,
         channel_lost: false,
@@ -262,6 +278,14 @@ pub fn run(cfg: &Config) -> u8 {
     // "Log out" sends SIGTERM): they are told which one it is, since a part
     // is not always a direct child of the launcher.
     s.set_env(SESSION_PID_VAR, &std::process::id().to_string());
+    // Every part asks victi-init the same way the launcher does.
+    if let Some(init) = &cfg.init {
+        s.set_env(INIT_VAR, init);
+    }
+    // No user manager to give a session bus: one of the session's own.
+    if cfg.env_import && s.services.borrow().needs_own_bus() && !s.session_bus() {
+        s.own_session_bus();
+    }
     let (code, end) = match s.start() {
         Err(code) => (code, None),
         Ok(()) => {
@@ -717,13 +741,16 @@ impl Session<'_> {
             self.begin(id);
         }
 
-        // 5. User services and autostart, through the user manager.
+        // 5. User services and autostart: the user manager's, or the launcher's.
         if cfg.env_import && !sys::stop_requested() {
-            self.target_started = self.run_tool(
-                "systemctl",
-                &["--user", "start", "--no-block", TARGET],
-                self.cfg.grace,
-            );
+            let desktops = self
+                .env_value("XDG_CURRENT_DESKTOP")
+                .unwrap_or_default()
+                .to_string();
+            let (_, lines) = self.services.borrow_mut().start(&Tools(self), &desktops);
+            for line in lines {
+                log!("{line}");
+            }
         }
         Ok(())
     }
@@ -930,16 +957,65 @@ impl Session<'_> {
     }
 
     fn import_environment(&mut self, names: &[&str]) {
-        let mut systemctl = vec!["--user", "import-environment"];
-        systemctl.extend_from_slice(names);
-        if self.run_tool("systemctl", &systemctl, self.cfg.grace) {
-            for n in names {
-                if !self.imported.iter().any(|i| i == n) {
-                    self.imported.push(n.to_string());
-                }
-            }
+        self.services
+            .borrow_mut()
+            .export_environment(&Tools(self), names);
+    }
+
+    /// Runs the launcher again under `dbus-run-session`, for a session bus
+    /// where no user manager gives one. Returns only if that cannot be
+    /// done, and says why; the session then goes on without a bus.
+    fn own_session_bus(&self) {
+        if std::env::var_os(OWN_BUS_VAR).is_some() {
+            log!("no session bus answers even under dbus-run-session; going on without one");
+            return;
         }
-        self.run_tool("dbus-update-activation-environment", names, self.cfg.grace);
+        let Some(tool) = sys::resolve("dbus-run-session") else {
+            log!(
+                "no session bus answers and dbus-run-session is not installed: the portal, \
+                 the tray and notifications will not work"
+            );
+            return;
+        };
+        let me = match std::env::current_exe() {
+            Ok(me) => me,
+            Err(e) => {
+                log!("no session bus answers, and this program cannot find itself ({e})");
+                return;
+            }
+        };
+        log!(
+            "no session bus answers and no user manager gives one: starting one (dbus-run-session)"
+        );
+        let e = Command::new(tool)
+            .arg("--")
+            .arg(me)
+            .args(std::env::args_os().skip(1))
+            .env(OWN_BUS_VAR, "1")
+            .exec();
+        log!("cannot run dbus-run-session: {e}; going on without a session bus");
+    }
+
+    /// Starts an autostart entry in the session's environment, as a part
+    /// but in a process group of its own, with standard input closed.
+    fn spawn_autostart(&self, argv: &[String]) -> std::io::Result<Child> {
+        let (program, args) = argv
+            .split_first()
+            .ok_or_else(|| std::io::Error::other("nothing to run"))?;
+        let mut cmd = Command::new(program);
+        cmd.args(args);
+        for var in LAUNCHER_VARS {
+            cmd.env_remove(var);
+        }
+        cmd.env_remove(SESSION_SOCKET_VAR);
+        cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
+        if self.env_value("DISPLAY").is_none() {
+            cmd.env_remove("DISPLAY");
+        }
+        for var in ["LIMEN_WM_DISPLAY", "METATOR_SOCKET", "WAYLAND_SOCKET"] {
+            cmd.env_remove(var);
+        }
+        cmd.stdin(Stdio::null()).process_group(0).spawn()
     }
 
     /// The session's password store (crate::keyring): its components
@@ -1492,45 +1568,42 @@ impl Session<'_> {
         };
         let id = id.as_str();
         log!("limen stopped while the session was locked: ending login session {id}");
-        if !self.run_tool("loginctl", &["terminate-session", id], self.cfg.grace) {
-            log!(
+        match end_login_session(&self.system, &Tools(self), id) {
+            Ok(()) => {}
+            Err(e) if e.is_not_available() => log!(
+                "could not end login session {id} ({e}): whatever started victi-session is \
+                 back on this VT"
+            ),
+            Err(_) => log!(
                 "could not end login session {id}: whatever started victi-session is back \
                  on this VT"
-            );
+            ),
         }
     }
 
     /// The login session the launcher runs in: `XDG_SESSION_ID`, else the
     /// one logind says this process belongs to (`GetSessionByPID`, through
-    /// `busctl`), for a launcher started without the variable (`env -i`, a
+    /// victi-init), for a launcher started without the variable (`env -i`, a
     /// wrapper that clears the environment, `su`).
     fn login_session(&self) -> Option<String> {
         if let Some(id) = &self.cfg.session_id {
             return Some(id.clone());
         }
-        let pid = std::process::id().to_string();
-        let reply = self.tool_output(
-            "busctl",
-            &[
-                "--system",
-                "call",
-                "org.freedesktop.login1",
-                "/org/freedesktop/login1",
-                "org.freedesktop.login1.Manager",
-                "GetSessionByPID",
-                "u",
-                &pid,
-            ],
-            self.cfg.grace,
-        )?;
-        let id = session_from_reply(&reply);
-        match &id {
-            Some(id) => {
-                log!("XDG_SESSION_ID is not set; logind says this process is in session {id}")
+        match login_session_of(&self.system, &Tools(self), std::process::id()) {
+            Ok(SessionOf::Found(id)) => {
+                log!("XDG_SESSION_ID is not set; logind says this process is in session {id}");
+                Some(id)
             }
-            None => log!("logind's answer names no session: {}", reply.trim()),
+            Ok(SessionOf::Unnamed(reply)) => {
+                log!("logind's answer names no session: {}", reply.trim());
+                None
+            }
+            Ok(SessionOf::NoAnswer) => None,
+            Err(e) => {
+                log!("{e}");
+                None
+            }
         }
-        id
     }
 
     /// Runs a tool, as `run_tool`, and gives what it wrote on standard
@@ -1778,8 +1851,12 @@ impl Session<'_> {
     /// Stops the user services, then every part in the reverse of the start
     /// order, then takes the session's variables out of the user manager.
     fn shutdown(&mut self) {
-        if self.target_started {
-            self.run_tool("systemctl", &["--user", "stop", TARGET], self.cfg.grace);
+        let lines = self
+            .services
+            .borrow_mut()
+            .stop(&Tools(self), self.cfg.grace);
+        for line in lines {
+            log!("{line}");
         }
         for index in self.started.clone().into_iter().rev() {
             let id = self.parts[index].id;
@@ -1794,12 +1871,27 @@ impl Session<'_> {
         }
         // limen's end of the channel closes with it; the launcher's here.
         self.channel = None;
-        if !self.imported.is_empty() {
-            let mut args = vec!["--user", "unset-environment"];
-            let names = self.imported.clone();
-            args.extend(names.iter().map(String::as_str));
-            self.run_tool("systemctl", &args, self.cfg.grace);
-        }
+        self.services
+            .borrow_mut()
+            .withdraw_environment(&Tools(self));
+    }
+}
+
+/// How victi-init's commands run: as the launcher runs its tools (the
+/// session's environment, the grace period at most, each said in the log).
+struct Tools<'s, 'a>(&'s Session<'a>);
+
+impl victi_init::Run for Tools<'_, '_> {
+    fn run(&self, program: &str, args: &[&str]) -> bool {
+        self.0.run_tool(program, args, self.0.cfg.grace)
+    }
+
+    fn output(&self, program: &str, args: &[&str]) -> Option<String> {
+        self.0.tool_output(program, args, self.0.cfg.grace)
+    }
+
+    fn spawn(&self, argv: &[String]) -> std::io::Result<Child> {
+        self.0.spawn_autostart(argv)
     }
 }
 
@@ -1889,57 +1981,8 @@ fn describe(status: ExitStatus) -> String {
     }
 }
 
-/// The session id in `busctl`'s answer to `GetSessionByPID`
-/// (`o "/org/freedesktop/login1/session/_32"`): the object path's last part,
-/// unescaped as sd-bus escapes it (`_` and two hex digits for a byte that is
-/// not a letter or digit, or a digit in first place). Only a plain id
-/// (letters and digits) is taken.
-fn session_from_reply(reply: &str) -> Option<String> {
-    let path = reply.trim().strip_prefix("o \"")?.strip_suffix('"')?;
-    let label = path.strip_prefix("/org/freedesktop/login1/session/")?;
-    let mut id = Vec::new();
-    let mut bytes = label.bytes();
-    while let Some(b) = bytes.next() {
-        if b == b'_' {
-            let hex = [bytes.next()?, bytes.next()?];
-            id.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
-        } else {
-            id.push(b);
-        }
-    }
-    let id = String::from_utf8(id).ok()?;
-    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(id)
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn the_session_is_read_from_loginds_answer() {
-        use super::session_from_reply as id;
-        assert_eq!(
-            id("o \"/org/freedesktop/login1/session/_39964\"\n").as_deref(),
-            Some("9964")
-        );
-        assert_eq!(
-            id("o \"/org/freedesktop/login1/session/c2\"").as_deref(),
-            Some("c2")
-        );
-        assert_eq!(
-            id("o \"/org/freedesktop/login1/session/_37\"").as_deref(),
-            Some("7")
-        );
-        // Not a session, not a plain id, or not an answer.
-        assert_eq!(id("o \"/org/freedesktop/login1/user/_31000\""), None);
-        assert_eq!(id("o \"/org/freedesktop/login1/session/_2d_2d\""), None);
-        assert_eq!(id("o \"/org/freedesktop/login1/session/\""), None);
-        assert_eq!(id("o \"/org/freedesktop/login1/session/_3\""), None);
-        assert_eq!(
-            id("Call failed: PID 1 does not belong to any known session"),
-            None
-        );
-        assert_eq!(id(""), None);
-    }
-
     use super::*;
 
     #[test]

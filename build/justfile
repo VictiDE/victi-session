@@ -38,7 +38,7 @@
 layout := "side"
 parts := "limen metator scaena shell lock greeter portal config launcher hypr look"
 # Crates that are checked and tested but are no programs of their own.
-libs := "protocols"
+libs := "protocols init"
 # Not held to fmt and clippy: scaena is upstream code (pleamar), kept as
 # upstream writes it; its tests still run.
 unlinted := "scaena"
@@ -54,6 +54,7 @@ lib := '''
 crate_dir() { case "$1" in
     limen) echo "$root/limen" ;;
     protocols) echo "$root/limen-protocols" ;;
+    init) echo "$root/victi-config/init" ;;
     metator) echo "$root/metator" ;;
     scaena) echo "$root/scaena" ;;
     shell) echo "$root/victi-shell/supervisor" ;;
@@ -218,6 +219,8 @@ check:
     echo "== scenes"
     SCAENA="$root/scaena/target/release/scaena" sh "$root/victi-shell/tests/check.sh" \
         || failed="$failed\n  scenes (needs just build for scaena)"
+    echo "== no part talks to the init system or the login manager but victi-init"
+    sh "$here/build/check-init-calls.sh" "$root" || failed="$failed\n  init calls (build/check-init-calls.sh; docs/init-systems.md)"
     echo "== sockpath.rs: one file, the same in every part"
     for f in limen/src metator/src scaena/src victi-shell/supervisor/src victi-shell/lock/src victi-settings/src; do
         cmp -s "$here/launcher/src/sockpath.rs" "$root/$f/sockpath.rs" \
@@ -241,6 +244,10 @@ check:
         exit 1
     fi
     echo "all checks passed"
+
+# no part talks to the init system or the login manager but victi-init (docs/init-systems.md)
+check-init-calls:
+    sh "{{here}}/build/check-init-calls.sh" "{{root}}"
 
 # scaena --check on every scene of victi-shell (needs `just build` for scaena first)
 check-scenes:
