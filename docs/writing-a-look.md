@@ -459,6 +459,25 @@ What a part runs is named in its `run` list, each entry the whole command line (
 - Some programs no part runs at all, whatever its words (looks.md §4 lists them): shells and interpreters (versioned names too), command languages, D-Bus and systemd tools, programs that type into windows or write to sockets, VictiDE's own programs, launchers, schedulers and wrappers.
 - A part's logic hands its programs no input of its own (`input`, an open `stdin`), a `stdin` file and a `cwd` only inside the part's folder, and it types and pastes into none of its terminals.
 
+### What the shell does for a part, and the words that say it
+
+A part asks the shell for things through a line of text the shell follows (a bar's `shell.req`, a dock's `dock.req`, the widgets' `wid.req`, the launcher's `files.q` and `plugins.q`), and is told what it draws (`wm.windows`, `notif.list`, `plugins.bar`…). Your part gets what is harmless for its kind without asking: a bar switches workspaces and layouts, opens the notification centre, the session menu, Settings and a plugin's popup; a dock starts and shows its programs; widgets enter and leave their edit mode. Everything that touches the person's things needs a word in the part's `services`, which the approval says in its own words (the whole table is in looks.md §4):
+
+| your part does | name in `services` |
+|---|---|
+| task buttons with titles, or acts on a window by its id (focus, minimize, move, close), a dock's Quit | `shell.windows` |
+| shows the notifications' text, or clears them | `shell.notifications` |
+| a launcher that finds files or lists folders | `shell.files` |
+| shows what a plugin that reaches the network or runs programs shows; chooses in a plugin's menu, presses in its popup, types into its field | `shell.plugins` |
+| shows a clipboard-history plugin's entries (in a launcher's answers, say) | `shell.clipboard` |
+| keeps or drops programs on the dock or panel | `shell.pins` |
+| the list of pending updates, Update now and Later | `shell.updates` |
+| widgets that add, remove, move or change widgets | `shell.widgets` |
+| the weather's place and forecast | `shell.weather` |
+| a screenshot part that shows the frozen screen | `shell.freeze` |
+
+Without its word the request is not done (the shell's log says so: "the look's bar asked shell.req pin …: refused") and the feed is told empty. Name only the words you use: each is a line of the approval, some of them in capitals. And keep in mind what is never told to a look's part, with any word: a secret window's title, a hidden file or folder or the folders that hold keys and browser profiles, and nothing at all while the session is locked. A launcher part sees everything typed into it, and the approval says so. A part that shows a text like a password prompt's (a row of dots, "Password", "Log in") is not refused, but the approval says it with a WARNING: if you need the word, say it plainly ("Wi-Fi: wrong password") and nowhere draw a field of dots.
+
 ## What approval means and its limits
 
 When a person approves a parts or shell look, they approve what it says it asks for: the services each part uses, the command lines it runs, the network, a shell's own programs. VictiDE holds the look to that list as it runs. The list is not a sandbox, and the person should know where it stops; Settings says so beside each program, and so does this guide:
