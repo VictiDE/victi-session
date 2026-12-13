@@ -14,6 +14,8 @@
 #   just install PREFIX              copy everything below PREFIX (DESTDIR is honoured): programs,
 #                                    scenes, the built-in looks and plugins, and the look `vitreus`
 #                                    when `just look-vitreus` made it
+#   just parts="limen" install PREFIX   only those parts' programs and files (a distribution's
+#                                    package of one part; its manifest then lists only those)
 #   just uninstall PREFIX            remove what `just install PREFIX` copied
 #   just package-arch [ARGS]         Arch packages (makepkg) of the working set; see packaging/README.md
 #   just stage-try [DIR]             a ready-to-run tree with its own try.sh (default
@@ -369,7 +371,7 @@ stage-try dir="":
     echo "settings $(cd "$dir/config" && ls | tr '\n' ' ')"
     echo "inside a Wayland session run: $dir/try.sh"
 
-# copy the binaries, scenes, wallpapers, looks, plugins, session entry, portal files, user units and default settings below PREFIX
+# copy the binaries, scenes, wallpapers, looks, plugins, session entry, portal files, user units and default settings below PREFIX (with parts="...": only those parts' programs and files)
 install prefix:
     #!/bin/sh
     set -eu
@@ -390,6 +392,9 @@ install prefix:
         echo "${3#"${DESTDIR:-}"}" >> "$manifest.new"
         echo "installed $3"
     }
+    # Whether a part is installed: all of them, or those of parts="..." (a package
+    # of one part takes its programs and its files, and needs only its repositories).
+    has() { case " {{parts}} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
     for p in {{parts}}; do
         bin=$(bin_name "$p")
         src=$(bin_path "$p")
@@ -417,8 +422,11 @@ install prefix:
         echo "${2#"${DESTDIR:-}"}" >> "$manifest.new"
         echo "linked $2 -> $1"
     }
+    if has hypr; then
     link victi-hypr "$dest/lib/victi/compat/bin/hyprctl"
     link ../../../../bin/scaena "$dest/lib/victi/compat/bin/pleamar"
+    fi
+    if has greeter; then
     # The greeter is two programs; the wrapper greetd starts is the second.
     put 755 "$(bin_path greeter | sed 's|/victi-greeter$|/victi-greeter-session|')" "$dest/bin/victi-greeter-session"
     gd="$root/victi-shell/greeter/data"
@@ -426,21 +434,29 @@ install prefix:
     put 644 "$gd/victi-greeter.tmpfiles.conf" "$dest/lib/tmpfiles.d/victi-greeter.conf"
     # An example, to read and copy to /etc/greetd/config.toml: never installed there.
     put 644 "$gd/greetd-config.toml" "$dest/share/victi/greeter/greetd-config.toml"
+    fi
+    # victi-shell's scene directories: the login screen's with the greeter, every
+    # other one with the shell.
     scenes="$dest/share/victi/scenes"
-    for d in $(scene_dirs); do
+    if has greeter || has shell; then shell_scenes=$(scene_dirs); else shell_scenes=; fi
+    for d in $shell_scenes; do
+        if [ "$d" = greeter ]; then has greeter || continue; else has shell || continue; fi
         for f in $(scene_files "$d"); do
             put 644 "$root/victi-shell/$d/$f" "$scenes/$d/$f"
         done
     done
+    if has shell; then
     # The wallpapers, beside the scenes (victi-shell's; the default one is victi-tide.png).
     for f in $(wallpaper_files); do
         put 644 "$f" "$dest/share/victi/wallpapers/$(basename "$f")"
     done
-    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic, victi-planum; docs/looks.md),
-    # and what opens a .victilook: its MIME type and Settings' install dialog.
+    # The looks VictiDE ships (victi-shell's looks/: victi, victi-classic, victi-planum; docs/looks.md).
     for f in $(cd "$root/victi-shell/looks" && find . -type f | sed 's|^\./||' | sort); do
         put 644 "$root/victi-shell/looks/$f" "$dest/share/victi/looks/$f"
     done
+    fi
+    if has look; then
+    # What opens a .victilook: its MIME type and Settings' install dialog.
     put 644 "$here/look/data/victi-look.xml" "$dest/share/mime/packages/victi-look.xml"
     put 644 "$here/look/data/victi-look-install.desktop" "$dest/share/applications/victi-look-install.desktop"
     # The look `vitreus` (looks/vitreus/: a third-party shell, which the Arch packages
@@ -464,19 +480,32 @@ install prefix:
     else
         echo "left out: the look vitreus (no $pack; 'just look-vitreus' makes it, then install again)"
     fi
+    fi
+    if has shell; then
     # The plugins VictiDE ships (victi-shell's plugins/: off until turned on;
-    # docs/plugins.md), and what opens a .victiplugin.
+    # docs/plugins.md).
     for f in $(cd "$root/victi-shell/plugins" && find . -type f ! -name '*.md' | sed 's|^\./||' | sort); do
         put 644 "$root/victi-shell/plugins/$f" "$dest/share/victi/plugins/$f"
     done
+    fi
+    if has look; then
+    # What opens a .victiplugin.
     put 644 "$here/look/data/victi-plugin.xml" "$dest/share/mime/packages/victi-plugin.xml"
     put 644 "$here/look/data/victi-plugin-install.desktop" "$dest/share/applications/victi-plugin-install.desktop"
+    fi
+    if has launcher; then
     put 644 "$here/data/victi.desktop" "$dest/share/wayland-sessions/victi.desktop"
+    fi
+    if has shell; then
     # The launcher's "Welcome tour": opens the shell's welcome tour again.
     put 644 "$root/victi-shell/supervisor/data/victi-welcome.desktop" "$dest/share/applications/victi-welcome.desktop"
+    fi
+    if has config; then
     for f in $(default_files); do
         put 644 "$f" "$dest/share/victi/defaults/$(basename "$f")"
     done
+    fi
+    if has portal; then
     # The portal's files, with the path of this prefix.
     pd="$root/victi-portal/data"
     put 644 "$pd/victi.portal" "$dest/share/xdg-desktop-portal/portals/victi.portal"
@@ -495,8 +524,13 @@ install prefix:
     sed "s|/usr/lib/victi-portal|$prefix/lib/victi-portal|" "$pd/victi-portal.service" > "$tmp/unit"
     put 644 "$tmp/unit" "$dest/lib/systemd/user/victi-portal.service"
     rm -rf "$tmp"
+    fi
+    if has launcher; then
     put 644 "$here/data/systemd/victi-session.target" "$dest/lib/systemd/user/victi-session.target"
+    fi
+    if has lock; then
     put 644 "$root/victi-shell/lock/pam.d/victi-lock" "$etc/pam.d/victi-lock"
+    fi
     mv "$manifest.new" "$manifest"
     echo "installed $manifest"
 
