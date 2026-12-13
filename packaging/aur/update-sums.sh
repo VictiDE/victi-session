@@ -2,6 +2,7 @@
 # Fill the sha256sums of the AUR recipes, before anything is published.
 #
 #   update-sums.sh [--side DIR] [--ref REF] [--tarballs DIR] [--remote [--accept-remote]]
+#                  [--void DIR | --no-void] [--vitreus FILE]
 #   update-sums.sh --bin SHA256SUMS
 #
 # Source recipe (victi/PKGBUILD): for each of the nine repositories, the tag tarball as
@@ -20,6 +21,13 @@
 #                   victi/PKGBUILD (build-local.sh: a copy for a local build)
 #   --tarballs DIR  also write the tarballs to DIR (makepkg takes a source file it finds
 #                   next to the PKGBUILD or in SRCDEST instead of downloading it)
+#   --void DIR      write the Void template's sums into DIR/srcpkgs/victi/template (a copy
+#                   for a local build: ../void/build-local.sh). Without --into or --no-void
+#                   the tracked ../void/srcpkgs/victi/template gets them too, with the
+#                   recipe's: the same nine tarballs, and the tarball GitHub makes of
+#                   Vitreus's pinned commit (downloaded, or --vitreus FILE), since XBPS
+#                   fetches no git sources (../void/README.md).
+#   --vitreus FILE  that tarball, already downloaded
 #   --remote        once the repositories are public and tagged: download what GitHub
 #                   serves and compare. Equal sums: nothing to do. Different sums but the
 #                   same tar inside: GitHub compressed differently; with --accept-remote
@@ -42,16 +50,21 @@ remote=0
 accept=0
 bin=
 into=$here/victi
+void=$here/../void
+vitreus=
 while [ $# -gt 0 ]; do
     case "$1" in
         --side) side=$2; shift 2 ;;
         --ref) ref=$2; shift 2 ;;
         --tarballs) tarballs=$2; shift 2 ;;
-        --into) into=$(cd "$2" && pwd); shift 2 ;;
+        --into) into=$(cd "$2" && pwd); [ "$void" = "$here/../void" ] && void=; shift 2 ;;
+        --void) void=$(cd "$2" && pwd); shift 2 ;;
+        --no-void) void=; shift ;;
+        --vitreus) vitreus=$2; shift 2 ;;
         --remote) remote=1; shift ;;
         --accept-remote) accept=1; shift ;;
         --bin) bin=$2; shift 2 ;;
-        -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
         *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -150,3 +163,27 @@ fi
 write_sums sha256sums "$pkgbuild" "${sums[@]}" SKIP
 echo "$pkgbuild: ${#sums[@]} sums for $tag${ref:+ (from $ref, a local test build: do not publish these)}"
 srcinfo "$into"
+
+# The Void template: the same nine sums, and Vitreus's tarball's.
+if [ -n "$void" ]; then
+    template=$void/srcpkgs/victi/template
+    commit=$(sed -n 's/^_vitreus_commit=//p' "$template")
+    [ -n "$commit" ] || { echo "$template: no _vitreus_commit" >&2; exit 1; }
+    name=Vitreus-$commit.tar.gz
+    if [ -z "$vitreus" ]; then
+        vitreus=$work/$name
+        curl -fsSL --retry 2 -o "$vitreus" "https://github.com/natepayn3/Vitreus/archive/$commit.tar.gz" ||
+            { echo "cannot download Vitreus at $commit (--vitreus FILE)" >&2; exit 1; }
+    fi
+    [ -n "$tarballs" ] && cp "$vitreus" "$tarballs/$name"
+    python3 - "$template" "${sums[@]}" "$(sha "$vitreus")" <<'EOF'
+import re, sys
+path, sums = sys.argv[1], sys.argv[2:]
+text = open(path).read()
+text, n = re.subn(r'^checksum="[^"]*"', 'checksum="' + "\n ".join(sums) + '"', text, count=1, flags=re.M)
+if n != 1:
+    sys.exit("%s: no checksum=\"...\"" % path)
+open(path, "w").write(text)
+EOF
+    echo "$template: $((${#sums[@]} + 1)) sums: $tag's tarballs and Vitreus's at ${commit:0:12}${ref:+ (local test build: do not publish these)}"
+fi

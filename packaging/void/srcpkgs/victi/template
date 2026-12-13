@@ -1,0 +1,546 @@
+# Template file for 'victi'
+#
+# VictiDE, a Wayland desktop environment, from the release tags of its nine
+# repositories. They build against each other by relative path, so this is one
+# source tree, one build, split into the same packages as the Arch recipe; the
+# main package `victi` depends on all of them but the login screen.
+#
+# Generated from victi-session's packaging/void/template.in and
+# packaging/aur/victi/PKGBUILD by packaging/aur/generate.py: edit those two,
+# never this file. packaging/void/README.md says how to build it.
+pkgname=victi
+version=0.3.0pre.dev
+revision=1
+_version=0.3.0-dev
+_vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
+_vitreus_version=2026.12.5-28
+_vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
+archs="x86_64"
+create_wrksrc=yes
+build_helper="rust"
+hostmakedepends="cargo clang just pkg-config python3 tar"
+makedepends="eudev-libudev-devel fontconfig-devel libdrm-devel libgbm-devel
+ libglvnd-devel libinput-devel libseat-devel libxkbcommon-devel libzstd-devel
+ pam-devel pipewire-devel wayland-devel"
+depends="limen-${version}_${revision} limen-protocols-${version}_${revision}
+ metator-${version}_${revision} scaena-${version}_${revision}
+ victi-config-${version}_${revision} victi-portal-${version}_${revision}
+ victi-session-${version}_${revision} victi-settings-${version}_${revision}
+ victi-shell-${version}_${revision} dbus foot font-inter pipewire polkit
+ vulkan-loader wireplumber xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils
+ xwayland-satellite"
+checkdepends="mesa-vulkan-lavapipe vulkan-loader dbus procps-ng ttf-opensans
+ noto-fonts-ttf dejavu-fonts-ttf adwaita-icon-theme"
+short_desc="Wayland desktop environment: compositor, window manager, shell, session"
+maintainer="VictiDE packaging <packaging@victide.invalid>"
+license="GPL-3.0-only"
+# optional: victi-greeter (victi-greeter): login screen (greetd; set up by hand)
+# optional: NetworkManager (networkmanager): network module of the bar
+# optional: brightnessctl (brightnessctl): brightness
+# optional: power-profiles-daemon (power-profiles-daemon): power profile
+# optional: upower (upower): battery module of the bar
+homepage="https://github.com/VictiDE/victi-session"
+changelog="https://raw.githubusercontent.com/VictiDE/victi-session/main/packaging/CHANGELOG.md"
+_repos="limen limen-protocols metator scaena victi-shell victi-portal victi-config victi-session victi-settings"
+# The nine tag tarballs GitHub makes (the same tag in all nine), and Vitreus at the
+# commit looks/vitreus/upstream.toml pins. The sums: packaging/aur/update-sums.sh --void.
+distfiles="https://github.com/VictiDE/limen/archive/refs/tags/v${_version}.tar.gz>limen-${_version}.tar.gz
+ https://github.com/VictiDE/limen-protocols/archive/refs/tags/v${_version}.tar.gz>limen-protocols-${_version}.tar.gz
+ https://github.com/VictiDE/metator/archive/refs/tags/v${_version}.tar.gz>metator-${_version}.tar.gz
+ https://github.com/VictiDE/scaena/archive/refs/tags/v${_version}.tar.gz>scaena-${_version}.tar.gz
+ https://github.com/VictiDE/victi-shell/archive/refs/tags/v${_version}.tar.gz>victi-shell-${_version}.tar.gz
+ https://github.com/VictiDE/victi-portal/archive/refs/tags/v${_version}.tar.gz>victi-portal-${_version}.tar.gz
+ https://github.com/VictiDE/victi-config/archive/refs/tags/v${_version}.tar.gz>victi-config-${_version}.tar.gz
+ https://github.com/VictiDE/victi-session/archive/refs/tags/v${_version}.tar.gz>victi-session-${_version}.tar.gz
+ https://github.com/VictiDE/victi-settings/archive/refs/tags/v${_version}.tar.gz>victi-settings-${_version}.tar.gz
+ https://github.com/natepayn3/Vitreus/archive/${_vitreus_commit}.tar.gz>Vitreus-${_vitreus_commit}.tar.gz"
+checksum="0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000
+ 0000000000000000000000000000000000000000000000000000000000000000"
+skip_extraction="limen-${_version}.tar.gz limen-protocols-${_version}.tar.gz
+ metator-${_version}.tar.gz scaena-${_version}.tar.gz
+ victi-shell-${_version}.tar.gz victi-portal-${_version}.tar.gz
+ victi-config-${_version}.tar.gz victi-session-${_version}.tar.gz
+ victi-settings-${_version}.tar.gz Vitreus-${_vitreus_commit}.tar.gz"
+# build/justfile installs the programs from target/release: a native build only.
+nocross="build/justfile takes the programs from target/release"
+# check: the unit and integration tests of every part, about 40 minutes on four
+# cores, rendering with lavapipe in process (packaging/aur/README.md, "The build").
+make_check=extended
+
+# What is built where: the programs' cargo directories in the side-by-side tree.
+_crates="limen metator scaena victi-shell/supervisor victi-shell/lock
+ victi-shell/greeter victi-portal victi-config victi-session/launcher
+ victi-session/compat/hypr victi-session/look victi-settings"
+_check_crates="limen-protocols victi-config limen metator scaena
+ victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal
+ victi-session/launcher victi-session/compat/hypr victi-session/look
+ victi-settings"
+# The documents for users each package carries (the rest of docs/ are working papers).
+_user_docs="limen/animation-shaders.md limen/architecture.md limen/capture.md
+ limen/color.md limen/drm.md limen/gpu-errors.md limen/limits.md
+ limen/lock-security.md limen/material-shaders.md limen/memory.md
+ limen/nested.md limen/performance.md limen/reference.md
+ limen/window-effects.md limen-protocols/architecture.md
+ limen-protocols/material-shaders.md limen-protocols/materials.md
+ limen-protocols/window-management.md metator/architecture.md
+ metator/invariants.md metator/ipc.md metator/layouts.md metator/reference.md
+ metator/scripting.md scaena/00-index.md scaena/01-why.md
+ scaena/02-how-it-works.md scaena/03-language-draft-0.md
+ scaena/04-marea-test.md scaena/05-decisions.md scaena/06-sketches.md
+ scaena/07-whats-missing.md scaena/08-limitations.md scaena/09-language-v0.md
+ scaena/10-luau-logic.md scaena/11-language-reference.md scaena/12-agents.md
+ scaena/design-deferred-include.md scaena/guide.md scaena/install-nix.md
+ scaena/minify.md scaena/quick-tour.md scaena/recipes.md scaena/shells.md
+ scaena/tools.md scaena/under-the-hood.md scaena/whats-new.md scaena/why.md
+ victi-shell/architecture.md victi-shell/bar-modules.md
+ victi-shell/reference.md victi-portal/architecture.md
+ victi-portal/reference.md victi-config/architecture.md
+ victi-config/reference.md victi-session/architecture.md
+ victi-session/session.md victi-session/trying.md victi-session/looks.md
+ victi-session/writing-a-look.md victi-session/look-vitreus.md
+ victi-session/manual/index.md victi-session/manual/01-what-is-victide.md
+ victi-session/manual/02-trying.md victi-session/manual/03-installing.md
+ victi-session/manual/04-desktop.md victi-session/manual/05-shortcuts.md
+ victi-session/manual/06-settings.md victi-session/manual/07-recipes.md
+ victi-session/manual/08-scripting.md
+ victi-session/manual/09-troubleshooting.md victi-session/manual/10-glossary.md
+ victi-settings/architecture.md victi-settings/reference.md"
+
+# Every part's commit (from the tag tarball's .git_archival.txt): REPO COMMIT lines.
+_revisions() {
+	local r v
+	for r in ${_repos}; do
+		v=$(sed -n 's/^node: \([0-9a-f]\{40\}\)$/\1/p' "$wrksrc/$r/.git_archival.txt" 2>/dev/null)
+		echo "$r ${v:-unknown}"
+	done
+}
+
+_rust_env() {
+	# One target directory for all parts: build/justfile's `install` finds the
+	# binaries there.
+	export CARGO_TARGET_DIR="$wrksrc/target"
+	# No build paths in the binaries: the sources are /build, the crate cache /cargo.
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$wrksrc=/build --remap-path-prefix=$CARGO_HOME=/cargo"
+	export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$wrksrc=/build -ffile-prefix-map=$CARGO_HOME=/cargo"
+	export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$wrksrc=/build -ffile-prefix-map=$CARGO_HOME=/cargo"
+	# Every crate was fetched in do_configure: build, check and install run offline.
+	export VICTI_CARGO_FLAGS=--frozen
+	# The commit each program reports in --version (the packages' REVISION files too).
+	export VICTI_REVISIONS="$wrksrc/REVISIONS"
+}
+
+# The nine trees side by side, as the parts expect them (../limen-protocols), and
+# Vitreus's source beside them.
+post_extract() {
+	local r
+	for r in ${_repos}; do
+		mkdir -p "$wrksrc/$r"
+		vsrcextract -C "$wrksrc/$r" "$r-${_version}.tar.gz"
+	done
+	mkdir -p "$wrksrc/Vitreus"
+	vsrcextract -C "$wrksrc/Vitreus" "Vitreus-${_vitreus_commit}.tar.gz"
+}
+
+# One value of a TOML file of the look's recipe: _look_field KEY FILE.
+_look_field() {
+	sed -n "s/^$1 = \"\(.*\)\"\$/\1/p" "$wrksrc/victi-session/looks/vitreus/$2" | head -n 1
+}
+# The sha256 of the look's recipe (generate.py's look_recipe_digest).
+_look_recipe() {
+	(cd "$wrksrc/victi-session/looks/vitreus" && find . -type f ! -path ./README.md -print \
+		| LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -d' ' -f1)
+}
+
+# The one phase with network: the locks put in place and every crate fetched, so
+# that the build, the tests and the install need none (--frozen).
+do_configure() {
+	local c n pin version locks="$wrksrc/victi-session/packaging/arch/locks"
+	_revisions > "$wrksrc/REVISIONS"
+	for c in ${_crates} limen-protocols; do
+		n=${c//\//-}
+		if [ -f "$locks/$n.lock" ]; then
+			cp "$locks/$n.lock" "$wrksrc/$c/Cargo.lock"
+		fi
+		(cd "$wrksrc/$c" && cargo fetch --locked --target "$RUST_TARGET") ||
+			msg_error "$c: Cargo.lock does not hold (packaging/arch/update-locks.sh)\n"
+	done
+	# The look's pin, version and recipe are those this template records.
+	pin=$(_look_field commit upstream.toml)
+	version=$(_look_field version look.toml)
+	[ "$pin" = "${_vitreus_commit}" ] && [ "$version" = "${_vitreus_version}" ] ||
+		msg_error "Vitreus: the template has ${_vitreus_commit}, look ${_vitreus_version}; looks/vitreus pins $pin, look $version\n"
+	[ "$(_look_recipe)" = "${_vitreus_recipe}" ] ||
+		msg_error "Vitreus: looks/vitreus is not the recipe of look ${_vitreus_version} the template records\n"
+}
+
+do_build() {
+	_rust_env
+	cd "$wrksrc/victi-session"
+	just layout=side build
+	# victi-settings is not one of the justfile's parts: built here, in the same
+	# target directory, and installed by its own install.sh, which takes the
+	# binary from victi-settings/target/release.
+	(cd "$wrksrc/victi-settings" && cargo build --release --frozen)
+	install -Dm755 "$CARGO_TARGET_DIR/release/victi-settings" \
+		"$wrksrc/victi-settings/target/release/victi-settings"
+	# The look `vitreus`, made from the source fetched beside the trees
+	# (looks/vitreus/build.sh refuses a tree whose sha256 is not upstream.toml's
+	# and runs nothing of upstream's), then verified.
+	rm -rf "$wrksrc/look-tmp" "$CARGO_TARGET_DIR/release/vitreus.victilook"
+	mkdir -p "$wrksrc/look-tmp"
+	TMPDIR="$wrksrc/look-tmp" just layout=side look-vitreus "$wrksrc/Vitreus"
+	# Third-party notices, per program.
+	local c
+	mkdir -p "$wrksrc/notices"
+	for c in ${_crates}; do
+		python3 "$wrksrc/victi-session/packaging/third-party-notices.py" --crate "$wrksrc/$c" \
+			> "$wrksrc/notices/${c//\//-}.txt"
+	done
+}
+
+do_check() {
+	_rust_env
+	export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+	# limen's cursor tests draw from a cursor theme; Void has no "default" one
+	# unless a theme is chosen.
+	export XCURSOR_THEME=Adwaita
+	# limen's Xwayland tests take an X display in /tmp/.X11-unix, which Void
+	# makes at boot (runit's core services) and the build chroot does not have.
+	[ -d /tmp/.X11-unix ] || install -d -m 1777 /tmp/.X11-unix
+	# victi-lock's tests of the system's real PAM type a wrong password for the
+	# builder: made to skip (packaging/aur/README.md, "The build").
+	export VICTI_LOCK_PAM_SERVICE=victi-xbps-no-such-service
+	unset LIMEN_BIN VICTI_LIMEN LIMEN_TEST_GPU LIMEN_TEST_REQUIRE_GPU VICTI_TEST_STRICT
+	export XDG_RUNTIME_DIR="$wrksrc/runtime"
+	mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+	python3 "$wrksrc/victi-session/dev/set-version" --root "$wrksrc" --check
+	local c failed target=$CARGO_TARGET_DIR
+	# --no-fail-fast: every test program of a part runs, so that the log names
+	# every failure at once.
+	for c in ${_check_crates}; do
+		export CARGO_TARGET_DIR=$target
+		[ "$c" = victi-session/launcher ] && export CARGO_TARGET_DIR="$wrksrc/target-launcher"
+		# limen's idle tests count wake-ups in ten seconds: a measure of the
+		# machine's load as much as of limen, not for a build host.
+		if [ "$c" = limen ]; then
+			(cd "$wrksrc/$c" && cargo test --release --frozen --no-fail-fast -- --test-threads 4 --skip idle::) ||
+				failed+=" $c"
+		else
+			(cd "$wrksrc/$c" && cargo test --release --frozen --no-fail-fast -- --test-threads 4) || failed+=" $c"
+		fi
+	done
+	export CARGO_TARGET_DIR=$target
+	SCAENA=$target/release/scaena sh "$wrksrc/victi-shell/tests/check.sh" || failed+=" scenes"
+	[ -z "$failed" ] || msg_error "tests failed in:$failed\n"
+}
+
+# The staging tree: what `just install /usr` and victi-settings' install.sh put
+# where. The packages take their files from it; the main package keeps only the
+# record of what every part was built from.
+do_install() {
+	_rust_env
+	rm -rf "$wrksrc/stage"
+	cd "$wrksrc/victi-session"
+	TMPDIR="$wrksrc/look-tmp" DESTDIR="$wrksrc/stage" just layout=side install /usr
+	# The manifest lists the installed system's paths (for `just uninstall`);
+	# XBPS keeps its own list.
+	rm "$wrksrc/stage/usr/share/victi/install-manifest"
+	sh "$wrksrc/victi-settings/install.sh" --prefix /usr --destdir "$wrksrc/stage"
+	[ -f "$wrksrc/stage/usr/share/victi/looks/vitreus/look.toml" ] ||
+		msg_error "the look vitreus was not staged\n"
+	# greetd's configuration as an example, for Void's greetd (its user, no journal).
+	install -m644 "${FILESDIR}/greetd-config.toml" \
+		"$wrksrc/stage/usr/share/victi/greeter/greetd-config.toml"
+	vmkdir usr/share/doc/victi
+	{ cat "$wrksrc/REVISIONS"; echo "victi ${version}_${revision}"; } \
+		> "$DESTDIR/usr/share/doc/victi/REVISIONS"
+	chmod 644 "$DESTDIR/usr/share/doc/victi/REVISIONS"
+	vdoc "${FILESDIR}/README.voidlinux"
+}
+
+# What Void has no use for: systemd's user units (the session target, the portal's
+# unit; D-Bus starts the portal by its service file) and the sysusers and
+# tmpfiles lines (victi-greeter makes its user's directories with make_dirs).
+_void_leaves_out() {
+	case "$1" in
+	usr/lib/systemd/*|usr/lib/sysusers.d/*|usr/lib/tmpfiles.d/*) return 0 ;;
+	esac
+	return 1
+}
+# Take files out of the staging tree (paths relative to it) into $PKGDESTDIR.
+_take() {
+	local f
+	for f in "$@"; do
+		[ -e "$wrksrc/stage/$f" ] || msg_error "missing in staging: $f\n"
+		if _void_leaves_out "$f"; then
+			msg_normal "$pkgver: left out on Void: /$f\n"
+			continue
+		fi
+		install -d "$PKGDESTDIR/$(dirname "$f")"
+		cp -dR --preserve=mode,timestamps,links "$wrksrc/stage/$f" "$PKGDESTDIR/$f"
+	done
+}
+# The licence of a part and the third-party notices of its programs, into
+# /usr/share/licenses/$pkgname: _legal PKG REPO [PROGRAM...].
+_legal() {
+	local repo=$2 n
+	shift 2
+	vlicense "$wrksrc/$repo/LICENSE"
+	if [ -f "$wrksrc/$repo/THIRD-PARTY.md" ]; then
+		vlicense "$wrksrc/$repo/THIRD-PARTY.md"
+	fi
+	for n in "$@"; do
+		vlicense "$wrksrc/notices/$n.txt" "THIRD-PARTY-$n.txt"
+	done
+}
+# README, the documents for users and the REVISION record: _docs PKG REPO.
+_docs() {
+	install -Dm644 "$wrksrc/$2/README.md" "$PKGDESTDIR/usr/share/doc/$1/README.md"
+	local d
+	for d in ${_user_docs}; do
+		[[ $d == "$2"/* ]] || continue
+		install -Dm644 "$wrksrc/$2/docs/${d#"$2"/}" "$PKGDESTDIR/usr/share/doc/$1/${d#"$2"/}" ||
+			msg_error "missing document: $d\n"
+	done
+	_revision "$1" "$2"
+}
+# /usr/share/doc/PKG/REVISION: which commit of which repository it was built from.
+_revision() {
+	install -d "$PKGDESTDIR/usr/share/doc/$1"
+	printf '%s %s\nvicti %s_%s\n' "$2" "$(awk -v r="$2" '$1 == r { print $2 }' "$wrksrc/REVISIONS")" \
+		"$version" "$revision" > "$PKGDESTDIR/usr/share/doc/$1/REVISION"
+}
+
+limen_package() {
+	short_desc="VictiDE compositor: Wayland, wgpu renderer, glass materials"
+	license="GPL-3.0-only AND MIT"
+	depends="wayland vulkan-loader"
+	# optional: xwayland-satellite (xwayland-satellite): X11 programs (limen --xwayland)
+	pkg_install() {
+		_take usr/bin/limen
+		_legal limen limen limen
+		_docs limen limen
+	}
+}
+
+limen-protocols_package() {
+	short_desc="Limen_* Wayland protocols of VictiDE (XML)"
+	license="MIT"
+	pkg_install() {
+		install -d "$PKGDESTDIR/usr/share/limen/protocols"
+		install -m644 "$wrksrc"/limen-protocols/xml/*.xml "$PKGDESTDIR/usr/share/limen/protocols/"
+		_legal limen-protocols limen-protocols
+		_docs limen-protocols limen-protocols
+	}
+}
+
+metator_package() {
+	short_desc="VictiDE window manager: scrolling, tiling and stacking"
+	license="GPL-3.0-only AND BSD-3-Clause AND MIT"
+	depends="fontconfig wayland vulkan-loader limen-${version}_${revision}
+	 victi-config-${version}_${revision} victi-shell-${version}_${revision}"
+	pkg_install() {
+		# Its frames, switcher and overview are scenes of victi-shell (share/victi/scenes/wm).
+		_take usr/bin/metator
+		_legal metator metator metator
+		_docs metator metator
+	}
+}
+
+scaena_package() {
+	short_desc="Scene runtime of VictiDE (fork of pleamar)"
+	license="BSD-3-Clause AND MIT AND (MIT OR Apache-2.0)"
+	depends="fontconfig libglvnd polkit wayland vulkan-loader"
+	# optional: wireplumber (wireplumber): volume in the bar (wpctl)
+	# optional: pulseaudio-utils (libpulse): volume in the bar (pactl)
+	# optional: brightnessctl (brightnessctl): brightness
+	# optional: xdg-utils (xdg-utils): links opened from terminals (xdg-open)
+	pkg_install() {
+		# scaena's own (pleamar's and VictiDE's changes); smithay-client-toolkit and
+		# accesskit_atspi_common, vendored with changes, keep theirs.
+		_take usr/bin/scaena
+		_legal scaena scaena scaena
+		# Upstream's list of crates and licences, kept with the fork.
+		_docs scaena scaena
+	}
+}
+
+victi-shell_package() {
+	short_desc="VictiDE shell: bar, dock, notifications, launcher, screen lock"
+	license="GPL-3.0-only AND BSD-3-Clause AND MIT"
+	depends="util-linux wayland font-inter vulkan-loader
+	 limen-${version}_${revision} metator-${version}_${revision}
+	 scaena-${version}_${revision} victi-config-${version}_${revision}"
+	conf_files="/etc/pam.d/victi-lock"
+	# optional: NetworkManager (networkmanager): network module of the bar
+	# optional: wireplumber (wireplumber): volume module of the bar
+	# optional: brightnessctl (brightnessctl): brightness
+	# optional: foot (foot): the default terminal
+	pkg_install() {
+		# GPL-3.0 (programs, scenes, wallpapers), scaena's BSD in victi-lock, the Phosphor Light
+		# icon font's MIT (THIRD-PARTY-phosphor-icons.txt), Iris's
+		# generator's MIT (THIRD-PARTY-iris.txt).
+		# victi-shell's scene directories (every top-level directory of its tree with a .scn
+		# file, as the justfile's install has it) but the greeter's, which is victi-greeter's;
+		# portal/ is victi-portal's, settings/ victi-settings's.
+		local d
+		for d in "$wrksrc"/victi-shell/*/; do
+			d=$(basename "$d")
+			[[ $d == greeter || ! -d $wrksrc/stage/usr/share/victi/scenes/$d ]] || _take "usr/share/victi/scenes/$d"
+		done
+		# The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
+		_take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock usr/share/victi/wallpapers
+		# The launcher's "Welcome tour" (victi-shell msg welcome open).
+		_take usr/share/applications/victi-welcome.desktop
+		# The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
+		# victi-planum: docs/looks.md in victi-session). A new one beside them needs no line here.
+		for d in "$wrksrc"/victi-shell/looks/*/; do
+			_take "usr/share/victi/looks/$(basename "$d")"
+		done
+		# The plugins it ships, all off until turned on (docs/plugins.md in victi-session).
+		_take usr/share/victi/plugins
+		_legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
+		install -Dm644 "$wrksrc/victi-shell/wallpapers/LICENSE.md" \
+			"$PKGDESTDIR/usr/share/licenses/$pkgname/WALLPAPERS.md"
+		# The shell's icons are the Phosphor Light font (MIT), installed with the scenes
+		# (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
+		install -Dm644 "$wrksrc/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
+			"$PKGDESTDIR/usr/share/licenses/$pkgname/THIRD-PARTY-phosphor-icons.txt"
+		# victi-shell palette is a translation of Iris's generator (MIT).
+		install -Dm644 "$wrksrc/victi-shell/supervisor/src/palette.LICENSE-iris.txt" \
+			"$PKGDESTDIR/usr/share/licenses/$pkgname/THIRD-PARTY-iris.txt"
+		install -Dm644 "$wrksrc/victi-shell/THIRD-PARTY.md" "$PKGDESTDIR/usr/share/doc/victi-shell/THIRD-PARTY.md"
+		_docs victi-shell victi-shell
+	}
+}
+
+victi-greeter_package() {
+	short_desc="VictiDE login screen for greetd (needs manual setup)"
+	license="GPL-3.0-only AND BSD-3-Clause AND MIT"
+	depends="wayland greetd vulkan-loader limen-${version}_${revision}
+	 scaena-${version}_${revision} victi-config-${version}_${revision}
+	 victi-shell-${version}_${revision}"
+	make_dirs="/var/lib/victi-greeter 0700 _greeter _greeter
+	 /var/lib/victi-greeter/cache 0700 _greeter _greeter
+	 /var/lib/victi-greeter-public 3733 root _greeter"
+	pkg_install() {
+		_take usr/bin/victi-greeter usr/bin/victi-greeter-session usr/share/victi/scenes/greeter \
+			usr/share/victi/greeter usr/lib/sysusers.d/victi-greeter.conf usr/lib/tmpfiles.d/victi-greeter.conf
+		_legal victi-greeter victi-shell victi-shell-greeter
+		install -Dm644 "$wrksrc/victi-shell/greeter/README.md" "$PKGDESTDIR/usr/share/doc/victi-greeter/README.md"
+		_revision victi-greeter victi-shell
+		vdoc "${FILESDIR}/victi-greeter.README.voidlinux" README.voidlinux
+	}
+}
+
+victi-portal_package() {
+	short_desc="VictiDE backend for xdg-desktop-portal"
+	license="GPL-3.0-only AND BSD-3-Clause AND MIT"
+	depends="dbus pipewire vulkan-loader xdg-desktop-portal xdg-desktop-portal-gtk
+	 limen-${version}_${revision} victi-config-${version}_${revision}
+	 victi-shell-${version}_${revision}"
+	# optional: wireplumber (wireplumber): PipeWire session manager (screen sharing)
+	pkg_install() {
+		# Its dialogs (picker, Access) are scenes of its own that import victi-shell's lib/.
+		# Linked: libpipewire (screen casts), libgbm (mesa), libxkbcommon and libpam (scaena's
+		# dialogs); pipewire for the daemon those casts come from.
+		_take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
+			usr/lib/systemd/user/victi-portal.service usr/share/victi/scenes/portal
+		_legal victi-portal victi-portal victi-portal
+		_docs victi-portal victi-portal
+	}
+}
+
+victi-config_package() {
+	short_desc="VictiDE default settings and their checker"
+	license="GPL-3.0-only"
+	pkg_install() {
+		_take usr/bin/victi-config usr/share/victi/defaults
+		_legal victi-config victi-config victi-config
+		_docs victi-config victi-config
+	}
+}
+
+victi-session_package() {
+	short_desc="VictiDE session launcher, and the Vitreus look"
+	license="GPL-3.0-only AND MIT AND OFL-1.1 AND Unicode-3.0"
+	depends="dbus limen-${version}_${revision} metator-${version}_${revision}
+	 scaena-${version}_${revision} victi-config-${version}_${revision}
+	 victi-portal-${version}_${revision} victi-shell-${version}_${revision}"
+	# optional: awww (awww): for the Vitreus look: the wallpaper it draws, choosing and changing it
+	# optional: wl-clipboard (wl-clipboard): for the Vitreus look: the clipboard history, copying from the shell
+	# optional: cliphist (cliphist): for the Vitreus look: the clipboard history
+	# optional: python3 (python): for the Vitreus look: most of its helpers (settings pages, weather, wallpapers, lyrics)
+	# optional: socat (socat): for the Vitreus look: live updates of windows and workspaces
+	# optional: wireplumber (wireplumber): for the Vitreus look: the volume keys and slider (wpctl)
+	# optional: brightnessctl (brightnessctl): for the Vitreus look: the brightness keys and slider
+	# optional: playerctl (playerctl): for the Vitreus look: the player controls and what plays
+	# optional: grim (grim): for the Vitreus look: screenshots
+	# optional: slurp (slurp): for the Vitreus look: screenshots of a region
+	# optional: wf-recorder (wf-recorder): for the Vitreus look: screen recording
+	# optional: ffmpeg6 (ffmpeg): for the Vitreus look: screen recordings joined, stills of video wallpapers
+	# optional: ImageMagick (imagemagick): for the Vitreus look: pictures in the clipboard history, the lens (magick)
+	# optional: cava (cava): for the Vitreus look: the music visualiser
+	# optional: tesseract-ocr (tesseract): for the Vitreus look: text from a screenshot
+	# optional: yt-dlp (yt-dlp): for the Vitreus look: web links in View
+	# optional: udisks2 (udisks2): for the Vitreus look: mounting drives from Files (udisksctl)
+	# optional: none on Void (hyprsunset): for the Vitreus look: its Night mode switch (turns the night light of VictiDE on and off)
+	# optional: none on Void (iris-colors): for the Vitreus look: Iris for the palette from the wallpaper (AUR; without it the generator of VictiDE)
+	# optional: python3-gobject (python-gobject): for the Vitreus look: its helpers that speak D-Bus (vitreus-portal, vitreus-filemanager)
+	# optional: python3-numpy (python-numpy): for the Vitreus look: the Equalizer add-on (vitreus-eq)
+	# optional: python3-Pillow (python-pillow): for the Vitreus look: its system summary picture (vitfetch)
+	pkg_install() {
+		# GPL-3.0 (the programs); the look `vitreus` is Vitreus by natepayn3, MIT, with the
+		# typeface it is drawn in (Space Grotesk, OFL-1.1) and its emoji list (Unicode-3.0).
+		# What the look `vitreus` runs but comes up without (its look.toml, [shell.optional]:
+		# generate.py --check holds this list to it), and the Python modules its helpers
+		# import (namcap). None is needed by VictiDE itself;
+		# `victi-look info vitreus` names the ones missing on a machine.
+		# usr/lib/victi/compat/bin: victi-hypr, and the `hyprctl` and `pleamar` names that only a
+		# compat shell's launcher puts on its PATH (scaena's victi/compat.md); never in usr/bin.
+		_take usr/bin/victi-session usr/share/wayland-sessions/victi.desktop \
+			usr/lib/systemd/user/victi-session.target usr/lib/victi/compat
+		# victi-look and what opens a .victilook (its MIME type; the install dialog is Settings').
+		_take usr/bin/victi-look usr/share/mime/packages/victi-look.xml usr/share/applications/victi-look-install.desktop
+		# The look `vitreus`: Vitreus (third-party, MIT) as build() made it. Listed in Settings,
+		# never applied by the package: the default look stays VictiDE's.
+		_take usr/share/victi/looks/vitreus
+		# victi-plugin and what opens a .victiplugin (its MIME type; the install dialog is Settings').
+		_take usr/bin/victi-plugin usr/share/mime/packages/victi-plugin.xml usr/share/applications/victi-plugin-install.desktop
+		_legal victi-session victi-session victi-session-launcher victi-session-compat-hypr victi-session-look
+		# Vitreus's licence and notice (the MIT text with upstream's copyright line; what
+		# VictiDE changed and the third-party material inside), and the typeface's.
+		local f
+		for f in LICENSE NOTICE fonts/OFL.txt; do
+			install -Dm644 "$wrksrc/stage/usr/share/victi/looks/vitreus/$f" \
+				"$PKGDESTDIR/usr/share/licenses/$pkgname/vitreus/$(basename "$f")"
+		done
+		_docs victi-session victi-session
+	}
+}
+
+victi-settings_package() {
+	short_desc="VictiDE settings window"
+	license="GPL-3.0-only AND BSD-3-Clause AND MIT"
+	depends="fontconfig hicolor-icon-theme wayland xkeyboard-config vulkan-loader
+	 scaena-${version}_${revision} victi-config-${version}_${revision}
+	 victi-shell-${version}_${revision}"
+	# optional: xdg-utils (xdg-utils): open a settings file (else $VISUAL/$EDITOR in a terminal)
+	# optional: victi-portal (victi-portal): the Privacy page (screen sharing now and remembered)
+	pkg_install() {
+		# Its scene imports victi-shell's lib/ (share/victi/scenes/lib); it validates with
+		# victi-config's schema (linked) and the parts read what it writes.
+		_take usr/bin/victi-settings usr/share/victi/scenes/settings usr/share/applications/victi-settings.desktop \
+			usr/share/icons/hicolor/scalable/apps/victi-settings.svg
+		_legal victi-settings victi-settings victi-settings
+		_docs victi-settings victi-settings
+	}
+}

@@ -10,6 +10,7 @@ VictiDE is nine repositories (`limen`, `limen-protocols`, `metator`, `scaena`, `
 | Arch Linux: local builds of the recipe, verification, smoke test, lock files | [arch/](arch/) |
 | The release workflow (a file, not active): the packages and the release's files | [ci/release.yml](ci/release.yml) |
 | Licences, third-party notices, assets' provenance | [licences/](licences/) |
+| Void Linux: xbps-src template (experimental: built, not yet installed on Void), dependency map, rootless builds | [void/](void/README.md) |
 | Fedora: spec skeleton (not built) | [fedora/victide.spec](fedora/victide.spec) |
 | Nix: flake skeleton (not tested) | [nix/flake.nix](nix/flake.nix) |
 | One source tarball of the working set | [make-source-tarball.sh](make-source-tarball.sh) |
@@ -88,6 +89,10 @@ sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then pa
 ### The compat folder (pleamar shells)
 
 `just install` also puts `PREFIX/lib/victi/compat/bin/` in place: `victi-hypr` (victi-session's `compat/hypr`: `hyprctl` and Hyprland's two sockets answered from metator), a link `hyprctl` to it, and a link `pleamar` to `PREFIX/bin/scaena` (scaena turns on its pleamar compatibility mode when started by that name: scaena's `victi/compat.md`). **None of it is on PATH by default, and it must not be**: a person who also runs Hyprland, or upstream pleamar, must keep getting the real `hyprctl` and `pleamar`. A shell package for a pleamar shell (a "Look"; not built yet) puts the folder first on PATH for its own processes only, with what `scaena compat-env` prints (`PATH` and `HYPRLAND_INSTANCE_SIGNATURE`), starts `victi-hypr serve`, then the shell (`pleamar --autostart`). The Arch packages ship the folder in `victi-session`; the Fedora spec and the Nix flake do not build `compat/hypr` yet.
+
+## Void Linux
+
+[void/srcpkgs/victi/template](void/srcpkgs/victi/template) is an xbps-src template with the same eleven packages, generated from the Arch recipe by `aur/generate.py` (and its version by `dev/set-version`), so the two cannot drift apart. **Experimental**: it builds and its packages were checked against the Arch packages' contents, but no session has run on a Void installation yet. Void has no systemd: the packages leave out the systemd user units, the greeter's directories come from `make_dirs`, and a session's start still asks for `systemctl --user`, which is missing there (the launcher goes on without it). [void/README.md](void/README.md) has the dependency map Arch to Void, how to build (on Void, or without root on any Linux with `void/rootfs.sh`), the runit services a session needs, the release route and what void-packages requires.
 
 ## Fedora
 
