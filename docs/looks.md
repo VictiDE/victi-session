@@ -166,6 +166,17 @@ scene declares it:
   charge.to_full` (seconds, 0 when not known) and `text charge.left`, the
   time that matters now as "1:05" or "45 min" (empty when not known).
   From UPower, else from the kernel's battery; looked at every 20 seconds.
+- Any part's scene that declares `text tim.list` is told the session's
+  timers, kept by the supervisor (they outlive a bar's restart and are the
+  same in the bar, a widget and the launcher): a JSON list of `{"id",
+  "label", "total", "ends", "left", "paused", "pomodoro", "phase",
+  "round"}`, `ends` in seconds since the epoch while it runs (0 while
+  paused), told only when something changes. A bar asks `text shell.req
+  "SEQ timer start SECONDS [LABEL]"`, `"SEQ timer pomodoro"`, `"SEQ timer
+  pause ID"` (pause, or go on) and `"SEQ timer stop ID"`; widgets the same
+  in `wid.req`; anything else `victi-shell msg timer …`. The supervisor
+  says each end as a notification. At most 8, not while the session is
+  locked.
 - A dock asks `text dock.req "SEQ close APPS"` (APPS: the item's app ids,
   separated by commas; `SEQ close APPS all` for every output) to close the
   program's windows on its output, as their close button does, leaving the
