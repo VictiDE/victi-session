@@ -206,7 +206,7 @@ end)
 
 A picture is fitted into 256 × 256; a plugin keeps 8 and a canvas shows 4 (plugins.md §4.3 has every limit).
 
-**The keyboard reaches all of it.** The bar's keyboard (its ring on the indicator, Enter) opens the popup with the ring on its first control: Tab and the arrows go along the controls, Enter and Space press, Escape closes it. Nothing extra to write: the kit's blocks are the stops. A `field` is written in with a press or Enter, and its words come as `action(id, words)` when Enter is pressed in it.
+**The keyboard reaches all of it.** The bar's keyboard (its ring on the indicator, Enter) opens the popup with the ring on its first control: Tab and the arrows go along the controls, Enter and Space press, Escape closes it. Nothing extra to write: the kit's blocks are the stops. A `field` is written in with a press or Enter, and its words come as `action(id, words)` when Enter is pressed in it; `secret = true` shows dots for what is typed (a token), and a popup with a field says what it is for without a login's words ("API token", not "Password"): docs/plugins.md, §4.2.
 
 **The system's state** comes by asking, never by polling it: `victi.system.get("battery", f)` (with `read = ["battery"]`) answers once, `victi.system.watch("battery", f)` calls `f` at each change, and the source costs nothing while no plugin watches; `victi.system.set("volume", { step = 0.05 })` needs `control = ["volume"]` as well (plugins.md §6 lists every value).
 
@@ -419,12 +419,12 @@ A press on a picture is `action(id, window)`. The consent says it loudly ("SHOWS
 
 ### With the screen's colours
 
-With `screen_colour`, a plugin hears each monitor as a few average colours, at most 8 × 8 cells and ten times a second: enough for a light behind the monitor that follows the picture. It is numbers only, and the kit has no colours, so they leave through another grant: here a program of `run` that sets the light (the name is an example; use the program your light comes with).
+With `screen_colour`, a plugin hears each monitor as a few average colours, at most 8 × 8 cells and ten times a second: enough for a light behind the monitor that follows the picture. It is numbers only, and the kit has no colours, so they leave through another grant: here a program of `run` that sets the light (the name is an example; use the program your light comes with). An entry of `run` is the whole command line the plugin may run; its last word `…` lets the plugin add the output's name and the colours. Without it, only `ambient-light` alone could run.
 
 ```toml
 [permissions]
 screen_colour = true
-run = ["ambient-light"]
+run = ["ambient-light …"]
 
 [permissions.why]
 screen_colour = "sets the light behind the monitor to the screen's colours"
