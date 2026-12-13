@@ -52,7 +52,7 @@ unset _r
 # those files, never by hand; prepare() fails when the sources say otherwise.
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
 _vitreus_version=2026.12.5-29
-_vitreus_recipe=b9cc2b38447b2772a9a39d4d308f4212e7d71dbcc0029e23ab93084658985b08
+_vitreus_recipe=972aeefc49d99f4de81a74dfd27eec716daae0f94aab863c094ce984895fe063
 source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus_commit")
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
 # The last is Vitreus's: a git source is named by its commit, and build() checks the sha256
