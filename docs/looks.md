@@ -140,6 +140,14 @@ scene declares it:
   out.focused` is told the primary output's name or the focused one's.
 - Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
   osd.bar` are told where the bar is, as the on-screen display is.
+- Any part's scene that declares them is told the battery's times and
+  state, only the names it declares: `fact charge.present`, `fact
+  charge.percent`, `text charge.state` (`charging`, `discharging`,
+  `full`, `pending`: on the charger and not charging, held at a charge
+  limit; `empty`, `unknown`), `fact charge.to_empty`, `fact
+  charge.to_full` (seconds, 0 when not known) and `text charge.left`, the
+  time that matters now as "1:05" or "45 min" (empty when not known).
+  From UPower, else from the kernel's battery; looked at every 20 seconds.
 - A dock that declares `fact dock.focused` is told whether its output has
   the focus (true when that is not known).
 - A screenshot scene that declares them is told `text shot.folder`
