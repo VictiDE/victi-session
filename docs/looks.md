@@ -140,6 +140,16 @@ scene declares it:
   out.focused` is told the primary output's name or the focused one's.
 - Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
   osd.bar` are told where the bar is, as the on-screen display is.
+- A bar, or a look's widgets, that declares `text lyrics.data` and `fact
+  player.lyrics` is told the lyrics of what plays, as VictiDE's player is:
+  it asks with `text shell.req "SEQ lyrics JSON"` (widgets: `wid.req`),
+  the JSON `{"artist","title","album","length"}`, and the answer comes as
+  `{"key","state","lines"}` (`state` synced, plain, missing or off; each
+  line `{"t": seconds or -1, "text"}`; `key` is artist, title, album and
+  length in seconds joined by newlines, to tell it is still the song that
+  plays). Fetched only while `[player] lyrics` is on; the same song is
+  asked once, and at most twelve songs a minute. The song's position is
+  scaena's `media.position`.
 - Any part's scene that declares them is told the battery's times and
   state, only the names it declares: `fact charge.present`, `fact
   charge.percent`, `text charge.state` (`charging`, `discharging`,
