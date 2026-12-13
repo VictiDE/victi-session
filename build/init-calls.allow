@@ -42,3 +42,4 @@ victi-session/packaging/arch/|*|the Arch installer and checks (systemd distribut
 victi-session/packaging/aur/|*|the Arch packages (systemd distribution)
 victi-session/build/check-init-calls.sh|*|this check
 victi-session/build/init-calls.allow|*|this list
+victi-session/packaging/void/|*|the Void packaging names what Void lacks and what replaces it

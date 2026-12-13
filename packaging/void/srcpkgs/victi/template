@@ -13,8 +13,8 @@ version=0.3.0pre.dev
 revision=1
 _version=0.3.0-dev
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
-_vitreus_version=2026.12.5-28
-_vitreus_recipe=33bb40821ebede1ec6a53524dfc0416b5198b2dbf99d9732ce84d91c427c64d8
+_vitreus_version=2026.12.5-29
+_vitreus_recipe=972aeefc49d99f4de81a74dfd27eec716daae0f94aab863c094ce984895fe063
 archs="x86_64"
 create_wrksrc=yes
 build_helper="rust"
@@ -79,10 +79,10 @@ make_check=extended
 _crates="limen metator scaena victi-shell/supervisor victi-shell/lock
  victi-shell/greeter victi-portal victi-config victi-session/launcher
  victi-session/compat/hypr victi-session/look victi-settings"
-_check_crates="limen-protocols victi-config limen metator scaena
- victi-shell/supervisor victi-shell/lock victi-shell/greeter victi-portal
- victi-session/launcher victi-session/compat/hypr victi-session/look
- victi-settings"
+_check_crates="limen-protocols victi-config victi-config/init limen metator
+ scaena victi-shell/supervisor victi-shell/lock victi-shell/greeter
+ victi-portal victi-session/launcher victi-session/compat/hypr
+ victi-session/look victi-settings"
 # The documents for users each package carries (the rest of docs/ are working papers).
 _user_docs="limen/animation-shaders.md limen/architecture.md limen/capture.md
  limen/color.md limen/drm.md limen/gpu-errors.md limen/limits.md
