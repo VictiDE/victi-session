@@ -47,3 +47,4 @@ victi-config/src/look/manifest.rs|*|names in the lists of programs a look's part
 victi-config/src/look/scan.rs|*|names in the list of programs the approval warns about
 victi-config/src/look/tests.rs|*|run entries the look check must refuse
 victi-shell/supervisor/src/shell/callers.rs|Path::new("/usr/bin/busctl")|a test names a program that is not the lock
+victi-config/src/look/suggest.rs|*|the commands a suggested key is known by when it locks the screen
