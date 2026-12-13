@@ -1832,10 +1832,21 @@ fn the_channel_hands_metator_and_the_lock_connections_of_their_own() {
         assert_eq!(fds[0].0, ws, "{part}: {fds:?}");
         assert!(fds[0].1.starts_with("socket:"), "{part}: {fds:?}");
     }
-    for part in ["victi-shell", "victi-portal"] {
-        let fds = open_fds(pid_of(part));
-        assert!(fds.is_empty(), "{part} has {fds:?}");
-    }
+    // The shell: the session's word on the lock, and nothing else.
+    let shell = line("start victi-shell ");
+    let word: RawFd = shell
+        .split("--lock-word-fd ")
+        .nth(1)
+        .and_then(|r| r.split_whitespace().next())
+        .unwrap()
+        .parse()
+        .unwrap();
+    let fds = open_fds(pid_of("victi-shell"));
+    assert_eq!(fds.len(), 1, "victi-shell: {fds:?}");
+    assert_eq!(fds[0].0, word, "victi-shell: {fds:?}");
+    assert!(fds[0].1.starts_with("socket:"), "victi-shell: {fds:?}");
+    let fds = open_fds(pid_of("victi-portal"));
+    assert!(fds.is_empty(), "victi-portal has {fds:?}");
     let channel_fd: RawFd = limen
         .split("--launcher-fd ")
         .nth(1)
@@ -2121,6 +2132,75 @@ fn ask(h: &Harness, line: &str) -> String {
     let mut answer = String::new();
     let _ = std::io::BufReader::new(s).read_line(&mut answer);
     answer.trim().to_string()
+}
+
+/// The shell is handed the session's word on the lock (`--lock-word-fd`):
+/// what the lock program says, told on a descriptor only the launcher and
+/// that start of the shell hold, the state first at every start. The
+/// shell believes an unlock from it alone (victi-shell's
+/// supervisor/src/lockword.rs).
+#[test]
+fn the_shell_is_told_the_lock_on_a_descriptor_of_its_own() {
+    let mut h = Harness::new();
+    h.services(&["limen", "metator"]);
+    // The shell's fake writes down every word it reads.
+    h.fake(
+        "victi-shell",
+        &format!(
+            r#"{}
+fd=""; prev=""
+for a in "$@"; do [ "$prev" = "--lock-word-fd" ] && fd=$a; prev=$a; done
+eval "exec 3<&$fd"
+(while read -r w <&3; do echo "word $$ $w" >> "$LOG"; done) &
+reader=$!
+trap 'kill $reader; echo "stop victi-shell" >> "$LOG"; exit 0' TERM
+while :; do sleep 0.05; done"#,
+            start_line("victi-shell")
+        ),
+    );
+    h.fake(
+        "victi-lock",
+        &format!(
+            r#"{}
+trap 'echo "stop victi-lock" >> "$LOG"; exit 0' TERM
+while [ ! -e "$DIR/lock" ]; do sleep 0.05; done
+echo locking; echo locked
+while [ ! -e "$DIR/unlock" ]; do sleep 0.05; done
+echo checking; echo unlocked
+while :; do sleep 0.05; done"#,
+            start_line("victi-lock")
+        ),
+    );
+    h.serve_sockets();
+    h.start(&["--only", "limen,metator,shell,lock"]);
+    let words = |h: &Harness| -> Vec<String> {
+        h.lines_with("word ")
+            .iter()
+            .map(|l| l.rsplit(' ').next().unwrap_or("").to_string())
+            .collect()
+    };
+    h.wait_for("the first word", |h| words(h) == ["unlocked"]);
+    let start = h.lines_with("start victi-shell")[0].clone();
+    assert!(start.contains("--lock-word-fd "), "{start}");
+    // The lock: told once (`locking` and `locked` are one state).
+    fs::write(h.dir.join("lock"), "").unwrap();
+    h.wait_for("locked", |h| words(h) == ["unlocked", "locked"]);
+    // A new start of the shell is told the state at once.
+    let shell = h
+        .pids()
+        .into_iter()
+        .find(|(n, _)| n == "victi-shell")
+        .unwrap()
+        .1;
+    unsafe { libc::kill(shell as i32, libc::SIGKILL) };
+    h.wait_for("the shell again, told it is locked", |h| {
+        h.lines_with("start victi-shell").len() == 2 && words(h) == ["unlocked", "locked", "locked"]
+    });
+    fs::write(h.dir.join("unlock"), "").unwrap();
+    h.wait_for("unlocked", |h| {
+        words(h) == ["unlocked", "locked", "locked", "unlocked"]
+    });
+    h.terminate();
 }
 
 #[test]

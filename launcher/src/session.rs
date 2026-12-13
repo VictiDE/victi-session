@@ -132,6 +132,55 @@ struct LockNote {
     locked: bool,
 }
 
+/// The shell's end of the session's word on the lock: victi-shell is
+/// handed the other end as `--lock-word-fd N` and believes the session
+/// unlocked only from it (any program of the user can send it `session
+/// unlocked`, or clear logind's `LockedHint`; none can reach this). Said
+/// here: `locked` or `unlocked`, a line each time [`LockNote::held`]
+/// changes, and what it is first, at every start of the shell.
+#[derive(Default)]
+struct ShellWord {
+    out: Option<UnixStream>,
+    /// What the shell was told last on `out`.
+    said: Option<bool>,
+}
+
+impl ShellWord {
+    /// A new start of the shell, with its end: told the lock state first.
+    fn new_shell(&mut self, out: UnixStream, held: bool) {
+        // A shell that stops reading never holds the launcher up for long.
+        let _ = out.set_write_timeout(Some(Duration::from_secs(1)));
+        self.out = Some(out);
+        self.said = None;
+        self.tell(held);
+    }
+
+    /// Tells the shell `held`, unless that is what it was told last.
+    fn tell(&mut self, held: bool) {
+        if self.said == Some(held) {
+            return;
+        }
+        let Some(out) = &mut self.out else { return };
+        let line: &[u8] = if held { b"locked\n" } else { b"unlocked\n" };
+        match out.write_all(line) {
+            Ok(()) => self.said = Some(held),
+            Err(e) => {
+                log!("cannot tell the shell the lock's state: {e}");
+                // Gone (it is started again with a new one), or stuck.
+                self.out = None;
+            }
+        }
+    }
+}
+
+/// Tells the shell the lock state in `note`, as it is now.
+fn tell_shell(note: &Mutex<LockNote>, word: &Mutex<ShellWord>) {
+    let held = note.lock().map(|n| n.held).unwrap_or(true);
+    if let Ok(mut w) = word.lock() {
+        w.tell(held);
+    }
+}
+
 /// What limen said on its standard output.
 #[derive(Default)]
 struct Heard {
@@ -193,6 +242,8 @@ struct Session<'a> {
     services: RefCell<SessionServices>,
     /// The launcher's end of limen's launcher channel, when it is used.
     channel: Option<UnixStream>,
+    /// The launcher's end of the lock word of the shell being started.
+    word_end: Option<UnixStream>,
     /// limen's end, until limen is started with it.
     limen_end: Option<UnixStream>,
     /// Set when sending over the channel found it broken.
@@ -207,6 +258,8 @@ struct Session<'a> {
     /// Clients that asked for the lock, waiting for `locked`.
     lock_waiters: Vec<(UnixStream, Instant)>,
     lock_note: Arc<Mutex<LockNote>>,
+    /// The shell's end of the lock word ([`ShellWord`]).
+    shell_word: Arc<Mutex<ShellWord>>,
     /// How limen ended, when the launcher stopped it.
     limen_stopped: Option<ExitStatus>,
 }
@@ -264,6 +317,7 @@ pub fn run(cfg: &Config) -> u8 {
         services: RefCell::new(SessionServices::new(&system)),
         system,
         channel: None,
+        word_end: None,
         limen_end: None,
         channel_lost: false,
         handed: VecDeque::new(),
@@ -271,6 +325,7 @@ pub fn run(cfg: &Config) -> u8 {
         requests: None,
         lock_waiters: Vec::new(),
         lock_note: Arc::new(Mutex::new(LockNote::default())),
+        shell_word: Arc::new(Mutex::new(ShellWord::default())),
         limen_stopped: None,
         runtime_dir,
     };
@@ -1187,6 +1242,10 @@ impl Session<'_> {
                     .args(["--scaena", &self.scaena]);
                 config_dir(&mut cmd);
                 cmd.env("METATOR_SOCKET", &self.metator_socket);
+                // The session's word on the lock ([`ShellWord`]).
+                if let Some(fd) = fd {
+                    cmd.args(["--lock-word-fd", &fd.to_string()]);
+                }
             }
             PartId::Lock => {
                 // victi-lock reads [lock] of shell.toml itself (idle_after,
@@ -1225,6 +1284,22 @@ impl Session<'_> {
     fn handed(&mut self, id: PartId) -> Result<Option<UnixStream>, ()> {
         let role = match id {
             PartId::Limen => return Ok(self.limen_end.take()),
+            // The shell's end of the lock word; the launcher's is kept
+            // aside until the shell has started ([`Session::spawn`]).
+            PartId::Shell => {
+                return match UnixStream::pair() {
+                    Ok((ours, theirs)) => {
+                        self.word_end = Some(ours);
+                        Ok(Some(theirs))
+                    }
+                    // Never a shell without it: it would believe an unlock
+                    // from the lock program's own message.
+                    Err(e) => {
+                        log!("cannot make the shell's lock word: {e}");
+                        Err(())
+                    }
+                };
+            }
             PartId::Metator => ROLE_WM,
             PartId::Lock => ROLE_LOCK,
             _ => return Ok(None),
@@ -1288,6 +1363,13 @@ impl Session<'_> {
         let spawned = cmd.spawn();
         // The child has its copy (or failed): the launcher keeps none.
         drop(handed);
+        let word_end = self.word_end.take();
+        if let (Ok(_), Some(end)) = (&spawned, word_end) {
+            let held = self.note().held;
+            if let Ok(mut w) = self.shell_word.lock() {
+                w.new_shell(end, held);
+            }
+        }
         match spawned {
             Ok(mut child) => {
                 let mode = self.part(id).lock_mode;
@@ -1297,7 +1379,11 @@ impl Session<'_> {
                 };
                 log!("started {what} (pid {})", child.id());
                 let note = Arc::clone(&self.lock_note);
-                let watch = child.stdout.take().map(|out| watch_output(id, out, note));
+                let word = Arc::clone(&self.shell_word);
+                let watch = child
+                    .stdout
+                    .take()
+                    .map(|out| watch_output(id, out, note, word));
                 let part = self.part(id);
                 part.watch = watch;
                 part.state = State::Running {
@@ -1791,6 +1877,7 @@ impl Session<'_> {
                             *n = LockNote::default();
                         }
                     }
+                    tell_shell(&self.lock_note, &self.shell_word);
                 }
                 b'?' => match self.handed.pop_front() {
                     Some(id) => log!(
@@ -1922,7 +2009,12 @@ fn stop_child(name: &str, mut child: Child, grace: Duration) -> Option<ExitStatu
 
 /// Forwards a part's standard output to the launcher's and notes what
 /// matters to the session in it.
-fn watch_output(id: PartId, out: ChildStdout, note: Arc<Mutex<LockNote>>) -> Watch {
+fn watch_output(
+    id: PartId,
+    out: ChildStdout,
+    note: Arc<Mutex<LockNote>>,
+    word: Arc<Mutex<ShellWord>>,
+) -> Watch {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let (tx, done) = mpsc::channel();
     let shared = heard.clone();
@@ -1948,6 +2040,8 @@ fn watch_output(id: PartId, out: ChildStdout, note: Arc<Mutex<LockNote>>) -> Wat
                     "unlocked" => *n = LockNote::default(),
                     _ => {}
                 }
+                drop(n);
+                tell_shell(&note, &word);
             }
             let Ok(mut h) = shared.lock() else { break };
             if id == PartId::Limen {
