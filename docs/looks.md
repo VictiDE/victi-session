@@ -29,7 +29,7 @@ island_gap = 0
 bar_strip = 1
 
 [style.glass]                   # lib/glass.scn
-tint_island_on = "48%"
+tint_island_on = "48%"          # both schemes, or { dark = "48%", light = "12%" }
 
 [style.colors]                  # lib/theme.scn colour roles, per scheme
 fg = { dark = "#f4f6f8", light = "#101317" }
@@ -70,7 +70,7 @@ why = "Classic's strip sits at the bottom of the screen."
 
 Every value of a style is a literal, written into the shell's design system:
 
-- `[style.tokens]`, `[style.glass]`, `[style.theme]`, `[style.materials]` set a `let` or a `spring` of `lib/tokens.scn`, `lib/glass.scn`, `lib/theme.scn`, `lib/materials.scn` **whose value in that file is one literal**: a number, a percentage, a colour, or a spring's two numbers (`[900, 60]`). The name must exist there and the value must be of the same kind. A `let` that is an expression (`fg = if(contrast_on, …)`) is not settable; the knobs are the literal lets those expressions read (`fg_dark`, `fg_light`, `tint_island_on`…), which the shell's files keep as named literals for that reason.
+- `[style.tokens]`, `[style.glass]`, `[style.theme]`, `[style.materials]` set a `let` or a `spring` of `lib/tokens.scn`, `lib/glass.scn`, `lib/theme.scn`, `lib/materials.scn` **whose value in that file is one literal**: a number, a percentage, a colour, or a spring's two numbers (`[900, 60]`). The name must exist there and the value must be of the same kind. A `let` that is an expression (`fg = if(contrast_on, …)`) is not settable; the knobs are the literal lets those expressions read (`fg_dark`, `fg_light`, `tint_island_on`…), which the shell's files keep as named literals for that reason. A value may differ by scheme where the file keeps a pair for it: `NAME = { dark = …, light = … }` sets `NAME_dark` and `NAME_light`, and one value for such a pair sets both (lib/glass.scn's tints `tint_*_on` and highlights `highlight_island`, `highlight_sheet` are pairs; `dim_*_on` works only in the dark scheme and `lift_*_on` only in the light one, so each is one value). A value by scheme for a name the file keeps as one is refused.
 - `[style.colors] ROLE = { dark = "#…", light = "#…" }` is shorthand for `ROLE_dark` and `ROLE_light` of `lib/theme.scn` (`fg`, `fg_2`, `fg_3`, `edge_line`, `bg`, `surface_0`/`_1`/`_2`, `tone_danger`, `tone_warning`, `tone_success`, `frame_surface`). High contrast keeps its own colours: a look cannot make it less legible.
 - The **bar layout preset** is tokens: `bar_strip = 1` draws one strip of glass along the edge behind the islands (the bar before the islands), `island_gap`, `radius_island`, `bar_height`. Which modules go where stays the person's (`[bar] modules_*` in shell.toml).
 - `[style.palette]`: metator's frame colours (`surface`, `text`, `border_active`, `border_inactive`, `accent`, `accent2`, `urgent`), a colour or `{ dark, light }`.
