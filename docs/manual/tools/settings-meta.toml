@@ -444,7 +444,7 @@ type = "string"
 allowed = "modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter"
 live = "yes"
 default = "the list in chapter 5"
-note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2."
+note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2, or a step of the wheel or the touchpad (`Super+WheelDown`, section 6.2)."
 
 [[key]]
 file = "metator.toml"
@@ -481,6 +481,15 @@ allowed = "true or false; not true with `action = \"toggle-keyboard-shortcuts-in
 live = "yes"
 default = "by what the binding runs (chapter 5)"
 note = "A window that asks for every key (a virtual machine, a remote desktop) gets the chord instead. Left out: true, except for `victi-lock`, `victi-shell msg session` and `toggle-keyboard-shortcuts-inhibit`."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].cooldown_ms"
+type = "integer"
+allowed = "0 to 5000; only with a wheel or touchpad chord (`Super+WheelDown`)"
+live = "yes"
+default = "150 for a wheel or touchpad chord"
+note = "After the binding acted, steps of the wheel or the touchpad act again only once this many milliseconds have passed (chapter 5, \"The wheel and the touchpad as keys\"). 0 lets every step act."
 
 [[key]]
 file = "metator.toml"
