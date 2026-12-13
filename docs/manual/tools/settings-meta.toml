@@ -2035,6 +2035,22 @@ note = "Also ask `plocate`, where it is installed, for files of the home folder 
 
 [[key]]
 file = "shell.toml"
+path = "launcher.rates.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "A look's launcher that converts money (Vitrum's: `100 usd in eur`, `5000 ₽ in eur`) may be told the daily exchange rates of the central bank `source` names: the shell asks for the whole day's table (https, 10 s at most, 64 KiB at most, through `curl`), at most once every 6 hours while this is true and such a launcher runs, keeping it in `~/.cache/victi-shell/rates-SOURCE.json`. Nothing you type is sent. Off: nothing is asked, and Vitrum's launcher says that conversion is off."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.rates.source"
+type = "string"
+allowed = "`\"ecb\"` or `\"cbr\"`"
+live = "yes"
+note = "Whose table, never an address: `ecb`, the European Central Bank's reference rates (ecb.europa.eu: the euro and 30 other currencies), or `cbr`, the Bank of Russia's official rates (cbr.ru: the rouble and 54 others, among them the hryvnia, the tenge, the lari and the dram). Each is kept apart; two currencies of the table convert through its base (the euro, the rouble)."
+
+[[key]]
+file = "shell.toml"
 path = "dock.enabled"
 type = "boolean"
 allowed = "true or false"
