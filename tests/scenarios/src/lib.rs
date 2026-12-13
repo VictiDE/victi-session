@@ -685,6 +685,18 @@ impl Session {
             command.env("VICTI_PORTAL_SCREENSHOT_DIR", runtime.path().join("shots"));
         }
         command.envs(home_env.iter().map(|(k, v)| (k, v)));
+        // A scenario is not a first login: the welcome tour, which shows by
+        // itself then and holds the keyboard until it is finished, is marked
+        // as done (victi-shell's `welcome-done`). The session's state is in
+        // a folder of its own for that, never in the caller's home.
+        let state = home_env
+            .iter()
+            .find(|(k, _)| *k == "XDG_STATE_HOME")
+            .map(|(_, d)| d.clone())
+            .unwrap_or_else(|| runtime.path().join("xdg-state"));
+        fs::create_dir_all(state.join("victi-shell")).unwrap();
+        fs::write(state.join("victi-shell/welcome-done"), "scenario\n").unwrap();
+        command.env("XDG_STATE_HOME", &state);
         // The launcher looks up what it is not told on PATH: tell it
         // everything, and name what is missing so it is skipped.
         let missing = runtime.path().join("not-installed");

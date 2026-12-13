@@ -733,15 +733,23 @@ fn full_session() {
             && window(st, "b")
                 .is_some_and(|w| rect(&w["rect"])[2] < w["content"][0].as_i64().unwrap_or(0) as i32)
     });
-    // Both of its surfaces: the overlay and the backdrop (whose render could
-    // stop for good).
+    // Its two surfaces over the whole output: the overlay, which has the
+    // keyboard, and the backdrop (whose render could stop for good). Each
+    // workspace has a surface of its own between them.
+    let both = |st: &Value| {
+        let whole = |focused: bool| {
+            shells(st).iter().any(|sh| {
+                sh["visible"] == true && sh["focused"] == focused && rect(&sh["rect"]) == OUTPUT
+            })
+        };
+        whole(true) && whole(false)
+    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while shown_shells(&s.state()) < 2 && std::time::Instant::now() < deadline {
+    while !both(&s.state()) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert_eq!(
-        shown_shells(&s.state()),
-        2,
+    assert!(
+        both(&s.state()),
         "the overview's backdrop and overlay: {}",
         s.state()["shells"]
     );

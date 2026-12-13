@@ -9,7 +9,7 @@ name = "Vitreus"
 # Upstream's date (upstream.toml), then the revision of this package: the
 # part after the hyphen is not compared (docs/looks.md, "version"); it tells
 # one build of the same upstream commit from another by its file name.
-version = "2026.12.5-29"
+version = "2026.12.5-30"
 author = "natepayn3 (Vitreus); packaged for VictiDE by VictiDE"
 licence = "MIT"
 description = "Vitreus, a liquid-glass shell for pleamar: its melting bar, launcher, control centre, notifications, wallpaper picker, overview and desktop widgets, in place of VictiDE's own parts. The lock, the login screen and the password dialogs stay VictiDE's."
@@ -159,44 +159,25 @@ fixed_workspaces = "Workspaces"
 [[suggest]]
 file = "metator.toml"
 key = "bindings"
-value = { chord = "Super+C", action = "spawn", command = ["scaena", "--say", "vitreus", "emit controls_toggle"] }
-why = "Vitreus's control centre (Wi-Fi, Bluetooth, sound, power). In place of metator's centre-column."
+value = { chord = "Super+Tab", action = "toggle-overview" }
+why = "The overview from Vitreus's keybinds page: VictiDE's overview, as its bar button opens it."
 
 [[suggest]]
 file = "metator.toml"
 key = "bindings"
-value = { chord = "Super+B", action = "spawn", command = ["scaena", "--say", "vitreus", "emit wp_picker_toggle"] }
-why = "Vitreus's wallpaper picker. In place of VictiDE's bar focus."
+value = { chord = "Super+A", action = "spawn", command = ["victi-shell", "msg", "screenshot", "region"] }
+why = "Vitreus's screenshot of a region (Print does it too): the shell hands the order to Vitreus."
 
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Tab", action = "spawn", command = ["scaena", "--say", "vitreus", "emit ov_toggle"] }
-why = "The overview from Vitreus's keybinds page: VictiDE's overview, as its bar button opens it (patch 0052)."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Shift+D", action = "spawn", command = ["scaena", "--say", "vitreus", "emit dash_toggle"] }
-why = "Vitreus's dashboard."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 0"] }
-why = "Vitreus's screenshot of a region (Print does it too)."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Ctrl+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 1"] }
-why = "Vitreus's screenshot of the whole screen."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Shift+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit rec_toggle"] }
-why = "Vitreus's screen recording, started and stopped."
+# Vitreus's other chords are not suggested: a look's key binding moves
+# windows, the focus or the view, or gives the shell one of its orders,
+# and never runs another program, so a key that opens a part of the look
+# the shell has no order for is the person's to bind (Settings, Shortcuts,
+# a command such as scaena --say vitreus emit controls_toggle):
+#   Super+C            emit controls_toggle   the control centre
+#   Super+B            emit wp_picker_toggle  the wallpaper picker
+#   Super+Shift+D      emit dash_toggle       the dashboard
+#   Super+Ctrl+A       emit shot 1            a screenshot of the screen
+#   Super+Shift+A      emit rec_toggle        recording, started and stopped
 
 # Vitreus's frames: its accent running to its lighter shade on the window
 # with focus, a quiet shade of its glass on the others (its palette.default.plm).

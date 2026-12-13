@@ -138,16 +138,18 @@ value = "bottom"
 why = "Dusk's bar sits at the bottom."
 ```
 
-Each is offered after the look is applied, one at a time, and written only if the person says yes.
+Each is offered after the look is applied, one at a time, said in words of what it does ("Where the bar sits"), and written only if the person says yes.
 
-A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's):
+A look suggests only how things look and where they sit: the keys written in victi-config's table `look::suggest::SUGGESTIBLE` (looks.md §1 says which). Anything else, a key added to a settings file since included, refuses the look when it is installed; ask for a key to be added to the table if your look needs it.
+
+A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's). It may only move the focus, the view, windows, columns and workspaces, or change the layout (`suggest::WINDOW_ACTIONS`), or give the shell one of its orders word for word (`action = "spawn"`, `command = ["victi-shell", "msg", "launcher", "toggle"]`, an order of `suggest::KEY_ORDERS`; a shell look answers it through `[shell.msg]`). It never runs another program, so a key that opens a part of your look the shell has no order for is the person's to bind: list those in your README. The hot corners (`hot_corners.corner`) follow the same rule.
 
 ```toml
 [[suggest]]
 file = "metator.toml"
 key = "bindings"
-value = { chord = "Super+Space", action = "spawn", command = ["scaena", "--say", "dusk", "emit launch"] }
-why = "Dusk's launcher on Super+Space."
+value = { chord = "Super+F", action = "toggle-fullscreen" }
+why = "Dusk's windows go full screen on Super+F."
 ```
 
 ## 5. A face for the lock and the login screen
@@ -416,6 +418,24 @@ clock's zone and its calendar), and what it draws past its room is cut. A
 look with a component asks once to be approved for it ("draws its base's
 clock its own way").
 
+A component only draws, because it runs inside the shell's own scene with
+everything that scene may do. `victi-look check` reads it as scaena does and
+takes only what is on a short list: the file is `language …` and one
+`library` of `component`s, `let`s and `spring`s; a component holds the drawn
+elements and layouts (`box`, `ellipse`, `arc`, `line`, `path`, `text`,
+`image` of what it is handed or of the base's pictures, `body`, `clip`,
+`group`, `row`, `column`, `grid`, `space`, `between`, `children`, `zone`),
+`let`, `prop`, `spring`, `follow` of its own properties, `measure`, `for`,
+`repeat`, calls of the base's components, and their properties; its rules
+(`on press`, `on enter`, `on change`, …) move its own properties, and
+`emit` only an event its point hands it (`chosen: event`), and only under
+the person's hand. Anything else is refused at install with the line and
+why: an `import` or `include`, a `terminal`, an `input`, a `popup`, a
+`permissions` block, a service, a fact, a picture or a font of its own, a
+link, an effect on windows or programs. The shell also runs its own scenes
+so that what a library brings into them starts no program (scaena's
+`--own-scene`), whatever a check missed.
+
 Check it against the installed base, with scaena for the scenes, then try
 it as any look:
 
@@ -436,6 +456,45 @@ colours, your wallpaper— as a derived look of it, ready to share.
 ## Parts and shells
 
 A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar.scn"`, the scene named as the shell's own: `bar.scn`, `dock.scn`, `launcher.scn`…), each declaring the services and programs its scenes use and whether it reaches the network. The lock, the login screen, the polkit dialog, the network dialog, the welcome tour and the portal's pickers are never replaced. A `shell` look runs a whole pleamar shell in compatibility mode (`[shell] entry`, `satellites`, `autostart`, its `bin/` on its own PATH). Both are listed with what they ask before anyone installs or applies them: ask for what you need and say why. A shell that replaces a part VictiDE's own bindings talk to (`victi-shell msg launcher toggle`, `osd volume up`…) says what answers those orders in `[shell.msg]` (looks.md §1); `looks/vitreus/` in victi-session is a whole example.
+
+What a part runs is named in its `run` list, each entry the whole command line (`"date"`, `"victi-shell msg launcher toggle"`, `"tesseract …"` when more words follow). Ask for the fewest programs you can, with their words:
+
+- The person sees most entries as "TREAT THIS AS ABLE TO DO ANYTHING YOU CAN DO". Only a few are said plainly: the shell's orders that open, read or hand over (`victi-shell msg …`), metator's view actions (`metator msg action toggle-overview`), a terminal opened bare, `date`, `notify-send` (said to show notifications under any name). A program can be given words, files and a folder that make it do more than its name says, so every other program is shown that way, whole or open. A program that writes files is shown as one that can put a program among those that start at login.
+- Some programs no part runs at all, whatever its words (looks.md §4 lists them): shells and interpreters (versioned names too), command languages, D-Bus and systemd tools, programs that type into windows or write to sockets, VictiDE's own programs, launchers, schedulers and wrappers.
+- A part names a program by its name alone (`foot`, never `/usr/bin/foot` or `./foot`); scaena finds it in its own folder and the system's folders, never through the session's `PATH`.
+- A part's logic hands its programs no input of its own (`input`, an open `stdin`, a `stdin` file); they start in the home folder (a `cwd` or a terminal's `folder:` may only name it); of variables only `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TERM`, `COLORTERM`, `NO_COLOR`, `FORCE_COLOR`, `COLUMNS` and `LINES` with plain values; and it types and pastes into none of its terminals.
+- `sys.ask("env", NAME)` answers only `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `USER`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `DESKTOP_SESSION` and `COLORTERM`; the approval says `env` reads those, and says `clipboard` reads what the person copies. A part never uses the `session` service: it asks the shell (`shell.session`, `victi-shell msg session …`).
+- A logic is shipped as its source: compiled Luau (bytecode) is refused.
+
+### What the shell does for a part, and the words that say it
+
+A part asks the shell for things through a line of text the shell follows (a bar's `shell.req`, a dock's `dock.req`, the widgets' `wid.req`, the launcher's `files.q` and `plugins.q`), and is told what it draws (`wm.windows`, `notif.list`, `plugins.bar`…). Your part gets what is harmless for its kind without asking: a bar switches workspaces and layouts, opens the notification centre, the session menu, Settings and a plugin's popup; a dock starts and shows its programs; widgets enter and leave their edit mode. Everything that touches the person's things needs a word in the part's `services`, which the approval says in its own words (the whole table is in looks.md §4):
+
+| your part does | name in `services` |
+|---|---|
+| task buttons with titles, or acts on a window by its id (focus, minimize, move, close), a dock's Quit | `shell.windows` |
+| shows the notifications' text, or clears them | `shell.notifications` |
+| a launcher that finds files or lists folders | `shell.files` |
+| shows what a plugin that reaches the network or runs programs shows; chooses in a plugin's menu, presses in its popup, types into its field | `shell.plugins` |
+| shows a clipboard-history plugin's entries (in a launcher's answers, say) | `shell.clipboard` |
+| keeps or drops programs on the dock or panel | `shell.pins` |
+| the list of pending updates, Update now and Later | `shell.updates` |
+| widgets that add, remove, move or change widgets | `shell.widgets` |
+| the weather's place and forecast | `shell.weather` |
+| a screenshot part that shows the frozen screen | `shell.freeze` |
+
+Without its word the request is not done (the shell's log says so: "the look's bar asked shell.req pin …: refused") and the feed is told empty. Name only the words you use: each is a line of the approval, some of them in capitals. And keep in mind what is never told to a look's part, with any word: a secret window's title, a hidden file or folder or the folders that hold keys and browser profiles, and nothing at all while the session is locked. A launcher part sees everything typed into it, and the approval says so. A part that shows a text like a password prompt's (a row of dots, "Password", "Log in") is not refused, but the approval says it with a WARNING: if you need the word, say it plainly ("Wi-Fi: wrong password") and nowhere draw a field of dots.
+
+## What approval means and its limits
+
+When a person approves a parts or shell look, they approve what it says it asks for: the services each part uses, the command lines it runs, the network, a shell's own programs. VictiDE holds the look to that list as it runs. The list is not a sandbox, and the person should know where it stops; Settings says so beside each program, and so does this guide:
+
+- A program a look may run can do anything that program can do: with the words, the input and the folder the look gives it, and with keys typed into its terminal. That is why every program outside a short list of understood ones is shown as able to do anything the person can.
+- What a look's program starts and lets go of (through systemd, an autostart entry, an application it opens) is no longer the look's: it runs as the person's own, and nothing of the look's approval follows it.
+- A program that writes the person's files can change what starts at their next login, and so can a look allowed to run one.
+- A shell look runs its own programs with the person's rights. What it says it runs is checked once, when it is installed; what those programs do afterwards is not.
+
+Ask for as little as your look needs: the shorter the list, the more of it the person can believe.
 
 ## Showing VictiDE's settings in your look
 
