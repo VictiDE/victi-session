@@ -83,6 +83,8 @@ ACTIONS = {
     "shrink-column": ("Arranging tiled windows", "The opposite of grow-column.", "tiled"),
     "cycle-column-width": ("Arranging tiled windows", "Columns: the next preset width (a third, a half, two thirds, full).", "scrolling"),
     "cycle-column-width-back": ("Arranging tiled windows", "Columns: the previous preset width.", "scrolling"),
+    "cycle-window-height": ("Arranging tiled windows", "The focused window's next preset height in its column (a third, a half, two thirds).", "scrolling"),
+    "cycle-window-height-back": ("Arranging tiled windows", "The focused window's previous preset height.", "scrolling"),
     "toggle-tabbed-column": ("Arranging tiled windows", "Columns: show the column's windows as tabs, or stacked again.", "scrolling"),
     "centre-column": ("Arranging tiled windows", "Columns: scroll so that the focused column is in the middle.", "scrolling"),
     "increase-masters": ("Arranging tiled windows", "Master and stack: one more window in the master area.", "tiling"),
@@ -179,6 +181,7 @@ ACTIONS = {
     "switcher-next": ("Switcher and overview", "Open the window switcher, or move on while it is open. Let the modifier go to pick.", "any"),
     "switcher-previous": ("Switcher and overview", "The same, backwards.", "any"),
     "toggle-overview": ("Switcher and overview", "Show or leave the overview.", "any"),
+    "window-menu": ("Windows", "Open or close the focused window's menu, also for a window without a frame.", "any"),
 }
 
 SPAWN = {
