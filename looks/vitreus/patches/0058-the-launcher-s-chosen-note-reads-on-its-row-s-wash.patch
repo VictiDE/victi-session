@@ -1,0 +1,30 @@
+Subject: The launcher's chosen note reads on its row's wash
+
+The launcher's chosen row lies on a wash of the accent (14%), and the
+note at its right (a command's action, an entry's kind or folder, a
+shortcut) is in ink there, in small type. In the Glass
+theme the accent of a light wallpaper is light, and its wash brought the
+note down to 4.6:1, against 6:1 on the rows below it.
+
+The wash is now the accent taken halfway to the glass's colour
+(`mix(mint, tint, 0.5)`), as patch 0047 does for a picker's chosen
+choice: the accent's hue, a step towards the plate it lies on. The note
+reads at 5.3:1 or better over the test wallpapers.
+
+Files: vitreus.plm
+
+diff --git a/vitreus.plm b/vitreus.plm
+index c9a4eb9..b0ea5ed 100644
+--- a/vitreus.plm
++++ b/vitreus.plm
+@@ -5904,7 +5904,9 @@ scene Vitreus {
+         zone box touch { from: 0, 0; size: lw, rh; corner: 14 * pu; cursor: pointer }
+         //  Obsidian: a row is a solid step lighter than the shell (no shadow: there are many), mint while chosen.
+         body { color: mix(obsidian, if(t.sel, mint, ink), (if(t.sel, 20%, 4%) + 8% * touch.hover) * if(t.sel, 1, 1.6)); opacity: obs; show: obs > 0.004; box { from: 0, 0; size: lw, rh; corner: 14 * pu } }
+-        box { from: 0, 0; size: lw, rh; corner: 14 * pu; color: if(t.sel, mint, ink); opacity: (if(t.sel, 14%, 4%) + 8% * touch.hover) * (1 - obs) }
++        //  (VictiDE: the chosen row's wash is the accent taken halfway to the glass's colour, as a chosen choice's is: with the colours of a light wallpaper the accent is light,
++        //  and its wash lightened the plate under the row's note to 4.5:1.)
++        box { from: 0, 0; size: lw, rh; corner: 14 * pu; color: if(t.sel, mix(mint, tint, 0.5), ink); opacity: (if(t.sel, 14%, 4%) + 8% * touch.hover) * (1 - obs) }
+         //  The icon of the chosen row grows (a spring, `isel`) and boils like the sidebar's in Settings: it jumps a hair about five times a second, as if redrawn by hand.
+         group {
+             pivot: 23 * pu, rc
