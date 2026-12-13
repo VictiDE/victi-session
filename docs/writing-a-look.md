@@ -455,9 +455,12 @@ A `parts` look also brings scenes for named parts (`[parts.bar] scene = "bar/bar
 
 What a part runs is named in its `run` list, each entry the whole command line (`"date"`, `"victi-shell msg launcher toggle"`, `"tesseract …"` when more words follow). Ask for the fewest programs you can, with their words:
 
-- The person sees most entries as "TREAT THIS AS ABLE TO DO ANYTHING YOU CAN DO". Only a few are said plainly: the shell's orders that open, read or hand over (`victi-shell msg …`), metator's view actions (`metator msg action toggle-overview`), a terminal opened bare, `date`, `notify-send`. A program can be given words, files and a folder that make it do more than its name says, so every other program is shown that way, whole or open. A program that writes files is shown as one that can put a program among those that start at login.
+- The person sees most entries as "TREAT THIS AS ABLE TO DO ANYTHING YOU CAN DO". Only a few are said plainly: the shell's orders that open, read or hand over (`victi-shell msg …`), metator's view actions (`metator msg action toggle-overview`), a terminal opened bare, `date`, `notify-send` (said to show notifications under any name). A program can be given words, files and a folder that make it do more than its name says, so every other program is shown that way, whole or open. A program that writes files is shown as one that can put a program among those that start at login.
 - Some programs no part runs at all, whatever its words (looks.md §4 lists them): shells and interpreters (versioned names too), command languages, D-Bus and systemd tools, programs that type into windows or write to sockets, VictiDE's own programs, launchers, schedulers and wrappers.
-- A part's logic hands its programs no input of its own (`input`, an open `stdin`), a `stdin` file and a `cwd` only inside the part's folder, and it types and pastes into none of its terminals.
+- A part names a program by its name alone (`foot`, never `/usr/bin/foot` or `./foot`); scaena finds it in its own folder and the system's folders, never through the session's `PATH`.
+- A part's logic hands its programs no input of its own (`input`, an open `stdin`, a `stdin` file); they start in the home folder (a `cwd` or a terminal's `folder:` may only name it); of variables only `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `TERM`, `COLORTERM`, `NO_COLOR`, `FORCE_COLOR`, `COLUMNS` and `LINES` with plain values; and it types and pastes into none of its terminals.
+- `sys.ask("env", NAME)` answers only `LANG`, `LANGUAGE`, `LC_*`, `TZ`, `USER`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `DESKTOP_SESSION` and `COLORTERM`; the approval says `env` reads those, and says `clipboard` reads what the person copies. A part never uses the `session` service: it asks the shell (`shell.session`, `victi-shell msg session …`).
+- A logic is shipped as its source: compiled Luau (bytecode) is refused.
 
 ## What approval means and its limits
 
