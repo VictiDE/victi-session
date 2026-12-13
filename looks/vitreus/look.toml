@@ -156,47 +156,17 @@ wp_span = "Wallpaper"
 # (each monitor's own list in the dynamic model).
 fixed_workspaces = "Workspaces"
 
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+C", action = "spawn", command = ["scaena", "--say", "vitreus", "emit controls_toggle"] }
-why = "Vitreus's control centre (Wi-Fi, Bluetooth, sound, power). In place of metator's centre-column."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+B", action = "spawn", command = ["scaena", "--say", "vitreus", "emit wp_picker_toggle"] }
-why = "Vitreus's wallpaper picker. In place of VictiDE's bar focus."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Tab", action = "spawn", command = ["scaena", "--say", "vitreus", "emit ov_toggle"] }
-why = "The overview from Vitreus's keybinds page: VictiDE's overview, as its bar button opens it (patch 0052)."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Shift+D", action = "spawn", command = ["scaena", "--say", "vitreus", "emit dash_toggle"] }
-why = "Vitreus's dashboard."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 0"] }
-why = "Vitreus's screenshot of a region (Print does it too)."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Ctrl+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit shot 1"] }
-why = "Vitreus's screenshot of the whole screen."
-
-[[suggest]]
-file = "metator.toml"
-key = "bindings"
-value = { chord = "Super+Shift+A", action = "spawn", command = ["scaena", "--say", "vitreus", "emit rec_toggle"] }
-why = "Vitreus's screen recording, started and stopped."
+# Vitreus's own chords are not suggested: a look's key binding moves
+# windows, the focus or the view only, and never runs a program, so a key
+# that opens a part of the look is the person's to bind (Settings,
+# Shortcuts, a command such as scaena --say vitreus emit controls_toggle):
+#   Super+C            emit controls_toggle   the control centre
+#   Super+B            emit wp_picker_toggle  the wallpaper picker
+#   Super+Tab          emit ov_toggle         the overview
+#   Super+Shift+D      emit dash_toggle       the dashboard
+#   Super+A            emit shot 0            a screenshot of a region
+#   Super+Ctrl+A       emit shot 1            a screenshot of the screen
+#   Super+Shift+A      emit rec_toggle        recording, started and stopped
 
 # Vitreus's frames: its accent running to its lighter shade on the window
 # with focus, a quiet shade of its glass on the others (its palette.default.plm).
