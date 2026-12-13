@@ -166,6 +166,11 @@ scene declares it:
   charge.to_full` (seconds, 0 when not known) and `text charge.left`, the
   time that matters now as "1:05" or "45 min" (empty when not known).
   From UPower, else from the kernel's battery; looked at every 20 seconds.
+- A dock asks `text dock.req "SEQ close APPS"` (APPS: the item's app ids,
+  separated by commas; `SEQ close APPS all` for every output) to close the
+  program's windows on its output, as their close button does, leaving the
+  program running ("Close window"; `quit` ends it). Not while the session
+  is locked; ten in ten seconds.
 - A dock that declares `fact dock.focused` is told whether its output has
   the focus (true when that is not known).
 - A screenshot scene that declares them is told `text shot.folder`
