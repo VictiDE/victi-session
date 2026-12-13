@@ -16,6 +16,10 @@ systemd user manager, or without one the XDG autostart entries itself. The
 session ends when limen exits or when victi-session gets SIGTERM, SIGINT or
 SIGHUP.
 
+The shell is handed a descriptor of its own (victi-shell --lock-word-fd N), on
+which the launcher says `locked` or `unlocked` as the compositor and the lock
+program it started tell it; the shell takes an unlock from nothing else.
+
 Programs. Each is found as: the option, else the environment variable in
 brackets, else the program of that name next to this launcher, else its name
 on PATH, else (victi-portal) PREFIX/lib/victi-portal, else, with --dev, the
