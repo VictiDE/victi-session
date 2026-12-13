@@ -610,7 +610,18 @@ point's component with exactly those parameters; the shell puts it in place
 of the point's file in the look's tree, and checks the whole tree with
 scaena before anything runs. It may use the base's `let`s and components as
 the base's own file does, it has no logic, and what it draws past its room is
-cut by the part. A component written for another **version** of its point
+cut by the part. It only draws: victi-config reads it as scaena does and
+takes only what is on an allow-list (`look::component`: the drawn elements
+and layouts with their properties, `let`, `prop`, `spring`, `follow` of its
+own properties, `for`, `repeat`, calls of the base's components, rules on
+the pointer over its own zones or on a change of what it is handed, `emit`
+only of an event it is handed and only under the person's hand); an
+`import`, `include`, `terminal`, `input`, `popup`, `permissions`, service,
+fact, model, picture or font of its own, link or effect on windows or
+programs is refused at install. The shell starts its own scenes with
+scaena's `--own-scene`, under which nothing a library brings starts a
+program (no terminal, no `windows`, no library with logic of its own),
+whatever a check missed. A component written for another **version** of its point
 (the base changed what it hands it) is refused with what to do ("Planum, top
 panel draws the panel's clock its own way for version 1 of that extension
 point, and Planum 1.4.0 has version 2: it needs a package of Planum,

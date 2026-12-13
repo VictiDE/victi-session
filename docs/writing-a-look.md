@@ -412,6 +412,24 @@ clock's zone and its calendar), and what it draws past its room is cut. A
 look with a component asks once to be approved for it ("draws its base's
 clock its own way").
 
+A component only draws, because it runs inside the shell's own scene with
+everything that scene may do. `victi-look check` reads it as scaena does and
+takes only what is on a short list: the file is `language …` and one
+`library` of `component`s, `let`s and `spring`s; a component holds the drawn
+elements and layouts (`box`, `ellipse`, `arc`, `line`, `path`, `text`,
+`image` of what it is handed or of the base's pictures, `body`, `clip`,
+`group`, `row`, `column`, `grid`, `space`, `between`, `children`, `zone`),
+`let`, `prop`, `spring`, `follow` of its own properties, `measure`, `for`,
+`repeat`, calls of the base's components, and their properties; its rules
+(`on press`, `on enter`, `on change`, …) move its own properties, and
+`emit` only an event its point hands it (`chosen: event`), and only under
+the person's hand. Anything else is refused at install with the line and
+why: an `import` or `include`, a `terminal`, an `input`, a `popup`, a
+`permissions` block, a service, a fact, a picture or a font of its own, a
+link, an effect on windows or programs. The shell also runs its own scenes
+so that what a library brings into them starts no program (scaena's
+`--own-scene`), whatever a check missed.
+
 Check it against the installed base, with scaena for the scenes, then try
 it as any look:
 
