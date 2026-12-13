@@ -8,9 +8,9 @@
                                   the same, and VERSION is a release (no -PRE),
                                   CHANGELOG.md has its heading, and every
                                   repository is at the tag vX.Y.Z
-    dev/set-version --show [--form plain|arch|rpm|void|tag]
+    dev/set-version --show [--form plain|arch|rpm|void|gentoo|tag]
                                   print VERSION, or as Arch's pkgver, RPM's
-                                  Version, Void's version, or the tag name
+                                  Version, Void's version, Gentoo's, or the tag name
     dev/set-version --tags        the tag of the release in every repository and
                                   the commands that make it (nothing is tagged)
 
@@ -18,7 +18,8 @@ victi-session's VERSION is the source of truth: `0.3.0-dev` while 0.3.0 is
 being made, `0.3.0` for the release. PRE is lower-case letters, digits and
 dots, starting with a letter (dev, rc.1); a pre-release sorts before its
 release for Cargo, pacman (`0.3.0dev`: the hyphen dropped), RPM
-(`0.3.0~dev`) and XBPS (`0.3.0pre.dev`, `0.3.0rc.1`: see void_version).
+(`0.3.0~dev`), XBPS (`0.3.0pre.dev`, `0.3.0rc.1`: see void_version) and
+Portage (`0.3.0_pre`, `0.3.0_rc1`: see gentoo_version).
 
 The places, in the nine repositories side by side (ROOT, by default the
 directory above victi-session; the repositories ROOT/NAME, or --repo
@@ -31,6 +32,8 @@ NAME=PATH):
   - packaging/aur/victi/PKGBUILD and victi-bin/PKGBUILD (_version, pkgver),
     fedora/victide.spec (vd_version, rpm_version), nix/flake.nix (version),
     void/srcpkgs/victi/template (_version, version),
+    gentoo/CATEGORY/NAME/NAME-VERSION.ebuild (the file's name, which is the
+    package's version for Portage, and VICTI_VERSION; never NAME-9999.ebuild),
     arch/install-victi.sh (release_version: the release the installer attached
     to a GitHub release installs);
   - packaging/CHANGELOG.md: its first `## ` heading is `## Unreleased` for a
@@ -131,6 +134,23 @@ def void_version(version):
     return release + "pre." + pre
 
 
+def gentoo_version(version):
+    """Portage's version, which is also the ebuild's file name. Its only suffixes are
+    `_alpha`, `_beta`, `_pre`, `_rc` (and `_p`), each with an optional number, all but
+    `_p` before the release: `0.3.0-rc.1` is `0.3.0_rc1`, `0.3.0-alpha.2` `0.3.0_alpha2`,
+    and a PRE that starts with none of those words is `_pre` with the number it ends in,
+    if any: `0.3.0-dev` is `0.3.0_pre`. Portage sorts `_alpha` < `_beta` < `_pre` < `_rc`,
+    so 0.2.4 < 0.3.0_pre < 0.3.0_rc1 < 0.3.0."""
+    if "-" not in version:
+        return version
+    release, pre = version.split("-", 1)
+    m = re.match(r"^(alpha|beta|pre|rc)\.?([0-9]*)$", pre)
+    if m:
+        return "%s_%s%s" % (release, m.group(1), m.group(2))
+    m = re.search(r"([0-9]+)$", pre)
+    return "%s_pre%s" % (release, m.group(1) if m else "")
+
+
 def tag_name(version):
     return "v" + version
 
@@ -199,6 +219,14 @@ class Edit:
 
     def wrong(self):
         return self.old != self.new
+
+
+class Rename(Edit):
+    """A file whose name holds the version (an ebuild): what it is called and what it
+    should be. Applied after the lines of the file itself."""
+
+    def __init__(self, path, new_name, what):
+        Edit.__init__(self, path, -1, os.path.basename(path), new_name, what)
 
 
 class Problem:
@@ -397,6 +425,7 @@ def packaging_edits(tree, version, problems):
         [(re.compile(r'^(\s*version = ")([^"]*)(";.*)$'), "version", plain)],
         problems,
     )
+    edits += gentoo_edits(pk, version, problems)
     # The installer attached to the release (packaging/release.md): the release it installs.
     edits += regex_edits(
         os.path.join(pk, "arch", "install-victi.sh"),
@@ -404,6 +433,34 @@ def packaging_edits(tree, version, problems):
         [(re.compile(r"^(release_version=)(\S+)()$"), "release_version", plain)],
         problems,
     )
+    return edits
+
+
+def gentoo_edits(pk, version, problems):
+    """The Gentoo overlay (packaging/gentoo/README.md): every package's release ebuild is
+    NAME-VERSION.ebuild in Portage's form and says the tag's form in VICTI_VERSION;
+    NAME-9999.ebuild builds from git and holds no version. packaging/aur/generate.py
+    writes the same files."""
+    overlay = os.path.join(pk, "gentoo")
+    edits = []
+    if not os.path.isdir(overlay):
+        return edits
+    for category in sorted(os.listdir(overlay)):
+        if not os.path.isdir(os.path.join(overlay, category)) or category in ("eclass", "metadata", "profiles"):
+            continue
+        for name in sorted(os.listdir(os.path.join(overlay, category))):
+            folder = os.path.join(overlay, category, name)
+            if not os.path.isdir(folder):
+                continue
+            ebuilds = [f for f in sorted(os.listdir(folder))
+                       if f.startswith(name + "-") and f.endswith(".ebuild") and f != name + "-9999.ebuild"]
+            if len(ebuilds) != 1:
+                problems.append(Problem(folder, "%d release ebuilds (one is expected: %s-%s.ebuild)"
+                                        % (len(ebuilds), name, gentoo_version(version))))
+                continue
+            path = os.path.join(folder, ebuilds[0])
+            edits += regex_edits(path, version, [(re.compile(r'^(VICTI_VERSION=")([^"]*)(")$'), "VICTI_VERSION", plain)], problems)
+            edits.append(Rename(path, "%s-%s.ebuild" % (name, gentoo_version(version)), "the file's name"))
     return edits
 
 
@@ -721,11 +778,17 @@ def apply(edits):
             by_file.setdefault(e.path, []).append(e)
     for path, es in sorted(by_file.items()):
         lines = read_lines(path)
+        renamed = None
         for e in es:
+            if isinstance(e, Rename):
+                renamed = os.path.join(os.path.dirname(path), e.new)
+                continue
             assert lines[e.index] == e.old, (path, e.index)
             lines[e.index] = e.new
         with open(path, "w", newline="") as f:
             f.write("".join(lines))
+        if renamed:
+            os.rename(path, renamed)
     return sorted(by_file)
 
 
@@ -739,7 +802,7 @@ def main(argv=None):
     p.add_argument("--check", action="store_true", help="list every place that disagrees with VERSION")
     p.add_argument("--release", action="store_true", help="with --check: a release build (every repository at the tag)")
     p.add_argument("--show", action="store_true", help="print VERSION")
-    p.add_argument("--form", choices=["plain", "arch", "rpm", "void", "tag"], default="plain")
+    p.add_argument("--form", choices=["plain", "arch", "rpm", "void", "gentoo", "tag"], default="plain")
     p.add_argument("--tags", action="store_true", help="the release's tag in every repository (nothing is tagged)")
     p.add_argument("--root", help="where the repositories sit side by side (default: above victi-session)")
     p.add_argument("--repo", action="append", default=[], metavar="NAME=PATH", help="a repository elsewhere")
@@ -758,7 +821,7 @@ def main(argv=None):
 
     if a.show:
         v = tree.read_version()
-        print({"plain": plain, "arch": arch_version, "rpm": rpm_version, "void": void_version, "tag": tag_name}[a.form](v))
+        print({"plain": plain, "arch": arch_version, "rpm": rpm_version, "void": void_version, "gentoo": gentoo_version, "tag": tag_name}[a.form](v))
         return 0
     if a.tags:
         v = tree.read_version()
