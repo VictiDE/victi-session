@@ -128,9 +128,12 @@ scene declares it:
   `urgent`), the most recently focused first; one that declares `text
   launcher.query` is told the words of `victi-shell msg launcher open
   OUTPUT|current WORDS…` before it opens.
-- A launcher that declares `text files.preview` may ask `files.req "SEQ
-  preview GEN N"` for a found file: its kind, size and first 4 KiB of
-  text, or a small picture the shell made of it, never its path.
+- A launcher whose look names `shell.previews` and that declares `text
+  files.preview` may ask `files.req "SEQ preview GEN N"` for a file the
+  index found: its kind, size and first 4 KiB of text, or a small picture
+  the shell made of it, never its path. A typed path's completion, a
+  hidden file or one in a hidden folder, and anything under /proc, /sys,
+  /run or /dev are `refused`.
 - A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
   whole text comes back as `text clip.preview {"id","text","chars"}`.
 - Any part's scene that declares `text out.primary` or `text
@@ -160,16 +163,47 @@ scene need not declare the word in its own `permissions`.
 | Word | Part | The scene asks | The shell |
 |---|---|---|---|
 | `shell.commands` | launcher | `text cmd.req "SEQ run WORDS…"` · `"SEQ terminal WORDS…"` | runs the words as typed in the person's shell (`SHELL -c WORDS`), with their rights and nothing added: on their own, loose from the shell, or in the launcher's terminal, held open after they end. Said in the approval as "CAN RUN ANY COMMAND WITH YOUR RIGHTS" |
-| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser |
+| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser, with the engine of the look's option `launcher_web_search` |
 | `shell.ssh` | launcher | declares `text ssh.hosts`; `text ssh.req "SEQ connect NAME"` | tells the host names of `~/.ssh/config` (names only, patterns left out) as a JSON list, again each time the launcher shows; connects to one of them in a terminal |
-| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history) |
+| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history), in the 5 minutes after a screenshot began; never from a folder that is `/`, the home folder or above it |
+| `shell.freeze` | screenshot | `text shot.req "SEQ freeze region\|window"` | begins a screenshot, as `victi-shell msg screenshot` does: the screen frozen, and the part sees all of it. Said in the approval as "CAN TAKE PICTURES OF YOUR SCREEN at any time" |
 | `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
+| `shell.previews` | launcher | declares `text files.preview`; `text files.req "SEQ preview GEN N"` | reads the start of a found file (4 KiB of text, or a small picture) and tells it; never hidden or system files, never a typed path's completion |
 
-The launcher's requests are taken only while it shows (its `fact shown`
-true) or within 3 seconds after it hid, as it closes on the Enter that
-sends them; one that comes while it is hidden is not taken. `SEQ` is any
+The launcher's requests are taken only while the shell has it open (it
+delivered an order that opens it, and the scene then said `fact shown
+true`) or within 3 seconds after it hid, as it closes on the Enter that
+sends them; one that comes while it is closed is not taken. The look's
+own parts can open it, so the approval says what these words can do at
+any time: `shell.commands` "CAN RUN ANY COMMAND WITH YOUR RIGHTS, at any
+time, without showing it", `shell.web` "opens web searches of its
+choosing", `shell.ssh` "opens a terminal connected to any of these
+hosts", `shell.copy` "puts text and pictures from your screenshot and
+recording folders on the clipboard, replacing what you copied". None of
+them, nor a freeze, a notification or a preview, is done while the
+session is locked, and a screenshot part's requests are one of a kind at
+a time, at most 6 of a kind in 10 seconds. `SEQ` is any
 word that changes from one request to the next, so the same words asked
 twice are two requests.
+
+The web search's engine is the look's option `[options.launcher_web_search]`,
+a `choice` among the names the shell knows: `google`, `duckduckgo`,
+`bing`, `startpage`, `brave`, `ecosia`. The look gives only the name; the
+address is the shell's own, and a name it does not know (or no option)
+is Google's. For example:
+
+```toml
+[options.launcher_web_search]
+kind = "choice"
+label = "Web search"
+choices = [{ value = "google", label = "Google" }, { value = "duckduckgo", label = "DuckDuckGo" }, { value = "bing", label = "Bing" }, { value = "startpage", label = "Startpage" }, { value = "brave", label = "Brave Search" }, { value = "ecosia", label = "Ecosia" }]
+default = "google"
+```
+
+While the session is locked the shell does nothing a part asks of it:
+the launcher's `cmd.req`, `web.req` and `ssh.req`, the screenshot part's
+`shot.req`, and the clipboard's and the files' previews are refused, not
+kept for later.
 
 Planum's panel is built this way (§7).
 
@@ -271,8 +305,12 @@ task_titles = true
 
 An option left out, or one whose value does not fit its schema, has the
 look's default. Each look keeps its own values, so changing the look
-leaves them for the next time. The supervisor tells them to the look's
-bar scenes, each scene those it declares: `fact opt.KEY`
+leaves them for the next time. The supervisor tells them to every scene
+of the look (any part: the bar, the dock, the wallpaper, the launcher…),
+each scene those it declares, in its own file or in a file it takes in
+with `include "PATH"` (followed through what that includes; `import` is
+not, as it brings components): so an option the parts share is declared
+once, in a shared file such as `lib/look/colours.scn`. `fact opt.KEY`
 for a toggle (`true`/`false`), a number, a slider and a choice (its
 value; the scene declares the choices as the fact's words, `fact
 opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
@@ -494,7 +532,7 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - the programs its logic runs, found by scanning the Luau for `run("…")` and `spawn("…")` and the scenes' `run:` lines, and, for a shell look, every file of `bin/` ("this look runs its own programs with your rights");
   - **network use**: what the manifest says (`network = true` and its `why`) and what the scan finds: a program known to reach the network (`curl`, `wget`, `aria2c`, `nc`, `ncat`, `ssh`, `scp`, `rsync`, `git`, `http`, `xh`, `yt-dlp`) run by the logic or named in a `bin/` file. A look that says `network = false` and runs one is refused ("says it does not use the network but runs curl"). An interpreter run bare (`sh`, `bash`, `python3`, `lua`, `node`, `perl`) is listed as "can run anything you can".
   - services that are never granted to a look: `polkit*`, `netagent*`, `auth`, `pairing`;
-  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, §1 "What the shell does for a part"), each said in plain words; a `shell.` word the shell does not know is refused;
+  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, §1 "What the shell does for a part"), each said in plain words, as much as it can do and not only what it is there for; a `shell.` word the shell does not know is refused;
   - a `say:` aimed at any scene of VictiDE's but the parts that take orders from the others: `victi-bar`, `victi-dock`, `victi-wallpaper`, `victi-widgets` (each also with its output, `victi-bar-DP-1`, or `-*` for every output's), `victi-notifications`, `victi-osd`, `victi-player` and `victi-session-menu`. The lock, the polkit and network-secret dialogs, the launcher, the screenshot tool, the clipboard, the welcome tour and the plugins' hosts and popups act on what they are told, so no part may tell them anything; a part that wants one of them uses `victi-shell msg …` (in its `run` list), which goes through the shell. A `*` stands only for the output after one of those four (`say:victi-*` and `say:v*` are refused). A shell look's own scene names (`say:addon`) are its own.
   - a `run` entry `victi-shell` or `victi-shell msg` alone, `victi-shell msg settings set` (or `take`, `reset`, `add`, `remove`, `move`) and `victi-shell msg look`: a `run` entry allows the program with those words **and any after them**, so these would let a part give the shell any order, change the person's settings or put another look in place. Name the order: `victi-shell msg launcher toggle`. `victi-shell msg settings` (it opens the settings, on a page with one more word) stays; and whatever its words, an order to change the settings from a program a part's logic ran is refused by the shell (that program carries the look's token, `VICTI_LOOK_TOKEN`, which the logic cannot change): a look offers settings with `[[suggest]]`, and the person accepts.
 - **The scene told chooses what it hears.** Another scene's `say` reaches only `emit`, `fact` and `text` of the names the scene told lists in its `permissions { heard: … }` (VictiDE's bar: `heard: "osd.line"`; Planum's panel: `heard: "menu_toggle", "menu_open", "menu_close", "desk_menu"`); never a `submit`, a `focus`, a key or a press. The launcher, the screenshot tool, the clipboard, the welcome tour, a plugin's popup and the dialogs (a scene using a `polkit`, `netagent`, `pairing` or `auth` service, or answering Bluetooth pairings) hear no other scene at all, whatever they list. A shell look's own scenes (Vitreus's) hear any name from each other, as they did (`--heard-from-any`); never a dialog of VictiDE's.
