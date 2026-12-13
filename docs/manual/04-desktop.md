@@ -298,7 +298,7 @@ The overview looks like the look you use: VictiDE's own has frosted glass panels
 
 ## The switcher
 
-`Alt+Tab` opens a card in the middle of the screen listing the windows of the focused monitor's shown workspace, **most recently used first** (minimized ones too). The one before the focused window is selected. Each row shows a live miniature of the window, its icon, its title and its app id.
+`Alt+Tab` opens a card in the middle of the screen listing the windows of the focused monitor's shown workspace, **most recently used first** (minimized ones too). The one before the focused window is selected. Each row shows a live miniature of the window, its icon, its title and its app id. A look may show the windows as a row of cards instead (Vitrum does): each card has the window's live miniature, its icon and the number of its workspace, the selected card is tinted with the accent colour, and its title is written under the row. On a card, a secret window (a password manager, a password prompt, a window a rule marks `secret`) shows a plain plate where its miniature would be.
 
 While you hold `Alt`, `Tab` and `Shift+Tab` (or `Alt+Shift+Tab`) move the selection. **Let go of `Alt` and the selected window gets the focus** (it is shown again if it was minimized). `Escape` cancels. `Return` or a click picks. If you start the switcher from a script (`metator msg action switcher-next`), no key is held, so it stays open until you press `Return`, `Escape` or click.
 
