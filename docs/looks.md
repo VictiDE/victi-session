@@ -119,6 +119,11 @@ scene declares it:
     lock through victi-lock, the others through the session menu);
   - turn do not disturb on or off, or clear the notifications
     (`notifications dnd`, `notifications clear`).
+- A wallpaper that declares `fact wall.at_x` and `fact wall.at_y` is told,
+  for three seconds after `victi-shell msg wallpaper next|previous`, the
+  point the change was asked at in its own output's pixels (the pointer,
+  or `--at X,Y`), -1 on the other outputs and otherwise: where a change
+  that grows in starts from.
 - A wallpaper that declares `text wall.output` is told the name of its
   output.
 - Any part's scene that declares `text out.names` is told every

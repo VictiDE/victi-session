@@ -133,6 +133,7 @@ The full list:
 | `wallpaper set PATH [cover\|contain\|center\|tile] [OUTPUT]` | A picture as the wallpaper, of every monitor or one |
 | `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]`, `wallpaper generated [OUTPUT]` | A plain colour; VictiDE's own picture (Tide); the shell's own gradient |
 | `wallpaper span on\|off` | One picture across every monitor |
+| `wallpaper next [OUTPUT] [--at X,Y]`, `wallpaper previous …` | The next (previous) of your pictures, as Settings lists them (`~/Pictures` and `/usr/share/backgrounds`, three folders deep), after the one shown, set as `wallpaper set` sets one; a look's wallpaper may grow it in from the pointer, or from X,Y. Not while the session is locked |
 | `wallpaper reset`, `wallpaper` | Back to `[wallpaper]` of `shell.toml`; what each monitor shows |
 | `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |
 | `osd layout NAME`, `osd caps on\|off`, `osd num on\|off` | Show a keyboard change |
