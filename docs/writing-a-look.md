@@ -134,16 +134,18 @@ value = "bottom"
 why = "Dusk's bar sits at the bottom."
 ```
 
-Each is offered after the look is applied, one at a time, and written only if the person says yes.
+Each is offered after the look is applied, one at a time, said in words of what it does ("Where the bar sits"), and written only if the person says yes.
 
-A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's):
+A look suggests only how things look and where they sit: the keys written in victi-config's table `look::suggest::SUGGESTIBLE` (looks.md §1 says which). Anything else, a key added to a settings file since included, refuses the look when it is installed; ask for a key to be added to the table if your look needs it.
+
+A key binding is suggested one at a time too: its value is the one binding, and it takes the place of the binding of the same chord (the rest of the list is the person's). It may only move the focus, the view, windows, columns and workspaces, or change the layout (`suggest::WINDOW_ACTIONS`); never `spawn`, so never a key that opens a part of your look: list those in your README for the person to bind.
 
 ```toml
 [[suggest]]
 file = "metator.toml"
 key = "bindings"
-value = { chord = "Super+Space", action = "spawn", command = ["scaena", "--say", "dusk", "emit launch"] }
-why = "Dusk's launcher on Super+Space."
+value = { chord = "Super+F", action = "toggle-fullscreen" }
+why = "Dusk's windows go full screen on Super+F."
 ```
 
 ## 5. A face for the lock and the login screen
@@ -456,6 +458,17 @@ What a part runs is named in its `run` list, each entry the whole command line (
 - The person sees most entries as "TREAT THIS AS ABLE TO DO ANYTHING YOU CAN DO". Only a few are said plainly: the shell's orders that open, read or hand over (`victi-shell msg …`), metator's view actions (`metator msg action toggle-overview`), a terminal opened bare, `date`, `notify-send`. A program can be given words, files and a folder that make it do more than its name says, so every other program is shown that way, whole or open. A program that writes files is shown as one that can put a program among those that start at login.
 - Some programs no part runs at all, whatever its words (looks.md §4 lists them): shells and interpreters (versioned names too), command languages, D-Bus and systemd tools, programs that type into windows or write to sockets, VictiDE's own programs, launchers, schedulers and wrappers.
 - A part's logic hands its programs no input of its own (`input`, an open `stdin`), a `stdin` file and a `cwd` only inside the part's folder, and it types and pastes into none of its terminals.
+
+## What approval means and its limits
+
+When a person approves a parts or shell look, they approve what it says it asks for: the services each part uses, the command lines it runs, the network, a shell's own programs. VictiDE holds the look to that list as it runs. The list is not a sandbox, and the person should know where it stops; Settings says so beside each program, and so does this guide:
+
+- A program a look may run can do anything that program can do: with the words, the input and the folder the look gives it, and with keys typed into its terminal. That is why every program outside a short list of understood ones is shown as able to do anything the person can.
+- What a look's program starts and lets go of (through systemd, an autostart entry, an application it opens) is no longer the look's: it runs as the person's own, and nothing of the look's approval follows it.
+- A program that writes the person's files can change what starts at their next login, and so can a look allowed to run one.
+- A shell look runs its own programs with the person's rights. What it says it runs is checked once, when it is installed; what those programs do afterwards is not.
+
+Ask for as little as your look needs: the shorter the list, the more of it the person can believe.
 
 ## Showing VictiDE's settings in your look
 
