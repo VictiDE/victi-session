@@ -133,6 +133,7 @@ The full list:
 | `wallpaper set PATH [cover\|contain\|center\|tile] [OUTPUT]` | A picture as the wallpaper, of every monitor or one |
 | `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]`, `wallpaper generated [OUTPUT]` | A plain colour; VictiDE's own picture (Tide); the shell's own gradient |
 | `wallpaper span on\|off` | One picture across every monitor |
+| `wallpaper next [OUTPUT] [--at X,Y]`, `wallpaper previous …` | The next (previous) of your pictures, as Settings lists them (`~/Pictures` and `/usr/share/backgrounds`, three folders deep), after the one shown, set as `wallpaper set` sets one; a look's wallpaper may grow it in from the pointer, or from X,Y. Not while the session is locked |
 | `wallpaper reset`, `wallpaper` | Back to `[wallpaper]` of `shell.toml`; what each monitor shows |
 | `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |
 | `osd layout NAME`, `osd caps on\|off`, `osd num on\|off` | Show a keyboard change |
@@ -152,6 +153,8 @@ The full list:
 | `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, `player`, or a component of `shell.toml` |
 | `status` | What runs: the groups and their process ids |
+| `timer start SECONDS [LABEL]`, `timer pomodoro`, `timer pause ID`, `timer stop ID`, `timer` | The session's timers (at most 8): a countdown, a pomodoro (25 minutes of work, 5 of break, 15 after the fourth round), pause or go on, stop; with no words, the list (`ID LEFT LABEL`). Each end is said as a notification; a look's bar and widgets show the same timers |
+| `awake [on\|off\|toggle\|for MINUTES]` | Keep the session awake (no lock and no dark monitors when you leave the computer) until turned off, or for MINUTES; an idle inhibitor of the login manager's, listed as VictiDE's |
 
 The socket is `$XDG_RUNTIME_DIR/victi-shell-<display>.sock` (`$VICTI_SHELL_SOCKET` names another path), one line each way. `victi-shell --help` prints the usage.
 

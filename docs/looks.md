@@ -119,6 +119,11 @@ scene declares it:
     lock through victi-lock, the others through the session menu);
   - turn do not disturb on or off, or clear the notifications
     (`notifications dnd`, `notifications clear`).
+- A wallpaper that declares `fact wall.at_x` and `fact wall.at_y` is told,
+  for three seconds after `victi-shell msg wallpaper next|previous`, the
+  point the change was asked at in its own output's pixels (the pointer,
+  or `--at X,Y`), -1 on the other outputs and otherwise: where a change
+  that grows in starts from.
 - A wallpaper that declares `text wall.output` is told the name of its
   output.
 - Any part's scene that declares `text out.names` is told every
@@ -137,9 +142,46 @@ scene declares it:
 - A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
   whole text comes back as `text clip.preview {"id","text","chars"}`.
 - Any part's scene that declares `text out.primary` or `text
-  out.focused` is told the primary output's name or the focused one's.
+  out.focused` is told the primary output's name or the focused one's;
+  a bar, dock, wallpaper or widgets scene that declares `text out.mine`
+  is told its own output's name, to compare with them (a tray kept on the
+  primary output only, a panel that follows the focus).
 - Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
   osd.bar` are told where the bar is, as the on-screen display is.
+- A bar, or a look's widgets, that declares `text lyrics.data` and `fact
+  player.lyrics` is told the lyrics of what plays, as VictiDE's player is:
+  it asks with `text shell.req "SEQ lyrics JSON"` (widgets: `wid.req`),
+  the JSON `{"artist","title","album","length"}`, and the answer comes as
+  `{"key","state","lines"}` (`state` synced, plain, missing or off; each
+  line `{"t": seconds or -1, "text"}`; `key` is artist, title, album and
+  length in seconds joined by newlines, to tell it is still the song that
+  plays). Fetched only while `[player] lyrics` is on; the same song is
+  asked once, and at most twelve songs a minute. The song's position is
+  scaena's `media.position`.
+- Any part's scene that declares them is told the battery's times and
+  state, only the names it declares: `fact charge.present`, `fact
+  charge.percent`, `text charge.state` (`charging`, `discharging`,
+  `full`, `pending`: on the charger and not charging, held at a charge
+  limit; `empty`, `unknown`), `fact charge.to_empty`, `fact
+  charge.to_full` (seconds, 0 when not known) and `text charge.left`, the
+  time that matters now as "1:05" or "45 min" (empty when not known).
+  From UPower, else from the kernel's battery; looked at every 20 seconds.
+- Any part's scene that declares `text tim.list` is told the session's
+  timers, kept by the supervisor (they outlive a bar's restart and are the
+  same in the bar, a widget and the launcher): a JSON list of `{"id",
+  "label", "total", "ends", "left", "paused", "pomodoro", "phase",
+  "round"}`, `ends` in seconds since the epoch while it runs (0 while
+  paused), told only when something changes. A bar asks `text shell.req
+  "SEQ timer start SECONDS [LABEL]"`, `"SEQ timer pomodoro"`, `"SEQ timer
+  pause ID"` (pause, or go on) and `"SEQ timer stop ID"`; widgets the same
+  in `wid.req`; anything else `victi-shell msg timer …`. The supervisor
+  says each end as a notification. At most 8, not while the session is
+  locked.
+- A dock asks `text dock.req "SEQ close APPS"` (APPS: the item's app ids,
+  separated by commas; `SEQ close APPS all` for every output) to close the
+  program's windows on its output, as their close button does, leaving the
+  program running ("Close window"; `quit` ends it). Not while the session
+  is locked; ten in ten seconds.
 - A dock that declares `fact dock.focused` is told whether its output has
   the focus (true when that is not known).
 - A screenshot scene that declares them is told `text shot.folder`
@@ -169,6 +211,8 @@ scene need not declare the word in its own `permissions`.
 | `shell.freeze` | screenshot | `text shot.req "SEQ freeze region\|window"` | begins a screenshot, as `victi-shell msg screenshot` does: the screen frozen, and the part sees all of it. Said in the approval as "CAN TAKE PICTURES OF YOUR SCREEN at any time" |
 | `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
 | `shell.previews` | launcher | declares `text files.preview`; `text files.req "SEQ preview GEN N"` | reads the start of a found file (4 KiB of text, or a small picture) and tells it; never hidden or system files, never a typed path's completion |
+| `shell.awake` | bar, widgets | declares `fact awake.on` (and `fact awake.minutes`); `text shell.req "SEQ awake on\|off\|toggle\|for MINUTES"` (widgets: `wid.req`) | keeps the session awake as `victi-shell msg awake` does: an idle inhibitor of the login manager's, so the screen does not lock and the monitors stay on when the person leaves; let go when turned off, when its minutes are up, and when the part's last scene that declares `fact awake.on` ends. Not while the session is locked. Said in the approval as "can keep the session awake" |
+| `shell.weather` | bar, widgets | declares any of `text wx.temp`, `wx.sky`, `wx.place`, `wx.more`, `wx.symbol`, `wx.hours`, `wx.days`, `fact wx.code`, `wx.day`, `wx.allowed`; a bar also `text shell.req "SEQ weather"` while its calendar shows it | tells the weather as VictiDE's widget is told it, only once the person allowed it in Settings (`[widgets.weather]`, `fact wx.allowed`), and asks for it while a weather widget is shown or a bar asked in the last 30 minutes. `wx.symbol` is vitrum's word for the sky (`clear`, `night`, `partly`, `cloudy`, `fog`, `rain`, `snow`, `storm`), `wx.code` the WMO code (-1 when not said), `wx.day` whether it is day there; `wx.hours` the next twelve hours and `wx.days` seven days from today as JSON lists (`{"hour":"14:00","temp":"4°","t":4,"code":3,"symbol":"cloudy"}`, `{"date":"2026-12-13","day":"Sun","max":"5°","min":"-1°","code":61,"symbol":"rain"}`). Said in the approval as "sees the place you set for the weather" |
 
 The launcher's requests are taken only while the shell has it open (it
 delivered an order that opens it, and the scene then said `fact shown
@@ -554,7 +598,7 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - **what a part is made of**: a part's scene includes and imports only files of its own folder and the shell's `lib/` beside it (`../lib/theme.scn`), and scaena's own libraries (`pleamar:ui`); never a file by its full path, one above the look's folder, another part's, or an installed library (`lib:…`). A shell look's scenes include only files of its own tree. scaena holds a part to it as it runs (`--look-part`): a scene made of a file outside the look's folder, a link out of it included, does not start. And a part is given only what its scene declares and the person approved for it (`--grant-service`, `--grant-run`), never more, and no variable that decides which code runs.
   - the scan reads scenes and logic as they run: a comment or a text is not code, and logic that takes `run` or `spawn` by another name (`local r = run`, `pcall(spawn, …)`, `_G[…]`, `getfenv`, `loadstring(…)`) is said to run "programs whose names are worked out as it runs";
   - services that are never granted to a look: `polkit*`, `netagent*`, `auth`, `pairing`;
-  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, `shell.session`, `shell.clipboard`, §1 "What the shell does for a part"), each said in plain words, as much as it can do and not only what it is there for; a `shell.` word the shell does not know is refused;
+  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, `shell.session`, `shell.clipboard`, `shell.weather`, `shell.awake`, §1 "What the shell does for a part"), each said in plain words, as much as it can do and not only what it is there for; a `shell.` word the shell does not know is refused;
   - a `say:` aimed at any scene of VictiDE's but the parts that take orders from the others: `victi-bar`, `victi-dock`, `victi-wallpaper`, `victi-widgets` (each also with its output, `victi-bar-DP-1`, or `-*` for every output's), `victi-notifications`, `victi-osd`, `victi-player` and `victi-session-menu`. The lock, the polkit and network-secret dialogs, the launcher, the screenshot tool, the clipboard, the welcome tour and the plugins' hosts and popups act on what they are told, so no part may tell them anything; a part that wants one of them uses `victi-shell msg …` (in its `run` list), which goes through the shell. A `*` stands only for the output after one of those four (`say:victi-*` and `say:v*` are refused). A shell look's own scene names (`say:addon`) are its own, and never one of VictiDE's: a shell look whose scene file is named `victi-…` or `scaena-…`, or that starts one with `--answer-as victi-…`, is refused, since what is said to that scene of VictiDE's (a dialog, the launcher) would reach it.
   - **a part's `run` is the whole command line.** Each entry is what the part's logic may run, exactly: `"date"` lets it run `date` and nothing more, `"victi-shell msg session lock"` that order and no word after it (scaena holds a look's part to it, `--look-part`). An entry whose last word is `…` (or `...`) lets more words follow, and the person is told so: `"tesseract …"` is "runs tesseract … (with any arguments the look chooses)". For VictiDE's own tools and for programs that run other programs, a part's `run` is an allow-list, checked when the look is installed:
     - `victi-shell` only as `victi-shell msg ORDER`, with ORDER one of the orders that read (`look`, `look status`, `wallpaper [show|status]`, `night-light [status]`, `updates [status]`, `widgets list`), open something for the person (`launcher toggle|open|close [OUT]`, `session [toggle|open|close]`, `session lock`, `session logout|suspend|hibernate|reboot|poweroff`, which open the session menu that asks, `clipboard [toggle|open|close]`, `player [toggle|open|close] [OUT]`, `notifications centre`, `notifications dnd [toggle|on|off]`, `screenshot [region|window]`, `settings [open] [PAGE]`, `widgets [toggle|edit|done]`), hand over what the person chose (`launcher handed N`, `clipboard handed`, `screenshot stop`), or are an event of the look's own bar or dock (`bar EVENT [N]`, `dock EVENT`). `N` is a number, `OUT` an output, `PAGE` a page of the settings; an entry may end in `…` only in place of one of those (`victi-shell msg launcher handed …`). Nothing else: no order that changes a setting, the wallpaper, the dock, the widgets, the look or the lock (`settings set`, `look apply`, `session unlocked`, `… now`); a look offers settings with `[[suggest]]`, and the person accepts. Whatever the words, the shell refuses a change of the settings from a program a part's logic ran (it carries the look's token, `VICTI_LOOK_TOKEN`).
@@ -572,7 +616,7 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - **A look removed while in use** (its package removed it, or the person's copy went): the next start uses VictiDE's own shell, and the person is told once ("The look \"ID\" is not installed any more"), with the same button.
   - **The person's own copy shadows the system's** of the same id (§2): an upgrade of the package does not reach them until they remove theirs; `victi-look list` and the look's card in Settings say so ("Your copy; the system has VERSION"). The rule above applies to whichever copy is used.
   - **Who can change the files.** Writing the system folder needs root, and root can do anything the approval would guard: out of scope. A program running as the person can write their own folder, but also their approvals file and anything else of theirs, so the approval is no defence against it; what the hash gives there is that any change of the files is seen (recorded as carried with the old hash) and that files asking for more are refused and said.
-- **What the shell does for a part**, named in its `services` like a scene's service, and shown in words of its own: `shell.session` ("CAN LOG YOU OUT, RESTART OR SHUT DOWN at any time"): a part `session` that replaces the session menu logs out, suspends, hibernates, restarts or shuts down only with it (without it the menu may still lock, at a look's pace, and open Settings); `shell.clipboard` ("SEES EVERYTHING YOU COPY"): a part `clipboard` that replaces the clipboard history is fed what was copied, and puts back or takes away an entry, only with it (without it the history it shows is empty). The other words (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`) are in §1, "What the shell does for a part"; any other `shell.` word is refused. A few services of the scene's own are said in plain words too, since their names say less than what they allow: `capture` ("CAN TAKE PICTURES OF YOUR SCREEN at any time"), `clipboard.set` (replaces what you copied with any text), `apps.launch` (starts any of your installed applications), `system.processes` (sees every running program and its command line).
+- **What the shell does for a part**, named in its `services` like a scene's service, and shown in words of its own: `shell.session` ("CAN LOG YOU OUT, RESTART OR SHUT DOWN at any time"): a part `session` that replaces the session menu logs out, suspends, hibernates, restarts or shuts down only with it (without it the menu may still lock, at a look's pace, and open Settings); `shell.clipboard` ("SEES EVERYTHING YOU COPY"): a part `clipboard` that replaces the clipboard history is fed what was copied, and puts back or takes away an entry, only with it (without it the history it shows is empty). The other words (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, `shell.weather`, `shell.awake`) are in §1, "What the shell does for a part"; any other `shell.` word is refused. A few services of the scene's own are said in plain words too, since their names say less than what they allow: `capture` ("CAN TAKE PICTURES OF YOUR SCREEN at any time"), `clipboard.set` (replaces what you copied with any text), `apps.launch` (starts any of your installed applications), `system.processes` (sees every running program and its command line).
 - **The orders a look sends the shell** (`victi-shell msg …`, from a `run` entry, a shell look's `[shell.msg]` command or any program a look starts) are checked by the shell, whatever the `run` list allows. It knows a look's processes by what the kernel says of the connection: the program and every process it descends from. Below the host of a look's parts, a part's own scene process, or a process the supervisor started for a shell look, it is the look's; the look's token (`VICTI_LOOK_TOKEN`) is a second sign, and dropping it changes nothing. A caller it cannot look at is treated as a look's part.
   - **A look's part** may send only orders that open something for the person or say something, or hand over between its own parts: `look [status]`, `wallpaper [show|status]`, `night-light [status]`, `updates [status]`, `widgets list`; `launcher toggle|open|close [OUTPUT]`, `session [toggle|open|close]`, `session lock|logout|suspend|hibernate|reboot|poweroff` (the menu opens and asks; the lock at a look's pace), `clipboard [toggle|open|close]`, `player …`, `notifications centre`, `notifications dnd [toggle|on|off]`, `screenshot [region|window]`, `settings [open] [PAGE]`, `widgets [toggle|edit|done]`; `launcher handed N`, `clipboard handed`, `screenshot stop`; and `NAME EVENT [N]` to one of its own parts among `bar`, `dock`, `osd`, `notifications` and `player`, with an event that is not one of the shell's own orders and N a number. Never an action at once (`session poweroff now`), never a change of the settings, the wallpaper, the dock, the widgets, the night light, the clipboard history, updates, the look or plugins, never an event to the launcher, the screenshot tool, the clipboard or the session menu.
   - **A shell look** may send every order that reads, opens or acts; it changes what is kept (settings, wallpaper, dock, widgets, plugins, the look) only when its manifest says `[shell] settings = true`, which the person approves.
