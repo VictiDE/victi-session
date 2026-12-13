@@ -589,6 +589,14 @@ note = "`focus-workspace N` on the workspace already shown goes back to the one 
 
 [[key]]
 file = "metator.toml"
+path = "focus.warp_pointer"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "When a key binding moves the focus to another window (also on another monitor), the pointer goes to its centre; never when the pointer itself moved the focus, while locked, during a drag or in a game that holds the pointer."
+
+[[key]]
+file = "metator.toml"
 path = "overview.zoom"
 type = "number"
 allowed = "0.2 to 0.8"

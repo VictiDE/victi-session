@@ -304,7 +304,7 @@ While you hold `Alt`, `Tab` and `Shift+Tab` (or `Alt+Shift+Tab`) move the select
 
 ## Focus
 
-Focus follows clicks. `follows_mouse` in `[focus]` exists but is unreliable today (chapter 6 and 9). When a window closes, focus goes back to the window you used before it on that workspace. A window with a modal dialog open gives the focus to the dialog.
+Focus follows clicks. `follows_mouse` in `[focus]` exists but is unreliable today (chapter 6 and 9). With `warp_pointer = true` in `[focus]` (Settings, Windows, Focus: *Pointer follows the keyboard focus*), a shortcut that focuses another window takes the pointer to the middle of that window, on another monitor too; a click, the dock or the bar never move it, and nothing moves it while the screen is locked, during a drag or in a game that holds the pointer. When a window closes, focus goes back to the window you used before it on that workspace. A window with a modal dialog open gives the focus to the dialog.
 
 ## Keyboard layouts
 
