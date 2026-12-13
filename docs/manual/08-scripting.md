@@ -153,6 +153,7 @@ The full list:
 | `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, `player`, or a component of `shell.toml` |
 | `status` | What runs: the groups and their process ids |
+| `awake [on\|off\|toggle\|for MINUTES]` | Keep the session awake (no lock and no dark monitors when you leave the computer) until turned off, or for MINUTES; an idle inhibitor of the login manager's, listed as VictiDE's |
 
 The socket is `$XDG_RUNTIME_DIR/victi-shell-<display>.sock` (`$VICTI_SHELL_SOCKET` names another path), one line each way. `victi-shell --help` prints the usage.
 
