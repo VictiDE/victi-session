@@ -219,6 +219,60 @@ fn a_parts_look_asks_and_an_update_asking_more_asks_again() {
     );
 }
 
+/// `dir` packed, its `files.sha256` signed by `kit` (none: not signed).
+fn signed(dir: &Path, out: &Path, kit: Option<&crate::sign::tests::Kit>) {
+    let _ = fs::remove_file(dir.join(crate::archive::SIG));
+    let entries = victi_config::look::scan::walk(dir).unwrap();
+    let sums = crate::archive::sums_of(dir, &entries).unwrap();
+    if let Some(k) = kit {
+        fs::write(dir.join(crate::archive::SIG), k.sign(sums.as_bytes())).unwrap();
+    }
+    packed(dir, out);
+}
+
+/// An update asking no more, signed by another key than the copy
+/// installed (or not signed where it was), is asked for again: it may come
+/// from someone else. The same key carries over as before.
+#[test]
+fn an_update_by_another_signer_is_asked_again() {
+    use crate::sign::tests::Kit;
+    let t = tempfile::tempdir().unwrap();
+    let src = t.path().join("src");
+    let target = t.path().join("looks");
+    let approvals = t.path().join("approvals.toml");
+    let asked = std::cell::Cell::new(0);
+    let mut yes = |_: &Verified, _: &BTreeSet<String>| {
+        asked.set(asked.get() + 1);
+        Consent::Yes
+    };
+    let mut no = |_: &Verified, _: &BTreeSet<String>| Consent::No;
+    let (mine, theirs) = (Kit::new(7), Kit::new(9));
+    let mut n = 0;
+    let mut package = |version: &str, kit: Option<&Kit>| {
+        n += 1;
+        let _ = fs::remove_dir_all(&src);
+        let out = t.path().join(format!("p{n}.victilook"));
+        signed(&parts_look(&src, version, ""), &out, kit);
+        out
+    };
+    let p1 = package("1.0.0", Some(&mine));
+    install(&p1, &target, false, Some(&approvals), &mut yes).unwrap();
+    assert_eq!(asked.get(), 1);
+    // The same key: carried over.
+    let p2 = package("1.1.0", Some(&mine));
+    install(&p2, &target, false, Some(&approvals), &mut yes).unwrap();
+    assert_eq!(asked.get(), 1);
+    // Another key, and none: asked; a no installs nothing.
+    let p3 = package("1.2.0", Some(&theirs));
+    assert!(install(&p3, &target, false, Some(&approvals), &mut no).is_err());
+    let installed =
+        victi_config::look::Look::load(&target.join("aurora-bar"), Origin::User).unwrap();
+    assert_eq!(installed.manifest.look.version, "1.1.0");
+    let p4 = package("1.2.0", None);
+    install(&p4, &target, false, Some(&approvals), &mut yes).unwrap();
+    assert_eq!(asked.get(), 2);
+}
+
 #[test]
 fn victis_own_ids_go_only_to_the_system() {
     let t = tempfile::tempdir().unwrap();

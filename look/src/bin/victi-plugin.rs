@@ -88,8 +88,10 @@ fn print_info(v: &serde_json::Value) {
             }
         );
     }
-    if !s("description").is_empty() {
-        println!("  {}", s("description"));
+    // The author's words, each line marked as theirs: a line of the
+    // description cannot pass for one of this tool's.
+    for line in s("description").lines() {
+        println!("  > {line}");
     }
     if let Some(sig) = v["signature"].as_str() {
         println!("  {sig}");

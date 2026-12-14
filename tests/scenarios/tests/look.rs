@@ -148,7 +148,12 @@ fn vitreus_log_out_ends_the_session() {
     });
 
     // Installed and applied, its trial over.
-    let (ok, text) = said(&s, &look, &["install", package.to_str().unwrap(), "--yes"]);
+    // A shell look: a program, said so a second time (`--program`).
+    let (ok, text) = said(
+        &s,
+        &look,
+        &["install", package.to_str().unwrap(), "--yes", "--program"],
+    );
     assert!(ok, "victi-look install: {text}");
     let (ok, text) = said(&s, &bin.shell, &["msg", "look", "apply", "vitreus"]);
     assert!(ok, "msg look apply vitreus: {text}");

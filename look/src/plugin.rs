@@ -103,13 +103,17 @@ pub fn describe(
         .into_iter()
         .map(|(what, why)| serde_json::json!({ "what": what, "why": why }))
         .collect();
+    // The plugin's own texts, cleaned where they leave for a person
+    // (victi-config's `shown`; the permissions are cleaned as worded).
+    use victi_config::shown;
     serde_json::json!({
         "id": m.plugin.id,
-        "name": m.plugin.name,
-        "version": m.plugin.version,
-        "author": m.plugin.author,
-        "licence": m.plugin.licence,
-        "description": m.plugin.description,
+        "name": shown::name(&m.plugin.name),
+        "version": shown::name(&m.plugin.version),
+        "author": shown::name(&m.plugin.author),
+        "licence": shown::name(&m.plugin.licence),
+        // Its line breaks kept (each line cleaned): Settings shows them.
+        "description": m.plugin.description.lines().map(|l| shown::clean_to(l, 1000)).collect::<Vec<_>>().join("\n"),
         "kind": m.plugin.kind.name(),
         "kind_label": m.plugin.kind.label(),
         "icon": m.plugin.icon,
@@ -120,14 +124,14 @@ pub fn describe(
         "permissions": perms,
         "asks": f.map(|f| f.asks.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),
         "clipboard_history": m.permissions.clipboard_history,
-        "notes": f.map(|f| f.notes.clone()).unwrap_or_default(),
+        "notes": f.map(|f| f.notes.iter().map(|n| shown::clean(n)).collect::<Vec<_>>()).unwrap_or_default(),
         "hash": f.map(|f| f.hash.clone()),
-        "signature": signed.map(Signed::describe),
+        "signature": signed.map(|s| shown::clean(&s.describe())),
         "options": m.options.keys().collect::<Vec<_>>(),
         "runnable": unmet.is_none(),
-        "unmet": unmet,
+        "unmet": unmet.map(|u| shown::clean(&u)),
         "state": state.as_ref().map(|s| s.0),
-        "why": state.map(|s| s.1),
+        "why": state.map(|s| shown::clean(&s.1)),
     })
 }
 

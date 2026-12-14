@@ -18,12 +18,14 @@ const USAGE: &str = "usage:
                                                       the checks made before a look is applied
                                                       (a part's scenes beside VictiDE's lib/ of DIR,
                                                       or of the installed scenes)
-  victi-look install FILE [--system [--root DIR]] [--yes]
-                                                      install (or update) a look
+  victi-look install FILE [--system [--root DIR]] [--yes [--program]]
+                                                      install (or update) a look (--program too
+                                                      for a shell look: it is a program)
   victi-look list [--json]                            the looks installed
   victi-look info ID|FILE [--json]                    what a look is, changes and asks
   victi-look remove ID                                remove a look of yours
-  victi-look approve ID                               approve what an installed look asks
+  victi-look approve ID [--program]                   approve what an installed look asks
+                                                      (--program for a shell look)
   victi-look export [-o FILE] [--id ID] [--name NAME] your changes to the look in use, as a look made on it
   victi-look new --from ID DIR [--id NEW] [--name NAME] [--scenes DIR]
                                                       start a look made on the installed look ID
@@ -96,8 +98,10 @@ fn print_info(v: &serde_json::Value) {
             }
         );
     }
-    if !s("description").is_empty() {
-        println!("  {}", s("description"));
+    // The author's words, each line marked as theirs: a line of the
+    // description cannot pass for one of this tool's.
+    for line in s("description").lines() {
+        println!("  > {line}");
     }
     if let Some(sig) = v["signature"].as_str() {
         println!("  {sig}");
@@ -112,7 +116,12 @@ fn print_info(v: &serde_json::Value) {
         .filter_map(|a| a.as_str())
         .collect();
     if asks.is_empty() {
-        println!("  asks for nothing: it holds no logic");
+        // Every way a look holds logic or reaches anything is a line of
+        // its asks (Luau files, programs it runs, services, the keyboard,
+        // its own programs): none.
+        println!(
+            "  asks for nothing: no logic (Luau), no programs, no services, never the keyboard"
+        );
     } else {
         println!("  asks:");
         for a in asks {
@@ -137,6 +146,42 @@ fn print_info(v: &serde_json::Value) {
     if let Some(u) = v["unmet"].as_str() {
         println!("  cannot be applied here: {u}");
     }
+}
+
+/// The second question a shell look is installed or approved with: it is
+/// a program, by its author. `--program` answers it where no one can be
+/// asked; otherwise the person types the look's id.
+fn program_confirmed(v: &serde_json::Value, given: bool) -> bool {
+    if !v["program"].as_bool().unwrap_or(false) {
+        return true;
+    }
+    let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
+    let by = if s("author").is_empty() {
+        "an author it does not name".to_owned()
+    } else {
+        s("author")
+    };
+    let said = format!(
+        "{} is a program by {by}: it runs its own code with your rights and can do anything you can do",
+        s("name")
+    );
+    if given {
+        return true;
+    }
+    if !std::io::stdin().is_terminal() {
+        eprintln!(
+            "victi-look: {said}; say --program too to install or approve it as a program you trust"
+        );
+        return false;
+    }
+    print!(
+        "{said}.\nType its id ({}) if you trust {by} as you would any program you install: ",
+        s("id")
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    line.trim() == s("id")
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -252,21 +297,21 @@ fn run(args: &[String]) -> Result<(), String> {
                         println!("    {}", look::scan::describe_line(n));
                     }
                 }
-                if yes {
-                    return ops::Consent::Yes;
-                }
-                if !std::io::stdin().is_terminal() {
+                let first = if yes {
+                    true
+                } else if !std::io::stdin().is_terminal() {
                     eprintln!(
                         "victi-look: this look runs logic; say --yes to approve what it asks"
                     );
-                    return ops::Consent::No;
-                }
-                print!("Install it and allow what it asks? [y/N] ");
-                let _ = std::io::stdout().flush();
-                let mut line = String::new();
-                let _ = std::io::stdin().read_line(&mut line);
-                if line.trim().eq_ignore_ascii_case("y") || line.trim().eq_ignore_ascii_case("yes")
-                {
+                    false
+                } else {
+                    print!("Install it and allow what it asks? [y/N] ");
+                    let _ = std::io::stdout().flush();
+                    let mut line = String::new();
+                    let _ = std::io::stdin().read_line(&mut line);
+                    line.trim().eq_ignore_ascii_case("y") || line.trim().eq_ignore_ascii_case("yes")
+                };
+                if first && program_confirmed(&info, flag(rest, "--program")) {
                     ops::Consent::Yes
                 } else {
                     ops::Consent::No
@@ -381,6 +426,11 @@ fn run(args: &[String]) -> Result<(), String> {
         "approve" => {
             let id = words.first().ok_or(USAGE)?;
             let path = ops::approvals_path().ok_or("no state folder ($HOME)")?;
+            let l = look::find(id)?;
+            let info = ops::describe(&l.manifest, None, None, l.dir.as_deref());
+            if !program_confirmed(&info, flag(rest, "--program")) {
+                return Err(format!("{id} is not approved"));
+            }
             let asks = ops::approve(id, &path)?;
             println!("approved {id}{}", if asks.is_empty() { "" } else { ":" });
             for a in asks {
