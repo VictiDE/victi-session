@@ -14,6 +14,7 @@ scaena/src/compat.rs|contains("loginctl lock-session")|the test of that message
 
 # Comments and tests that speak of the commands, calling nothing.
 limen/tests/lock/main.rs|*|a comment names the command that asks for a lock
+limen/src/input/program.rs|(`systemd-run --user`, a D-Bus activated service)|a comment names the ways a program leaves its parents and its environment behind
 victi-shell/lock/tests/e2e.rs|*|drives the lock through a fake login manager on a private bus
 victi-shell/tests/e2e/run.py|*|checks that a look's scripts never run these (fakes that log)
 victi-shell/lock/tests/fake_logind.py|*|a fake login manager for tests
