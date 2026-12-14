@@ -104,7 +104,7 @@
           done
           # The wallpapers victi-shell ships, beside the scenes where it looks for them.
           install -Dm644 -t $out/share/victi/wallpapers victi-shell/wallpapers/*.png
-          # The looks it ships (victi, victi-classic, victi-planum), where victi-config reads looks.
+          # The looks it ships (victi, victi-classic, victi-planum, victi-vitrum), where victi-config reads looks.
           mkdir -p $out/share/victi && cp -r victi-shell/looks $out/share/victi/looks
           install -Dm644 -t $out/share/victi/defaults victi-config/defaults/*.toml
 

@@ -126,13 +126,14 @@ The full list:
 |---|---|
 | `launcher toggle`, `launcher open`, `launcher close` | The launcher |
 | `bar focus` | Put the keyboard on the bar of the focused output |
-| `bar capture on`, `bar capture off` | The capture mark of the bar |
+| `bar capture on`, `bar capture off` | A program says it captures the screen: the capture mark on, and back. It never hides a capture the compositor counts. |
 | `notifications dnd [on\|off\|toggle]` | Do not disturb |
 | `notifications centre` | Open or close the notification centre |
 | `notifications clear` | Dismiss every notification |
 | `wallpaper set PATH [cover\|contain\|center\|tile] [OUTPUT]` | A picture as the wallpaper, of every monitor or one |
 | `wallpaper color #RRGGBB [OUTPUT]`, `wallpaper default [OUTPUT]`, `wallpaper generated [OUTPUT]` | A plain colour; VictiDE's own picture (Tide); the shell's own gradient |
 | `wallpaper span on\|off` | One picture across every monitor |
+| `wallpaper next [OUTPUT] [--at X,Y]`, `wallpaper previous …` | The next (previous) of your pictures, as Settings lists them (`~/Pictures` and `/usr/share/backgrounds`, three folders deep), after the one shown, set as `wallpaper set` sets one; a look's wallpaper may grow it in from the pointer, or from X,Y. Not while the session is locked |
 | `wallpaper reset`, `wallpaper` | Back to `[wallpaper]` of `shell.toml`; what each monitor shows |
 | `osd volume up\|down\|mute`, `osd mic mute`, `osd brightness up\|down` | Change it and show it on screen (what the volume and backlight keys run) |
 | `osd layout NAME`, `osd caps on\|off`, `osd num on\|off` | Show a keyboard change |
@@ -145,11 +146,15 @@ The full list:
 | `widgets [toggle]`, `widgets edit`, `widgets done` | The desktop widgets' edit mode, on every monitor |
 | `widgets add TYPE [OUTPUT]` | A widget (`clock`, `calendar`, `media`, `system`… chapter 6.9) on that monitor, else the one the pointer is on, at the first free place; answers its id |
 | `widgets remove ID`, `widgets move ID X Y`, `widgets size ID [s\|m\|l\|xl]`, `widgets set ID KEY VALUE` | Remove a widget; move it (it lands as a drag does: on the grid, lined up with its neighbours); its next size, or the one named; an option (`widgets set clock-1 seconds on`) |
+| `widgets duplicate ID`, `widgets output ID next\|*\|OUTPUT`, `widgets resize ID W H` | A copy beside it (answers its id); onto the next monitor, every monitor (`*`) or the one named; a free size in pixels, where the look sizes widgets freely (Vitrum) |
+| `widgets undo`, `widgets redo`, `widgets cancel` | In the edit mode: a change back, again, or all of them back and the edit mode off |
 | `widgets list`, `widgets on\|off` | Every widget as a line of JSON, with the monitor it is on now; show or hide them all (`[widgets] enabled`) |
 | `night-light on\|off\|toggle` | The night light, for the moment: on until the next morning time of `[night_light]`, off until the next evening time (with `schedule = "manual"`, until `[night_light]` is edited). Answers with the state |
 | `night-light status` | What the night light does: on or off and why, the temperature now (and during a fade, where it is going), each monitor's ramp |
 | `NAME EVENT [NUMBER]` | Emit `EVENT` (with a number) to the scenes of that group: `bar`, `notifications`, `launcher`, `player`, or a component of `shell.toml` |
 | `status` | What runs: the groups and their process ids |
+| `timer start SECONDS [LABEL]`, `timer pomodoro`, `timer pause ID`, `timer stop ID`, `timer` | The session's timers (at most 8): a countdown, a pomodoro (25 minutes of work, 5 of break, 15 after the fourth round), pause or go on, stop; with no words, the list (`ID LEFT LABEL`). Each end is said as a notification; a look's bar and widgets show the same timers |
+| `awake [on\|off\|toggle\|for MINUTES]` | Keep the session awake (no lock and no dark monitors when you leave the computer) until turned off, or for MINUTES; an idle inhibitor of the login manager's, listed as VictiDE's |
 
 The socket is `$XDG_RUNTIME_DIR/victi-shell-<display>.sock` (`$VICTI_SHELL_SOCKET` names another path), one line each way. `victi-shell --help` prints the usage.
 

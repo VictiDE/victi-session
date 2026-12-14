@@ -29,7 +29,7 @@ island_gap = 0
 bar_strip = 1
 
 [style.glass]                   # lib/glass.scn
-tint_island_on = "48%"
+tint_island_on = "48%"          # both schemes, or { dark = "48%", light = "12%" }
 
 [style.colors]                  # lib/theme.scn colour roles, per scheme
 fg = { dark = "#f4f6f8", light = "#101317" }
@@ -60,7 +60,7 @@ why = "Classic's strip sits at the bottom of the screen."
 | Kind | What it may carry | What it may replace | Logic it may run |
 |---|---|---|---|
 | **style** | `[style.*]` (tokens, glass, colour roles for dark and light, metator's frame palette, limen's springs and animation shaders, the icon font), previews, a wallpaper, `[[suggest]]`, a lock and login **face** | nothing: the shell's own scenes run, restyled | **none** (checked, below) |
-| **parts** | all of style, and its own scenes for named parts of the shell (`[parts.NAME]`) | `bar`, `dock`, `launcher`, `notifications`, `osd`, `session` (the session menu), `widgets`, `player`, `wallpaper`, `clipboard`, `screenshot` | its scenes' Luau, with the permissions each declares (§4) |
+| **parts** | all of style, its own scenes for named parts of the shell (`[parts.NAME]`), and a library its parts share (`lib/look/`) | `bar`, `dock`, `launcher`, `notifications`, `osd`, `session` (the session menu), `widgets`, `player`, `wallpaper`, `clipboard`, `screenshot` | its scenes' Luau, with the permissions each declares (§4) |
 | **shell** | all of style, and a whole foreign shell run in pleamar compatibility mode (`[shell]`): entry scenes, satellites, an autostart list, its `bin/` | every replaceable part at once (it says which of VictiDE's stay: `keep`) | its scenes and its own programs in `bin/`, with your rights |
 | **derived** | `[base]` (an installed look and a version range), and only what it changes over it: style values, the base's options' defaults, a default arrangement, faces, effects, a wallpaper, its own drawing of the base's named extension points (§11) | nothing of its own: the base's parts, with its components in place of the base's | **none**; its components are scenes without logic, approved like a parts look's |
 
@@ -70,18 +70,19 @@ why = "Classic's strip sits at the bottom of the screen."
 
 Every value of a style is a literal, written into the shell's design system:
 
-- `[style.tokens]`, `[style.glass]`, `[style.theme]`, `[style.materials]` set a `let` or a `spring` of `lib/tokens.scn`, `lib/glass.scn`, `lib/theme.scn`, `lib/materials.scn` **whose value in that file is one literal**: a number, a percentage, a colour, or a spring's two numbers (`[900, 60]`). The name must exist there and the value must be of the same kind. A `let` that is an expression (`fg = if(contrast_on, …)`) is not settable; the knobs are the literal lets those expressions read (`fg_dark`, `fg_light`, `tint_island_on`…), which the shell's files keep as named literals for that reason.
+- `[style.tokens]`, `[style.glass]`, `[style.theme]`, `[style.materials]` set a `let` or a `spring` of `lib/tokens.scn`, `lib/glass.scn`, `lib/theme.scn`, `lib/materials.scn` **whose value in that file is one literal**: a number, a percentage, a colour, or a spring's two numbers (`[900, 60]`). The name must exist there and the value must be of the same kind. A `let` that is an expression (`fg = if(contrast_on, …)`) is not settable; the knobs are the literal lets those expressions read (`fg_dark`, `fg_light`, `tint_island_on`…), which the shell's files keep as named literals for that reason. A value may differ by scheme where the file keeps a pair for it: `NAME = { dark = …, light = … }` sets `NAME_dark` and `NAME_light`, and one value for such a pair sets both (lib/glass.scn's tints `tint_*_on` and highlights `highlight_island`, `highlight_sheet` are pairs; `dim_*_on` works only in the dark scheme and `lift_*_on` only in the light one, so each is one value). A value by scheme for a name the file keeps as one is refused.
 - `[style.colors] ROLE = { dark = "#…", light = "#…" }` is shorthand for `ROLE_dark` and `ROLE_light` of `lib/theme.scn` (`fg`, `fg_2`, `fg_3`, `edge_line`, `bg`, `surface_0`/`_1`/`_2`, `tone_danger`, `tone_warning`, `tone_success`, `frame_surface`). High contrast keeps its own colours: a look cannot make it less legible.
 - The **bar layout preset** is tokens: `bar_strip = 1` draws one strip of glass along the edge behind the islands (the bar before the islands), `island_gap`, `radius_island`, `bar_height`. Which modules go where stays the person's (`[bar] modules_*` in shell.toml).
 - `[style.palette]`: metator's frame colours (`surface`, `text`, `border_active`, `border_inactive`, `accent`, `accent2`, `urgent`), a colour or `{ dark, light }`.
-- **The windows' tokens** (`lib/tokens.scn`; each defaults to VictiDE's own value, so a look sets only what it changes). The frames metator draws: `frame_title_height` (the title bar where metator.toml leaves `[frames] title_height` alone; it still grows so the title fits), `frame_radius_top` and `frame_radius_bottom` (the window's clip follows), `frame_border` (the hairline's width), `frame_title_align` (0 centred, 1 at the start), `frame_title_weight` and `frame_title_weight_active`, `frame_app_icon` (the program's icon from the icon theme) with `frame_app_icon_size` and `frame_app_icon_side` (0 the title's start, 1 its end), `frame_button_glyph` (0 a bar, a square and a cross; 1 chevrons and a thin cross), `frame_button_round` (1 a round plate under close, 2 under every button), `frame_solid` (the title bar solid in the palette's `surface`, not glass), `frame_shadow` and `frame_lit_line` (the frame's own shadow and the light line on a glass title bar, in percent). Which buttons and on which side stay metator.toml's `[frames] buttons` (a look may suggest it). The window menu and Alt+Tab: `menu_flat` (a flat highlight, no ring), `float_solid` (solid in the frames' `surface`, not glass, the drop hint too), `sw_list` (Alt+Tab as a list of icons and titles, no miniatures, the icon theme's `application-x-executable` for a window without an icon). A notification's popup: `note_title_weight`, `note_timeout_line` (a line of the time it has left). Settings: `nav_flat` (a flat highlight in the sidebar), `page_rule` (a line under the page's title), `slider_knob`, `slider_track`, and its colours in `lib/theme.scn` (`window_ground`, `window_card`, `window_raised`, `window_well`, each `_dark` and `_light`, through `[style.theme]`); its sidebar is solid with `window_solid`. A switch's shape is `radius_switch`, `radius_knob`, `switch_w`, `switch_h`, `switch_bead`. The overview (every workspace zoomed out over the wallpaper, metator's `wm/zoom/`): `ov_ws_gap` (the gap between two workspaces, logical pixels at the overview's zoom, 48), `ov_tile_radius` (a workspace panel's corners, 12), `ov_tile_veil` and `ov_tile_line` (the panel's light and hairline, in percent of the scheme's ink), `ov_tile_shadow` (its shadow, in percent of VictiDE's), `ov_ring_width`, `ov_ring_gap` and `ov_ring_radius` (the accent ring round the focused window), `ov_label_solid` (1: the workspace names on solid plates, not glass), `ov_backdrop_dim` and `ov_backdrop_blur` (the wallpaper behind: percent darker, pixels of blur; 30 and 16, 0 leaves it as it is; the person's own values in Settings win). Planum sets them flat (radius 3, a 2 px ring, solid labels, 40 % and 24 px); the classic look its own corners; Vitreus its cards' and windows' corners.
+- **The windows' tokens** (`lib/tokens.scn`; each defaults to VictiDE's own value, so a look sets only what it changes). The frames metator draws: `frame_title_height` (the title bar where metator.toml leaves `[frames] title_height` alone; it still grows so the title fits), `frame_radius_top` and `frame_radius_bottom` (the window's clip follows), `frame_border` (the hairline's width), `frame_title_align` (0 centred, 1 at the start), `frame_title_weight` and `frame_title_weight_active`, `frame_app_icon` (the program's icon from the icon theme) with `frame_app_icon_size` and `frame_app_icon_side` (0 the title's start, 1 its end), `frame_button_glyph` (0 a bar, a square and a cross; 1 chevrons and a thin cross), `frame_button_round` (1 a round plate under close, 2 under every button), `frame_solid` (the title bar solid in the palette's `surface`, not glass), `frame_shadow` and `frame_lit_line` (the frame's own shadow and the light line on a glass title bar, in percent). The border round a window (`[frames] tiled = "border"`, `free = "border"`): `frame_ring_gradient` (1: the focused window's line runs from the accent to its second hue, from the top left corner to the bottom right) and `frame_border_inactive` (the other windows' line, in percent of its colour; 0 draws none, so only the focused window has one). Which buttons and on which side stay metator.toml's `[frames] buttons` (a look may suggest it). The window menu and Alt+Tab: `menu_flat` (a flat highlight, no ring), `float_solid` (solid in the frames' `surface`, not glass, the drop hint too), `sw_list` (Alt+Tab as a list of icons and titles, no miniatures, the icon theme's `application-x-executable` for a window without an icon), or `sw_cards` (Alt+Tab as a row of cards: each with the window's live picture, its icon and its workspace's number, a secret window as a plain plate; the chosen card tinted from the accent to the palette's second accent, its title under the row; `sw_card`, a card's width, 150, its height nine tenths of it; Vitrum's). A notification's popup: `note_title_weight`, `note_timeout_line` (a line of the time it has left). Settings: `nav_flat` (a flat highlight in the sidebar), `page_rule` (a line under the page's title), `slider_knob`, `slider_track`, and its colours in `lib/theme.scn` (`window_ground`, `window_card`, `window_raised`, `window_well`, each `_dark` and `_light`, through `[style.theme]`); its sidebar is solid with `window_solid`. A switch's shape is `radius_switch`, `radius_knob`, `switch_w`, `switch_h`, `switch_bead`. The overview (every workspace zoomed out over the wallpaper, metator's `wm/zoom/`): `ov_ws_gap` (the gap between two workspaces, logical pixels at the overview's zoom, 48), `ov_tile_radius` (a workspace panel's corners, 12), `ov_tile_veil` and `ov_tile_line` (the panel's light and hairline, in percent of the scheme's ink), `ov_tile_shadow` (its shadow, in percent of VictiDE's), `ov_ring_width`, `ov_ring_gap` and `ov_ring_radius` (the accent ring round the focused window), `ov_label_solid` (1: the workspace names on solid plates, not glass), `ov_backdrop_dim` and `ov_backdrop_blur` (the wallpaper behind: percent darker, pixels of blur; 30 and 16, 0 leaves it as it is; the person's own values in Settings win). Planum sets them flat (radius 3, a 2 px ring, solid labels, 40 % and 24 px); the classic look its own corners; Vitreus its cards' and windows' corners.
 - `[style.motion]`: limen's `spring_stiffness`, `damping_ratio`, `workspace` (how switching workspace looks: `"slide"`, `"fade"`, `"none"`, or `"look"`: the look's own `[effects.workspace]`, below), and the animation shaders `open`, `close`, `resize` (files of the look), `open_duration`, `close_duration`, `open_curve`, `close_curve`.
 - `[effects.HOOK]`: shaders for limen's hooks (`open`, `close`, `resize`, `minimize`, `restore`, `to_workspace`, `focus`, `workspace`, `lock`, `unlock`, `move`, `post`): `shader` (a `.wgsl` file of the look, or `builtin:NAME`), `duration`, `curve`, `params` (numbers, or `"option:KEY"` of the look's `[options]`), `windows` (app id and title patterns, for a hook of one window), and for a deformation `grid`, `stiffness`, `damping`; `animated` for `post`. Checked when the look is installed and applied (limen-protocols' checker, the one limen runs) and again by limen; applied as a plan in `$XDG_STATE_HOME/victi/effects/` that limen.toml's `[motion] look_effects` names. A plugin may give them too with the `window_effects` permission. [writing-a-look.md](writing-a-look.md), "Effects of your own".
 - `[options.KEY]`: the look's own options (the plugins' schema), shown on Settings' Appearance page under the look, kept in victi.toml `[look.options.ID]`.
 - `[style.fonts] icons`: a TrueType or OpenType file with Phosphor's code points, used for the shell's glyphs.
 - `[style] wallpaper = "wallpapers/x.png"`: a picture the look suggests; offered as a `[[suggest]]` of `wallpaper.path`.
 - Material files (`materials/*.wgsl`, limen's `limen_materials_v1` version 5 interface) are carried and checked (`scaena --check` of a probe scene that declares them); the shell's glass draws them where a part names them (a `parts` look's own scenes). The shell's own glass has no material hooks yet.
-- `[[suggest]]`: a key of `victi.toml`, `shell.toml`, `metator.toml` or `limen.toml` with a value. **Never applied by itself**: Settings lists them one by one, each with what it does in words, its `why` and the value it would replace, and writes the ones the person ticks (the same validation as any edit; undo works). **Only how things look and where they sit** may be suggested: the keys written in victi-config's table (`look::suggest::SUGGESTIBLE`, each with the words Settings shows: the scheme, accent, font and its size; the bar's place, size and modules; the dock's place, size, modules and screens; where notifications appear; the wallpaper's kind, fit and colour; the window arrangement, gaps, columns and layouts; the overview; window corners, shadows, blur, dimming and frames; the pointer's look and size; the springs), some within narrower bounds than the file's (`SUGGEST_LIMITS`: windows without the focus stay at least 60 % opaque). A key the schema gains is not suggestible until it is written in the table. Never what starts a program (pinned apps, a terminal, a shader, a command, hot corners' actions), what decides what is secret, locked, kept or shown, the person's input devices, what they set for their own needs (reduced motion, high contrast), or whether and on which screens the bar is shown (`bar.enabled`, `bar.outputs`: the bar is where the screen-sharing, camera and microphone indicators are always shown). A key binding only as one binding of the window manager's actions that move the focus, the view, windows, columns and workspaces or change the layout (`suggest::WINDOW_ACTIONS`), saying its `chord`, `action` and that action's own words, or as `action = "spawn"` with `command` exactly `["victi-shell", "msg", …]` and a whole order of `suggest::KEY_ORDERS` (orders a look's part may give itself, each with the words Settings shows: the launcher, the session menu, locking the screen, the clipboard, the player, the notification centre and do not disturb, a region's or a window's screenshot, the settings, the widgets; never one that only reads, hands over or ends the session): no other program, `close-window`, the shortcuts inhibitor or the keyboard layout, never `allow_when_locked` or `allow_inhibiting`. A binding never takes a chord that locks the screen, opens the session menu, takes the keys back from a window that holds every key or switches the window-management mode: those of the defaults (`Super+L`, `Super+Escape`, `Super+Space`…) refuse the look at install, and those the person bound themselves are checked by Settings before it offers the suggestion and again before it writes it (`suggest::check_now`), which then passes it over with the reason. Settings says what the person's binding of that chord does in words ("now yours: Lock the screen"), never its command. The hot corners (`hot_corners.corner`, the list, in place of the person's) the same way, each corner with its place, delay and output; a look's corner never locks the screen (the pointer passes a corner by chance), and none is offered in place of a person's corner that locks or opens the session menu. Anything else refuses the look at install.
+- `[[suggest]]`: a key of `victi.toml`, `shell.toml`, `metator.toml` or `limen.toml` with a value. **Never applied by itself**: Settings lists them one by one, each with what it does in words, its `why` and the value it would replace, and writes the ones the person ticks (the same validation as any edit; undo works). **Only how things look and where they sit** may be suggested: the keys written in victi-config's table (`look::suggest::SUGGESTIBLE`, each with the words Settings shows: the scheme, accent, font and its size; the bar's place, size and modules; the dock's place, size, modules and screens; where notifications appear; the wallpaper's kind, fit and colour; the window arrangement, gaps, columns and layouts; the overview; window corners, shadows, blur, dimming and frames; the pointer's look and size; the springs), some within narrower bounds than the file's (`SUGGEST_LIMITS`: windows without the focus stay at least 60 % opaque). A key the schema gains is not suggestible until it is written in the table. Never what starts a program (pinned apps, a terminal, a shader, a command, hot corners' actions), what decides what is secret, locked, kept or shown, the person's input devices, what they set for their own needs (reduced motion, high contrast), or whether and on which screens the bar is shown (`bar.enabled`, `bar.outputs`: the bar is where the screen-sharing, camera and microphone indicators are always shown). A key binding only as one binding of the window manager's actions that move the focus, the view, windows, columns and workspaces or change the layout (`suggest::WINDOW_ACTIONS`), saying its `chord`, `action` and that action's own words, or as `action = "spawn"` with `command` exactly `["victi-shell", "msg", …]` and a whole order of `suggest::KEY_ORDERS` (orders a look's part may give itself, each with the words Settings shows: the launcher, the session menu, locking the screen, the clipboard, the player, the notification centre and do not disturb, a region's or a window's screenshot, the settings, the widgets; never one that only reads, hands over or ends the session), or of `suggest::KEY_ONLY_ORDERS` (orders only a key gives, never a look's part: the capture tools' quick screenshot, text, colour and whole-screen screenshot, the sound, microphone and brightness keys): no other program, `close-window`, the shortcuts inhibitor or the keyboard layout, never `allow_when_locked` or `allow_inhibiting`. A binding never takes a chord that locks the screen, opens the session menu, takes the keys back from a window that holds every key or switches the window-management mode: those of the defaults (`Super+L`, `Super+Escape`, `Super+Space`…) refuse the look at install, and those the person bound themselves are checked by Settings before it offers the suggestion and again before it writes it (`suggest::check_now`), which then passes it over with the reason. Settings says what the person's binding of that chord does in words ("now yours: Lock the screen"), never its command. The hot corners (`hot_corners.corner`, the list, in place of the person's) the same way, each corner with its place, delay and output; a look's corner never locks the screen (the pointer passes a corner by chance), and none is offered in place of a person's corner that locks or opens the session menu. Never `[effects] shadow_cast` of metator.toml (the mark round a window being shared), nor a table that holds it: a look could suggest an invisible mark (victi-config `suggest::NOT_SUGGESTED`); whether the screen is being captured is shown by the shell whatever the look (§1, what a bar that declares `fact screen.shared` is told). Anything else refuses the look at install.
+- **One window rule** at a time: `[[suggest]] file = "metator.toml", key = "rules", value = { title = "Picture-in-Picture", floating = true, size = [480, 270], position = { corner = "bottom-right", x = 24, y = 24 }, all_workspaces = true }`. Settings adds it to the person's `[[rules]]` (after the default ones, which keep the password managers secret), marked `look = "ID"`, and asks in words: "A window rule. windows titled Picture-in-Picture: float, 480 × 270, 24, 24 px in from the bottom right corner, on every workspace". The value is one rule, never the list, and says only which windows (`app_id`, `title`: a name, or a glob that starts with at least three characters of the name, never a regular expression; a title alone only whole or ending in one `*`, and holding no word of a prompt's (password, polkit, keyring, unlock…); never an app id of a password, polkit or secret prompt or a portal picker) and how they are placed and shown: `floating`, `size` (from 160 × 90 to 3840 × 2160), `position` (`"centre"`, or at most 256 px in from a corner), `workspace` (1 to 10), `all_workspaces` (only floating and at most 960 × 540), `column_width`, `opacity` and `inactive_opacity` (at least 0.6), `corner`. Anything else (`secret`, a shader, `fullscreen`, `always_on_top`, `focus`, `output`, `dim`, blur, tint…) is refused when the look is checked (victi-config `suggest::RULE_KEYS`, `suggest::suggested_rule`). A rule marked as a look's never applies to a prompt, whatever its title (metator), and goes when another look is applied (`look revert`, the trial turned back, any other look): the supervisor takes the rules marked with another look's id out of metator.toml.
 - `[lock] face`, `[greeter] face` (with `anchor`, `size`, `motion`): a scene for everything around the lock's password field or the login card, **bindings only**, drawn in a sandboxed worker process below the program's own zone (§3, "Faces"): no logic, no service, no input, no file but its own pictures and the shell's `lib/`, shaders through a subset; it is told a fixed set of read-only values. The guide and a complete example: [writing-a-look.md](writing-a-look.md), §5.
 
 #### `parts`
@@ -108,6 +109,18 @@ scene declares it:
 - A bar that declares `text notif.list` gets the latest notifications as
   JSON (at most eight, newest first: `id`, `app`, `title`, `body`, `icon`,
   `ago`), as the notifications' scene says them, for a list of its own.
+- A bar that declares `fact screen.shared` is told whether the screen or a
+  window is being captured (limen's count of every capture, whoever takes
+  it; it stays true a few seconds after one ends), and with
+  `fact screen.shared_outputs` and `fact screen.shared_windows` how many of
+  each. A bar that declares it is trusted to show it, as VictiDE's,
+  Planum's and Vitrum's do, and the shell's own mark keeps off its output
+  while it runs. A bar that does not, a look without a bar on an output, a
+  bar that is not running or one hidden under a full-screen window: there
+  the shell shows its own mark, a dot in the top right corner on the
+  overlay layer, drawn above every surface of a look's and in the look's
+  colours. No look can hide it (victi-shell's docs/architecture.md, "The
+  screen being captured").
 - Every bar gets the plugins' indicators (`text plugins.bar`, JSON) and may
   send a press to one (`plugin press KEY BUTTON`, `plugin scroll KEY D`).
 - Its `shell.req` requests may also:
@@ -119,10 +132,222 @@ scene declares it:
     lock through victi-lock, the others through the session menu);
   - turn do not disturb on or off, or clear the notifications
     (`notifications dnd`, `notifications clear`).
+- A wallpaper that declares `fact wall.at_x` and `fact wall.at_y` is told,
+  for three seconds after `victi-shell msg wallpaper next|previous`, the
+  point the change was asked at in its own output's pixels (the pointer,
+  or `--at X,Y`), -1 on the other outputs and otherwise: where a change
+  that grows in starts from.
 - A wallpaper that declares `text wall.output` is told the name of its
   output.
+- Any part's scene that declares `text out.names` is told every
+  output's name (a JSON list), again when they change.
+- A launcher that declares `text wm.windows` is told every window
+  (`id`, `app_id`, `title`, `output`, `ws`, `focused`, `minimized`,
+  `urgent`), the most recently focused first; one that declares `text
+  launcher.query` is told the words of `victi-shell msg launcher open
+  OUTPUT|current WORDS…` before it opens.
+- A launcher whose look names `shell.previews` and that declares `text
+  files.preview` may ask `files.req "SEQ preview GEN N"` for a file the
+  index found: its kind, size and first 4 KiB of text, or a small picture
+  the shell made of it, never its path. A typed path's completion, a
+  hidden file or one in a hidden folder, and anything under /proc, /sys,
+  /run or /dev are `refused`.
+- A clipboard history may ask `clip.req "SEQ preview ID"`: an entry's
+  whole text comes back as `text clip.preview {"id","text","chars"}`.
+- Any part's scene that declares `text out.primary` or `text
+  out.focused` is told the primary output's name or the focused one's;
+  a bar, dock, wallpaper or widgets scene that declares `text out.mine`
+  is told its own output's name, to compare with them (a tray kept on the
+  primary output only, a panel that follows the focus).
+- Notifications that declare `fact osd.edge`, `fact osd.bar_h` and `fact
+  osd.bar` are told where the bar is, as the on-screen display is.
+- A bar, or a look's widgets, that declares `text lyrics.data` and `fact
+  player.lyrics` is told the lyrics of what plays, as VictiDE's player is:
+  it asks with `text shell.req "SEQ lyrics JSON"` (widgets: `wid.req`),
+  the JSON `{"artist","title","album","length"}`, and the answer comes as
+  `{"key","state","lines"}` (`state` synced, plain, missing or off; each
+  line `{"t": seconds or -1, "text"}`; `key` is artist, title, album and
+  length in seconds joined by newlines, to tell it is still the song that
+  plays). Fetched only while `[player] lyrics` is on; the same song is
+  asked once, and at most twelve songs a minute. The song's position is
+  scaena's `media.position`.
+- Any part's scene that declares them is told the battery's times and
+  state, only the names it declares: `fact charge.present`, `fact
+  charge.percent`, `text charge.state` (`charging`, `discharging`,
+  `full`, `pending`: on the charger and not charging, held at a charge
+  limit; `empty`, `unknown`), `fact charge.to_empty`, `fact
+  charge.to_full` (seconds, 0 when not known) and `text charge.left`, the
+  time that matters now as "1:05" or "45 min" (empty when not known).
+  From UPower, else from the kernel's battery; looked at every 20 seconds.
+- Any part's scene that declares `text tim.list` is told the session's
+  timers, kept by the supervisor (they outlive a bar's restart and are the
+  same in the bar, a widget and the launcher): a JSON list of `{"id",
+  "label", "total", "ends", "left", "paused", "pomodoro", "phase",
+  "round"}`, `ends` in seconds since the epoch while it runs (0 while
+  paused), told only when something changes. A bar asks `text shell.req
+  "SEQ timer start SECONDS [LABEL]"`, `"SEQ timer pomodoro"`, `"SEQ timer
+  pause ID"` (pause, or go on) and `"SEQ timer stop ID"`; widgets the same
+  in `wid.req`; anything else `victi-shell msg timer …`. The supervisor
+  says each end as a notification. At most 8, not while the session is
+  locked.
+- A dock asks `text dock.req "SEQ close APPS"` (APPS: the item's app ids,
+  separated by commas; `SEQ close APPS all` for every output) to close the
+  program's windows on its output, as their close button does, leaving the
+  program running ("Close window"; `quit` ends it). Not while the session
+  is locked; ten in ten seconds.
+- A dock that declares `fact dock.focused` is told whether its output has
+  the focus (true when that is not known).
+- A screenshot scene that declares them is told `text shot.folder`
+  (where screenshots are saved), `text shot.videos` (where recordings go:
+  the Videos folder's `Recordings`) and `text shot.scratch` (a folder of
+  the shell's for a picture made only to be copied), each made, again at
+  every freeze; its `shot.req` may also ask `SEQ freeze region|window`.
+- `victi-shell msg NAME EVENT NUMBER WORDS…` says `text msg.words WORDS`
+  before the event (a scene that takes words declares it), and
+  `bar@current` (or `dock@current`, `bar@OUTPUT`) reaches only that
+  output's bar: a timer started once, not once a monitor.
+
+**What the shell does for a part.** Some things a part may not do itself
+(run a typed command line, read a file of the person's) the shell does
+for it, when the part names the word for it among its `services` in
+look.toml. The part's scene only asks, through a text the shell follows;
+the approval says each word in plain words (victi-config's
+`look::SHELL_SERVICES`); a word the shell does not know is refused. The
+scene need not declare the word in its own `permissions`.
+
+| Word | Part | The scene asks | The shell |
+|---|---|---|---|
+| `shell.commands` | launcher | `text cmd.req "SEQ run WORDS…"` · `"SEQ terminal WORDS…"` | runs the words as typed in the person's shell (`SHELL -c WORDS`), with their rights and nothing added: on their own, loose from the shell, or in the launcher's terminal, held open after they end. Said in the approval as "CAN RUN ANY COMMAND WITH YOUR RIGHTS" |
+| `shell.web` | launcher | `text web.req "SEQ WORDS…"` | opens a web search for the words in the default browser, with the engine of the look's option `launcher_web_search` |
+| `shell.ssh` | launcher | declares `text ssh.hosts`; `text ssh.req "SEQ connect NAME"` | tells the host names of `~/.ssh/config` (names only, patterns left out) as a JSON list, again each time the launcher shows; connects to one of them in a terminal |
+| `shell.copy` | screenshot | `text shot.req "SEQ copy-text TEXT"` · `"SEQ copy-file PATH"` | puts the text, or a picture from the screenshots' or recordings' folder or `shot.scratch`, on the clipboard (and in its history), in the 5 minutes after a screenshot began; never from a folder that is `/`, the home folder or above it |
+| `shell.freeze` | screenshot | `text shot.req "SEQ freeze region\|window"` | begins a screenshot, as `victi-shell msg screenshot` does: the screen frozen, and the part sees all of it. Said in the approval as "CAN TAKE PICTURES OF YOUR SCREEN at any time" |
+| `shell.notify` | screenshot | `text shot.req "SEQ notify TITLE<TAB>BODY"` | shows a notification of the screenshot tool's |
+| `shell.previews` | launcher | declares `text files.preview`; `text files.req "SEQ preview GEN N"` | reads the start of a found file (4 KiB of text, or a small picture) and tells it; never hidden or system files, never a typed path's completion |
+| `shell.awake` | bar, widgets | declares `fact awake.on` (and `fact awake.minutes`); `text shell.req "SEQ awake on\|off\|toggle\|for MINUTES"` (widgets: `wid.req`) | keeps the session awake as `victi-shell msg awake` does: an idle inhibitor of the login manager's, so the screen does not lock and the monitors stay on when the person leaves; let go when turned off, when its minutes are up, and when the part's last scene that declares `fact awake.on` ends. Not while the session is locked. Said in the approval as "can keep the session awake" |
+| `shell.weather` | bar, widgets | declares any of `text wx.temp`, `wx.sky`, `wx.place`, `wx.more`, `wx.symbol`, `wx.hours`, `wx.days`, `fact wx.code`, `wx.day`, `wx.allowed`; a bar also `text shell.req "SEQ weather"` while its calendar shows it | tells the weather as VictiDE's widget is told it, only once the person allowed it in Settings (`[widgets.weather]`, `fact wx.allowed`), and asks for it while a weather widget is shown or a bar asked in the last 30 minutes. `wx.symbol` is vitrum's word for the sky (`clear`, `night`, `partly`, `cloudy`, `fog`, `rain`, `snow`, `storm`), `wx.code` the WMO code (-1 when not said), `wx.day` whether it is day there; `wx.hours` the next twelve hours and `wx.days` seven days from today as JSON lists (`{"hour":"14:00","temp":"4°","t":4,"code":3,"symbol":"cloudy"}`, `{"date":"2026-12-13","day":"Sun","max":"5°","min":"-1°","code":61,"symbol":"rain"}`). Said in the approval as "sees the place you set for the weather" |
+| `shell.rates` | launcher | declares any of `fact fx.allowed`, `text fx.rates`, `text fx.date` | tells the exchange rates the shell fetches for a calculator's money ("100 usd in eur"): the daily table of the central bank chosen in Settings (`[launcher.rates] source`: the European Central Bank's, the euro the base, or the Bank of Russia's, the rouble the base), one line of JSON (`{"base":"EUR","date":"YYYY-MM-DD","rates":{"EUR":1,"USD":1.05,…},"source":"ecb"}`: units per one of the base, so two currencies convert through it), and their day, only once the person allowed it in Settings (`[launcher.rates]`, `fact fx.allowed`); the shell asks for the whole day's table, never anything typed, at most once every 6 hours while such a launcher runs. Said in the approval as "sees currency exchange rates the shell fetches from the central bank you chose in Settings, when you allowed it there (the part itself gets no network access)" |
+
+The launcher's requests are taken only while the shell has it open (it
+delivered an order that opens it, and the scene then said `fact shown
+true`) or within 3 seconds after it hid, as it closes on the Enter that
+sends them; one that comes while it is closed is not taken. The look's
+own parts can open it, so the approval says what these words can do at
+any time: `shell.commands` "CAN RUN ANY COMMAND WITH YOUR RIGHTS, at any
+time, without showing it", `shell.web` "opens web searches of its
+choosing", `shell.ssh` "opens a terminal connected to any of these
+hosts", `shell.copy` "puts text and pictures from your screenshot and
+recording folders on the clipboard, replacing what you copied". None of
+them, nor a freeze, a notification or a preview, is done while the
+session is locked, and a screenshot part's requests are one of a kind at
+a time, at most 6 of a kind in 10 seconds. `SEQ` is any
+word that changes from one request to the next, so the same words asked
+twice are two requests.
+
+The web search's engine is the look's option `[options.launcher_web_search]`,
+a `choice` among the names the shell knows: `google`, `duckduckgo`,
+`bing`, `startpage`, `brave`, `ecosia`. The look gives only the name; the
+address is the shell's own, and a name it does not know (or no option)
+is Google's. For example:
+
+```toml
+[options.launcher_web_search]
+kind = "choice"
+label = "Web search"
+choices = [{ value = "google", label = "Google" }, { value = "duckduckgo", label = "DuckDuckGo" }, { value = "bing", label = "Bing" }, { value = "startpage", label = "Startpage" }, { value = "brave", label = "Brave Search" }, { value = "ecosia", label = "Ecosia" }]
+default = "google"
+```
+
+While the session is locked the shell does nothing a part asks of it:
+the launcher's `cmd.req`, `web.req` and `ssh.req`, the screenshot part's
+`shot.req`, and the clipboard's and the files' previews are refused, not
+kept for later.
 
 Planum's panel is built this way (§7).
+
+**A library of its own.** What several parts of a look share (its tokens,
+its colours, its components) goes in the look's `lib/look/` folder. The
+shell puts it at the same place in the look's tree, inside its own `lib/`,
+so a part imports it as `../lib/look/NAME.scn` beside `../lib/tokens.scn`,
+and every tuned copy the supervisor makes of a part (which copies `lib/`)
+carries it (victi-config's `look::LIBRARY`). Its scenes declare no
+permissions and its Luau's programs are asked like a part's (`look::scan`:
+a library that declares permissions is refused); a scene in it (a gallery
+of its pieces) is checked in the tree like a part's. A parts look names at
+least one part or has a library: one whose parts are being written runs
+VictiDE's parts, restyled, around its library (Vitrum, §7).
+
+**The widgets' catalogue.** A `widgets` part draws VictiDE's own types of
+widget (clock, calendar, media and the rest) unless it says otherwise: a
+`catalogue.toml` beside its scene lists the types it draws instead, and
+while the look is applied the shell's gallery, its sizes, its options and
+the data each type is given come from that list. Without the file, or with
+a part that does not replace `widgets`, VictiDE's own table is used as
+before.
+
+```toml
+[[type]]
+name = "worldclock"            # what shell.toml calls it: 1–32 of a-z 0-9 _ -, from a letter
+title = "World clocks"         # what the gallery calls it (48 characters at most)
+glyph = "globe"                # the look's own name for its gallery glyph (optional)
+category = "time"              # the gallery's group (optional)
+sizes = ["s", "m", "l"]        # of s (160×160), m (336×160), l (336×336), xl (512×336)
+default = "m"                  # one of sizes
+data = ["clock"]               # data parts it listens to (below)
+internet = false               # it shows what the shell fetches (the weather)
+options = [
+  { key = "zones", kind = "list", label = "Time zones", default = ["UTC"] },
+  { key = "hours", kind = "choice", default = "auto",
+    choices = [{ value = "auto" }, { value = "24", label = "24-hour" }] },
+  { key = "seconds", kind = "bool", default = false, needs = "seconds" },
+  { key = "count", kind = "number", default = 4, min = 2, max = 8, step = 1 },
+  { key = "label", kind = "text", default = "", length = 40 },
+]
+```
+
+An option is `bool`, `number` (`min`, `max`, `step`), `choice` (2 to 16
+`choices`, values without spaces), `text` (`length`, 200 unless said, 2000
+at most) or `list` (64 entries of 200 characters at most); `hidden = true`
+keeps it in the widget's options but out of the form (a to-do's items); a
+`bool` with `needs = "PART"` has the type listen to one more data part
+while it is on (a clock's seconds). A widget's options are kept in
+`shell.toml` with its place, as VictiDE's own are, and come to the scene in
+`wid.layout` by their keys; `wid.gallery` lists each type with its glyph,
+category, sizes and the options' form.
+
+The data parts, and the services each needs: `clock` and `seconds`
+(`clock`), `media` (`media`, `media.*`), `audio` (`audio`, `audio.*`),
+`spectrum` (`audio.spectrum`), `battery`, `network`, `network_control`
+(`network.wifi`), `bluetooth`, `bluetooth_control` (`bluetooth.power`),
+`apps` (`apps`, `apps.launch`), `system` and `disks` (`system`),
+`processes` (`system.processes`), `files` (`files`, `files.write`), and
+`updates` (none). The file is the look's, so it is read as untrusted: an
+unknown key, a type or option past its bounds (64 types, 16 options, 8 data
+parts, 64 KiB), a data part the shell does not have, or one whose services
+`[parts.widgets] services` does not already declare is refused, so a
+catalogue never widens what the look was approved for; `internet = true`
+still waits for `[widgets.weather]` to be turned on. `victi-look check`
+refuses such a look; a catalogue that goes bad after it was installed is
+named once in the log, and the shell draws VictiDE's own types.
+
+**Free sizes and the edit session.** A catalogue that starts with
+`free_size = true` has its widgets sized freely: the scene asks
+`resize ID W H` (`wid.req`), the shell keeps the width and height on the
+item as `w` and `h` (120×80 to 4096, and within the output) and gives it
+the size class that size falls in (S under 248 both ways, M under 248
+high, L under 424 wide, else XL; of those the type comes in, the
+nearest), so the type still knows which layout to draw; `wid.layout` gives
+each widget's own `w` and `h`. Without it a widget is its class's size,
+and a `w` and `h` left in `shell.toml` are kept but not used. A widget's
+`output` may be `"*"`: the same widget on every monitor (`every` in
+`wid.layout`). The edit mode is a session the shell keeps in memory:
+`undo` and `redo` step through what was changed since it began (64 steps),
+`cancel` puts the widgets back as they were and ends it, `done` keeps them.
+A look's widgets scene may also ask `add TYPE X Y` (a card let go on the
+desktop), `duplicate ID` and `output ID *|next|here|NAME`, and is told
+`wid.outputs` (JSON: each output's `name`, and `here` for its own),
+`wid.can_undo` and `wid.can_redo`. These change only `[[widgets.item]]`,
+and adding or copying stops at 256 widgets.
 
 #### Options
 
@@ -157,8 +382,12 @@ task_titles = true
 
 An option left out, or one whose value does not fit its schema, has the
 look's default. Each look keeps its own values, so changing the look
-leaves them for the next time. The supervisor tells them to the look's
-bar scenes, to a scene that declares every one of them: `fact opt.KEY`
+leaves them for the next time. The supervisor tells them to every scene
+of the look (any part: the bar, the dock, the wallpaper, the launcher…),
+each scene those it declares, in its own file or in a file it takes in
+with `include "PATH"` (followed through what that includes; `import` is
+not, as it brings components): so an option the parts share is declared
+once, in a shared file such as `lib/look/colours.scn`. `fact opt.KEY`
 for a toggle (`true`/`false`), a number, a slider and a choice (its
 value; the scene declares the choices as the fact's words, `fact
 opt.position: bottom | top = bottom`), `text opt.KEY` for a text and a
@@ -326,7 +555,7 @@ The supervisor runs, instead of every replaceable part not in `keep`: `victi-hyp
 
 - System: `/usr/share/victi/looks/ID/` (packages; `$XDG_DATA_DIRS/victi/looks/ID/`). User: `~/.local/share/victi/looks/ID/` (`$XDG_DATA_HOME`). The user's folder wins for the same id, except for VictiDE's reserved ids, which only the system folder may hold.
 - **The default look is `victi`**, a style with nothing in it: VictiDE's look as the shell's files have it. "No look" and the default look are the same code path: a style whose overrides are empty. A missing `[look]` table or `id` means `victi`; a `victi` look that is not installed (a build tree) is the same empty style.
-- Shipped: three come with VictiDE, `victi`, `victi-classic` and `victi-planum` (Planum, a desktop in the classic manner; §7), in the `victi-shell` package; and `vitreus`, Vitreus by its author (natepayn3, MIT) with VictiDE's patches, in the `victi-session` package (made by `looks/vitreus/build.sh`: [look-vitreus.md](look-vitreus.md)). Installing a package only lists its looks: none is applied by installation, and one that runs logic asks each person before it first runs (§4).
+- Shipped: four come with VictiDE, `victi`, `victi-classic`, `victi-planum` (Planum, a desktop in the classic manner) and `victi-vitrum` (Vitrum, a glass desktop; §7), in the `victi-shell` package; and `vitreus`, Vitreus by its author (natepayn3, MIT) with VictiDE's patches, in the `victi-session` package (made by `looks/vitreus/build.sh`: [look-vitreus.md](look-vitreus.md)). Installing a package only lists its looks: none is applied by installation, and one that runs logic asks each person before it first runs (§4).
 - **The person's own tweaks stay theirs.** The accent, the scheme, the font and its size, high contrast, reduced motion (victi.toml `[appearance]`), the bar's modules and every other key of shell.toml, metator.toml and limen.toml stay in their files and lie **over** the look: a look never edits them except through a `[[suggest]]` the person accepted. A frame colour set in victi.toml `[theme.palette]` wins over the look's; a shader set in limen.toml `[motion.shaders]` wins over the look's. Changing or updating the look leaves them as they are.
 
 ## 3. Applying a look
@@ -383,9 +612,10 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   - **what a part is made of**: a part's scene includes and imports only files of its own folder and the shell's `lib/` beside it (`../lib/theme.scn`), and scaena's own libraries (`pleamar:ui`); never a file by its full path, one above the look's folder, another part's, or an installed library (`lib:…`). A shell look's scenes include only files of its own tree. scaena holds a part to it as it runs (`--look-part`): a scene made of a file outside the look's folder, a link out of it included, does not start. And a part is given only what its scene declares and the person approved for it (`--grant-service`, `--grant-run`), never more, and no variable that decides which code runs.
   - the scan reads scenes and logic as they run: a comment or a text is not code, and logic that takes `run` or `spawn` by another name (`local r = run`, `pcall(spawn, …)`, `_G[…]`, `getfenv`, `loadstring(…)`) is said to run "programs whose names are worked out as it runs";
   - services that are never granted to a look: `polkit*`, `netagent*`, `auth`, `pairing`;
+  - what the shell does for a part (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.freeze`, `shell.session`, `shell.clipboard`, `shell.weather`, `shell.awake`, `shell.rates`, §1 "What the shell does for a part"), each said in plain words, as much as it can do and not only what it is there for; a `shell.` word the shell does not know is refused;
   - a `say:` aimed at any scene of VictiDE's but the parts that take orders from the others: `victi-bar`, `victi-dock`, `victi-wallpaper`, `victi-widgets` (each also with its output, `victi-bar-DP-1`, or `-*` for every output's), `victi-notifications`, `victi-osd`, `victi-player` and `victi-session-menu`. The lock, the polkit and network-secret dialogs, the launcher, the screenshot tool, the clipboard, the welcome tour and the plugins' hosts and popups act on what they are told, so no part may tell them anything; a part that wants one of them uses `victi-shell msg …` (in its `run` list), which goes through the shell. A `*` stands only for the output after one of those four (`say:victi-*` and `say:v*` are refused). A shell look's own scene names (`say:addon`) are its own, and never one of VictiDE's: a shell look whose scene file is named `victi-…` or `scaena-…`, or that starts one with `--answer-as victi-…`, is refused, since what is said to that scene of VictiDE's (a dialog, the launcher) would reach it.
   - **a part's `run` is the whole command line.** Each entry is what the part's logic may run, exactly: `"date"` lets it run `date` and nothing more, `"victi-shell msg session lock"` that order and no word after it (scaena holds a look's part to it, `--look-part`). An entry whose last word is `…` (or `...`) lets more words follow, and the person is told so: `"tesseract …"` is "runs tesseract … (with any arguments the look chooses)". For VictiDE's own tools and for programs that run other programs, a part's `run` is an allow-list, checked when the look is installed:
-    - `victi-shell` only as `victi-shell msg ORDER`, with ORDER one of the orders that read (`look`, `look status`, `wallpaper [show|status]`, `night-light [status]`, `updates [status]`, `widgets list`), open something for the person (`launcher toggle|open|close [OUT]`, `session [toggle|open|close]`, `session lock`, `session logout|suspend|hibernate|reboot|poweroff`, which open the session menu that asks, `clipboard [toggle|open|close]`, `player [toggle|open|close] [OUT]`, `notifications centre`, `notifications dnd [toggle|on|off]`, `screenshot [region|window]`, `settings [open] [PAGE]`, `widgets [toggle|edit|done]`), hand over what the person chose (`launcher handed N`, `clipboard handed`, `screenshot stop`), or are an event of the look's own bar or dock (`bar EVENT [N]`, `dock EVENT`). `N` is a number, `OUT` an output, `PAGE` a page of the settings; an entry may end in `…` only in place of one of those (`victi-shell msg launcher handed …`). Nothing else: no order that changes a setting, the wallpaper, the dock, the widgets, the look or the lock (`settings set`, `look apply`, `session unlocked`, `… now`); a look offers settings with `[[suggest]]`, and the person accepts. Whatever the words, the shell refuses a change of the settings from a program a part's logic ran (it carries the look's token, `VICTI_LOOK_TOKEN`).
+    - `victi-shell` only as `victi-shell msg ORDER`, with ORDER one of the orders that read (`look`, `look status`, `wallpaper [show|status]`, `night-light [status]`, `updates [status]`, `widgets list`), open something for the person (`launcher toggle|open|close [OUT]`, `session [toggle|open|close]`, `session lock`, `session logout|suspend|hibernate|reboot|poweroff`, which open the session menu that asks, `clipboard [toggle|open|close]`, `player [toggle|open|close] [OUT]`, `notifications centre`, `notifications dnd [toggle|on|off]`, `screenshot [region|window]`, `settings [open] [PAGE]`, `widgets [toggle|edit|done]`), hand over what the person chose (`launcher handed N`, `clipboard handed`, `screenshot stop`), start a timer of the session's the person chose (`timer start N`, N a whole number of seconds from 1 to 86400, and `timer pomodoro`; no label, which would be the look's words in the shell's notice), or are an event of the look's own bar or dock (`bar EVENT [N]`, `dock EVENT`). `N` is a number, `OUT` an output, `PAGE` a page of the settings; an entry may end in `…` only in place of one of those (`victi-shell msg launcher handed …`). Nothing else: no order that changes a setting, the wallpaper, the dock, the widgets, the look or the lock (`settings set`, `look apply`, `session unlocked`, `… now`); a look offers settings with `[[suggest]]`, and the person accepts. Whatever the words, the shell refuses a change of the settings from a program a part's logic ran (it carries the look's token, `VICTI_LOOK_TOKEN`).
     - `metator` only as `metator msg action A`, with A one that moves the view: `toggle-overview`, `switcher-next`, `switcher-previous`, `switch-workspace-up`, `switch-workspace-down`, `focus-workspace-previous`, `focus-left`, `focus-right`, `focus-up`, `focus-down`, `focus-output-left`, `focus-output-right`, `toggle-scratchpad`, `next-layout`, `previous-layout`. Never `spawn`.
     - never a program that runs whatever it is given: `scaena`, `pleamar`, `victi-look`, `victi-plugin`, `victi-config`, `env`, `systemd-run`, `setsid`, `nohup`, `nice`, `ionice`, `taskset`, `timeout`, `stdbuf`, `xargs`, `busybox`, `flock`, `script`, `unshare`, `nsenter`, `chroot`, `sudo`, `doas`, `pkexec`, `su`, `runuser`, a shell (`sh`, `bash`, `zsh`, `fish`…, a versioned name `bash5` too), an interpreter or command language by the start of its name (`python3.12`, `perl5.38`, `ruby`, `node`, `lua5.4`, `gawk`, `sqlite3`, `emacs`, `expect`, `gjs`…), a program loader (`ld-linux*`, `ld.so`), with any words; nor, with any words, a program that tells the system's services anything (`systemctl`, `loginctl`, `busctl`, `gdbus`, `dbus-send`, `qdbus`, `systemd-*`), types or clicks into windows (`wtype`, `ydotool`, `dotool`, `xdotool`), writes to sockets (`nc`, `socat`), is part of VictiDE itself (`victi-lock`, `victi-session`, `victi-settings`…), starts programs now or later (`gio`, `gtk-launch`, `dex`, `flatpak`, `flatpak-spawn`, `at`, `crontab`, `uwsm`), wraps another (`time`, `strace`, `bwrap`, `firejail`, `tmux`, `screen`, `watch`, `parallel`…) or reads commands of its own language (`ed`, `ex`, `dc`, `gdb`, `npx`, `uv`, `pipx`…). This list can never be whole, so the approval does not lean on it (below).
     - a terminal emulator (`foot`, `kitty`, `alacritty`, `xterm`, `wezterm`, `gnome-terminal`, `konsole`, `ptyxis`, `ghostty`, `xdg-terminal-exec`) only bare: it opens the person's terminal, nothing more.
@@ -427,9 +657,9 @@ A look may give the lock screen and the login screen a **face**: a scene for eve
   | `shell.weather` | "sees the place you set for the weather and its forecast …" | the weather's figures and place (`wx.*`) |
   | `shell.freeze` | "CAN TAKE PICTURES OF YOUR SCREEN at any time …" | a screenshot part is shown the frozen screen it is picked from |
 
-  Any other `shell.` word is refused. **A plugin's** indicator, popup, widget and search answers reach a look's part only when the part has the words for what the plugin reads: the clipboard history `shell.clipboard`, notifications `shell.notifications`, windows `shell.windows`, media `media`, network `network`, and `shell.plugins` for one that reaches the network or runs programs; a plugin that needs none of these (a calculator, the processor's load) is seen by every part. The lyrics of what plays (`lyrics.data`) are told only to a part that uses `media`. A line of the shell's reaches a look's part only when its kind is decided to be told it (victi-shell's `asks::TOLD`): the style, the options and which output is meant to every part; the bar's settings to a bar; `dock.*` to a bar or a dock; the session's blockers (`session.*`) to a session menu; the files' answers to a launcher; `wall.*` to a wallpaper; and so on. A line no decision names (one added later) is told to no part of a look, and said once in the shell's log. Of a plugin it may not see, a panel is told only which it is (its id, name and glyph), so it may still draw it and open its popup, which VictiDE draws; it is not told its text, tip or menu, may not press it, and its launcher's words are not even asked of it.
+  The words of the tools a look's parts may bring (`shell.commands`, `shell.web`, `shell.ssh`, `shell.copy`, `shell.notify`, `shell.previews`, `shell.awake`, `shell.rates`) are in §1, "What the shell does for a part". Any other `shell.` word is refused. **A plugin's** indicator, popup, widget and search answers reach a look's part only when the part has the words for what the plugin reads: the clipboard history `shell.clipboard`, notifications `shell.notifications`, windows `shell.windows`, media `media`, network `network`, and `shell.plugins` for one that reaches the network or runs programs; a plugin that needs none of these (a calculator, the processor's load) is seen by every part. The lyrics of what plays (`lyrics.data`) are told only to a part that uses `media`. A line of the shell's reaches a look's part only when its kind is decided to be told it (victi-shell's `asks::TOLD`): the style, the options and which output is meant to every part; the bar's settings to a bar; `dock.*` to a bar or a dock; the session's blockers (`session.*`) to a session menu; the files' answers to a launcher; `wall.*` to a wallpaper; the colours taken from the wallpaper (`wp_*`) to every part; whether the screen is shared (`screen.shared*`) to a bar; the battery's charge, the session kept awake and the timers (`charge.*`, `awake.*`, `tim.list`) to a bar and widgets; the exchange rates and the SSH host names (`fx.*`, `ssh.hosts`) to a launcher; and so on. A line no decision names (one added later) is told to no part of a look, and said once in the shell's log. Of a plugin it may not see, a panel is told only which it is (its id, name and glyph), so it may still draw it and open its popup, which VictiDE draws; it is not told its text, tip or menu, may not press it, and its launcher's words are not even asked of it.
 
-  **Without a word**, a look's part may ask: a bar, the workspaces and the layout (`wm focus-workspace`, `switch-workspace-*`, `toggle-mode`, `switch-layout`), the notification centre and do not disturb, the session menu and its actions in their asking form (the lock at a look's pace), the player, the night light (at most twice in ten seconds), Settings on a page, a plugin's popup; a dock, starting its programs and its menu (a window's title only with `shell.windows`), never what starts at login; bringing a program's window forward, minimizing or showing it needs `shell.windows`, since the shell cannot tell a person's press on the dock from the dock's own logic choosing to give a window the keyboard while a password is being typed elsewhere. Every dock part is shown in its approval as one that "sees which programs are running and which one you are using (as any dock does), and so when a password manager, a browser or a password prompt opens": it is told so (`dock.wm`), which is what a dock is for; widgets, their edit mode, launching, do not disturb, the night light, Settings, the player, the workspaces; a launcher, starting a program, a plugin's answer chosen. Nothing else.
+  **Without a word**, a look's part may ask: a bar, the workspaces and the layout (`wm focus-workspace`, `switch-workspace-*`, `toggle-mode`, `switch-layout`), the notification centre and do not disturb, the session menu and its actions in their asking form (the lock at a look's pace), the player, the night light (at most twice in ten seconds), Settings on a page, a plugin's popup; a dock, starting its programs and its menu (a window's title only with `shell.windows`), never what starts at login; bringing a program's window forward, minimizing or showing it needs `shell.windows`, since the shell cannot tell a person's press on the dock from the dock's own logic choosing to give a window the keyboard while a password is being typed elsewhere. Every dock part is shown in its approval as one that "sees which programs are running and which one you are using (as any dock does), and so when a password manager, a browser or a password prompt opens": it is told so (`dock.wm`), which is what a dock is for; widgets, their edit mode, launching, do not disturb, the night light, Settings, the player, the workspaces; a launcher, starting a program, a plugin's answer chosen.; a bar and widgets, the session's timers (at most eight, a short label each). Nothing else. Under their words: the session kept awake (`shell.awake`), the lyrics of what plays (`media`, and only while `[player] lyrics` is on), the weather fetched for a bar's calendar (`shell.weather`), the updates started or put off from the widgets (`shell.updates`), a file's preview (`shell.files` and `shell.previews`), a screenshot's text or picture on the clipboard (`shell.copy`) and its notification (`shell.notify`), and a launcher's typed command line, web search or SSH connection (`shell.commands`, `shell.web`, `shell.ssh`; never while the session is locked, the words never written to the log). The rates (`fx.*`), the SSH host names and a file's or clipboard entry's preview are told only to a part with their word.
 
   Lines that come with the parts themselves, unasked, are kept by the approval too (an update that adds one is asked again: an approval of an older form, which did not keep them, is not carried over to files that have one): a part named `launcher` "SEES EVERYTHING YOU TYPE INTO IT (as any launcher does: searches, commands, a password typed there by mistake)" (`typing PART`); a dock "sees which programs are running …" (`programs PART`); a part that takes the keyboard (`keyboard PART`); a part's Luau files, by name: "holds logic of its own (bar/bar.luau): the author's code, which hears what you type into it and does what this approval lists" (`logic PART`; a look without one says it "asks for nothing: no logic (Luau), no programs, no services, never the keyboard", in `victi-look` and Settings alike); and a part, or a shell look, whose scenes or logic hold a text like a password prompt's (a row of dots, the words of a login, the check a lock face passes) is said with a WARNING: "VictiDE asks for your password only on its own lock screen and in its own password dialogs, never inside a look" (`imitation PART`). A shell look's scenes are read the same way: one that takes the keyboard is said to take "EVERY KEY YOU TYPE, AT ANY TIME, without being opened"; its windows (`kind: window`) are said ("OPENS WINDOWS OF ITS OWN, which the window manager places and focuses as any program's", `window shell`), and one titled or named as another program's (a password manager, a password, polkit or secret prompt, a portal picker, a browser, a mail or chat program, a terminal, VictiDE, or a title like a password prompt's, read by its letters alone) with a WARNING naming whose. It is not refused, since an honest part says "password" too (a network's error). While the session is locked nothing of a look's parts is drawn or given the keyboard: only the lock's surfaces are.
 
@@ -489,7 +719,7 @@ Appearance → **Look** (first on the page; found by "look", "theme", "setup", "
 
 ## 7. The looks VictiDE ships
 
-Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and Planum (`victi-planum`), a desktop in the classic manner.
+Four come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`), Planum (`victi-planum`), a desktop in the classic manner, and Vitrum (`victi-vitrum`), a glass desktop.
 
 - **`victi`** (VictiDE): the shell's own look. Empty style, no face: the lock's and the login screen's own layout is the built-in face every face falls back to. A preview of each scheme.
 - **`victi-classic`** (Victi Classic): the same parts, set differently through tokens and the layout preset alone: the bar as one strip of glass along the edge (`bar_strip`), islands flush with it and squarer (`radius_island` 4, `island_gap` 2), denser glass (islands, sheets and the dock tinted more and dimmed less), smaller panel radii, quicker springs, a cooler frame palette; and a face for the lock and one for the login screen (the time and date small in the top left corner, the battery or the machine's name top right, the person and the zone low on a band of shade, bottom left; the login card in the left third). Style only: it installs and applies without a question.
@@ -513,6 +743,15 @@ Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and 
 
   It runs logic, so it asks before it is first applied. See
   [look-planum.md](look-planum.md).
+- **`victi-vitrum`** (Vitrum): the design of vitrum (the vitrum-shell project,
+  a glass desktop shell for niri by the same author, GPL-3.0) carried over
+  whole as a `parts` look: floating islands of glass coloured by the
+  wallpaper and lit from within, a dock, search, a control centre, desktop
+  widgets, faces for the lock and the login screen. Its parts are written
+  one by one in victi-shell's `looks/victi-vitrum/`, around its library
+  (`lib/look/`); a part not written yet is VictiDE's own in its style. How
+  it is laid out, and how a part is added and checked: that folder's
+  `README.md`. It runs logic, so it asks before it is first applied.
 - The previews of the first two (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied, a window and the calendar open).
 
 ## 8. Tests

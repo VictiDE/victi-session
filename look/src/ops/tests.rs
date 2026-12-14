@@ -715,6 +715,48 @@ fn a_part_is_checked_beside_the_shell_s_lib() {
     );
 }
 
+/// A parts look's own library goes inside the shell's `lib/` where its
+/// scenes are checked, and its gallery is checked there too, also while
+/// the look has no part yet.
+#[test]
+fn a_looks_library_is_checked_inside_the_shell_s_lib() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("aurora");
+    write(
+        &dir,
+        "look.toml",
+        b"[look]\nid = \"aurora\"\nname = \"Aurora\"\nversion = \"1.0.0\"\nkind = \"parts\"\n",
+    );
+    write(&dir, "lib/look/tokens.scn", b"library AuroraTokens { }\n");
+    write(&dir, "lib/look/gallery.scn", b"scene AuroraGallery { }\n");
+    let m = check_folder(&dir).unwrap().manifest;
+    let scenes = root.path().join("scenes");
+    write(&scenes, "lib/tokens.scn", b"library T { }\n");
+    // A scaena that accepts a scene only beside the shell's tokens and the
+    // look's, and says which it checked.
+    let seen = root.path().join("seen");
+    let fake = root.path().join("scaena");
+    fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\nd=$(dirname \"$2\")\n[ -f \"$d/../tokens.scn\" ] && [ -f \"$d/tokens.scn\" ] || {{ echo \"no lib for $2\" >&2; exit 1; }}\necho \"$2\" >> {}\n",
+            seen.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    check_scenes(&dir, &m, &fake, Some(&scenes)).unwrap();
+    let checked = fs::read_to_string(&seen).unwrap();
+    assert!(
+        checked.trim_end().ends_with("lib/look/gallery.scn"),
+        "{checked}"
+    );
+    assert!(
+        !dir.join("lib/tokens.scn").exists(),
+        "the look's folder is left as it was"
+    );
+}
+
 #[test]
 fn a_looks_places_are_checked_and_may_not_weaken_what_victide_protects() {
     let t = tempfile::tempdir().unwrap();

@@ -40,8 +40,10 @@ bar_strip = 0            # 1: one strip of glass along the edge behind the islan
 motion_smooth = [700, 52.9]   # a spring: stiffness, damping (2·√stiffness never bounces)
 
 [style.glass]
-tint_island_on = "40%"   # a percentage
-dim_island_on = "55%"
+tint_island_on = "40%"   # a percentage, for both schemes
+tint_sheet_on = { dark = "62%", light = "80%" }   # or one for each scheme
+dim_island_on = "55%"    # the dark scheme's only: what shows through, darkened
+lift_island_on = "60%"   # the light scheme's only: what shows through, lightened
 
 [style.colors]           # each role for the dark and the light scheme
 fg = { dark = "#f6efe6", light = "#1d1712" }
@@ -52,6 +54,8 @@ border_active = { dark = "#e0a458", light = "#a3651e" }
 ```
 
 The overview (every workspace zoomed out over the wallpaper) has tokens of its own, `ov_*`: its panels' corners, light, hairline and shadow, the ring round the focused window, solid or glass labels, and how much the wallpaper behind is darkened and blurred (docs/looks.md lists them). Its labels must read at 4.5:1 over a light and a dark wallpaper: victi-shell's `tests/e2e/run.py --legibility` measures them.
+
+A glass's tint and highlight may differ by scheme (`{ dark = …, light = … }`, as a colour role): a look whose light glass is meant for light wallpapers can be clearer there, or fuller where its dark words must read over a dark picture. lib/glass.scn keeps each of those as a pair, `NAME_dark` and `NAME_light`; one value sets both.
 
 What a style cannot do, on purpose: change an expression (`fg = if(…)` is not settable; its plain parts `fg_dark`, `fg_light` are), make high contrast less legible (its colours are separate), or add logic of any kind. The accent, the font and the text size are the person's (victi.toml): offer them as suggestions instead.
 

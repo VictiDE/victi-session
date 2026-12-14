@@ -268,6 +268,14 @@ note = "The widths `cycle-column-width` goes through, as fractions of the usable
 
 [[key]]
 file = "metator.toml"
+path = "columns.height_presets"
+type = "list of numbers"
+allowed = "1 to 8 heights, each 0.1 to 1.0, each larger than the one before"
+live = "yes"
+note = "The heights `cycle-window-height` gives the focused window in its column, as fractions of the column's height."
+
+[[key]]
+file = "metator.toml"
 path = "layout.default"
 type = "string"
 allowed = "\"master-stack\", \"monocle\", \"grid\", \"spiral\" or \"dwindle\" (\"columns\", from older files: master-stack, and scrolling at start)"
@@ -436,7 +444,7 @@ type = "string"
 allowed = "modifiers (`Super`, `Ctrl`, `Alt`, `Shift`, each at most once) and one key, joined with `+`; case does not matter"
 live = "yes"
 default = "the list in chapter 5"
-note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2."
+note = "The keys. A chord may be bound once. The key is a letter or digit, `F1` to `F24`, or a name from the list in section 6.2, or a step of the wheel or the touchpad (`Super+WheelDown`, section 6.2)."
 
 [[key]]
 file = "metator.toml"
@@ -473,6 +481,15 @@ allowed = "true or false; not true with `action = \"toggle-keyboard-shortcuts-in
 live = "yes"
 default = "by what the binding runs (chapter 5)"
 note = "A window that asks for every key (a virtual machine, a remote desktop) gets the chord instead. Left out: true, except for `victi-lock`, `victi-shell msg session` and `toggle-keyboard-shortcuts-inhibit`."
+
+[[key]]
+file = "metator.toml"
+path = "bindings[].cooldown_ms"
+type = "integer"
+allowed = "0 to 5000; only with a wheel or touchpad chord (`Super+WheelDown`)"
+live = "yes"
+default = "150 for a wheel or touchpad chord"
+note = "After the binding acted, steps of the wheel or the touchpad act again only once this many milliseconds have passed (chapter 5, \"The wheel and the touchpad as keys\"). 0 lets every step act."
 
 [[key]]
 file = "metator.toml"
@@ -570,6 +587,22 @@ type = "string"
 allowed = "\"focus\", \"smart\" or \"urgent\""
 live = "yes"
 note = "What a window asking for attention gets. `focus`: always focus it and show its workspace. `smart`: focus it if it is on the shown workspace of the focused output, otherwise mark it urgent. `urgent`: only mark it."
+
+[[key]]
+file = "metator.toml"
+path = "focus.workspace_back_and_forth"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "`focus-workspace N` on the workspace already shown goes back to the one shown before."
+
+[[key]]
+file = "metator.toml"
+path = "focus.warp_pointer"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "When a key binding moves the focus to another window (also on another monitor), the pointer goes to its centre; never when the pointer itself moved the focus, while locked, during a drag or in a game that holds the pointer."
 
 [[key]]
 file = "metator.toml"
@@ -829,6 +862,15 @@ note = "Every window's corners cut round (drawn only: clicks in a corner still r
 
 [[key]]
 file = "metator.toml"
+path = "effects.corner_radius_free"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+default = "unset: as `corner_radius`"
+note = "The corner radius of a free window (floating, or any window in stacking mode)."
+
+[[key]]
+file = "metator.toml"
 path = "effects.shadow"
 type = "boolean"
 allowed = "true or false"
@@ -875,6 +917,41 @@ type = "number"
 allowed = "1.0 to 2.0"
 live = "yes"
 note = "The focused window's shadow is this much larger and darker."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_spread"
+type = "number"
+allowed = "0 to 64, logical pixels"
+live = "yes"
+note = "How much the shadow's shape is grown before it is blurred."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_focused"
+type = "table"
+allowed = "`radius` (0 to 128), `offset` ([x, y]), `opacity` (0 to 1), `spread` (0 to 64), `color`; each optional"
+live = "yes"
+default = "unset"
+note = "The focused window's shadow: what it sets takes the place of the plain shadow's values (and of `shadow_active`'s growth)."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_free"
+type = "table"
+allowed = "as `shadow_focused`"
+live = "yes"
+default = "unset"
+note = "A free window's shadow (floating, or any window in stacking mode) while it does not have the focus."
+
+[[key]]
+file = "metator.toml"
+path = "effects.shadow_cast"
+type = "table"
+allowed = "as `shadow_focused`"
+live = "yes"
+default = "unset: no mark"
+note = "The mark of a window shared on its own (a screen cast or a recording of it, as limen says): drawn in place of its shadow, also where it has none. Yours to set: a look may not suggest it."
 
 [[key]]
 file = "metator.toml"
@@ -974,8 +1051,8 @@ note = "The size of the free geometry: used while the window floats or in stacki
 [[key]]
 file = "metator.toml"
 path = "rules[].position"
-type = "string or list of two integers"
-allowed = "\"centre\" (or \"center\"), or `[x, y]` from the top-left corner of the usable area"
+type = "string, list of two integers, or table"
+allowed = "\"centre\" (or \"center\"), `[x, y]` from the top-left corner of the usable area, or `{ corner = \"bottom-right\", x = 24, y = 24 }`: that corner of the window `x` and `y` pixels in from the same corner of the usable area (`top-left`, `top-right`, `bottom-left`, `bottom-right`), kept inside it"
 live = "yes, for windows that open afterwards"
 default = "unset"
 note = "Where the free geometry sits."
@@ -1153,12 +1230,21 @@ note = "Effects also on the windows the rule matches that place themselves (X11 
 
 [[key]]
 file = "metator.toml"
+path = "rules[].look"
+type = "string"
+allowed = "a look's id"
+live = "yes, at the next update"
+default = "unset"
+note = "Written by Settings on a rule a look suggested and you accepted: such a rule never applies to a password, polkit or secret prompt or a screen-sharing picker, and it is taken out of the file when another look is applied. Delete the key to keep the rule as your own."
+
+[[key]]
+file = "metator.toml"
 path = "rules[].secret"
 type = "boolean"
 allowed = "true or false"
 live = "yes, at the next update, for every window it matches"
 default = "unset (the default list marks the password managers' windows)"
-note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. The default `[[rules]]` mark KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager; a `[[rules]]` of your own replaces that list."
+note = "Never shown to plugins: a plugin's window thumbnail of it is a blank plate with the app's icon, and it counts as grey in the screen's colours a plugin may hear. In screenshots, recordings and screen sharing it is a plain grey plate (limen.toml `[capture] hide_secret`). Password, polkit and secret prompts and the screen-sharing pickers are kept from plugins anyway. KeePassXC, Bitwarden, 1Password, GNOME's Secrets, Passwords and Keys and KDE's KWallet Manager are secret unless a rule says `secret = false` for them, also when a `[[rules]]` of your own replaced the default list."
 
 [[key]]
 file = "metator.toml"
@@ -1210,7 +1296,23 @@ path = "frames.tiled"
 type = "string"
 allowed = "\"border\", \"title\" or \"none\""
 live = "yes"
-note = "What the frame of a tiled window shows: the border only, border and title bar, or nothing. Floating windows and every window in stacking mode always get border and title bar."
+note = "What the frame of a tiled window shows: the border only, border and title bar, or nothing."
+
+[[key]]
+file = "metator.toml"
+path = "frames.free"
+type = "string"
+allowed = "\"title\", \"border\" or \"none\""
+live = "yes"
+note = "What the frame of a free window (floating, or any window in stacking mode) shows: border and title bar, the border only, or nothing (moved with Super and a drag; its menu with the `window-menu` action)."
+
+[[key]]
+file = "metator.toml"
+path = "switcher.windows"
+type = "string"
+allowed = "\"workspace\" or \"all\""
+live = "yes"
+note = "The windows Alt+Tab lists: the focused output's shown workspace's, or every window on every workspace and output (choosing one on another workspace shows it); the one focused last first."
 
 [[key]]
 file = "metator.toml"
@@ -1721,6 +1823,14 @@ allowed = "not empty; a program name or path"
 live = "at start"
 note = "The program that serves X11 clients."
 
+[[key]]
+file = "limen.toml"
+path = "capture.hide_secret"
+type = "boolean"
+allowed = "true or false"
+live = "yes, from the next frame"
+note = "Secret windows (the password managers, password and polkit prompts, and windows a rule marks `secret`) are a plain grey plate in every screenshot, recording and screen share, of the whole screen or of the window; on the screen they stay as they are. `false` shows them in captures too. Settings, Privacy."
+
 # ------------------------------------------------------------------ shell.toml
 
 [[key]]
@@ -1922,6 +2032,22 @@ type = "boolean"
 allowed = "true or false"
 live = "yes"
 note = "Also ask `plocate`, where it is installed, for files of the home folder outside these folders (its list is the system's, made once a day; slow on a large disk, so its rows come after the index's)."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.rates.enabled"
+type = "boolean"
+allowed = "true or false"
+live = "yes"
+note = "A look's launcher that converts money (Vitrum's: `100 usd in eur`, `5000 ₽ in eur`) may be told the daily exchange rates of the central bank `source` names: the shell asks for the whole day's table (https, 10 s at most, 64 KiB at most, through `curl`), at most once every 6 hours while this is true and such a launcher runs, keeping it in `~/.cache/victi-shell/rates-SOURCE.json`. Nothing you type is sent. Off: nothing is asked, and Vitrum's launcher says that conversion is off."
+
+[[key]]
+file = "shell.toml"
+path = "launcher.rates.source"
+type = "string"
+allowed = "`\"ecb\"` or `\"cbr\"`"
+live = "yes"
+note = "Whose table, never an address: `ecb`, the European Central Bank's reference rates (ecb.europa.eu: the euro and 30 other currencies), or `cbr`, the Bank of Russia's official rates (cbr.ru: the rouble and 54 others, among them the hryvnia, the tenge, the lari and the dram). Each is kept apart; two currencies of the table convert through its base (the euro, the rouble)."
 
 [[key]]
 file = "shell.toml"
@@ -2423,9 +2549,9 @@ file = "shell.toml"
 path = "widgets.item[].output"
 type = "string"
 default = "none"
-allowed = "a monitor's make and model (`\"Dell Inc. DELL U2720Q\"`), with its connector when two of one kind are plugged in, or a connector (`\"DP-1\"`)"
+allowed = "a monitor's make and model (`\"Dell Inc. DELL U2720Q\"`), with its connector when two of one kind are plugged in, a connector (`\"DP-1\"`), or `\"*\"`"
 live = "yes"
-note = "The monitor whose desktop it is on; by make and model it follows the monitor to another connector."
+note = "The monitor whose desktop it is on; by make and model it follows the monitor to another connector. `\"*\"`: on every monitor's desktop, at the same place on each."
 
 [[key]]
 file = "shell.toml"
@@ -2453,6 +2579,24 @@ default = "`\"m\"`"
 allowed = "`\"s\"` (2 × 2 cells), `\"m\"` (4 × 2), `\"l\"` (4 × 4), `\"xl\"` (6 × 4), as the type allows; a cell is 72 px, 16 between two"
 live = "yes"
 note = "A size the type does not come in is its default size."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].w"
+type = "integer"
+default = "none"
+allowed = "120 to 4096, with `h`"
+live = "yes"
+note = "A free width in logical pixels, which a look whose editor sizes widgets freely writes (with `size` the size class it falls in). A look that sizes by class alone uses `size` and keeps it."
+
+[[key]]
+file = "shell.toml"
+path = "widgets.item[].h"
+type = "integer"
+default = "none"
+allowed = "80 to 4096, with `w`"
+live = "yes"
+note = "A free height in logical pixels; `w` and `h` are written both or neither."
 
 [[key]]
 file = "shell.toml"

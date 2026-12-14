@@ -298,13 +298,13 @@ The overview looks like the look you use: VictiDE's own has frosted glass panels
 
 ## The switcher
 
-`Alt+Tab` opens a card in the middle of the screen listing the windows of the focused monitor's shown workspace, **most recently used first** (minimized ones too). The one before the focused window is selected. Each row shows a live miniature of the window, its icon, its title and its app id.
+`Alt+Tab` opens a card in the middle of the screen listing the windows of the focused monitor's shown workspace, **most recently used first** (minimized ones too). The one before the focused window is selected. Each row shows a live miniature of the window, its icon, its title and its app id. A look may show the windows as a row of cards instead (Vitrum does): each card has the window's live miniature, its icon and the number of its workspace, the selected card is tinted with the accent colour, and its title is written under the row. On a card, a secret window (a password manager, a password prompt, a window a rule marks `secret`) shows a plain plate where its miniature would be.
 
 While you hold `Alt`, `Tab` and `Shift+Tab` (or `Alt+Shift+Tab`) move the selection. **Let go of `Alt` and the selected window gets the focus** (it is shown again if it was minimized). `Escape` cancels. `Return` or a click picks. If you start the switcher from a script (`metator msg action switcher-next`), no key is held, so it stays open until you press `Return`, `Escape` or click.
 
 ## Focus
 
-Focus follows clicks. `follows_mouse` in `[focus]` exists but is unreliable today (chapter 6 and 9). When a window closes, focus goes back to the window you used before it on that workspace. A window with a modal dialog open gives the focus to the dialog.
+Focus follows clicks. `follows_mouse` in `[focus]` exists but is unreliable today (chapter 6 and 9). With `warp_pointer = true` in `[focus]` (Settings, Windows, Focus: *Pointer follows the keyboard focus*), a shortcut that focuses another window takes the pointer to the middle of that window, on another monitor too; a click, the dock or the bar never move it, and nothing moves it while the screen is locked, during a drag or in a game that holds the pointer. When a window closes, focus goes back to the window you used before it on that workspace. A window with a modal dialog open gives the focus to the dialog.
 
 ## Keyboard layouts
 
@@ -336,7 +336,7 @@ Floating islands of glass on each monitor, top or bottom: rounded pieces 30 px h
 | Right, at the end | the keyboard layout | The active layout's short name (`EN`, `RU`), only while `limen.toml` has more than one layout. A click switches to the next layout; the tooltip gives its full name. It is not one of the `modules_` lists: it takes no room with one layout. |
 | Right, at the end | the bell | Notifications. A click opens the notification centre. |
 | Before the right island | the power button | In an island of its own: a click opens the session menu (lock, log out, suspend, restart, power off). |
-| Before the right island | capture mark | In an island of its own, only while something captures: a mark for screen capture. victi-portal switches it (`victi-shell msg bar capture on` and `off`) when a program starts or stops capturing your screen. |
+| Before the right island | capture mark | In an island of its own, only while something captures the screen or a window: the compositor counts every capture, whatever program takes it, and the mark stays a few seconds after one ends, so a screenshot shows it too ("Screen sharing", below). |
 
 **The status island's sheets.** The network's, Bluetooth's and the battery's modules drop sheets as the clock drops its calendar:
 
@@ -585,6 +585,8 @@ Programs that ask `xdg-desktop-portal` (a browser's share button, OBS, other scr
 - **Screenshots** from a program: an interactive one (the program wants you to choose) shows the same picker, with an area to drag as well; one without a choice first shows an "Allow ... to take a screenshot?" dialog and then saves a PNG of one monitor as `Screenshot from YYYY-MM-DD HH-MM-SS.png` (the time is UTC) in the portal's `screenshot_dir`, and tells the program.
 - Nothing is shared or saved while the screen is locked.
 - **Command-line tools.** limen serves the standard capture protocols, so tools such as `grim` and `wf-recorder` work against it, according to limen's README. This manual has not tried them.
+
+**You always see when the screen is captured.** limen counts every capture of a monitor or of a window, by any program and through any of its capture protocols (a screen share through the portal, a recorder, `grim`, VictiDE's own screenshot tool and plugins' window pictures), from the moment it begins until three seconds after it ends, so a single screenshot is seen too. The shell shows it, whatever look you use: the bar's capture mark (VictiDE's own bar, Planum's panel, Vitrum's bar), or, on a monitor where no bar shows it (the bar is off or on other monitors only, a look's bar that does not show it, a bar that is not running, a window full screen over it), a red dot in the top right corner that nothing a look draws can cover. It takes no clicks, and it is not left out of recordings: a recording shows what you saw. A program that captures in a way limen cannot see (an X11 program reading other X11 windows) can still say so with `victi-shell msg bar capture on`; that turns the mark on, and its `off` never hides a capture limen counts. Which microphone or camera is in use is not shown yet.
 
 The portal's own settings are in `~/.config/victi/portal.toml`. This file is **not** part of victi-config: `victi-config check` does not look at it, and a typo makes the portal refuse the file (chapter 6.10).
 
