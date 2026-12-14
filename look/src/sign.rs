@@ -138,7 +138,7 @@ pub fn key_id_of_key(text: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A throwaway key, and minisign's files made with it by hand (the

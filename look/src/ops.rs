@@ -249,31 +249,42 @@ pub fn describe(
 ) -> serde_json::Value {
     let unmet = m.unmet(Version::victide(), scaena_level());
     let asks = f.map(|f| f.asks.describe()).unwrap_or_default();
+    // Every text of the look's own is cleaned here, where it leaves for a
+    // person (this tool's lines, Settings' dialogs): victi-config's
+    // `shown`. The asks are cleaned where they are worded.
+    use victi_config::shown;
+    let clean_all = |list: Vec<String>| list.iter().map(|t| shown::clean(t)).collect::<Vec<_>>();
     serde_json::json!({
         "id": m.look.id,
-        "name": m.look.name,
-        "version": m.look.version,
-        "author": m.look.author,
-        "licence": m.look.licence,
-        "description": m.look.description,
+        "name": shown::name(&m.look.name),
+        "version": shown::name(&m.look.version),
+        "author": shown::name(&m.look.author),
+        "licence": shown::name(&m.look.licence),
+        "description": shown::clean_to(&m.look.description, 1000),
         "kind": m.look.kind.name(),
+        // A shell look is a program: Settings and this tool ask for it a
+        // second time, naming its author.
+        "program": m.look.kind == look::Kind::Shell,
         "previews": m.look.previews,
         "folder": dir.map(|d| d.display().to_string()),
-        "changes": changes(m),
+        "changes": clean_all(changes(m)),
         "asks": asks,
         "bin": f.map(|f| f.asks.bin.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),
         "network": f.map(|f| f.asks.network()).unwrap_or(false),
-        "notes": f.map(|f| f.notes.clone()).unwrap_or_default(),
+        "notes": clean_all(f.map(|f| f.notes.clone()).unwrap_or_default()),
         "hash": f.map(|f| f.hash.clone()),
-        "signature": signed.map(Signed::describe),
+        "signature": signed.map(|s| shown::clean(&s.describe())),
         "suggest": m.suggest.iter().map(|s| serde_json::json!({
-            "file": s.file, "key": s.key, "value": s.value.to_string(), "why": s.why,
+            "file": shown::name(&s.file),
+            "key": shown::name(&s.key),
+            "value": shown::clean_to(&s.value.to_string(), 300),
+            "why": shown::clean_to(&s.why, 300),
         })).collect::<Vec<_>>(),
         "applicable": unmet.is_none(),
-        "unmet": unmet,
+        "unmet": unmet.map(|u| shown::clean(&u)),
         "missing": victi_config::look::missing_programs(m, dir, victi_config::look::compat_bin().as_deref())
             .into_iter()
-            .map(|(p, what)| format!("{p}: {what}"))
+            .map(|(p, what)| shown::clean(&format!("{p}: {what}")))
             .collect::<Vec<_>>(),
     })
 }
@@ -362,6 +373,16 @@ pub fn install(
             ));
         }
         let lines = v.checked.findings.asks.lines();
+        // An update signed by another key than the copy installed here (or
+        // not signed, where that one was) may come from someone else: its
+        // approval is not carried over, it is asked again.
+        let signer = |dir: &Path| {
+            fs::read_to_string(dir.join(archive::SIG))
+                .ok()
+                .and_then(|s| sign::key_id_of(&s))
+        };
+        let old_signer = signer(&target.join(&id));
+        let signer_changed = old_signer.is_some() && old_signer != signer(&staging.join("look"));
         // (None: nothing to record; Some(None): approved now; Some(Some(from,
         // from_hash)): carried over, asking no more: crate docs/looks.md §4)
         let mut approve: Option<Option<(String, String)>> = None;
@@ -372,8 +393,21 @@ pub fn install(
             let standing = a.standing(&id, &m.look.version, &v.checked.findings.hash, &lines);
             match &standing {
                 Standing::Approved => {}
-                Standing::CarriedOver { from, from_hash } => {
+                Standing::CarriedOver { from, from_hash } if !signer_changed => {
                     approve = Some(Some((from.clone(), from_hash.clone())))
+                }
+                Standing::CarriedOver { from, .. } => {
+                    eprintln!(
+                        "victi-look: {} {} is signed by another key than {from}, installed here: it is asked for again",
+                        victi_config::shown::name(&m.look.name),
+                        victi_config::shown::name(&m.look.version)
+                    );
+                    match ask(&v, &lines) {
+                        Consent::Yes => approve = Some(None),
+                        Consent::No => {
+                            return Err("not installed: the permissions were not approved".into());
+                        }
+                    }
                 }
                 Standing::Ask { .. } | Standing::More { .. } | Standing::Unknown { .. } => {
                     if let Some(why) =
