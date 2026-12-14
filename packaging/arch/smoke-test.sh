@@ -35,17 +35,39 @@
 # the bar's layout module); `victi-shell msg settings` must open the settings window.
 # With the headless backend and --on-locked-exit return, ending the
 # session while it is locked never ends a login session.
-# Needs: python3, foot, a Vulkan loader and lavapipe (VK_ICD_FILENAMES to override).
+# Needs: python3, foot (one that knows `locked-title`), a Vulkan loader and lavapipe (found by
+# what its ICD manifest loads, libvulkan_lvp; VK_ICD_FILENAMES to name another).
 set -u
 root=$(cd "$1" && pwd)
 out=${2:-$PWD}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-icd=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
+# lavapipe's ICD manifest, by what it loads: distributions name the file differently (Arch
+# lvp_icd.json, Debian and Fedora lvp_icd.ARCH.json; another architecture's, lib32's
+# lvp_icd.i686.json, is passed by).
+lavapipe_icd() {
+    local d f arch plain=
+    arch=$(uname -m)
+    for d in /usr/share/vulkan/icd.d /usr/local/share/vulkan/icd.d /etc/vulkan/icd.d; do
+        for f in "$d"/*.json; do
+            [ -f "$f" ] && grep -q 'libvulkan_lvp' "$f" || continue
+            case ${f##*/} in
+                *."$arch".json) echo "$f"; return 0 ;;
+                *.*.json) ;;
+                *) [ -n "$plain" ] || plain=$f ;;
+            esac
+        done
+    done
+    [ -n "$plain" ] && echo "$plain"
+}
+icd=${VK_ICD_FILENAMES:-$(lavapipe_icd)}
+[ -n "$icd" ] || { echo "no lavapipe ICD manifest found (VK_ICD_FILENAMES names one)" >&2; exit 2; }
 [ -x "$root/usr/bin/victi-session" ] || { echo "no $root/usr/bin/victi-session" >&2; exit 2; }
 rt=$(mktemp -d /tmp/victi-smoke.XXXXXX)
 chmod 700 "$rt"
-mkdir -p "$rt/run" "$rt/home/.config/victi" "$rt/home/.local/share" "$rt/pictures"
+mkdir -p "$rt/run" "$rt/home/.config/victi" "$rt/home/.local/share" "$rt/home/.local/state/victi-shell" "$rt/pictures"
+# The welcome tour is done in this home: it would cover the desktop the checks look at.
+echo "skip (smoke test)" > "$rt/home/.local/state/victi-shell/welcome-done"
 chmod 700 "$rt/run"
 # Two keyboard layouts, so that the bar shows its layout module and switch-layout has somewhere to go.
 printf '[input.keyboard]\nlayout = "us,ru"\n' > "$rt/home/.config/victi/limen.toml"
@@ -73,6 +95,7 @@ trap cleanup EXIT
 # for `msg settings`, victi-shell in key bindings) is the packages', not the build host's.
 env -i PATH="$root/usr/bin:/usr/bin:/bin" HOME="$rt/home" USER=smoke LANG=C.UTF-8 \
     XDG_RUNTIME_DIR="$rt/run" XDG_CONFIG_HOME="$rt/home/.config" XDG_DATA_HOME="$rt/home/.local/share" \
+    XDG_STATE_HOME="$rt/home/.local/state" \
     XDG_DATA_DIRS="$root/usr/share:/usr/share" XDG_PICTURES_DIR="$rt/pictures" \
     ${SMOKE_TEST_LOCK:+VICTI_LOCK_TEST_PASSWORD=victi} \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
@@ -125,8 +148,11 @@ print(d[0]["namespace"] if d else "")')
 dock_empty=none
 for _ in $(seq 1 60); do dock_empty=$(dock_info); case "$dock_empty" in shown*) break ;; esac; sleep 0.5; done
 dbg screenshot "$out/empty-desktop.png" > /dev/null
-# 2. a window: foot, started by metator (its `action spawn`), gets a tile and a frame
+# 2. a window: foot, started by metator (its `action spawn`), gets a tile and a frame. Its
+# title is fixed (2c looks for it): the shell inside does not change it, whatever its prompt does.
+smoke_title=victi-smoke-foot
 "${limen_env[@]}" METATOR_SOCKET="$rt/run/metator-smoke.sock" "$root/usr/bin/metator" msg action spawn foot \
+    --title="$smoke_title" --override=locked-title=yes \
     > "$out/spawn.log" 2>&1 || { echo "FAIL: metator msg action spawn foot"; cat "$out/spawn.log"; }
 ok=0
 for _ in $(seq 1 120); do
@@ -224,12 +250,12 @@ say() { env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$rt/run" WAYLAND_DISPLAY=smok
 wp=; ws=
 for _ in $(seq 1 40); do
     wp=$(say "$bar" "get wm.present"); ws=$(say "$bar" "get wm.state")
-    echo "$wp" | grep -q true && echo "$ws" | grep -q 'smoke@' && break
+    echo "$wp" | grep -q true && echo "$ws" | grep -q "$smoke_title" && break
     sleep 0.5
 done
 echo "$ws" > "$out/bar-wm-state.txt"
 if echo "$wp" | grep -q true; then echo "bar $bar: wm.present = $(echo "$wp" | tr -d '\n')"; else fail "bar $bar: wm.present is not true: $wp"; fi
-python3 -I - "$out/bar-wm-state.txt" <<'PY' || rc=1
+python3 -I - "$out/bar-wm-state.txt" "$smoke_title" <<'PY' || rc=1
 import json,sys,re
 t=open(sys.argv[1]).read().strip()
 m=re.search(r"\{.*\}", t, re.S)
@@ -244,7 +270,7 @@ ws=s.get("workspaces") or []
 focus=s.get("focus") or {}
 print("bar's wm.state: workspaces", [(w.get("n"), w.get("active"), w.get("occupied")) for w in ws], "mode", s.get("mode"), "focused title", repr(focus.get("title")))
 if not any(w.get("active") and w.get("occupied") for w in ws): print("FAIL: the bar's wm.state has no shown, occupied workspace"); sys.exit(1)
-if not str(focus.get("title","")).startswith("smoke@"): print("FAIL: the bar's wm.state has not foot's title as the focus"); sys.exit(1)
+if focus.get("title") != sys.argv[2]: print("FAIL: the bar's wm.state has not foot's title as the focus"); sys.exit(1)
 PY
 # 2d. metator's window menu on a frame, closed with Escape, then typing reaches the window (the popup
 # grab must be let go of). A second foot runs `cat` into a file; stacking mode gives it a title bar.
