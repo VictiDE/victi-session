@@ -13,7 +13,7 @@ use std::{
     collections::VecDeque,
     io::{BufRead, BufReader, Read, Write},
     os::{
-        fd::{AsRawFd, RawFd},
+        fd::{AsRawFd, FromRawFd, RawFd},
         unix::{
             net::UnixStream,
             process::{CommandExt, ExitStatusExt},
@@ -43,6 +43,10 @@ use crate::{
 /// The role bytes of limen's launcher channel (limen's `protocol::launcher`).
 const ROLE_WM: u8 = b'w';
 const ROLE_LOCK: u8 = b'l';
+/// The launcher channel's role for the portal's process (a pidfd): limen
+/// counts that process's connections as VictiDE's own and protects its
+/// consent dialog.
+const ROLE_PORTAL: u8 = b'p';
 
 /// limen's exit status when it stopped while the session was locked.
 const LIMEN_EXIT_WHILE_LOCKED: i32 = 3;
@@ -246,6 +250,15 @@ struct Session<'a> {
     word_end: Option<UnixStream>,
     /// limen's end, until limen is started with it.
     limen_end: Option<UnixStream>,
+    /// The shell channel, when limen takes it (`shell-fd` among its
+    /// features): limen's end until limen is started with it, and the
+    /// shell's, a copy of which every start of the shell is handed
+    /// (`--shell-fd N`): over it the shell hands limen its scenes'
+    /// connections, by which limen knows VictiDE's own scenes and a look's.
+    shell_channel: (Option<UnixStream>, Option<UnixStream>),
+    /// Whether limen takes the portal's process on the launcher channel
+    /// (`launcher-portal` among its features).
+    portal_pidfd: bool,
     /// Set when sending over the channel found it broken.
     channel_lost: bool,
     /// The parts whose connections were handed to limen and not answered
@@ -319,6 +332,8 @@ pub fn run(cfg: &Config) -> u8 {
         channel: None,
         word_end: None,
         limen_end: None,
+        shell_channel: (None, None),
+        portal_pidfd: false,
         channel_lost: false,
         handed: VecDeque::new(),
         channel_ended: false,
@@ -740,6 +755,26 @@ impl Session<'_> {
                         return Err(1);
                     }
                 }
+            }
+            // The shell channel, both ends close-on-exec: each let through
+            // to its part alone (`spawn`).
+            self.portal_pidfd = self.channel.is_some()
+                && limen_features(&program)
+                    .is_some_and(|f| f.iter().any(|f| f == "launcher-portal"));
+            if limen_features(&program).is_some_and(|f| f.iter().any(|f| f == "shell-fd")) {
+                match UnixStream::pair() {
+                    Ok((limens, shells)) => self.shell_channel = (Some(limens), Some(shells)),
+                    Err(e) => log!(
+                        "cannot make the shell channel: {e}; limen counts none of the shell's \
+                         scenes as VictiDE's own"
+                    ),
+                }
+            } else {
+                log!(
+                    "{} does not take --shell-fd: limen counts none of the shell's scenes as \
+                     VictiDE's own (no dialog of theirs is protected)",
+                    program.display()
+                );
             }
             self.link_programs();
             self.listen_requests();
@@ -1166,7 +1201,7 @@ impl Session<'_> {
     /// The command of a part. `fd`: the descriptor the part is handed (limen:
     /// its end of the launcher channel; metator and the lock: their
     /// connection to limen).
-    fn build(&self, id: PartId, fd: Option<RawFd>) -> Command {
+    fn build(&self, id: PartId, fd: Option<RawFd>, shell_fd: Option<RawFd>) -> Command {
         let cfg = self.cfg;
         let part = &self.parts[self.index(id)];
         let mut cmd = Command::new(part.program.as_deref().expect("a found program"));
@@ -1197,6 +1232,10 @@ impl Session<'_> {
                     Some(fd) => cmd.args(["--launcher-fd", &fd.to_string()]),
                     None => cmd.args(["--wm-socket", &cfg.wm_socket_name()]),
                 };
+                // The shell's scenes come over the shell channel.
+                if let Some(fd) = shell_fd {
+                    cmd.args(["--shell-fd", &fd.to_string()]);
+                }
                 if let Some(size) = &cfg.size {
                     cmd.args(["--size", size]);
                 }
@@ -1245,6 +1284,10 @@ impl Session<'_> {
                 // The session's word on the lock ([`ShellWord`]).
                 if let Some(fd) = fd {
                     cmd.args(["--lock-word-fd", &fd.to_string()]);
+                }
+                // Its end of the shell channel.
+                if let Some(fd) = shell_fd {
+                    cmd.args(["--shell-fd", &fd.to_string()]);
                 }
             }
             PartId::Lock => {
@@ -1333,13 +1376,55 @@ impl Session<'_> {
         }
     }
 
+    /// Hands limen the portal's process (a pidfd of it) on the launcher
+    /// channel, when limen takes it: limen then counts that process's
+    /// connections as VictiDE's own and protects its consent dialog. The
+    /// portal makes a connection per picker it shows, so it is known by its
+    /// process; a pidfd names that process, never a later one with its
+    /// number.
+    fn hand_portal(&mut self, pid: u32) {
+        if !self.portal_pidfd {
+            return;
+        }
+        let Some(channel) = &self.channel else {
+            return;
+        };
+        // SAFETY: pidfd_open of a child of ours, not reaped yet.
+        let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
+        if raw < 0 {
+            log!(
+                "cannot name the portal's process to limen: {}",
+                std::io::Error::last_os_error()
+            );
+            return;
+        }
+        // SAFETY: a new descriptor of ours.
+        let pidfd = unsafe { std::os::fd::OwnedFd::from_raw_fd(raw as RawFd) };
+        match sys::send_with_fd(channel, ROLE_PORTAL, pidfd.as_raw_fd()) {
+            Ok(()) => self.handed.push_back(PartId::Portal),
+            Err(e) => log!("cannot name the portal's process to limen: {e}"),
+        }
+    }
+
     /// Starts the part; false if the program could not be run.
     fn spawn(&mut self, id: PartId) -> bool {
         let Ok(handed) = self.handed(id) else {
             return false;
         };
         let fd = handed.as_ref().map(AsRawFd::as_raw_fd);
-        let mut cmd = self.build(id, fd);
+        // The shell channel: limen's end once, a copy of the shell's end
+        // for each start of the shell.
+        let shell_end: Option<UnixStream> = match id {
+            PartId::Limen => self.shell_channel.0.take(),
+            PartId::Shell => self
+                .shell_channel
+                .1
+                .as_ref()
+                .and_then(|end| end.try_clone().ok()),
+            _ => None,
+        };
+        let shell_fd = shell_end.as_ref().map(AsRawFd::as_raw_fd);
+        let mut cmd = self.build(id, fd, shell_fd);
         let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
         if watched {
@@ -1352,9 +1437,12 @@ impl Session<'_> {
             cmd.pre_exec(move || {
                 // If the launcher dies without cleaning up, no part outlives it.
                 libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                // The one descriptor this part is meant to have; every other
-                // of the launcher's is close-on-exec.
+                // The descriptors this part is meant to have; every other of
+                // the launcher's is close-on-exec.
                 if let Some(fd) = fd {
+                    sys::inherit(fd)?;
+                }
+                if let Some(fd) = shell_fd {
                     sys::inherit(fd)?;
                 }
                 Ok(())
@@ -1363,6 +1451,7 @@ impl Session<'_> {
         let spawned = cmd.spawn();
         // The child has its copy (or failed): the launcher keeps none.
         drop(handed);
+        drop(shell_end);
         let word_end = self.word_end.take();
         if let (Ok(_), Some(end)) = (&spawned, word_end) {
             let held = self.note().held;
@@ -1378,6 +1467,9 @@ impl Session<'_> {
                     _ => id.name().to_string(),
                 };
                 log!("started {what} (pid {})", child.id());
+                if id == PartId::Portal {
+                    self.hand_portal(child.id());
+                }
                 let note = Arc::clone(&self.lock_note);
                 let word = Arc::clone(&self.shell_word);
                 let watch = child
@@ -1884,15 +1976,15 @@ impl Session<'_> {
                         "limen refused the connection handed to it for {}: {} cannot {}",
                         id.name(),
                         id.name(),
-                        if id == PartId::Lock {
-                            "lock the session"
-                        } else {
-                            "be the window manager"
+                        match id {
+                            PartId::Lock => "lock the session",
+                            PartId::Portal => "show the portal's protected dialogs",
+                            _ => "be the window manager",
                         }
                     ),
                     None => log!("limen refused a message on the launcher channel"),
                 },
-                ROLE_WM | ROLE_LOCK => {
+                ROLE_WM | ROLE_LOCK | ROLE_PORTAL => {
                     self.handed.pop_front();
                 }
                 other => log!(
