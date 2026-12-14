@@ -199,15 +199,38 @@ impl RuntimeDir {
     }
 }
 
+fn die_with_test(command: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    let test = std::process::id();
+    // SAFETY: prctl, getppid and _exit are async-signal-safe; nothing is allocated.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // The test ended before the signal was asked for.
+            if libc::getppid() as u32 != test {
+                libc::_exit(1);
+            }
+            Ok(())
+        })
+    }
+}
+
 impl Drop for RuntimeDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-/// The environment every process of a session gets.
+/// The environment every process of a session gets. It dies with the test,
+/// however the test ends: an abort or a SIGKILL runs no `Drop`, and a
+/// limen, a private dbus-daemon or a fake left so ran on with parent 1.
+/// (Strictly, the signal comes when the thread that started it ends: a
+/// scenario starts its processes on its own thread.)
 fn session_command(program: &Path, runtime: &Path) -> Command {
     let mut command = Command::new(program);
+    die_with_test(&mut command);
     command
         .env("XDG_RUNTIME_DIR", runtime)
         .env_remove("WAYLAND_DISPLAY")
