@@ -10,7 +10,7 @@
 use std::{
     fs,
     os::{
-        fd::{FromRawFd, OwnedFd, RawFd},
+        fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
         unix::{
             fs::PermissionsExt,
             net::{UnixListener, UnixStream},
@@ -1744,6 +1744,23 @@ fn helper_limen(log: &Path) {
                             reply(fd, b'?');
                         }
                     }
+                    // The portal's process: a pidfd, whose process is noted.
+                    Some(client) if role == 'p' => {
+                        let client = unsafe { OwnedFd::from_raw_fd(client) };
+                        let info =
+                            fs::read_to_string(format!("/proc/self/fdinfo/{}", client.as_raw_fd()))
+                                .unwrap_or_default();
+                        let pid = info
+                            .lines()
+                            .find_map(|l| l.strip_prefix("Pid:"))
+                            .map_or("none", str::trim)
+                            .to_string();
+                        note(log, &format!("channel p pid {pid}"));
+                        if replies {
+                            reply(fd, b'p');
+                        }
+                        kept.push(client);
+                    }
                     Some(client) => {
                         let client = unsafe { OwnedFd::from_raw_fd(client) };
                         note(log, &format!("channel {role}"));
@@ -2105,6 +2122,50 @@ fn the_shell_channel_joins_limen_and_the_shell_when_limen_takes_it() {
                     .any(|(n, t)| *n == fd && t.starts_with("socket:")),
                 "{who}: descriptor {fd} is not a socket: {fds:?}"
             );
+        }
+        h.terminate();
+    }
+}
+
+/// The portal's process is named to limen by a pidfd over the launcher
+/// channel (role `p`) when limen takes it (`launcher-portal`), so that limen
+/// protects the consent dialog of that process alone; with a limen that
+/// does not, nothing is sent.
+#[test]
+fn the_portals_process_is_named_to_limen_when_limen_takes_it() {
+    for takes in [true, false] {
+        let mut h = Harness::new().with_bus();
+        channel_limen(&h, "CHANNEL_REPLIES=1");
+        let features = if takes {
+            "launcher-fd\nlauncher-replies\nlauncher-portal\n"
+        } else {
+            "launcher-fd\nlauncher-replies\n"
+        };
+        fs::write(h.dir.join("limen-features"), features).unwrap();
+        h.services(&["metator", "victi-portal"]);
+        h.serve_sockets();
+        h.start(&["--only", "limen,metator,portal"]);
+        h.wait_for("limen and the portal", |h| {
+            !h.lines_with("start limen").is_empty()
+                && !h.lines_with("start victi-portal").is_empty()
+        });
+        let portal: u32 = h.lines_with("start victi-portal")[0]
+            .split_whitespace()
+            .nth(2)
+            .unwrap()
+            .parse()
+            .unwrap();
+        if takes {
+            h.wait_for("the portal named to limen", |h| {
+                !h.lines_with("channel p").is_empty()
+            });
+            assert_eq!(
+                h.lines_with("channel p"),
+                [format!("channel p pid {portal}")]
+            );
+        } else {
+            sleep(Duration::from_millis(500));
+            assert!(h.lines_with("channel p").is_empty());
         }
         h.terminate();
     }
