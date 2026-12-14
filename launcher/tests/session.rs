@@ -32,6 +32,9 @@ const METATOR_SOCK: &str = "metator-sock-test.sock";
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
+/// How long a fake may live at most, in seconds: far past any test here.
+const FAKE_LIFETIME_S: u32 = 300;
+
 struct Harness {
     dir: PathBuf,
     launcher: Option<Child>,
@@ -87,15 +90,30 @@ impl Harness {
         self.dir.join("log")
     }
 
-    /// Installs an executable fake named `name` whose body is shell. Every
-    /// fake answers `--help` (the launcher asks limen's whether it takes
-    /// `--launcher-fd`: it does if the file `DIR/limen-channel` exists) and
-    /// `--features` (the lines of `DIR/limen-features`, or an error as an
-    /// older limen gives) without logging a start. `HELPER` runs this test binary as one of
-    /// the helpers (see [`helper`]).
+    /// Installs an executable fake named `name` whose body is shell. Its
+    /// `sleep` is a function of its own (a function comes before PATH):
+    /// the test folder's `sleep` by its full path, never past
+    /// [`FAKE_LIFETIME_S`] from the fake's start; the fake exits once the
+    /// folder is gone or that time is up. A fake that outlives its test (an
+    /// autostarted program has a process group of its own and no
+    /// parent-death signal) so ends, instead of waiting for good or looping
+    /// on a `sleep` its PATH no longer has. Every fake answers `--help` (the
+    /// launcher asks limen's whether it takes `--launcher-fd`: it does if
+    /// the file `DIR/limen-channel` exists) and `--features` (the lines of
+    /// `DIR/limen-features`, or an error as an older limen gives) without
+    /// logging a start. `HELPER` runs this test binary as one of the
+    /// helpers (see [`helper`]).
     fn fake(&self, name: &str, body: &str) {
         let script = format!(
             "#!/bin/sh\nLOG={}\nDIR={}\nHELPER={}\n\
+             DEADLINE=$(( $(\"$DIR/bin/date\" +%s) + {FAKE_LIFETIME_S} ))\n\
+             sleep() {{\n\
+             [ -d \"$DIR\" ] || exit 0\n\
+             now=$(\"$DIR/bin/date\" +%s); [ \"$now\" -lt \"$DEADLINE\" ] || exit 0\n\
+             t=${{1-0}}\n\
+             case $t in ''|*[!0-9]*) ;; *) [ \"$t\" -le $((DEADLINE - now)) ] || t=$((DEADLINE - now)) ;; esac\n\
+             \"$DIR/bin/sleep\" \"$t\" || exit 0\n\
+             }}\n\
              if [ \"${{1-}}\" = --help ]; then\n\
              [ -e \"$DIR/limen-channel\" ] && echo '  --launcher-fd N  the launcher channel' >&2\n\
              exit 2\nfi\n\
@@ -232,6 +250,21 @@ impl Harness {
             .stdin(Stdio::null())
             .stdout(fs::File::create(self.dir.join("stdout")).unwrap())
             .stderr(fs::File::create(self.dir.join("stderr")).unwrap());
+        // Ended with the test process however it ends (an abort runs no
+        // `Drop`); its parts follow it through their own parent-death signal.
+        let test = std::process::id();
+        // SAFETY: prctl, getppid and _exit are async-signal-safe.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut cmd, move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != test {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
         self.launcher = Some(cmd.spawn().unwrap());
     }
 
@@ -304,10 +337,41 @@ impl Harness {
     }
 }
 
+impl Harness {
+    /// Every process of this harness's session still running: whatever
+    /// names its folder (a fake, a fake's `sleep`) or has its runtime
+    /// directory in its environment (the launcher's children inherit it,
+    /// autostarted programs too, which have a process group of their own
+    /// and no parent-death signal). Only this user's processes can be read.
+    fn leftovers(&self) -> Vec<(u32, String)> {
+        let dir = self.dir.display().to_string();
+        // With the slash: another test's folder may begin with this one's name.
+        let inside = format!("{dir}/");
+        let runtime = format!("XDG_RUNTIME_DIR={dir}/run");
+        let me = std::process::id();
+        let Ok(procs) = fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        procs
+            .filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|&pid| pid != me)
+            .filter_map(|pid| {
+                let cmdline = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+                let environ = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+                let named = String::from_utf8_lossy(&cmdline).contains(&inside);
+                let inherited = environ.split(|b| *b == 0).any(|v| v == runtime.as_bytes());
+                (named || inherited)
+                    .then(|| (pid, String::from_utf8_lossy(&cmdline).replace('\0', " ")))
+            })
+            .collect()
+    }
+}
+
 impl Drop for Harness {
     fn drop(&mut self) {
         if let Some(mut l) = self.launcher.take() {
-            // The children follow through PR_SET_PDEATHSIG.
+            // Its parts follow through PR_SET_PDEATHSIG; what it started
+            // on its own (autostart) is killed below.
             let _ = l.kill();
             let _ = l.wait();
         }
@@ -315,7 +379,25 @@ impl Drop for Harness {
             stop.store(true, Ordering::SeqCst);
             let _ = handle.join();
         }
+        // Whatever is left, also when the test panicked: killed by pid,
+        // looked at again until gone (a fake's `sleep` may start meanwhile).
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut left = self.leftovers();
+        while !left.is_empty() && Instant::now() < deadline {
+            for (pid, _) in &left {
+                // SAFETY: a plain signal to a process of this test's own.
+                unsafe { libc::kill(*pid as i32, libc::SIGKILL) };
+            }
+            sleep(Duration::from_millis(50));
+            left = self.leftovers();
+        }
         let _ = fs::remove_dir_all(&self.dir);
+        if !thread::panicking() {
+            assert!(
+                left.is_empty(),
+                "processes of the test left running: {left:?}"
+            );
+        }
     }
 }
 
