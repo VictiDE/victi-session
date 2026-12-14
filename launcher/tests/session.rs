@@ -2063,6 +2063,53 @@ fn the_channel_is_probed_with_features_and_help_for_older_limens() {
     h.terminate();
 }
 
+/// When limen lists `shell-fd` among its features, the launcher makes the
+/// shell channel: limen is started with one end (`--shell-fd N`), the
+/// shell with the other, and each has it as a socket of its own; a limen
+/// that does not list it gets none, nor does the shell.
+#[test]
+fn the_shell_channel_joins_limen_and_the_shell_when_limen_takes_it() {
+    for takes in [true, false] {
+        let mut h = Harness::new();
+        channel_limen(&h, "");
+        let features = if takes {
+            "launcher-fd\nlauncher-replies\nshell-fd\n"
+        } else {
+            "launcher-fd\nlauncher-replies\n"
+        };
+        fs::write(h.dir.join("limen-features"), features).unwrap();
+        h.services(&["metator", "victi-shell"]);
+        h.serve_sockets();
+        h.start(&["--only", "limen,metator,shell"]);
+        h.wait_for("limen and the shell", |h| {
+            !h.lines_with("start limen").is_empty() && !h.lines_with("start victi-shell").is_empty()
+        });
+        let given = |line: &str| -> Option<(u32, RawFd)> {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let pid = words[2].parse().ok()?;
+            let at = words.iter().position(|w| *w == "--shell-fd")?;
+            Some((pid, words[at + 1].parse().ok()?))
+        };
+        let limen = given(&h.lines_with("start limen")[0]);
+        let shell = given(&h.lines_with("start victi-shell")[0]);
+        if !takes {
+            assert_eq!((limen, shell), (None, None));
+            h.terminate();
+            continue;
+        }
+        for (who, given) in [("limen", limen), ("the shell", shell)] {
+            let (pid, fd) = given.unwrap_or_else(|| panic!("{who} has no --shell-fd"));
+            let fds = open_fds(pid);
+            assert!(
+                fds.iter()
+                    .any(|(n, t)| *n == fd && t.starts_with("socket:")),
+                "{who}: descriptor {fd} is not a socket: {fds:?}"
+            );
+        }
+        h.terminate();
+    }
+}
+
 /// limen's replies on the channel: a refused connection is said in the log;
 /// `L` (a lock began) counts as the lock being held, so a lock program that
 /// dies before saying anything itself is still taken over.

@@ -246,6 +246,12 @@ struct Session<'a> {
     word_end: Option<UnixStream>,
     /// limen's end, until limen is started with it.
     limen_end: Option<UnixStream>,
+    /// The shell channel, when limen takes it (`shell-fd` among its
+    /// features): limen's end until limen is started with it, and the
+    /// shell's, a copy of which every start of the shell is handed
+    /// (`--shell-fd N`): over it the shell hands limen its scenes'
+    /// connections, by which limen knows VictiDE's own scenes and a look's.
+    shell_channel: (Option<UnixStream>, Option<UnixStream>),
     /// Set when sending over the channel found it broken.
     channel_lost: bool,
     /// The parts whose connections were handed to limen and not answered
@@ -319,6 +325,7 @@ pub fn run(cfg: &Config) -> u8 {
         channel: None,
         word_end: None,
         limen_end: None,
+        shell_channel: (None, None),
         channel_lost: false,
         handed: VecDeque::new(),
         channel_ended: false,
@@ -740,6 +747,23 @@ impl Session<'_> {
                         return Err(1);
                     }
                 }
+            }
+            // The shell channel, both ends close-on-exec: each let through
+            // to its part alone (`spawn`).
+            if limen_features(&program).is_some_and(|f| f.iter().any(|f| f == "shell-fd")) {
+                match UnixStream::pair() {
+                    Ok((limens, shells)) => self.shell_channel = (Some(limens), Some(shells)),
+                    Err(e) => log!(
+                        "cannot make the shell channel: {e}; limen counts none of the shell's \
+                         scenes as VictiDE's own"
+                    ),
+                }
+            } else {
+                log!(
+                    "{} does not take --shell-fd: limen counts none of the shell's scenes as \
+                     VictiDE's own (no dialog of theirs is protected)",
+                    program.display()
+                );
             }
             self.link_programs();
             self.listen_requests();
@@ -1166,7 +1190,7 @@ impl Session<'_> {
     /// The command of a part. `fd`: the descriptor the part is handed (limen:
     /// its end of the launcher channel; metator and the lock: their
     /// connection to limen).
-    fn build(&self, id: PartId, fd: Option<RawFd>) -> Command {
+    fn build(&self, id: PartId, fd: Option<RawFd>, shell_fd: Option<RawFd>) -> Command {
         let cfg = self.cfg;
         let part = &self.parts[self.index(id)];
         let mut cmd = Command::new(part.program.as_deref().expect("a found program"));
@@ -1197,6 +1221,10 @@ impl Session<'_> {
                     Some(fd) => cmd.args(["--launcher-fd", &fd.to_string()]),
                     None => cmd.args(["--wm-socket", &cfg.wm_socket_name()]),
                 };
+                // The shell's scenes come over the shell channel.
+                if let Some(fd) = shell_fd {
+                    cmd.args(["--shell-fd", &fd.to_string()]);
+                }
                 if let Some(size) = &cfg.size {
                     cmd.args(["--size", size]);
                 }
@@ -1245,6 +1273,10 @@ impl Session<'_> {
                 // The session's word on the lock ([`ShellWord`]).
                 if let Some(fd) = fd {
                     cmd.args(["--lock-word-fd", &fd.to_string()]);
+                }
+                // Its end of the shell channel.
+                if let Some(fd) = shell_fd {
+                    cmd.args(["--shell-fd", &fd.to_string()]);
                 }
             }
             PartId::Lock => {
@@ -1339,7 +1371,19 @@ impl Session<'_> {
             return false;
         };
         let fd = handed.as_ref().map(AsRawFd::as_raw_fd);
-        let mut cmd = self.build(id, fd);
+        // The shell channel: limen's end once, a copy of the shell's end
+        // for each start of the shell.
+        let shell_end: Option<UnixStream> = match id {
+            PartId::Limen => self.shell_channel.0.take(),
+            PartId::Shell => self
+                .shell_channel
+                .1
+                .as_ref()
+                .and_then(|end| end.try_clone().ok()),
+            _ => None,
+        };
+        let shell_fd = shell_end.as_ref().map(AsRawFd::as_raw_fd);
+        let mut cmd = self.build(id, fd, shell_fd);
         let watched = matches!(id, PartId::Limen | PartId::Lock);
         cmd.stdin(Stdio::null()).process_group(0);
         if watched {
@@ -1352,9 +1396,12 @@ impl Session<'_> {
             cmd.pre_exec(move || {
                 // If the launcher dies without cleaning up, no part outlives it.
                 libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                // The one descriptor this part is meant to have; every other
-                // of the launcher's is close-on-exec.
+                // The descriptors this part is meant to have; every other of
+                // the launcher's is close-on-exec.
                 if let Some(fd) = fd {
+                    sys::inherit(fd)?;
+                }
+                if let Some(fd) = shell_fd {
                     sys::inherit(fd)?;
                 }
                 Ok(())
@@ -1363,6 +1410,7 @@ impl Session<'_> {
         let spawned = cmd.spawn();
         // The child has its copy (or failed): the launcher keeps none.
         drop(handed);
+        drop(shell_end);
         let word_end = self.word_end.take();
         if let (Ok(_), Some(end)) = (&spawned, word_end) {
             let held = self.note().held;
