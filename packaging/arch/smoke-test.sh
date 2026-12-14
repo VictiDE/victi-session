@@ -350,6 +350,14 @@ for _ in $(seq 1 40); do [ "$(mmsg state 2>/dev/null | python3 -I -c 'import jso
 # columns swap places) and the overview opened and closed (windows fly to the grid and back); the
 # motion must be seen for well over one frame, draw frames, and never be ended as unseen. A workspace
 # switch and a new window are recorded too, but metator does not animate them (they show at once).
+# How many frames a motion shows is the renderer's speed as much as limen's doing: a motion lasts
+# its spring's time (under half a second), and lavapipe on a few busy cores takes 100 to 400 ms for
+# one frame of the overview (its backdrop blurred behind every tile), so three frames are all there
+# is. So the floor of five frames holds where limen had time left: when it spent at least 75 % of
+# the time from the order to the motion's end making frames (its `wakes`' time in the stage
+# `frame`; over 90 % on lavapipe with two or four cores, under 20 % on a graphics card, 2 % with an
+# output of 6 Hz, where three frames fail as before), it showed what the renderer could, and that
+# is said instead. The motion must be seen for 120 ms either way.
 echo "--- animations (limen's motion)"
 motion_probe() { # motion_probe required|info LABEL COMMAND...: sample limen's state while COMMAND's motion runs
     SMOKE_OUT="$out" REQUIRED="$1" python3 -I - "$2" "$root/usr/bin/limen" "$rt/run" "${@:3}" <<'PY'
@@ -362,28 +370,47 @@ def state():
     wins = [(w.get("app_id"), [round(v) for v in w.get("rect", [])], w.get("moving"), w.get("visible")) for w in s.get("windows", [])]
     timeline.append((round(time.time() - t0, 3) if t0 else None, s.get("frames"), m.get("moving"), m.get("unchanged_frames"), s.get("settled"), wins))
     return s.get("frames"), m.get("moving"), m.get("ended_unseen"), m.get("unseen_frames")
+def frame_ms():
+    # The time limen's loop has spent making frames, since it started.
+    out = subprocess.run([limen, "debug", "dbg", "wakes"], env=env, capture_output=True, text=True, timeout=10).stdout
+    return float((json.loads(out).get("spent_ms") or {}).get("frame", 0.0))
 timeline = []; t0 = None
 # idle first: nothing moving
 for _ in range(50):
     f0, mv, e0, _u = state()
     if not mv: break
     time.sleep(0.1)
+spent0 = frame_ms()
 t0 = time.time()
 subprocess.run(cmd, env=dict(env, METATOR_SOCKET=os.path.join(run, "metator-smoke.sock")), capture_output=True, timeout=10)
 samples = []
+drawing = None   # (ms from the order to the first answer that nothing moves any more, ms of them making frames)
 while time.time() - t0 < 3.0:
-    f, mv, e, u = state(); samples.append((time.time() - t0, f, mv, e, u)); time.sleep(0.04)
+    f, mv, e, u = state(); samples.append((time.time() - t0, f, mv, e, u))
+    if drawing is None and not mv and any(x[2] for x in samples):
+        # The frames' time is read first: an answer that comes late (limen in a frame) lengthens
+        # the time it is compared with, never the frames' share.
+        spent = frame_ms() - spent0
+        drawing = ((time.time() - t0) * 1000, spent)
+    time.sleep(0.04)
 moving = [x for x in samples if x[2]]
 first = moving[0][0] if moving else None; last = moving[-1][0] if moving else None
 f_end = samples[-1][1]; e_end = samples[-1][3]
 span = (last - first) if moving else 0.0
 frames_during = (moving[-1][1] - f0) if moving else 0
+# Whether limen did little else than make frames until the motion ended (a slow renderer).
+busy = drawing is not None and drawing[0] >= 120 and drawing[1] >= 0.75 * drawing[0]
 print(f"{label}: moving for {span*1000:.0f} ms in {len(moving)} of {len(samples)} samples, "
-      f"{frames_during} frames drawn while moving, {f_end - f0} in 3 s, ended as unseen {e_end - e0}")
+      f"{frames_during} frames drawn while moving, {f_end - f0} in 3 s, ended as unseen {e_end - e0}"
+      + (f"; until it ended limen made frames for {drawing[1]:.0f} of {drawing[0]:.0f} ms" if drawing else ""))
 bad = []
 if not moving: bad.append("no motion seen")
 elif span < 0.12: bad.append(f"the motion lasted only {span*1000:.0f} ms")
-if frames_during < 5: bad.append(f"only {frames_during} frames while moving")
+if moving and frames_during < 5 and not busy:
+    bad.append(f"only {frames_during} frames while moving" + (f", with limen making frames for only {drawing[1]:.0f} of {drawing[0]:.0f} ms" if drawing else ""))
+elif not moving and frames_during < 5: bad.append(f"only {frames_during} frames while moving")
+if busy and frames_during < 5:
+    print(f"  ({label}: a slow renderer: limen made frames for {drawing[1]:.0f} of the {drawing[0]:.0f} ms to the motion's end, {frames_during} frames seen while moving)")
 if e_end != e0: bad.append(f"{e_end - e0} motion(s) ended as unseen")
 json.dump(timeline, open(os.path.join(os.environ.get("SMOKE_OUT", "/tmp"), "motion-" + label.split()[0] + "-" + str(len(timeline)) + ".json"), "w"))
 if bad and os.environ.get("REQUIRED") == "required": print(f"FAIL: {label}: " + "; ".join(bad)); sys.exit(1)
@@ -612,8 +639,14 @@ else
         dbg output-remove HEADLESS-2 > /dev/null
         for _ in $(seq 1 60); do [ "$(bar2)" = "1 0" ] && break; sleep 0.25; done
         sleep 1
+        # Read once the host has given back what the stopped scenes freed: it trims two seconds
+        # after the last of them stopped (its `memory` says "trim due", then "trim done"), and a
+        # reading taken before counts malloc's free pages as held (40 MB more or less from one
+        # cycle to the next, by which side of the trim the reading fell on).
+        trim=due; for _ in $(seq 1 40); do say "$hname" memory | grep -q '^trim done' && { trim=done; break; }; sleep 0.5; done
         o=$(offers); m=$(private_mb)
-        echo "  cycle $n: wl_data_offer objects $o, host private $m MB"
+        late=; [ $trim = done ] || late=" (its trim still due after 20 s)"
+        echo "  cycle $n: wl_data_offer objects $o, host private $m MB$late"
         [ $n = 2 ] && { o2=$o; m2=$m; }
         [ $n = 10 ] && { o10=$o; m10=$m; }
     done
