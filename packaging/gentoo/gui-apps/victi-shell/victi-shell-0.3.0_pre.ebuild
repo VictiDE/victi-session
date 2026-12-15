@@ -435,7 +435,7 @@ src_install() {
 	# The launcher's "Welcome tour" (victi-shell msg welcome open).
 	victi_take usr/share/applications/victi-welcome.desktop
 	# The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
-	# victi-planum: docs/looks.md in victi-session). A new one beside them needs no line here.
+	# victi-planum, victi-vitrum: docs/looks.md in victi-session). A new one beside them needs no line here.
 	for d in "${WORKDIR}"/victi-shell/looks/*/; do
 		victi_take "usr/share/victi/looks/$(basename "$d")"
 	done

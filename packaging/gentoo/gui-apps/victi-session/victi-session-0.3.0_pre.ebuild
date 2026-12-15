@@ -124,8 +124,8 @@ VICTI_PARTS="launcher hypr look"
 # The look `vitreus`: upstream's commit, the look's version and the sha256 of its
 # recipe, as looks/vitreus/ has them (generate.py writes the three lines).
 VICTI_VITREUS_COMMIT="cd0eeef1453bc896bdfb653f576678c3d637435b"
-VICTI_VITREUS_VERSION="2026.12.5-29"
-VICTI_VITREUS_RECIPE="972aeefc49d99f4de81a74dfd27eec716daae0f94aab863c094ce984895fe063"
+VICTI_VITREUS_VERSION="2026.12.5-30"
+VICTI_VITREUS_RECIPE="95616b2cfc32a1cc4cac3b9f0af99de1332433f24b1dde64a9234a16b97a49d6"
 # The documents for users (the rest of docs/ are working papers).
 VICTI_USER_DOCS="victi-session/architecture.md victi-session/session.md
 	victi-session/trying.md victi-session/looks.md
