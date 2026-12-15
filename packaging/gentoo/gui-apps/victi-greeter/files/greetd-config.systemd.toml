@@ -1,0 +1,34 @@
+# /etc/greetd/config.toml for VictiDE's login screen, on Gentoo with systemd.
+#
+# An example: the package installs it as /usr/share/victi/greeter/greetd-config.toml
+# and never into /etc/greetd. Read /usr/share/doc/victi-greeter/README.gentoo first.
+#
+# greetd starts `default_session.command` as `default_session.user` on the VT
+# below, through `/bin/sh -c "exec COMMAND"`. Its standard input, output and
+# error are that VT, so the command hands its output to the journal with
+# systemd-cat: `journalctl -b -t victi-greeter` has the login screen's lines
+# and limen's. victi-greeter-session runs limen on DRM in kiosk mode with the
+# login screen as its only client. Once a user has logged in, greetd starts
+# the session they chose on the same VT; when it ends, the login screen again.
+#
+# The environment of the login screen (`env`):
+# - LIBSEAT_BACKEND=logind: limen takes the seat from logind, which greetd's
+#   PAM session registered.
+# - XDG_CACHE_HOME: the GPU driver's and fontconfig's caches (the package's
+#   tmpfiles.d line makes this directory).
+#
+# The options of victi-greeter (after `--`):
+# - --login-shell: the session runs through the user's login shell, so what
+#   their shell's profile sets (PATH, ...) is in the session.
+# - --session-wrapper: the session's output goes to the journal as well
+#   (`journalctl -b -t greetd-session`), not to the VT.
+# Others: `victi-greeter --help`.
+
+[terminal]
+# The VT the login screen and the sessions are on: the one Gentoo's greetd
+# uses. Make sure nothing else uses it.
+vt = 7
+
+[default_session]
+command = "/usr/bin/env LIBSEAT_BACKEND=logind XDG_CACHE_HOME=/var/lib/victi-greeter/cache /usr/bin/systemd-cat --identifier=victi-greeter /usr/bin/victi-greeter-session -- --login-shell --session-wrapper '/usr/bin/systemd-cat --identifier=greetd-session'"
+user = "greetd"

@@ -243,7 +243,38 @@ class SetVersion(unittest.TestCase):
         self.assertEqual(sv.void_version("0.3.0-rc.1"), "0.3.0rc.1")
         self.assertEqual(sv.void_version("0.3.0-alpha2"), "0.3.0alpha2")
         self.assertEqual(sv.void_version("0.3.0"), "0.3.0")
+        # Portage: _alpha, _beta, _pre and _rc with a number, nothing else.
+        self.assertEqual(sv.gentoo_version("0.3.0-dev"), "0.3.0_pre")
+        self.assertEqual(sv.gentoo_version("0.3.0-dev.2"), "0.3.0_pre2")
+        self.assertEqual(sv.gentoo_version("0.3.0-rc.1"), "0.3.0_rc1")
+        self.assertEqual(sv.gentoo_version("0.3.0-alpha2"), "0.3.0_alpha2")
+        self.assertEqual(sv.gentoo_version("0.3.0-beta"), "0.3.0_beta")
+        self.assertEqual(sv.gentoo_version("0.3.0"), "0.3.0")
         self.assertEqual(sv.tag_name("0.3.0"), "v0.3.0")
+
+    def test_the_gentoo_ebuilds_are_renamed_with_the_version(self):
+        folder = "victi-session/packaging/gentoo/gui-wm/limen/"
+        self.f.write(folder + "limen-0.2.4.ebuild", 'EAPI=8\nVICTI_VERSION="0.2.4"\ninherit victi\n')
+        self.f.write(folder + "limen-9999.ebuild", "EAPI=8\ninherit victi\n")
+        self.f.write(folder + "metadata.xml", "<pkgmetadata/>\n")
+        self.f.write("victi-session/packaging/gentoo/eclass/victi.eclass", "# no version here\n")
+        self.assertEqual(self.f.run("0.3.0-rc.1")[0], 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.f.root, folder))),
+                         ["limen-0.3.0_rc1.ebuild", "limen-9999.ebuild", "metadata.xml"])
+        self.assertIn('VICTI_VERSION="0.3.0-rc.1"\n', self.f.read(folder + "limen-0.3.0_rc1.ebuild"))
+        self.assertEqual(self.f.read(folder + "limen-9999.ebuild"), "EAPI=8\ninherit victi\n")
+        self.assertEqual(self.f.run("--check")[0], 0)
+        # A file under the old name is a place that disagrees.
+        os.rename(os.path.join(self.f.root, folder, "limen-0.3.0_rc1.ebuild"),
+                  os.path.join(self.f.root, folder, "limen-0.3.0.ebuild"))
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("the file's name says 'limen-0.3.0.ebuild', VERSION 0.3.0-rc.1", out)
+        # Two release ebuilds: which one is the version's is not for this tool to guess.
+        self.f.write(folder + "limen-0.2.4.ebuild", 'VICTI_VERSION="0.2.4"\n')
+        code, out = self.f.run("--check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("2 release ebuilds", out)
 
     def test_setting_writes_every_place_and_check_is_clean_after(self):
         code, out = self.f.run("0.3.0-dev")

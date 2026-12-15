@@ -11,6 +11,7 @@ VictiDE is nine repositories (`limen`, `limen-protocols`, `metator`, `scaena`, `
 | The release workflow (a file, not active): the packages and the release's files | [ci/release.yml](ci/release.yml) |
 | Licences, third-party notices, assets' provenance | [licences/](licences/) |
 | Void Linux: xbps-src template (experimental: built, not yet installed on Void), dependency map, rootless builds | [void/](void/README.md) |
+| Gentoo: an overlay (new, little tested: built in a stage3, not yet installed on Gentoo), USE flags for elogind and systemd, dependency map, rootless builds | [gentoo/](gentoo/README.md) |
 | Fedora: spec skeleton (not built) | [fedora/victide.spec](fedora/victide.spec) |
 | Nix: flake skeleton (not tested) | [nix/flake.nix](nix/flake.nix) |
 | One source tarball of the working set | [make-source-tarball.sh](make-source-tarball.sh) |
@@ -93,6 +94,10 @@ sudo just install /usr      # or: DESTDIR=/tmp/stage just install /usr  (then pa
 ## Void Linux
 
 [void/srcpkgs/victi/template](void/srcpkgs/victi/template) is an xbps-src template with the same eleven packages, generated from the Arch recipe by `aur/generate.py` (and its version by `dev/set-version`), so the two cannot drift apart. **Experimental**: it builds and its packages were checked against the Arch packages' contents, but no session has run on a Void installation yet. Void has no systemd: the packages leave out the systemd user units, the greeter's directories come from `make_dirs`, and a session's start still asks for `systemctl --user`, which is missing there (the launcher goes on without it). [void/README.md](void/README.md) has the dependency map Arch to Void, how to build (on Void, or without root on any Linux with `void/rootfs.sh`), the runit services a session needs, the release route and what void-packages requires.
+
+## Gentoo
+
+[gentoo/](gentoo/README.md) is an overlay (`victide`) with an ebuild for each of the same eleven packages, twice: `NAME-9999.ebuild` builds from git, `NAME-VERSION.ebuild` from the release's tag tarballs with the crates as a `CRATES` list. They are generated from the Arch recipe by `aur/generate.py` (`gentoo/gentoo.py` maps the dependencies; `dev/set-version` renames the release ebuilds with the version), so the three distributions stay in step. Portage has no split packages, so each part is built on its own, from the repositories it needs side by side, and takes its files from `just parts="..." install /usr`. The USE flags `elogind` (OpenRC's usual login manager) and `systemd` choose the dependencies and whether the systemd user units are installed; with OpenRC none is, and no OpenRC service of VictiDE's is needed. **New and little tested**: [gentoo/README.md](gentoo/README.md) says what was built and run in a Gentoo root file system, and what never was.
 
 ## Fedora
 

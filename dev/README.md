@@ -27,7 +27,7 @@ VictiDE has one version, `X.Y.Z`, and every crate of the nine repositories carri
 dev/set-version 0.3.0          # write it everywhere (and VERSION)
 dev/set-version --check        # every place that disagrees with VERSION; status 1 if any
 dev/set-version --check --release   # and every repository at the tag v0.3.0 (a release build)
-dev/set-version --show --form arch  # 0.3.0dev (also rpm, tag)
+dev/set-version --show --form arch  # 0.3.0dev (also rpm, void, gentoo, tag)
 dev/set-version --tags         # the release's tag in each repository, and the command to make it
 ```
 
@@ -36,6 +36,7 @@ dev/set-version --tags         # the release's tag in each repository, and the c
 - every crate's `Cargo.toml`: `[package] version` (or `[workspace.package]`), and a path dependency on one of our crates that also names a version;
 - every `Cargo.lock` beside a crate and `packaging/arch/locks/*.lock`: the `[[package]]` entries of our own crates only (those without `source`, and not vendored ones), edited as text, so a merge with someone else's lock changes conflicts in a version line at most;
 - `packaging/aur/victi/PKGBUILD` and `packaging/aur/victi-bin/PKGBUILD` (`_version`, `pkgver`; `victi-git` takes its pkgver from `VERSION` when it builds), `fedora/victide.spec` (`vd_version`, `rpm_version`), `nix/flake.nix`; their `.SRCINFO` follows with `packaging/aur/update-sums.sh` (packaging/release.md);
+- `packaging/gentoo/CATEGORY/NAME/NAME-VERSION.ebuild`, the release ebuild of each package: its `VICTI_VERSION` line (the tag's form) and its file name, which is Portage's form of the version (`--show --form gentoo`: `0.3.1`, `0.3.1_rc1`, `0.3.0_pre` for `0.3.0-dev`); the file is renamed (add the old and the new name to the commit). The `-9999` ebuilds carry no version;
 - `packaging/arch/install-victi.sh`: `release_version`, the release the installer attached to a GitHub release installs by default;
 - `packaging/CHANGELOG.md`: its first `## ` heading is `## Unreleased` for a pre-release and `## X.Y.Z (DATE)` for a release; setting a release dates the Unreleased section, setting the next pre-release opens a new one.
 - the release key's fingerprint, on the line `Release key fingerprint: `...`` of `README.md`, `docs/manual/03-installing.md`, `packaging/release.md` and `packaging/keys/README.md`: the one in `packaging/keys/victide-release.fpr`, or `none yet` while there is no key. It checks that `packaging/keys/victide-release.asc` is one public key (never anything secret) whose fingerprint, computed from the file without gpg, is that one, and that no other fingerprint appears in those documents; `--check` fails for a release version (no `-PRE`) while `packaging/keys/` holds no key (packaging/release.md, "The release key").

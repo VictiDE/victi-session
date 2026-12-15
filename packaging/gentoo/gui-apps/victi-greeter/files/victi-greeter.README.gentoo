@@ -1,0 +1,47 @@
+victi-greeter on Gentoo
+=======================
+
+victi-greeter is VictiDE's login screen, a greeter for greetd. Installing it
+enables and configures nothing. Untested on a Gentoo installation so far.
+
+1. Read /usr/share/victi/greeter/greetd-config.toml (the example for this
+   system's init: the package installs the OpenRC one, or the systemd one
+   with USE=systemd) and, as root:
+
+       cp /etc/greetd/config.toml /etc/greetd/config.toml.orig
+       install -m644 /usr/share/victi/greeter/greetd-config.toml /etc/greetd/config.toml
+
+   It uses VT 7 and the user Gentoo's greetd runs its greeter as, greetd (of
+   acct-user/greetd, in the group video). The package made
+   /var/lib/victi-greeter (the login screen's memory and caches) and
+   /var/lib/victi-greeter-public (where sessions publish their wallpaper for
+   the login screen) for that user, with tmpfiles.d.
+
+2. OpenRC: D-Bus and elogind running (the login screen asks elogind for its
+   seat and for suspend, restart and power off), then greetd as the display
+   manager. This ends the current display manager's sessions: log out first,
+   and do it from a text console.
+
+       rc-update add dbus default
+       rc-update add elogind boot
+       emerge --ask gui-libs/display-manager-init
+       # in /etc/conf.d/display-manager: DISPLAYMANAGER="greetd"
+       rc-update add display-manager default
+       rc-service display-manager restart
+
+   With seatd instead of elogind: LIBSEAT_BACKEND=seatd in the example's
+   command, `rc-update add seatd default`, `gpasswd -a greetd seat`; the
+   power buttons are then not offered.
+
+   systemd:
+
+       systemctl disable <your-display-manager>.service
+       systemctl enable --now greetd.service
+
+3. The way back: DISPLAYMANAGER as it was and
+   `rc-service display-manager restart`; or `systemctl disable greetd` and
+   enable your display manager again.
+
+Logs: with OpenRC the login screen's output goes to its VT; with systemd,
+`journalctl -b -t victi-greeter`. The keyboard layouts of the login screen:
+[input.keyboard] in /etc/victi/limen.toml.

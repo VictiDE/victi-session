@@ -1,0 +1,36 @@
+# /etc/greetd/config.toml for VictiDE's login screen, on Gentoo with OpenRC.
+#
+# An example: the package installs it as /usr/share/victi/greeter/greetd-config.toml
+# and never into /etc/greetd. Read /usr/share/doc/victi-greeter/README.gentoo first.
+#
+# greetd starts `default_session.command` as `default_session.user` on the VT
+# below, through `/bin/sh -c "exec COMMAND"`. victi-greeter-session runs limen
+# on DRM in kiosk mode with the login screen as its only client. Once a user
+# has logged in, greetd starts the session they chose on the same VT; when it
+# ends, the login screen again. greetd itself is started by OpenRC's
+# display-manager service (DISPLAYMANAGER="greetd" in /etc/conf.d/display-manager).
+#
+# The environment of the login screen (`env`):
+# - LIBSEAT_BACKEND=logind: limen takes the seat from elogind, which greetd's
+#   PAM session registered (/etc/pam.d/greetd includes login, whose stack has
+#   pam_elogind where sys-auth/pambase is built with USE=elogind). Without
+#   elogind, with seatd's service running: LIBSEAT_BACKEND=seatd, and the user
+#   greetd in the group seat (`gpasswd -a greetd seat`).
+# - XDG_CACHE_HOME: the GPU driver's and fontconfig's caches (the package's
+#   tmpfiles.d line makes this directory).
+#
+# The options of victi-greeter (after `--`):
+# - --login-shell: the session runs through the user's login shell, so what
+#   their shell's profile sets (PATH, ...) is in the session.
+# Others: `victi-greeter --help`. The login screen's output goes to its VT
+# (no journal here); `/usr/bin/logger -t victi-greeter` in a pipe can take it
+# to syslog.
+
+[terminal]
+# The VT the login screen and the sessions are on. OpenRC's agetty services
+# take tty1 to tty6 by default; 7 is free, and is what Gentoo's greetd uses.
+vt = 7
+
+[default_session]
+command = "/usr/bin/env LIBSEAT_BACKEND=logind XDG_CACHE_HOME=/var/lib/victi-greeter/cache /usr/bin/victi-greeter-session -- --login-shell"
+user = "greetd"
