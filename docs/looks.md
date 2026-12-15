@@ -752,7 +752,7 @@ Four come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`), Plan
   (`lib/look/`); a part not written yet is VictiDE's own in its style. How
   it is laid out, and how a part is added and checked: that folder's
   `README.md`. It runs logic, so it asks before it is first applied.
-- The previews of the first two (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied, a window and the calendar open).
+- The previews of all four (`previews/dark.png`, `previews/light.png`, 960 × 540) are made under software Vulkan by victi-shell's `tests/e2e/render-previews` (the shell end to end, each look applied on its own wallpaper with the test's plain windows: VictiDE and Victi Classic with a window and the calendar open, Planum with its suggestions, two windows and its panel's calendar, Vitrum with a window, its dock and its calendar; `render-previews [WORKDIR] [LOOK...]` makes only the looks named).
 
 ## 8. Tests
 
