@@ -38,6 +38,7 @@ CRATES="
 	bit-set@0.10.0
 	bit-vec@0.9.1
 	bitflags@2.13.2
+	block-buffer@0.10.4
 	block2@0.6.2
 	blocking@1.6.2
 	bstr@1.13.1
@@ -59,11 +60,14 @@ CRATES="
 	core-foundation-sys@0.8.7
 	core_maths@0.1.1
 	cosmic-text@0.19.0
+	cpufeatures@0.2.17
 	crc32fast@1.5.2
 	crossbeam-utils@0.8.23
 	crunchy@0.2.4
+	crypto-common@0.1.7
 	cursor-icon@1.2.0
 	data-url@0.3.2
+	digest@0.10.7
 	dispatch2@0.3.1
 	dlib@0.5.3
 	document-features@0.2.12
@@ -100,6 +104,7 @@ CRATES="
 	futures-task@0.3.34
 	futures-util@0.3.34
 	futures@0.3.34
+	generic-array@0.14.7
 	gethostname@1.1.0
 	getrandom@0.4.3
 	gif@0.14.2
@@ -121,6 +126,8 @@ CRATES="
 	image@0.25.10
 	imagesize@0.15.0
 	indexmap@2.14.2
+	inotify-sys@0.1.8
+	inotify@0.11.5
 	itoa@1.0.18
 	jni-sys-macros@0.4.1
 	jni-sys@0.3.1
@@ -130,6 +137,8 @@ CRATES="
 	js-sys@0.3.105
 	khronos-egl@6.0.0
 	khronos_api@3.1.0
+	kqueue-sys@1.1.2
+	kqueue@1.2.1
 	kurbo@0.13.1
 	lewton@0.10.2
 	libc@0.2.189
@@ -155,10 +164,13 @@ CRATES="
 	naga@30.0.1
 	ndk-sys@0.6.0+11769913
 	nom@8.0.0
+	notify-types@2.3.1
+	notify@8.2.2
 	num-traits@0.2.19
 	objc2-app-kit@0.3.2
 	objc2-core-foundation@0.3.2
 	objc2-core-graphics@0.3.2
+	objc2-core-services@0.3.2
 	objc2-encode@4.1.0
 	objc2-foundation@0.3.2
 	objc2-io-surface@0.3.2
@@ -217,6 +229,7 @@ CRATES="
 	rustix-openpty@0.2.0
 	rustix@1.1.5
 	rustversion@1.0.23
+	same-file@1.0.6
 	scoped-tls@1.0.1
 	scopeguard@1.2.0
 	self_cell@1.3.0
@@ -225,6 +238,8 @@ CRATES="
 	serde_derive@1.0.229
 	serde_json@1.0.151
 	serde_repr@0.1.21
+	serde_spanned@1.1.3
+	sha2@0.10.9
 	shlex@2.0.1
 	signal-hook-registry@1.4.8
 	signal-hook@0.4.5
@@ -253,15 +268,19 @@ CRATES="
 	tiny-skia-path@0.12.0
 	tiny-skia@0.12.0
 	tinyvec@1.13.3
+	toml@0.9.12+spec-1.1.0
+	toml_datetime@0.7.5+spec-1.1.0
 	toml_datetime@1.1.1+spec-1.1.0
 	toml_edit@0.25.15+spec-1.1.0
 	toml_parser@1.1.3+spec-1.1.0
+	toml_writer@1.2.0+spec-1.1.0
 	tracing-attributes@0.1.31
 	tracing-core@0.1.36
 	tracing@0.1.44
 	tree_magic_mini@3.2.2
 	ttf-parser@0.25.1
 	typed-arena@2.0.2
+	typenum@1.20.1
 	uds_windows@1.2.1
 	unicode-bidi@0.3.18
 	unicode-ident@1.0.26
@@ -273,6 +292,7 @@ CRATES="
 	uuid@1.26.1
 	version_check@0.9.5
 	vte@0.15.0
+	walkdir@2.5.1
 	wasi@0.11.1+wasi-snapshot-preview1
 	wasm-bindgen-futures@0.4.78
 	wasm-bindgen-macro-support@0.2.128
@@ -333,6 +353,7 @@ CRATES="
 	windows_x86_64_gnullvm@0.53.1
 	windows_x86_64_msvc@0.52.6
 	windows_x86_64_msvc@0.53.1
+	winnow@0.7.15
 	winnow@1.0.4
 	wl-clipboard-rs@0.9.3
 	x11rb-protocol@0.13.2
