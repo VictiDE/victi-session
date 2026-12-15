@@ -259,6 +259,10 @@ check-scenes:
 build-test-lock:
     cd "{{root}}/victi-shell/lock" && cargo build --release --features test-auth --target-dir target/test-auth
 
+# victi-shell that takes VICTI_TEST_LOOKS_OWNER's looks folders for the system's (the built-in looks with no band), for victi-shell's tests/e2e only; never installed
+build-test-shell:
+    cd "{{root}}/victi-shell/supervisor" && cargo build --release --features test-looks-owner --target-dir target/test-looks
+
 # end-to-end scenarios (tests/scenarios) on the binaries `just build` made; pictures in tests/scenarios/target/scenarios
 scenario *args: build-test-lock
     #!/bin/sh

@@ -60,8 +60,8 @@ logs=$(mktemp -d "${TMPDIR:-/tmp}/victi-e2e-all.XXXXXX")
 echo "logs in $logs"
 
 if [ "$build" = 1 ]; then
-    echo "== build (just build, and limen's stub-client)"
-    { (cd "$here" && just layout=side build) && (cd "$r/limen" && cargo build --release --bins); } \
+    echo "== build (just build, the looks' test shell, and limen's stub-client)"
+    { (cd "$here" && just layout=side build && just build-test-shell) && (cd "$r/limen" && cargo build --release --bins); } \
         > "$logs/build.log" 2>&1 || { echo "the build failed: $logs/build.log"; exit 1; }
 fi
 for b in "$VICTI_LIMEN" "$VICTI_STUB_CLIENT" "$VICTI_METATOR" "$VICTI_SCAENA" "$VICTI_LOOK_BIN"; do
