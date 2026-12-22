@@ -48,6 +48,7 @@ CRATES="
 	bytemuck_derive@1.12.1
 	byteorder-lite@0.1.0
 	byteorder@1.5.0
+	byteorder@1.5.1
 	calloop-wayland-source@0.4.1
 	calloop@0.14.5
 	cc@1.12.0
@@ -114,7 +115,6 @@ CRATES="
 	glow@0.17.0
 	glutin_wgl_sys@0.6.1
 	gpu-allocator@0.28.0
-	greetd_ipc@0.10.3
 	half@2.7.1
 	harfrust@0.5.2
 	hashbrown@0.15.5
@@ -247,6 +247,7 @@ CRATES="
 	sha2@0.10.9
 	shlex@2.0.1
 	signal-hook-registry@1.4.8
+	signal-hook@0.3.18
 	signal-hook@0.4.6
 	simd-adler32@0.3.10
 	simplecss@0.2.2
@@ -380,17 +381,17 @@ CRATES="
 	zvariant_utils@4.2.0
 "
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="victi-shell limen-protocols scaena victi-config"
-VICTI_CRATES="victi-shell/greeter"
-VICTI_PARTS="greeter"
+VICTI_CRATES="victi-shell/supervisor victi-shell/lock"
+VICTI_PARTS="shell lock"
 # The documents for users (the rest of docs/ are working papers).
 VICTI_USER_DOCS="victi-shell/architecture.md victi-shell/bar-modules.md
 	victi-shell/reference.md"
 
-inherit tmpfiles victi
+inherit xdg victi optfeature
 
-DESCRIPTION="VictiDE login screen for greetd (needs manual setup)"
+DESCRIPTION="VictiDE shell: bar, dock, notifications, launcher, screen lock"
 LICENSE="GPL-3 BSD MIT"
 # The crates its programs compile in.
 LICENSE+=" 0BSD Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD BSD-2 CC0-1.0
@@ -408,44 +409,62 @@ RDEPEND="
 	${COMMON_DEPEND}
 	elogind? ( sys-auth/elogind )
 	systemd? ( sys-apps/systemd )
-	gui-libs/greetd
+	sys-apps/util-linux
 	|| ( media-libs/mesa[vulkan] x11-drivers/nvidia-drivers )
 	media-libs/vulkan-loader
-	~gui-wm/limen-0.3.0_pre
-	~gui-apps/scaena-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
-	~gui-apps/victi-shell-0.3.0_pre
+	~gui-wm/limen-0.3.1
+	~gui-wm/metator-0.3.1
+	~gui-apps/scaena-0.3.1
+	~gui-apps/victi-config-0.3.1
 "
 DEPEND="${COMMON_DEPEND}"
 
 src_install() {
 	victi_stage
-	victi_take usr/bin/victi-greeter usr/bin/victi-greeter-session usr/share/victi/scenes/greeter \
-		usr/share/victi/greeter usr/lib/sysusers.d/victi-greeter.conf \
-			usr/lib/tmpfiles.d/victi-greeter.conf
-	victi_legal victi-greeter victi-shell victi-shell-greeter
-	install -Dm644 "${WORKDIR}/victi-shell/greeter/README.md" \
-		"${ED}/usr/share/doc/victi-greeter/README.md" || die
-	victi_revision victi-greeter victi-shell
-	# The login screen's directories, for Gentoo's greetd user (tmpfiles.d works with
-	# OpenRC too: sys-apps/systemd-utils), and greetd's configuration as an example for
-	# this init system.
-	newtmpfiles "${FILESDIR}/victi-greeter.tmpfiles.conf" victi-greeter.conf
-	insinto /usr/share/victi/greeter
-	newins "${FILESDIR}/greetd-config.$(usex systemd systemd openrc).toml" greetd-config.toml
-	insinto /usr/share/doc/victi-greeter
-	newins "${FILESDIR}/victi-greeter.README.gentoo" README.gentoo
+	# victi-shell's scene directories (every top-level directory of its tree with a .scn
+	# file, as the justfile's install has it) but the greeter's, which is victi-greeter's;
+	# portal/ is victi-portal's, settings/ victi-settings's.
+	local d
+	for d in "${WORKDIR}"/victi-shell/*/; do
+		d=$(basename "$d")
+		[[ $d == greeter || ! -d ${WORKDIR}/stage/usr/share/victi/scenes/$d ]] || victi_take "usr/share/victi/scenes/$d"
+	done
+	# The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
+	victi_take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock \
+		usr/share/victi/wallpapers
+	# The launcher's "Welcome tour" (victi-shell msg welcome open).
+	victi_take usr/share/applications/victi-welcome.desktop
+	# The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
+	# victi-planum, victi-vitrum: docs/looks.md in victi-session). A new one beside them needs no line here.
+	for d in "${WORKDIR}"/victi-shell/looks/*/; do
+		victi_take "usr/share/victi/looks/$(basename "$d")"
+	done
+	# The plugins it ships, all off until turned on (docs/plugins.md in victi-session).
+	victi_take usr/share/victi/plugins
+	victi_legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
+	install -Dm644 "${WORKDIR}/victi-shell/wallpapers/LICENSE.md" \
+		"${ED}/usr/share/licenses/${PN}/WALLPAPERS.md" || die
+	# The shell's icons are the Phosphor Light font (MIT), installed with the scenes
+	# (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
+	install -Dm644 "${WORKDIR}/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
+		"${ED}/usr/share/licenses/${PN}/THIRD-PARTY-phosphor-icons.txt" || die
+	# victi-shell palette is a translation of Iris's generator (MIT).
+	install -Dm644 "${WORKDIR}/victi-shell/supervisor/src/palette.LICENSE-iris.txt" \
+		"${ED}/usr/share/licenses/${PN}/THIRD-PARTY-iris.txt" || die
+	install -Dm644 "${WORKDIR}/victi-shell/THIRD-PARTY.md" \
+		"${ED}/usr/share/doc/victi-shell/THIRD-PARTY.md" || die
+	victi_docs victi-shell victi-shell
 }
 
 pkg_postinst() {
-	tmpfiles_process victi-greeter.conf
-	elog "victi-greeter is installed but NOT enabled; nothing was configured."
-	elog "To use it as the login screen, read /usr/share/doc/victi-greeter/README.gentoo:"
-	elog "greetd's configuration from /usr/share/victi/greeter/greetd-config.toml,"
-	if use systemd; then
-		elog "then systemctl enable greetd.service in place of the display manager."
-	else
-		elog "then greetd as the display manager: DISPLAYMANAGER=\"greetd\" in"
-		elog "/etc/conf.d/display-manager (gui-libs/display-manager-init)."
-	fi
+	xdg_pkg_postinst
+	optfeature 'network module of the bar' net-misc/networkmanager
+	optfeature 'volume module of the bar' media-video/wireplumber
+	optfeature 'the default terminal' gui-terms/foot
+	elog 'In the GURU overlay: media-fonts/inter (the typeface the shell is drawn in)'
+	elog 'In the GURU overlay: app-misc/brightnessctl (brightness)'
+}
+
+pkg_postrm() {
+	xdg_pkg_postrm
 }

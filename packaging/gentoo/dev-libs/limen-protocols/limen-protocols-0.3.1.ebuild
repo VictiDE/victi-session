@@ -6,7 +6,7 @@
 
 EAPI=8
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="limen-protocols"
 # The documents for users (the rest of docs/ are working papers).
 VICTI_USER_DOCS="limen-protocols/architecture.md

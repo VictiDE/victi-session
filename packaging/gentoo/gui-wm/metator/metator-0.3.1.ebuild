@@ -406,7 +406,7 @@ CRATES="
 	zvariant_utils@4.2.0
 "
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="metator limen-protocols scaena victi-config"
 VICTI_CRATES="metator"
 VICTI_PARTS="metator"
@@ -433,9 +433,9 @@ RDEPEND="
 	${COMMON_DEPEND}
 	|| ( media-libs/mesa[vulkan] x11-drivers/nvidia-drivers )
 	media-libs/vulkan-loader
-	~gui-wm/limen-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
-	~gui-apps/victi-shell-0.3.0_pre
+	~gui-wm/limen-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-apps/victi-shell-0.3.1
 "
 DEPEND="${COMMON_DEPEND}"
 

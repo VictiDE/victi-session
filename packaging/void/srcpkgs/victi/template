@@ -9,9 +9,9 @@
 # packaging/aur/victi/PKGBUILD by packaging/aur/generate.py: edit those two,
 # never this file. packaging/void/README.md says how to build it.
 pkgname=victi
-version=0.3.0pre.dev
+version=0.3.1
 revision=1
-_version=0.3.0-dev
+_version=0.3.1
 _vitreus_commit=cd0eeef1453bc896bdfb653f576678c3d637435b
 _vitreus_version=2026.12.5-30
 _vitreus_recipe=a24039b40a115dafea1e8795dd2193a41fcfcfa2d4f732b33c357329a4e2bd59

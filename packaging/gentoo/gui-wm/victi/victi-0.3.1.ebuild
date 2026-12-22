@@ -6,7 +6,7 @@
 
 EAPI=8
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 
 inherit optfeature
 
@@ -22,15 +22,15 @@ REQUIRED_USE="?? ( elogind systemd )"
 
 RDEPEND="
 	sys-auth/seatd:=[elogind?,systemd?]
-	~gui-wm/limen-0.3.0_pre[elogind?,systemd?]
-	~dev-libs/limen-protocols-0.3.0_pre
-	~gui-wm/metator-0.3.0_pre
-	~gui-apps/scaena-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
-	~gui-libs/victi-portal-0.3.0_pre[systemd?]
-	~gui-apps/victi-session-0.3.0_pre[elogind?,systemd?]
-	~gui-apps/victi-settings-0.3.0_pre
-	~gui-apps/victi-shell-0.3.0_pre[elogind?,systemd?]
+	~gui-wm/limen-0.3.1[elogind?,systemd?]
+	~dev-libs/limen-protocols-0.3.1
+	~gui-wm/metator-0.3.1
+	~gui-apps/scaena-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-libs/victi-portal-0.3.1[systemd?]
+	~gui-apps/victi-session-0.3.1[elogind?,systemd?]
+	~gui-apps/victi-settings-0.3.1
+	~gui-apps/victi-shell-0.3.1[elogind?,systemd?]
 	sys-apps/dbus
 	gui-terms/foot
 	media-video/pipewire

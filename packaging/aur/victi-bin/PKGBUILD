@@ -14,8 +14,8 @@
 pkgbase=victi-bin
 pkgname=(limen-bin limen-protocols-bin metator-bin scaena-bin victi-shell-bin victi-greeter-bin victi-portal-bin
          victi-config-bin victi-session-bin victi-settings-bin victi-bin)
-_version=0.3.0-dev
-pkgver=0.3.0dev
+_version=0.3.1
+pkgver=0.3.1
 # The pkgrel of the packages the release workflow built (they keep their own).
 _rel=1
 pkgrel=1

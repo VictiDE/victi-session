@@ -1,5 +1,5 @@
 pkgbase = victi
-	pkgver = 0.3.0dev
+	pkgver = 0.3.1
 	pkgrel = 1
 	url = https://github.com/VictiDE/victi-session
 	arch = x86_64
@@ -24,26 +24,26 @@ pkgbase = victi
 	makedepends = seatd
 	makedepends = systemd-libs
 	makedepends = wayland
-	noextract = limen-0.3.0-dev.tar.gz
-	noextract = limen-protocols-0.3.0-dev.tar.gz
-	noextract = metator-0.3.0-dev.tar.gz
-	noextract = scaena-0.3.0-dev.tar.gz
-	noextract = victi-shell-0.3.0-dev.tar.gz
-	noextract = victi-portal-0.3.0-dev.tar.gz
-	noextract = victi-config-0.3.0-dev.tar.gz
-	noextract = victi-session-0.3.0-dev.tar.gz
-	noextract = victi-settings-0.3.0-dev.tar.gz
+	noextract = limen-0.3.1.tar.gz
+	noextract = limen-protocols-0.3.1.tar.gz
+	noextract = metator-0.3.1.tar.gz
+	noextract = scaena-0.3.1.tar.gz
+	noextract = victi-shell-0.3.1.tar.gz
+	noextract = victi-portal-0.3.1.tar.gz
+	noextract = victi-config-0.3.1.tar.gz
+	noextract = victi-session-0.3.1.tar.gz
+	noextract = victi-settings-0.3.1.tar.gz
 	options = !lto
 	options = !debug
-	source = limen-0.3.0-dev.tar.gz::https://github.com/VictiDE/limen/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = limen-protocols-0.3.0-dev.tar.gz::https://github.com/VictiDE/limen-protocols/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = metator-0.3.0-dev.tar.gz::https://github.com/VictiDE/metator/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = scaena-0.3.0-dev.tar.gz::https://github.com/VictiDE/scaena/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = victi-shell-0.3.0-dev.tar.gz::https://github.com/VictiDE/victi-shell/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = victi-portal-0.3.0-dev.tar.gz::https://github.com/VictiDE/victi-portal/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = victi-config-0.3.0-dev.tar.gz::https://github.com/VictiDE/victi-config/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = victi-session-0.3.0-dev.tar.gz::https://github.com/VictiDE/victi-session/archive/refs/tags/v0.3.0-dev.tar.gz
-	source = victi-settings-0.3.0-dev.tar.gz::https://github.com/VictiDE/victi-settings/archive/refs/tags/v0.3.0-dev.tar.gz
+	source = limen-0.3.1.tar.gz::https://github.com/VictiDE/limen/archive/refs/tags/v0.3.1.tar.gz
+	source = limen-protocols-0.3.1.tar.gz::https://github.com/VictiDE/limen-protocols/archive/refs/tags/v0.3.1.tar.gz
+	source = metator-0.3.1.tar.gz::https://github.com/VictiDE/metator/archive/refs/tags/v0.3.1.tar.gz
+	source = scaena-0.3.1.tar.gz::https://github.com/VictiDE/scaena/archive/refs/tags/v0.3.1.tar.gz
+	source = victi-shell-0.3.1.tar.gz::https://github.com/VictiDE/victi-shell/archive/refs/tags/v0.3.1.tar.gz
+	source = victi-portal-0.3.1.tar.gz::https://github.com/VictiDE/victi-portal/archive/refs/tags/v0.3.1.tar.gz
+	source = victi-config-0.3.1.tar.gz::https://github.com/VictiDE/victi-config/archive/refs/tags/v0.3.1.tar.gz
+	source = victi-session-0.3.1.tar.gz::https://github.com/VictiDE/victi-session/archive/refs/tags/v0.3.1.tar.gz
+	source = victi-settings-0.3.1.tar.gz::https://github.com/VictiDE/victi-settings/archive/refs/tags/v0.3.1.tar.gz
 	source = Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=cd0eeef1453bc896bdfb653f576678c3d637435b
 	sha256sums = SKIP
 	sha256sums = SKIP
@@ -91,9 +91,9 @@ pkgname = metator
 	depends = wayland
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = limen=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-shell=0.3.1
 
 pkgname = scaena
 	pkgdesc = Scene runtime of VictiDE (fork of pleamar): shell surfaces from scenes
@@ -130,10 +130,10 @@ pkgname = victi-shell
 	depends = inter-font
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen=0.3.0dev
-	depends = metator=0.3.0dev
-	depends = scaena=0.3.0dev
-	depends = victi-config=0.3.0dev
+	depends = limen=0.3.1
+	depends = metator=0.3.1
+	depends = scaena=0.3.1
+	depends = victi-config=0.3.1
 	optdepends = networkmanager: network module of the bar
 	optdepends = wireplumber: volume module of the bar
 	optdepends = brightnessctl: brightness
@@ -155,10 +155,10 @@ pkgname = victi-greeter
 	depends = greetd
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen=0.3.0dev
-	depends = scaena=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = limen=0.3.1
+	depends = scaena=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-shell=0.3.1
 
 pkgname = victi-portal
 	pkgdesc = VictiDE backend for xdg-desktop-portal: screen sharing, screenshots, appearance
@@ -178,9 +178,9 @@ pkgname = victi-portal
 	depends = vulkan-icd-loader
 	depends = xdg-desktop-portal
 	depends = xdg-desktop-portal-gtk
-	depends = limen=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = limen=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-shell=0.3.1
 	optdepends = wireplumber: PipeWire session manager (screen sharing)
 
 pkgname = victi-config
@@ -198,12 +198,12 @@ pkgname = victi-session
 	depends = gcc-libs
 	depends = glibc
 	depends = systemd
-	depends = limen=0.3.0dev
-	depends = metator=0.3.0dev
-	depends = scaena=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-portal=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = limen=0.3.1
+	depends = metator=0.3.1
+	depends = scaena=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-portal=0.3.1
+	depends = victi-shell=0.3.1
 	optdepends = awww: for the Vitreus look: the wallpaper it draws, choosing and changing it
 	optdepends = wl-clipboard: for the Vitreus look: the clipboard history, copying from the shell
 	optdepends = cliphist: for the Vitreus look: the clipboard history
@@ -242,9 +242,9 @@ pkgname = victi-settings
 	depends = xkeyboard-config
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = scaena=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = scaena=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-shell=0.3.1
 	optdepends = xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)
 	optdepends = victi-portal: the Privacy page (screen sharing now and remembered)
 
@@ -252,15 +252,15 @@ pkgname = victi
 	pkgdesc = VictiDE, a Wayland desktop environment: compositor, window manager, shell and session (meta package)
 	arch = any
 	license = GPL-3.0-only
-	depends = limen=0.3.0dev
-	depends = limen-protocols=0.3.0dev
-	depends = metator=0.3.0dev
-	depends = scaena=0.3.0dev
-	depends = victi-config=0.3.0dev
-	depends = victi-portal=0.3.0dev
-	depends = victi-session=0.3.0dev
-	depends = victi-settings=0.3.0dev
-	depends = victi-shell=0.3.0dev
+	depends = limen=0.3.1
+	depends = limen-protocols=0.3.1
+	depends = metator=0.3.1
+	depends = scaena=0.3.1
+	depends = victi-config=0.3.1
+	depends = victi-portal=0.3.1
+	depends = victi-session=0.3.1
+	depends = victi-settings=0.3.1
+	depends = victi-shell=0.3.1
 	depends = dbus
 	depends = foot
 	depends = inter-font
@@ -280,6 +280,6 @@ pkgname = victi
 	optdepends = brightnessctl: brightness
 	optdepends = power-profiles-daemon: power profile
 	optdepends = upower: battery module of the bar
-	provides = victide=0.3.0dev
+	provides = victide=0.3.1
 	conflicts = victide
 	replaces = victide

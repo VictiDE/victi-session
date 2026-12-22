@@ -254,7 +254,7 @@ CRATES="
 	zmij@1.0.23
 "
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="limen limen-protocols victi-config"
 VICTI_CRATES="limen"
 VICTI_PARTS="limen"

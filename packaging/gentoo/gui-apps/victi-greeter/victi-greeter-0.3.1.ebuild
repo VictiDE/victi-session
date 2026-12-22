@@ -114,6 +114,7 @@ CRATES="
 	glow@0.17.0
 	glutin_wgl_sys@0.6.1
 	gpu-allocator@0.28.0
+	greetd_ipc@0.10.3
 	half@2.7.1
 	harfrust@0.5.2
 	hashbrown@0.15.5
@@ -315,6 +316,7 @@ CRATES="
 	wayland-protocols-wlr@0.3.12
 	wayland-protocols@0.32.13
 	wayland-scanner@0.31.11
+	wayland-server@0.31.14
 	wayland-sys@0.31.11
 	web-sys@0.3.107
 	weezl@0.1.12
@@ -378,56 +380,72 @@ CRATES="
 	zvariant_utils@4.2.0
 "
 
-VICTI_VERSION="0.3.0-dev"
-VICTI_REPOS="victi-settings limen-protocols scaena victi-config victi-shell"
-VICTI_CRATES="victi-settings"
+VICTI_VERSION="0.3.1"
+VICTI_REPOS="victi-shell limen-protocols scaena victi-config"
+VICTI_CRATES="victi-shell/greeter"
+VICTI_PARTS="greeter"
 # The documents for users (the rest of docs/ are working papers).
-VICTI_USER_DOCS="victi-settings/architecture.md victi-settings/reference.md"
+VICTI_USER_DOCS="victi-shell/architecture.md victi-shell/bar-modules.md
+	victi-shell/reference.md"
 
-inherit xdg victi optfeature
+inherit tmpfiles victi
 
-DESCRIPTION="VictiDE settings window"
+DESCRIPTION="VictiDE login screen for greetd (needs manual setup)"
 LICENSE="GPL-3 BSD MIT"
 # The crates its programs compile in.
 LICENSE+=" 0BSD Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD BSD-2 CC0-1.0
 	GPL-2 ISC MIT Unicode-3.0 Unlicense ZLIB"
 KEYWORDS="~amd64"
+IUSE="elogind systemd"
+REQUIRED_USE="?? ( elogind systemd )"
 
 COMMON_DEPEND="
-	media-libs/fontconfig
 	x11-libs/libxkbcommon
 	sys-libs/pam
 	dev-libs/wayland
 "
 RDEPEND="
 	${COMMON_DEPEND}
-	x11-themes/hicolor-icon-theme
-	x11-misc/xkeyboard-config
+	elogind? ( sys-auth/elogind )
+	systemd? ( sys-apps/systemd )
+	gui-libs/greetd
 	|| ( media-libs/mesa[vulkan] x11-drivers/nvidia-drivers )
 	media-libs/vulkan-loader
-	~gui-apps/scaena-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
-	~gui-apps/victi-shell-0.3.0_pre
+	~gui-wm/limen-0.3.1
+	~gui-apps/scaena-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-apps/victi-shell-0.3.1
 "
 DEPEND="${COMMON_DEPEND}"
 
 src_install() {
 	victi_stage
-	install -Dm755 "${WORKDIR}/out/release/victi-settings" "${S}/target/release/victi-settings" || \
-		die
-	sh "${S}/install.sh" --prefix /usr --destdir "${WORKDIR}/stage" || die
-	victi_take usr/bin/victi-settings usr/share/victi/scenes/settings usr/share/applications/victi-settings.desktop \
-		usr/share/icons/hicolor/scalable/apps/victi-settings.svg
-	victi_legal victi-settings victi-settings victi-settings
-	victi_docs victi-settings victi-settings
+	victi_take usr/bin/victi-greeter usr/bin/victi-greeter-session usr/share/victi/scenes/greeter \
+		usr/share/victi/greeter usr/lib/sysusers.d/victi-greeter.conf \
+			usr/lib/tmpfiles.d/victi-greeter.conf
+	victi_legal victi-greeter victi-shell victi-shell-greeter
+	install -Dm644 "${WORKDIR}/victi-shell/greeter/README.md" \
+		"${ED}/usr/share/doc/victi-greeter/README.md" || die
+	victi_revision victi-greeter victi-shell
+	# The login screen's directories, for Gentoo's greetd user (tmpfiles.d works with
+	# OpenRC too: sys-apps/systemd-utils), and greetd's configuration as an example for
+	# this init system.
+	newtmpfiles "${FILESDIR}/victi-greeter.tmpfiles.conf" victi-greeter.conf
+	insinto /usr/share/victi/greeter
+	newins "${FILESDIR}/greetd-config.$(usex systemd systemd openrc).toml" greetd-config.toml
+	insinto /usr/share/doc/victi-greeter
+	newins "${FILESDIR}/victi-greeter.README.gentoo" README.gentoo
 }
 
 pkg_postinst() {
-	xdg_pkg_postinst
-	optfeature 'open a settings file (else $VISUAL/$EDITOR in a terminal)' x11-misc/xdg-utils
-	optfeature 'the Privacy page (screen sharing now and remembered)' gui-libs/victi-portal
-}
-
-pkg_postrm() {
-	xdg_pkg_postrm
+	tmpfiles_process victi-greeter.conf
+	elog "victi-greeter is installed but NOT enabled; nothing was configured."
+	elog "To use it as the login screen, read /usr/share/doc/victi-greeter/README.gentoo:"
+	elog "greetd's configuration from /usr/share/victi/greeter/greetd-config.toml,"
+	if use systemd; then
+		elog "then systemctl enable greetd.service in place of the display manager."
+	else
+		elog "then greetd as the display manager: DISPLAYMANAGER=\"greetd\" in"
+		elog "/etc/conf.d/display-manager (gui-libs/display-manager-init)."
+	fi
 }

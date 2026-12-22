@@ -10,8 +10,8 @@
 # VictiDE's version (victi-session's VERSION; the tarball's name) and RPM's form of it, a
 # pre-release after a tilde so that it sorts before the release. Both are written by
 # victi-session's dev/set-version.
-%global vd_version 0.3.0-dev
-%global rpm_version 0.3.0~dev
+%global vd_version 0.3.1
+%global rpm_version 0.3.1
 
 Name:           victide
 Version:        %{rpm_version}

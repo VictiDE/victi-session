@@ -2,7 +2,7 @@
 
 What changed for people using the desktop, by part. The revisions of each release are its tag `vX.Y.Z` in the nine repositories (and `repos/` records a working set).
 
-## Unreleased
+## 0.3.1 (2026-12-22)
 
 On `main` since 0.2.4-1, checked together on 2026-12-02: limen d6e93b4, limen-protocols a7b7e07, metator 5088eca, scaena 2620e2d, victi-shell b8a6893, victi-portal 1e81382, victi-config 2707b94, victi-session 0b3cc50, victi-settings 37af718, with the fixes of that check (the integration fixes: metator's and victi-portal's Cargo.lock, scaena's scrolling rounds, victi-shell's settings refresh and e2e waits, victi-session's scenarios, installed scene files, verify and smoke test). The check before, on 2026-12-01: limen fcfbba6, metator dc31213, scaena 382b66a, victi-shell fde44b0.
 

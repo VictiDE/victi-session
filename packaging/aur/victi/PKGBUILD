@@ -16,8 +16,8 @@ pkgname=(limen limen-protocols metator scaena victi-shell victi-greeter victi-po
 # VictiDE's version (victi-session's VERSION) and pacman's form of it, which has no hyphen.
 # Both are written by victi-session's dev/set-version; check() fails when they disagree with
 # the sources.
-_version=0.3.0-dev
-pkgver=0.3.0dev
+_version=0.3.1
+pkgver=0.3.1
 pkgrel=1
 arch=(x86_64)
 url=https://github.com/VictiDE/victi-session

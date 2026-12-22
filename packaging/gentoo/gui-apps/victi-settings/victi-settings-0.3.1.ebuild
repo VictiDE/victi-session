@@ -8,24 +8,25 @@ EAPI=8
 
 CRATES="
 	accesskit@0.25.2
+	accesskit_atspi_common@0.21.1
 	accesskit_consumer@0.39.2
 	accesskit_unix@0.24.1
 	adler2@2.0.1
 	aho-corasick@1.1.5
 	alacritty_terminal@0.26.0
-	allocator-api2@0.2.21
+	allocator-api2@0.2.22
 	android_system_properties@0.1.6
-	arboard@3.6.1
+	arboard@3.7.0
 	arrayref@0.3.9
-	arrayvec@0.7.8
+	arrayvec@0.7.9
 	ash@0.38.0+1.3.281
 	async-broadcast@0.7.2
 	async-channel@2.5.0
-	async-executor@1.14.0
+	async-executor@1.14.1
 	async-io@2.6.0
-	async-lock@3.4.2
+	async-lock@3.5.0
 	async-process@2.5.0
-	async-recursion@1.1.1
+	async-recursion@1.2.0
 	async-signal@0.2.14
 	async-task@4.7.1
 	async-trait@0.1.92
@@ -41,19 +42,19 @@ CRATES="
 	block-buffer@0.10.4
 	block2@0.6.2
 	blocking@1.6.2
-	bstr@1.13.1
-	bumpalo@3.20.3
+	bstr@1.14.0
+	bumpalo@3.20.4
 	bytemuck@1.25.2
 	bytemuck_derive@1.12.1
 	byteorder-lite@0.1.0
 	byteorder@1.5.0
 	calloop-wayland-source@0.4.1
-	calloop@0.14.4
-	cc@1.4.7
+	calloop@0.14.5
+	cc@1.12.0
 	cfg-if@1.0.5
 	cfg_aliases@0.2.2
 	chrono@0.4.45
-	clipboard-win@5.4.1
+	clipboard-win@5.4.3
 	codespan-reporting@0.13.1
 	color_quant@1.1.0
 	concurrent-queue@2.5.0
@@ -61,7 +62,7 @@ CRATES="
 	core_maths@0.1.1
 	cosmic-text@0.19.0
 	cpufeatures@0.2.17
-	crc32fast@1.5.2
+	crc32fast@1.5.6
 	crossbeam-utils@0.8.23
 	crunchy@0.2.4
 	crypto-common@0.1.7
@@ -72,26 +73,27 @@ CRATES="
 	dlib@0.5.3
 	document-features@0.2.12
 	downcast-rs@1.2.1
-	either@1.18.0
+	either@1.19.0
 	endi@1.1.1
 	enum-primitive-derive@0.3.0
 	enumflags2@0.7.12
 	enumflags2_derive@0.7.12
-	equivalent@1.0.2
-	errno@0.3.14
+	equivalent@1.0.3
+	errno@0.3.15
 	error-code@3.4.0
 	euclid@0.22.14
 	event-listener-strategy@0.5.4
 	event-listener@5.4.2
 	fastrand@2.5.0
 	fdeflate@0.3.7
-	find-msvc-tools@0.1.13
-	fixedbitset@0.5.7
-	flate2@1.1.10
+	find-msvc-tools@0.1.16
+	fixedbitset@0.5.9
+	flate2@1.1.11
 	float-cmp@0.9.0
 	foldhash@0.1.5
 	foldhash@0.2.0
 	font-types@0.11.3
+	font-types@0.12.7
 	fontconfig-parser@0.5.8
 	fontdb@0.23.0
 	futures-channel@0.3.34
@@ -116,7 +118,7 @@ CRATES="
 	harfrust@0.5.2
 	hashbrown@0.15.5
 	hashbrown@0.16.1
-	hashbrown@0.17.1
+	hashbrown@0.17.2
 	hermit-abi@0.5.3
 	hex@0.4.3
 	home@0.5.12
@@ -128,40 +130,41 @@ CRATES="
 	indexmap@2.14.2
 	inotify-sys@0.1.8
 	inotify@0.11.5
-	itoa@1.0.18
+	itoa@1.0.19
 	jni-sys-macros@0.4.1
 	jni-sys@0.3.1
 	jni-sys@0.4.1
 	jobserver@0.1.35
 	jpeg-decoder@0.3.2
-	js-sys@0.3.105
+	js-sys@0.3.107
 	khronos-egl@6.0.0
 	khronos_api@3.1.0
 	kqueue-sys@1.1.2
 	kqueue@1.2.1
 	kurbo@0.13.1
 	lewton@0.10.2
-	libc@0.2.189
+	libc@0.2.191
 	libloading@0.8.9
 	libm@0.2.16
 	linebender_resource_handle@0.1.1
 	linux-raw-sys@0.12.1
-	litrs@1.0.0
+	litrs@1.1.0
 	lock_api@0.4.14
-	log@0.4.34
-	luau0-src@0.21.0+luau736
+	log@0.4.35
+	luau0-src@0.24.1+luau748
+	maybe-dangling@0.1.2
 	memchr@2.8.3
-	memmap2@0.9.11
+	memmap2@0.9.12
 	memoffset@0.9.1
 	miniz_oxide@0.8.9
 	miniz_oxide@0.9.1
-	mio@1.2.3
+	mio@1.2.5
 	miow@0.6.1
-	mlua-sys@0.12.0
-	mlua@0.12.1
+	mlua-sys@0.14.0
+	mlua@0.12.3
 	moxcms@0.8.1
-	naga-types@30.0.1
-	naga@30.0.1
+	naga-types@30.0.2
+	naga@30.0.2
 	ndk-sys@0.6.0+11769913
 	nom@8.0.0
 	notify-types@2.3.1
@@ -176,10 +179,10 @@ CRATES="
 	objc2-io-surface@0.3.2
 	objc2-metal@0.3.2
 	objc2-quartz-core@0.3.2
-	objc2@0.6.4
+	objc2@0.6.5
 	ogg@0.8.0
 	once_cell@1.21.4
-	ordered-float@5.5.0
+	ordered-float@5.5.1
 	ordered-stream@0.2.0
 	os_pipe@1.2.3
 	parking@2.2.1
@@ -192,12 +195,12 @@ CRATES="
 	phf_macros@0.14.0
 	phf_shared@0.14.0
 	pico-args@0.5.0
-	pin-project-lite@0.2.17
+	pin-project-lite@0.2.18
 	piper@0.2.5
 	pkg-config@0.3.34
 	png@0.18.1
 	polling@3.11.0
-	pollster@1.0.1
+	pollster@1.0.3
 	polycool@0.4.0
 	portable-atomic-util@0.2.8
 	portable-atomic@1.15.0
@@ -205,29 +208,30 @@ CRATES="
 	proc-macro-crate@3.5.0
 	proc-macro2@1.0.107
 	profiling@1.0.18
-	pulseaudio@0.3.1
+	pulseaudio@0.3.2
 	pxfm@0.1.30
 	quick-error@2.0.1
 	quick-xml@0.41.0
 	quote@1.0.47
 	r-efi@6.0.0
 	range-alloc@0.1.5
-	rangemap@1.8.0
+	rangemap@1.9.0
 	raw-window-handle@0.6.2
 	raw-window-metal@1.1.0
 	read-fonts@0.37.0
+	read-fonts@0.41.0
 	redox_syscall@0.5.18
-	regex-automata@0.4.18
-	regex-syntax@0.8.11
+	regex-automata@0.4.19
+	regex-syntax@0.8.12
 	renderdoc-sys@1.1.0
 	resvg@0.48.1
 	rgb@0.8.53
 	roxmltree@0.20.0
-	roxmltree@0.21.1
+	roxmltree@0.21.2
 	rustc-hash@1.1.0
 	rustc-hash@2.1.3
 	rustix-openpty@0.2.0
-	rustix@1.1.5
+	rustix@1.1.6
 	rustversion@1.0.23
 	same-file@1.0.6
 	scoped-tls@1.0.1
@@ -236,43 +240,46 @@ CRATES="
 	serde@1.0.229
 	serde_core@1.0.229
 	serde_derive@1.0.229
-	serde_json@1.0.151
+	serde_json@1.0.154
 	serde_repr@0.1.21
 	serde_spanned@1.1.3
 	sha2@0.10.9
 	shlex@2.0.1
 	signal-hook-registry@1.4.8
-	signal-hook@0.4.5
+	signal-hook@0.4.6
 	simd-adler32@0.3.10
 	simplecss@0.2.2
-	siphasher@1.0.3
+	siphasher@1.0.4
 	skrifa@0.40.0
+	skrifa@0.44.0
 	slab@0.4.12
 	slotmap@1.1.1
-	smallvec@1.16.1
-	smol_str@0.3.6
+	smallvec@1.16.6
+	smithay-client-toolkit@0.21.1
+	smol_str@0.3.7
 	spirv@0.4.0+sdk-1.4.341.0
 	static_assertions@1.1.0
 	strict-num@0.1.1
-	svgtypes@0.16.1
+	svgtypes@0.16.2
 	swash@0.2.10
 	syn@2.0.119
-	syn@3.0.6
+	syn@3.0.10
 	sys-locale@0.3.2
 	tempfile@3.27.0
 	termcolor@1.4.1
 	thiserror-impl@1.0.69
-	thiserror-impl@2.0.20
+	thiserror-impl@2.0.21
 	thiserror@1.0.69
-	thiserror@2.0.20
+	thiserror@2.0.21
 	tiny-skia-path@0.12.0
 	tiny-skia@0.12.0
 	tinyvec@1.13.3
+	tokio@1.54.1
 	toml@0.9.12+spec-1.1.0
 	toml_datetime@0.7.5+spec-1.1.0
-	toml_datetime@1.1.1+spec-1.1.0
-	toml_edit@0.25.15+spec-1.1.0
-	toml_parser@1.1.3+spec-1.1.0
+	toml_datetime@1.1.3+spec-1.1.0
+	toml_edit@0.25.21+spec-1.1.0
+	toml_parser@1.1.7+spec-1.1.0
 	toml_writer@1.2.0+spec-1.1.0
 	tracing-attributes@0.1.31
 	tracing-core@0.1.36
@@ -283,22 +290,22 @@ CRATES="
 	typenum@1.20.1
 	uds_windows@1.2.1
 	unicode-bidi@0.3.18
-	unicode-ident@1.0.26
+	unicode-ident@1.0.27
 	unicode-linebreak@0.1.5
-	unicode-script@0.5.8
+	unicode-script@0.5.9
 	unicode-segmentation@1.13.3
-	unicode-width@0.2.2
+	unicode-width@0.2.3
 	usvg@0.48.1
-	uuid@1.26.1
+	uuid@1.29.3
 	version_check@0.9.5
 	vte@0.15.0
 	walkdir@2.5.1
 	wasi@0.11.1+wasi-snapshot-preview1
-	wasm-bindgen-futures@0.4.78
-	wasm-bindgen-macro-support@0.2.128
-	wasm-bindgen-macro@0.2.128
-	wasm-bindgen-shared@0.2.128
-	wasm-bindgen@0.2.128
+	wasm-bindgen-futures@0.4.80
+	wasm-bindgen-macro-support@0.2.130
+	wasm-bindgen-macro@0.2.130
+	wasm-bindgen-shared@0.2.130
+	wasm-bindgen@0.2.130
 	wayland-backend@0.3.17
 	wayland-client@0.31.15
 	wayland-csd-frame@0.3.0
@@ -308,18 +315,17 @@ CRATES="
 	wayland-protocols-wlr@0.3.12
 	wayland-protocols@0.32.13
 	wayland-scanner@0.31.11
-	wayland-server@0.31.14
 	wayland-sys@0.31.11
-	web-sys@0.3.105
+	web-sys@0.3.107
 	weezl@0.1.12
-	wgpu-core-deps-apple@30.0.1
-	wgpu-core-deps-emscripten@30.0.1
-	wgpu-core-deps-windows-linux-android@30.0.1
-	wgpu-core@30.0.1
-	wgpu-hal@30.0.1
-	wgpu-naga-bridge@30.0.1
-	wgpu-types@30.0.1
-	wgpu@30.0.1
+	wgpu-core-deps-apple@30.0.2
+	wgpu-core-deps-emscripten@30.0.2
+	wgpu-core-deps-windows-linux-android@30.0.2
+	wgpu-core@30.0.2
+	wgpu-hal@30.0.2
+	wgpu-naga-bridge@30.0.2
+	wgpu-types@30.0.2
+	wgpu@30.0.2
 	winapi-util@0.1.11
 	windows-collections@0.3.2
 	windows-core@0.62.2
@@ -331,78 +337,60 @@ CRATES="
 	windows-result@0.4.1
 	windows-strings@0.5.1
 	windows-sys@0.59.0
-	windows-sys@0.60.2
 	windows-sys@0.61.2
 	windows-targets@0.52.6
-	windows-targets@0.53.5
 	windows-threading@0.2.1
 	windows@0.62.2
 	windows_aarch64_gnullvm@0.52.6
-	windows_aarch64_gnullvm@0.53.1
 	windows_aarch64_msvc@0.52.6
-	windows_aarch64_msvc@0.53.1
 	windows_i686_gnu@0.52.6
-	windows_i686_gnu@0.53.1
 	windows_i686_gnullvm@0.52.6
-	windows_i686_gnullvm@0.53.1
 	windows_i686_msvc@0.52.6
-	windows_i686_msvc@0.53.1
 	windows_x86_64_gnu@0.52.6
-	windows_x86_64_gnu@0.53.1
 	windows_x86_64_gnullvm@0.52.6
-	windows_x86_64_gnullvm@0.53.1
 	windows_x86_64_msvc@0.52.6
-	windows_x86_64_msvc@0.53.1
 	winnow@0.7.15
-	winnow@1.0.4
-	wl-clipboard-rs@0.9.3
+	winnow@1.0.5
+	wl-clipboard-rs@0.9.5
 	x11rb-protocol@0.13.2
 	x11rb@0.13.2
 	xcursor@0.3.11
 	xkbcommon@0.8.0
 	xkeysym@0.2.1
 	xml-rs@0.8.29
-	yazi@0.2.1
+	yazi@0.2.2
 	zbus-lockstep-macros@0.5.2
 	zbus-lockstep@0.5.2
 	zbus@5.19.0
 	zbus_macros@5.19.0
-	zbus_names@4.3.4
+	zbus_names@4.3.5
 	zbus_xml@5.2.1
-	zcheapstr@1.1.0
+	zcheapstr@1.4.0
 	zeno@0.3.3
-	zerocopy-derive@0.8.57
-	zerocopy@0.8.57
-	zlib-rs@0.6.8
+	zerocopy-derive@0.8.66
+	zerocopy@0.8.66
+	zlib-rs@0.6.9
 	zmij@1.0.23
-	zune-core@0.5.1
+	zune-core@0.5.3
 	zune-jpeg@0.5.15
-	zvariant@5.15.0
-	zvariant_derive@5.15.0
+	zvariant@5.15.1
+	zvariant_derive@5.15.1
 	zvariant_utils@4.2.0
 "
 
-VICTI_VERSION="0.3.0-dev"
-VICTI_REPOS="scaena limen-protocols victi-config"
-VICTI_CRATES="scaena"
-VICTI_PARTS="scaena"
+VICTI_VERSION="0.3.1"
+VICTI_REPOS="victi-settings limen-protocols scaena victi-config victi-shell"
+VICTI_CRATES="victi-settings"
 # The documents for users (the rest of docs/ are working papers).
-VICTI_USER_DOCS="scaena/00-index.md scaena/01-why.md scaena/02-how-it-works.md
-	scaena/03-language-draft-0.md scaena/04-marea-test.md
-	scaena/05-decisions.md scaena/06-sketches.md scaena/07-whats-missing.md
-	scaena/08-limitations.md scaena/09-language-v0.md scaena/10-luau-logic.md
-	scaena/11-language-reference.md scaena/12-agents.md
-	scaena/design-deferred-include.md scaena/guide.md scaena/install-nix.md
-	scaena/minify.md scaena/quick-tour.md scaena/recipes.md scaena/shells.md
-	scaena/tools.md scaena/under-the-hood.md scaena/whats-new.md scaena/why.md"
+VICTI_USER_DOCS="victi-settings/architecture.md victi-settings/reference.md"
 
-inherit victi optfeature
+inherit xdg victi optfeature
 
-DESCRIPTION="Scene runtime of VictiDE (fork of pleamar)"
-LICENSE="BSD MIT || ( Apache-2.0 MIT )"
+DESCRIPTION="VictiDE settings window"
+LICENSE="GPL-3 BSD MIT"
 # The crates its programs compile in.
-LICENSE+=" 0BSD Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD BSD-2 GPL-2 ISC
-	MIT Unicode-3.0 Unlicense ZLIB"
+LICENSE+=" 0BSD Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD BSD-2 CC0-1.0
+	GPL-2 ISC MIT Unicode-3.0 Unlicense ZLIB"
 KEYWORDS="~amd64"
 
 COMMON_DEPEND="
@@ -413,24 +401,33 @@ COMMON_DEPEND="
 "
 RDEPEND="
 	${COMMON_DEPEND}
-	media-libs/libglvnd
-	sys-auth/polkit
+	x11-themes/hicolor-icon-theme
+	x11-misc/xkeyboard-config
 	|| ( media-libs/mesa[vulkan] x11-drivers/nvidia-drivers )
 	media-libs/vulkan-loader
+	~gui-apps/scaena-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-apps/victi-shell-0.3.1
 "
 DEPEND="${COMMON_DEPEND}"
 
 src_install() {
 	victi_stage
-	victi_take usr/bin/scaena
-	victi_legal scaena scaena scaena
-	# Upstream's list of crates and licences, kept with the fork.
-	victi_docs scaena scaena
+	install -Dm755 "${WORKDIR}/out/release/victi-settings" "${S}/target/release/victi-settings" || \
+		die
+	sh "${S}/install.sh" --prefix /usr --destdir "${WORKDIR}/stage" || die
+	victi_take usr/bin/victi-settings usr/share/victi/scenes/settings usr/share/applications/victi-settings.desktop \
+		usr/share/icons/hicolor/scalable/apps/victi-settings.svg
+	victi_legal victi-settings victi-settings victi-settings
+	victi_docs victi-settings victi-settings
 }
 
 pkg_postinst() {
-	optfeature 'volume in the bar (wpctl)' media-video/wireplumber
-	optfeature 'volume in the bar (pactl)' media-libs/libpulse
-	optfeature 'links opened from terminals (xdg-open)' x11-misc/xdg-utils
-	elog 'In the GURU overlay: app-misc/brightnessctl (brightness)'
+	xdg_pkg_postinst
+	optfeature 'open a settings file (else $VISUAL/$EDITOR in a terminal)' x11-misc/xdg-utils
+	optfeature 'the Privacy page (screen sharing now and remembered)' gui-libs/victi-portal
+}
+
+pkg_postrm() {
+	xdg_pkg_postrm
 }

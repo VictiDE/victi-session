@@ -16,6 +16,9 @@ CRATES="
 	alacritty_terminal@0.26.0
 	allocator-api2@0.2.22
 	android_system_properties@0.1.6
+	annotate-snippets@0.11.5
+	anstyle@1.0.14
+	anyhow@1.0.105
 	arboard@3.7.0
 	arrayref@0.3.9
 	arrayvec@0.7.9
@@ -36,6 +39,7 @@ CRATES="
 	atspi@0.29.0
 	autocfg@1.5.1
 	base64@0.22.1
+	bindgen@0.72.1
 	bit-set@0.10.0
 	bit-vec@0.9.1
 	bitflags@2.13.2
@@ -48,17 +52,20 @@ CRATES="
 	bytemuck_derive@1.12.1
 	byteorder-lite@0.1.0
 	byteorder@1.5.0
-	byteorder@1.5.1
 	calloop-wayland-source@0.4.1
 	calloop@0.14.5
 	cc@1.12.0
+	cexpr@0.6.0
+	cfg-expr@0.20.11
 	cfg-if@1.0.5
 	cfg_aliases@0.2.2
 	chrono@0.4.45
+	clang-sys@1.9.1
 	clipboard-win@5.4.3
 	codespan-reporting@0.13.1
 	color_quant@1.1.0
 	concurrent-queue@2.5.0
+	cookie-factory@0.3.3
 	core-foundation-sys@0.8.7
 	core_maths@0.1.1
 	cosmic-text@0.19.0
@@ -74,6 +81,7 @@ CRATES="
 	dlib@0.5.3
 	document-features@0.2.12
 	downcast-rs@1.2.1
+	drm-fourcc@2.2.0
 	either@1.19.0
 	endi@1.1.1
 	enum-primitive-derive@0.3.0
@@ -107,11 +115,14 @@ CRATES="
 	futures-task@0.3.34
 	futures-util@0.3.34
 	futures@0.3.34
+	gbm-sys@0.4.0
+	gbm@0.18.0
 	generic-array@0.14.7
 	gethostname@1.1.0
 	getrandom@0.4.3
 	gif@0.14.2
 	gl_generator@0.14.0
+	glob@0.3.4
 	glow@0.17.0
 	glutin_wgl_sys@0.6.1
 	gpu-allocator@0.28.0
@@ -120,6 +131,7 @@ CRATES="
 	hashbrown@0.15.5
 	hashbrown@0.16.1
 	hashbrown@0.17.2
+	heck@0.5.0
 	hermit-abi@0.5.3
 	hex@0.4.3
 	home@0.5.12
@@ -131,6 +143,7 @@ CRATES="
 	indexmap@2.14.2
 	inotify-sys@0.1.8
 	inotify@0.11.5
+	itertools@0.13.0
 	itoa@1.0.19
 	jni-sys-macros@0.4.1
 	jni-sys@0.3.1
@@ -143,20 +156,25 @@ CRATES="
 	kqueue-sys@1.1.2
 	kqueue@1.2.1
 	kurbo@0.13.1
+	lazy_static@1.5.1
 	lewton@0.10.2
 	libc@0.2.191
 	libloading@0.8.9
 	libm@0.2.16
+	libspa-sys@0.10.1
+	libspa@0.10.1
 	linebender_resource_handle@0.1.1
 	linux-raw-sys@0.12.1
 	litrs@1.1.0
 	lock_api@0.4.14
 	log@0.4.35
 	luau0-src@0.24.1+luau748
+	matchers@0.2.0
 	maybe-dangling@0.1.2
 	memchr@2.8.3
 	memmap2@0.9.12
 	memoffset@0.9.1
+	minimal-lexical@0.2.1
 	miniz_oxide@0.8.9
 	miniz_oxide@0.9.1
 	mio@1.2.5
@@ -167,9 +185,11 @@ CRATES="
 	naga-types@30.0.2
 	naga@30.0.2
 	ndk-sys@0.6.0+11769913
+	nom@7.1.3
 	nom@8.0.0
 	notify-types@2.3.1
 	notify@8.2.2
+	nu-ansi-term@0.50.3
 	num-traits@0.2.19
 	objc2-app-kit@0.3.2
 	objc2-core-foundation@0.3.2
@@ -198,6 +218,8 @@ CRATES="
 	pico-args@0.5.0
 	pin-project-lite@0.2.18
 	piper@0.2.5
+	pipewire-sys@0.10.1
+	pipewire@0.10.1
 	pkg-config@0.3.34
 	png@0.18.1
 	polling@3.11.0
@@ -224,6 +246,7 @@ CRATES="
 	redox_syscall@0.5.18
 	regex-automata@0.4.19
 	regex-syntax@0.8.12
+	regex@1.13.2
 	renderdoc-sys@1.1.0
 	resvg@0.48.1
 	rgb@0.8.53
@@ -245,9 +268,10 @@ CRATES="
 	serde_repr@0.1.21
 	serde_spanned@1.1.3
 	sha2@0.10.9
+	sharded-slab@0.1.7
+	shlex@1.3.0
 	shlex@2.0.1
 	signal-hook-registry@1.4.8
-	signal-hook@0.3.18
 	signal-hook@0.4.6
 	simd-adler32@0.3.10
 	simplecss@0.2.2
@@ -267,17 +291,21 @@ CRATES="
 	syn@2.0.119
 	syn@3.0.10
 	sys-locale@0.3.2
+	system-deps@7.0.8
+	target-lexicon@0.13.5
 	tempfile@3.27.0
 	termcolor@1.4.1
 	thiserror-impl@1.0.69
 	thiserror-impl@2.0.21
 	thiserror@1.0.69
 	thiserror@2.0.21
+	thread_local@1.1.10
 	tiny-skia-path@0.12.0
 	tiny-skia@0.12.0
 	tinyvec@1.13.3
 	tokio@1.54.1
 	toml@0.9.12+spec-1.1.0
+	toml@1.2.3+spec-1.1.0
 	toml_datetime@0.7.5+spec-1.1.0
 	toml_datetime@1.1.3+spec-1.1.0
 	toml_edit@0.25.21+spec-1.1.0
@@ -285,6 +313,8 @@ CRATES="
 	toml_writer@1.2.0+spec-1.1.0
 	tracing-attributes@0.1.31
 	tracing-core@0.1.36
+	tracing-log@0.2.0
+	tracing-subscriber@0.3.23
 	tracing@0.1.44
 	tree_magic_mini@3.2.2
 	ttf-parser@0.25.1
@@ -299,6 +329,8 @@ CRATES="
 	unicode-width@0.2.3
 	usvg@0.48.1
 	uuid@1.29.3
+	valuable@0.1.1
+	version-compare@0.2.1
 	version_check@0.9.5
 	vte@0.15.0
 	walkdir@2.5.1
@@ -317,7 +349,6 @@ CRATES="
 	wayland-protocols-wlr@0.3.12
 	wayland-protocols@0.32.13
 	wayland-scanner@0.31.11
-	wayland-server@0.31.14
 	wayland-sys@0.31.11
 	web-sys@0.3.107
 	weezl@0.1.12
@@ -381,90 +412,54 @@ CRATES="
 	zvariant_utils@4.2.0
 "
 
-VICTI_VERSION="0.3.0-dev"
-VICTI_REPOS="victi-shell limen-protocols scaena victi-config"
-VICTI_CRATES="victi-shell/supervisor victi-shell/lock"
-VICTI_PARTS="shell lock"
+VICTI_VERSION="0.3.1"
+VICTI_REPOS="victi-portal limen-protocols scaena victi-config"
+VICTI_CRATES="victi-portal"
+VICTI_PARTS="portal"
+VICTI_BINDGEN=1
+LLVM_COMPAT=( {20..23} )
 # The documents for users (the rest of docs/ are working papers).
-VICTI_USER_DOCS="victi-shell/architecture.md victi-shell/bar-modules.md
-	victi-shell/reference.md"
+VICTI_USER_DOCS="victi-portal/architecture.md victi-portal/reference.md"
 
-inherit xdg victi optfeature
+inherit victi optfeature
 
-DESCRIPTION="VictiDE shell: bar, dock, notifications, launcher, screen lock"
+DESCRIPTION="VictiDE backend for xdg-desktop-portal"
 LICENSE="GPL-3 BSD MIT"
 # The crates its programs compile in.
 LICENSE+=" 0BSD Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD BSD-2 CC0-1.0
 	GPL-2 ISC MIT Unicode-3.0 Unlicense ZLIB"
 KEYWORDS="~amd64"
-IUSE="elogind systemd"
-REQUIRED_USE="?? ( elogind systemd )"
+IUSE="systemd"
 
 COMMON_DEPEND="
+	x11-libs/libdrm
+	media-video/pipewire:=
 	x11-libs/libxkbcommon
+	media-libs/mesa[opengl]
 	sys-libs/pam
-	dev-libs/wayland
 "
 RDEPEND="
 	${COMMON_DEPEND}
-	elogind? ( sys-auth/elogind )
-	systemd? ( sys-apps/systemd )
-	sys-apps/util-linux
+	sys-apps/dbus
+	media-video/pipewire
 	|| ( media-libs/mesa[vulkan] x11-drivers/nvidia-drivers )
 	media-libs/vulkan-loader
-	~gui-wm/limen-0.3.0_pre
-	~gui-wm/metator-0.3.0_pre
-	~gui-apps/scaena-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
+	sys-apps/xdg-desktop-portal
+	sys-apps/xdg-desktop-portal-gtk
+	~gui-wm/limen-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-apps/victi-shell-0.3.1
 "
 DEPEND="${COMMON_DEPEND}"
 
 src_install() {
 	victi_stage
-	# victi-shell's scene directories (every top-level directory of its tree with a .scn
-	# file, as the justfile's install has it) but the greeter's, which is victi-greeter's;
-	# portal/ is victi-portal's, settings/ victi-settings's.
-	local d
-	for d in "${WORKDIR}"/victi-shell/*/; do
-		d=$(basename "$d")
-		[[ $d == greeter || ! -d ${WORKDIR}/stage/usr/share/victi/scenes/$d ]] || victi_take "usr/share/victi/scenes/$d"
-	done
-	# The wallpapers it ships (victi-tide.png the default; GPL-3.0, wallpapers/LICENSE.md).
-	victi_take usr/bin/victi-shell usr/bin/victi-lock etc/pam.d/victi-lock \
-		usr/share/victi/wallpapers
-	# The launcher's "Welcome tour" (victi-shell msg welcome open).
-	victi_take usr/share/applications/victi-welcome.desktop
-	# The looks it ships: every folder of victi-shell's looks/ (victi, victi-classic,
-	# victi-planum, victi-vitrum: docs/looks.md in victi-session). A new one beside them needs no line here.
-	for d in "${WORKDIR}"/victi-shell/looks/*/; do
-		victi_take "usr/share/victi/looks/$(basename "$d")"
-	done
-	# The plugins it ships, all off until turned on (docs/plugins.md in victi-session).
-	victi_take usr/share/victi/plugins
-	victi_legal victi-shell victi-shell victi-shell-supervisor victi-shell-lock
-	install -Dm644 "${WORKDIR}/victi-shell/wallpapers/LICENSE.md" \
-		"${ED}/usr/share/licenses/${PN}/WALLPAPERS.md" || die
-	# The shell's icons are the Phosphor Light font (MIT), installed with the scenes
-	# (share/victi/scenes/lib/fonts/, its licence beside it); its notice with the others.
-	install -Dm644 "${WORKDIR}/victi-shell/lib/fonts/Phosphor-Light.LICENSE.txt" \
-		"${ED}/usr/share/licenses/${PN}/THIRD-PARTY-phosphor-icons.txt" || die
-	# victi-shell palette is a translation of Iris's generator (MIT).
-	install -Dm644 "${WORKDIR}/victi-shell/supervisor/src/palette.LICENSE-iris.txt" \
-		"${ED}/usr/share/licenses/${PN}/THIRD-PARTY-iris.txt" || die
-	install -Dm644 "${WORKDIR}/victi-shell/THIRD-PARTY.md" \
-		"${ED}/usr/share/doc/victi-shell/THIRD-PARTY.md" || die
-	victi_docs victi-shell victi-shell
+	victi_take usr/lib/victi-portal usr/share/xdg-desktop-portal usr/share/dbus-1/services \
+		usr/lib/systemd/user/victi-portal.service usr/share/victi/scenes/portal
+	victi_legal victi-portal victi-portal victi-portal
+	victi_docs victi-portal victi-portal
 }
 
 pkg_postinst() {
-	xdg_pkg_postinst
-	optfeature 'network module of the bar' net-misc/networkmanager
-	optfeature 'volume module of the bar' media-video/wireplumber
-	optfeature 'the default terminal' gui-terms/foot
-	elog 'In the GURU overlay: media-fonts/inter (the typeface the shell is drawn in)'
-	elog 'In the GURU overlay: app-misc/brightnessctl (brightness)'
-}
-
-pkg_postrm() {
-	xdg_pkg_postrm
+	optfeature 'PipeWire session manager (screen sharing)' media-video/wireplumber
 }

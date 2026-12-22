@@ -64,7 +64,7 @@ CRATES="
 	winnow@1.0.5
 "
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="victi-config"
 VICTI_CRATES="victi-config"
 VICTI_PARTS="config"

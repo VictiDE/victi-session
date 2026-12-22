@@ -116,7 +116,7 @@ CRATES="
 	zstd@0.13.6
 "
 
-VICTI_VERSION="0.3.0-dev"
+VICTI_VERSION="0.3.1"
 VICTI_REPOS="victi-session limen-protocols victi-config"
 VICTI_CRATES="victi-session/launcher victi-session/compat/hypr
 	victi-session/look"
@@ -125,7 +125,7 @@ VICTI_PARTS="launcher hypr look"
 # recipe, as looks/vitreus/ has them (generate.py writes the three lines).
 VICTI_VITREUS_COMMIT="cd0eeef1453bc896bdfb653f576678c3d637435b"
 VICTI_VITREUS_VERSION="2026.12.5-30"
-VICTI_VITREUS_RECIPE="95616b2cfc32a1cc4cac3b9f0af99de1332433f24b1dde64a9234a16b97a49d6"
+VICTI_VITREUS_RECIPE="a24039b40a115dafea1e8795dd2193a41fcfcfa2d4f732b33c357329a4e2bd59"
 # The documents for users (the rest of docs/ are working papers).
 VICTI_USER_DOCS="victi-session/architecture.md victi-session/session.md
 	victi-session/trying.md victi-session/looks.md
@@ -153,12 +153,12 @@ RDEPEND="
 	sys-apps/dbus
 	elogind? ( sys-auth/elogind )
 	systemd? ( sys-apps/systemd )
-	~gui-wm/limen-0.3.0_pre
-	~gui-wm/metator-0.3.0_pre
-	~gui-apps/scaena-0.3.0_pre
-	~gui-apps/victi-config-0.3.0_pre
-	~gui-libs/victi-portal-0.3.0_pre
-	~gui-apps/victi-shell-0.3.0_pre
+	~gui-wm/limen-0.3.1
+	~gui-wm/metator-0.3.1
+	~gui-apps/scaena-0.3.1
+	~gui-apps/victi-config-0.3.1
+	~gui-libs/victi-portal-0.3.1
+	~gui-apps/victi-shell-0.3.1
 "
 
 src_install() {

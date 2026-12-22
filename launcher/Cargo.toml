@@ -1,6 +1,6 @@
 [package]
 name = "victi-session"
-version = "0.3.0-dev"
+version = "0.3.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "The VictiDE session launcher: starts and supervises the parts of the desktop"

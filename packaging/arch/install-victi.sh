@@ -33,7 +33,7 @@ umask 077
 export LC_ALL=C
 
 # The release this script installs by default; dev/set-version writes it.
-release_version=0.3.0-dev
+release_version=0.3.1
 
 # The packages of a release, NAME:ARCH, as packaging/aur/victi/PKGBUILD makes them (its
 # pkgname, in that order; victi-bin's _pkgs is the same list). release-assets.sh takes the

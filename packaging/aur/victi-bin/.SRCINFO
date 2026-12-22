@@ -1,33 +1,33 @@
 pkgbase = victi-bin
-	pkgver = 0.3.0dev
+	pkgver = 0.3.1
 	pkgrel = 1
 	url = https://github.com/VictiDE/victi-session
 	arch = x86_64
 	license = GPL-3.0-only
-	noextract = limen-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = limen-protocols-0.3.0dev-1-any.pkg.tar.zst
-	noextract = metator-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = scaena-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-shell-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-greeter-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-portal-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-config-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-session-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-settings-0.3.0dev-1-x86_64.pkg.tar.zst
-	noextract = victi-0.3.0dev-1-any.pkg.tar.zst
+	noextract = limen-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = limen-protocols-0.3.1-1-any.pkg.tar.zst
+	noextract = metator-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = scaena-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-shell-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-greeter-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-portal-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-config-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-session-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-settings-0.3.1-1-x86_64.pkg.tar.zst
+	noextract = victi-0.3.1-1-any.pkg.tar.zst
 	options = !strip
 	options = !debug
-	source_x86_64 = limen-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/limen-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = limen-protocols-0.3.0dev-1-any.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/limen-protocols-0.3.0dev-1-any.pkg.tar.zst
-	source_x86_64 = metator-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/metator-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = scaena-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/scaena-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-shell-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-shell-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-greeter-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-greeter-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-portal-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-portal-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-config-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-config-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-session-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-session-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-settings-0.3.0dev-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-settings-0.3.0dev-1-x86_64.pkg.tar.zst
-	source_x86_64 = victi-0.3.0dev-1-any.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.0-dev/victi-0.3.0dev-1-any.pkg.tar.zst
+	source_x86_64 = limen-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/limen-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = limen-protocols-0.3.1-1-any.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/limen-protocols-0.3.1-1-any.pkg.tar.zst
+	source_x86_64 = metator-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/metator-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = scaena-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/scaena-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-shell-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-shell-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-greeter-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-greeter-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-portal-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-portal-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-config-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-config-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-session-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-session-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-settings-0.3.1-1-x86_64.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-settings-0.3.1-1-x86_64.pkg.tar.zst
+	source_x86_64 = victi-0.3.1-1-any.pkg.tar.zst::https://github.com/VictiDE/victi-session/releases/download/v0.3.1/victi-0.3.1-1-any.pkg.tar.zst
 	sha256sums_x86_64 = SKIP
 	sha256sums_x86_64 = SKIP
 	sha256sums_x86_64 = SKIP
@@ -55,7 +55,7 @@ pkgname = limen-bin
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
 	optdepends = xwayland-satellite: X11 programs (limen --xwayland)
-	provides = limen=0.3.0dev
+	provides = limen=0.3.1
 	conflicts = limen
 
 pkgname = limen-protocols-bin
@@ -63,7 +63,7 @@ pkgname = limen-protocols-bin
 	arch = any
 	license = MIT
 	depends = 
-	provides = limen-protocols=0.3.0dev
+	provides = limen-protocols=0.3.1
 	conflicts = limen-protocols
 
 pkgname = metator-bin
@@ -79,10 +79,10 @@ pkgname = metator-bin
 	depends = wayland
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
-	provides = metator=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
+	provides = metator=0.3.1
 	conflicts = metator
 
 pkgname = scaena-bin
@@ -104,7 +104,7 @@ pkgname = scaena-bin
 	optdepends = libpulse: volume in the bar (pactl)
 	optdepends = brightnessctl: brightness
 	optdepends = xdg-utils: links opened from terminals (xdg-open)
-	provides = scaena=0.3.0dev
+	provides = scaena=0.3.1
 	conflicts = scaena
 
 pkgname = victi-shell-bin
@@ -122,15 +122,15 @@ pkgname = victi-shell-bin
 	depends = inter-font
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen-bin=0.3.0dev
-	depends = metator-bin=0.3.0dev
-	depends = scaena-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = metator-bin=0.3.1
+	depends = scaena-bin=0.3.1
+	depends = victi-config-bin=0.3.1
 	optdepends = networkmanager: network module of the bar
 	optdepends = wireplumber: volume module of the bar
 	optdepends = brightnessctl: brightness
 	optdepends = foot: the default terminal
-	provides = victi-shell=0.3.0dev
+	provides = victi-shell=0.3.1
 	conflicts = victi-shell
 	backup = etc/pam.d/victi-lock
 
@@ -149,11 +149,11 @@ pkgname = victi-greeter-bin
 	depends = greetd
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = limen-bin=0.3.0dev
-	depends = scaena-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
-	provides = victi-greeter=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = scaena-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
+	provides = victi-greeter=0.3.1
 	conflicts = victi-greeter
 
 pkgname = victi-portal-bin
@@ -174,18 +174,18 @@ pkgname = victi-portal-bin
 	depends = vulkan-icd-loader
 	depends = xdg-desktop-portal
 	depends = xdg-desktop-portal-gtk
-	depends = limen-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
 	optdepends = wireplumber: PipeWire session manager (screen sharing)
-	provides = victi-portal=0.3.0dev
+	provides = victi-portal=0.3.1
 	conflicts = victi-portal
 
 pkgname = victi-config-bin
 	pkgdesc = VictiDE settings: default victi.toml, limen.toml, metator.toml, shell.toml, and a checker
 	depends = gcc-libs
 	depends = glibc
-	provides = victi-config=0.3.0dev
+	provides = victi-config=0.3.1
 	conflicts = victi-config
 
 pkgname = victi-session-bin
@@ -198,12 +198,12 @@ pkgname = victi-session-bin
 	depends = gcc-libs
 	depends = glibc
 	depends = systemd
-	depends = limen-bin=0.3.0dev
-	depends = metator-bin=0.3.0dev
-	depends = scaena-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-portal-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = metator-bin=0.3.1
+	depends = scaena-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-portal-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
 	optdepends = awww: for the Vitreus look: the wallpaper it draws, choosing and changing it
 	optdepends = wl-clipboard: for the Vitreus look: the clipboard history, copying from the shell
 	optdepends = cliphist: for the Vitreus look: the clipboard history
@@ -226,7 +226,7 @@ pkgname = victi-session-bin
 	optdepends = python-gobject: for the Vitreus look: its helpers that speak D-Bus (vitreus-portal, vitreus-filemanager)
 	optdepends = python-numpy: for the Vitreus look: the Equalizer add-on (vitreus-eq)
 	optdepends = python-pillow: for the Vitreus look: its system summary picture (vitfetch)
-	provides = victi-session=0.3.0dev
+	provides = victi-session=0.3.1
 	conflicts = victi-session
 
 pkgname = victi-settings-bin
@@ -244,27 +244,27 @@ pkgname = victi-settings-bin
 	depends = xkeyboard-config
 	depends = vulkan-driver
 	depends = vulkan-icd-loader
-	depends = scaena-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
+	depends = scaena-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
 	optdepends = xdg-utils: open a settings file (else $VISUAL/$EDITOR in a terminal)
 	optdepends = victi-portal-bin: the Privacy page (screen sharing now and remembered)
-	provides = victi-settings=0.3.0dev
+	provides = victi-settings=0.3.1
 	conflicts = victi-settings
 
 pkgname = victi-bin
 	pkgdesc = VictiDE, a Wayland desktop environment: compositor, window manager, shell and session (meta package)
 	arch = any
 	license = GPL-3.0-only
-	depends = limen-bin=0.3.0dev
-	depends = limen-protocols-bin=0.3.0dev
-	depends = metator-bin=0.3.0dev
-	depends = scaena-bin=0.3.0dev
-	depends = victi-config-bin=0.3.0dev
-	depends = victi-portal-bin=0.3.0dev
-	depends = victi-session-bin=0.3.0dev
-	depends = victi-settings-bin=0.3.0dev
-	depends = victi-shell-bin=0.3.0dev
+	depends = limen-bin=0.3.1
+	depends = limen-protocols-bin=0.3.1
+	depends = metator-bin=0.3.1
+	depends = scaena-bin=0.3.1
+	depends = victi-config-bin=0.3.1
+	depends = victi-portal-bin=0.3.1
+	depends = victi-session-bin=0.3.1
+	depends = victi-settings-bin=0.3.1
+	depends = victi-shell-bin=0.3.1
 	depends = dbus
 	depends = foot
 	depends = inter-font
@@ -284,7 +284,7 @@ pkgname = victi-bin
 	optdepends = brightnessctl: brightness
 	optdepends = power-profiles-daemon: power profile
 	optdepends = upower: battery module of the bar
-	provides = victi=0.3.0dev
-	provides = victide=0.3.0dev
+	provides = victi=0.3.1
+	provides = victide=0.3.1
 	conflicts = victi
 	conflicts = victide
