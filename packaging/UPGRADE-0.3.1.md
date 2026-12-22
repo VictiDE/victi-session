@@ -1,10 +1,10 @@
-# Upgrading to the next release
+# Upgrading to 0.3.1
 
-What changed is in [CHANGELOG.md](CHANGELOG.md), "Unreleased". This note holds what a person upgrading from 0.2.4 must do by hand, the new defaults that act without being asked, and what reaches the network.
+What changed is in [CHANGELOG.md](CHANGELOG.md), "0.3.1". This note holds what a person upgrading from 0.2.4 must do by hand, the new defaults that act without being asked, and what reaches the network.
 
 ## Every package at once
 
-limen-protocols is at the sixth revision of the window-manager protocol: limen and metator of the next release refuse those of 0.2.4. Install every VictiDE package in one transaction and start a new session (log out and in); never upgrade limen or metator alone under a running session.
+limen-protocols is at the sixth revision of the window-manager protocol: limen and metator of 0.3.1 refuse those of 0.2.4. Install every VictiDE package in one transaction and start a new session (log out and in); never upgrade limen or metator alone under a running session.
 
 The meta package is now called `victi`: it replaces `victide` in the same transaction (`pacman -U` of the whole set, or `pacman -S victi` from a repository), nothing to remove by hand. `pacman -Q victi` says the release from then on. `victi-session --version --all` lists what is installed and what runs; after the upgrade, before logging out, it names the parts the session still runs from 0.2.4.
 
@@ -25,6 +25,9 @@ Files written before this release do not have the new tables, so these defaults 
 | The dock | 44 px icons at 1.4 magnification (was 48 and 1.6); a `version = 1` file that writes the old numbers is read as the new ones (below) | — |
 | Desktop widgets | `[widgets]` is on with no widgets: nothing shows until one is added | `[widgets] enabled = false` |
 | The full-screen player | Super+Alt+M and the media key open it; lyrics are off | `[player] enabled = false` |
+| The overview's corner | the pointer resting in the top-left corner of a monitor opens the overview | `[overview] hot_corner = "none"` in metator.toml; Settings, Windows, Overview |
+| The welcome tour | opens once at the first session start | skip it, or `show = false` under `[welcome]` in shell.toml before logging in |
+| Secret windows in captures | a password manager's window is a plain plate in screenshots and screen sharing | `[capture] hide_secret = false` in limen.toml |
 
 ### metator.toml with a `[[bindings]]` list of its own
 
@@ -50,6 +53,7 @@ Nothing of VictiDE talks to the internet unless one of these is on and in use:
 
 - **Pending updates** (`[updates] check`, off by default): `checkupdates` downloads the package lists from your mirrors every `interval` hours (6), never on a metered connection, never on a battery under 20 %, never as root.
 - **Lyrics** (`[player] lyrics`, off by default): while the player is open, the artist, title, album and length of what plays go to lrclib.net; answers are kept in `~/.cache/victi-shell/lyrics`.
+- **Exchange rates** (`[launcher.rates] enabled`, off by default): while a launcher that converts money runs, the day's table is asked of the central bank chosen, at most every 6 hours; nothing you type is sent.
 - **The weather widget** (off until you add it and type a place): the place is looked up and the forecast asked from Open-Meteo while the widget is shown.
 - **Covers of what plays**: a player that gives its cover as an `http(s)` address (browsers, some streaming programs) has it fetched with curl as soon as the shell hears of it (the bar's now-playing element, the player and the media widget follow what plays): only from internet addresses (never this machine or the local network), 4 MB and 20 s at most, the newest 64 kept for a week in `$XDG_RUNTIME_DIR/scaena/media/net/`.
 

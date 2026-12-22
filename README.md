@@ -54,7 +54,7 @@ You are here: **victi-session** (the node with the thick border). Solid arrows p
 
 ## Status
 
-Version 0.3.0 (all nine VictiDE repositories carry the same version and are released together). Linux on Wayland, x86_64. Tested by the project's own suites on software Vulkan (lavapipe) and on one desktop computer: an NVIDIA GeForce RTX 4060 with NVIDIA's proprietary driver, one monitor, an Arch-based system. **Not tested:** AMD and Intel graphics (Mesa's drivers), laptops, more than one real monitor, sleep and resume, and a real screen reader.
+Version 0.3.1 (all nine VictiDE repositories carry the same version and are released together). Linux on Wayland, x86_64. Tested by the project's own suites on software Vulkan (lavapipe) and on one desktop computer: an NVIDIA GeForce RTX 4060 with NVIDIA's proprietary driver, one monitor, an Arch-based system. **Not tested:** AMD and Intel graphics (Mesa's drivers), laptops, more than one real monitor, sleep and resume, and a real screen reader.
 
 | Tried on the test machine | Not tried |
 |---|---|
@@ -154,7 +154,7 @@ scheme = "light"
 
 ## Looks
 
-A look is a whole setup of how the desktop looks. Three come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`) and Planum (`victi-planum`), a desktop in the classic manner. Others are installed from `.victilook` files:
+A look is a whole setup of how the desktop looks. Four come with VictiDE: VictiDE (`victi`), Victi Classic (`victi-classic`), Planum (`victi-planum`), a desktop in the classic manner, and Vitrum (`victi-vitrum`), a glass desktop. Others are installed from `.victilook` files:
 
 ```
 victi-look install FILE.victilook   # lists what the look asks for, then installs it

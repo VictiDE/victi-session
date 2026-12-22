@@ -35,15 +35,10 @@ bus must reach it.
 Starting a session
 ------------------
 
-victi-session starts the parts, then asks systemd's user manager to start
-victi-session.target (graphical-session.target, autostart) and imports the
-session's environment into it. Void has no systemd: those calls fail and are
-reported in the session's output; the session itself runs. What does not:
-units that depend on graphical-session.target (there are none on Void) and
-XDG autostart entries (systemd's generator starts them on other systems).
-The portal (xdg-desktop-portal and VictiDE's backend) is started by D-Bus
-activation and needs no systemd. A version of VictiDE that runs its session
-without systemd is being prepared; until then this part is untested here.
+victi-session starts the parts. Without systemd it starts the XDG autostart
+entries (~/.config/autostart, /etc/xdg/autostart) itself and makes a session
+bus when none answers. The portal (xdg-desktop-portal and VictiDE's backend)
+is started by D-Bus activation. None of this has been run on Void yet.
 
 From a display manager: VictiDE installs /usr/share/wayland-sessions/victi.desktop
 (Exec=victi-session). From a tty: run `dbus-run-session victi-session`.

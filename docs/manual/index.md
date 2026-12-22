@@ -30,7 +30,7 @@ Checked on 2026-11-30 against the `main` branch of each repository:
 | victi-shell | `f81c0e6` |
 | victi-portal | `0636230` |
 | victi-config | `ade5ec6` |
-| victi-settings | `e29c4e7` (its `main`; the repository has no remote yet) |
+| victi-settings | `e29c4e7` (its `main`) |
 | victi-session | `34b264c` plus the changes that brought this manual up to date |
 
 The recorded "working set" in victi-session's `repos/` directory is the set of release 0.2.3: it names metator, victi-shell, victi-portal and victi-config at the revisions above, but limen `32da904` and scaena `6407c2e`, which are a few commits behind. If you build with `just layout=repos build` you get that set, and a few details of this manual (limen's and scaena's newest fixes) may not apply. Build with the repositories side by side, which is what `just build` does by default (chapter 3).

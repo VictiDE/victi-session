@@ -200,11 +200,11 @@ From the project's READMEs and what running the parts together showed, checked a
 VictiDE has one version, the release's, and every part says it with the commit it was built from. `limen --version` and `scaena --version` print, for example:
 
 ```text
-limen 0.3.0 (VictiDE 0.3.0, 1a2b3c4)
-scaena 0.3.0 (VictiDE 0.3.0, 5d6e7f8) · pleamar-compatible 0.7.31 · language 0.9
+limen 0.3.1 (VictiDE 0.3.1, 1a2b3c4)
+scaena 0.3.1 (VictiDE 0.3.1, 5d6e7f8) · pleamar-compatible 0.8.0-exp.63 · language 0.15 + victi 3
 ```
 
-A version with `-dev` (`0.3.0-dev`) is a build between releases, before 0.3.0; the Arch packages write it `0.3.0dev`. The commit ends in `-dirty` for a build from a modified checkout and is `unknown` when it could not be found. This lists every part, the build installed and each one running, and says whether the session must be restarted to run what is installed (Settings' About page shows the same):
+A version with `-dev` (`0.3.2-dev`) is a build between releases, before 0.3.2; the Arch packages write it `0.3.2dev`. The commit ends in `-dirty` for a build from a modified checkout and is `unknown` when it could not be found. This lists every part, the build installed and each one running, and says whether the session must be restarted to run what is installed (Settings' About page shows the same):
 
 ```sh
 victi-session --version --all
