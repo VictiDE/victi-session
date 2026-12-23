@@ -54,7 +54,10 @@ for r in victi victi-git victi-bin; do
 done
 if [ $release = 1 ]; then
     case "$want" in *[a-z]*) bad "VERSION $want is not a release" ;; esac
-    grep -A20 '^sha256sums=' "$here/victi/PKGBUILD" | grep -q SKIP && bad "victi: sha256sums not filled (update-sums.sh)"
+    # One SKIP belongs there: the last source is Vitreus's repository at a pinned commit, which
+    # build() checks itself; the nine tarballs before it all have a sum.
+    [ "$(sed -n '/^sha256sums=(/,/)/p' "$here/victi/PKGBUILD" | grep -c SKIP)" = 1 ] ||
+        bad "victi: sha256sums not filled (update-sums.sh)"
 fi
 if [ $bin = 1 ]; then
     grep -A20 '^sha256sums_x86_64=' "$here/victi-bin/PKGBUILD" | grep -q SKIP && bad "victi-bin: sha256sums not filled (update-sums.sh --bin SHA256SUMS)"

@@ -45,15 +45,15 @@ pkgbase = victi
 	source = victi-session-0.3.1.tar.gz::https://github.com/VictiDE/victi-session/archive/refs/tags/v0.3.1.tar.gz
 	source = victi-settings-0.3.1.tar.gz::https://github.com/VictiDE/victi-settings/archive/refs/tags/v0.3.1.tar.gz
 	source = Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=cd0eeef1453bc896bdfb653f576678c3d637435b
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
-	sha256sums = SKIP
+	sha256sums = 6606114a8610d2df78c0a90029e07bc5da64d162c8015b374aaf5c2f1338e533
+	sha256sums = 2f471fa48412a8a6eb44372998724d23c4cec48955c1f55327b0e54a7a2d0c8e
+	sha256sums = 7ce2a830cb7913a9f5e63d227251241eaf464a1e254e21406d121973308aac1a
+	sha256sums = 8085855043c681fd527e911ad567282b348f1491a1f9591fb83f982006ea2e9c
+	sha256sums = cc521fe2a91a0a199cc7ee61a8a4306958d8dd361a97fd8346edbe4abf98e3bf
+	sha256sums = 37f390bc153fef4db48bb102ef0ca86b6e1c7a0cd1b337e38ccb890c110cc5d1
+	sha256sums = 5032e1a4ebe9ed865d241ec5ae2cc7749b5cc00e3814defde3ca6599ce4506a5
+	sha256sums = ed6fc0e29ca89b5217a85e7b5f207820afe87bfe4ee355ffc28436a29ae41c26
+	sha256sums = f756689f3219fa9a9208947a2f67c72addd0da4ede0e1cdebf1f1a5febb3cdb1
 	sha256sums = SKIP
 
 pkgname = limen

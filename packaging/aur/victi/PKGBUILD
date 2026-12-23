@@ -57,15 +57,15 @@ source+=("Vitreus::git+https://github.com/natepayn3/Vitreus.git#commit=$_vitreus
 # Written by update-sums.sh from `git archive` of the tags (and checked against GitHub).
 # The last is Vitreus's: a git source is named by its commit, and build() checks the sha256
 # of its tree against upstream.toml's (looks/vitreus/build.sh).
-sha256sums=('SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP'
+sha256sums=('6606114a8610d2df78c0a90029e07bc5da64d162c8015b374aaf5c2f1338e533'
+            '2f471fa48412a8a6eb44372998724d23c4cec48955c1f55327b0e54a7a2d0c8e'
+            '7ce2a830cb7913a9f5e63d227251241eaf464a1e254e21406d121973308aac1a'
+            '8085855043c681fd527e911ad567282b348f1491a1f9591fb83f982006ea2e9c'
+            'cc521fe2a91a0a199cc7ee61a8a4306958d8dd361a97fd8346edbe4abf98e3bf'
+            '37f390bc153fef4db48bb102ef0ca86b6e1c7a0cd1b337e38ccb890c110cc5d1'
+            '5032e1a4ebe9ed865d241ec5ae2cc7749b5cc00e3814defde3ca6599ce4506a5'
+            'ed6fc0e29ca89b5217a85e7b5f207820afe87bfe4ee355ffc28436a29ae41c26'
+            'f756689f3219fa9a9208947a2f67c72addd0da4ede0e1cdebf1f1a5febb3cdb1'
             'SKIP')
 
 # The nine trees side by side under $srcdir, as the parts expect them (../limen-protocols).
